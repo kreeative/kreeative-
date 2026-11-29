@@ -101,7 +101,7 @@
   }
   // « 7 000 FCFA », never broken across lines (the money format of creer/render.js)
   // The store's currency (fiche: store.currency): « 7 000 FCFA », « 24,99 $ CA », « 25 € »
-  var CUR = { XOF: ['FCFA', 1], CAD: ['$' + NB + 'CA', 100], USD: ['$' + NB + 'US', 100], EUR: ['€', 100] };
+  var CUR = { XOF: ['FCFA', 1], CAD: ['$' + NB + 'CA', 100], USD: ['$' + NB + 'US', 100], EUR: ['€', 100], MAD: ['DH', 100] };
   var cur = 'XOF';
   function money(n) { var k = CUR[cur][1]; return Math.round((Number(n) || 0) * k) / k; }
   function jeerePrice(n) {

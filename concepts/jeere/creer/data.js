@@ -70,16 +70,17 @@
     return sign + String(Math.abs(x)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   }
 
-  /* The store's currency (fiche: store.currency). FCFA by default; CAD, USD and EUR for a store that sells
-   * in Canada, the United States or Europe. Prices are typed in the store's currency, in units (12.50 $),
+  /* The store's currency (fiche: store.currency). FCFA by default; CAD, USD, EUR and MAD for a store that sells
+   * in Canada, the United States, Europe or Morocco. Prices are typed in the store's currency, in units (12.50 $),
    * never converted: changing the currency changes the label, not the amounts. */
   var CURRENCIES = {
     XOF: { code: 'XOF', label: 'Franc CFA (FCFA)', short: 'FCFA', symbol: 'FCFA', decimals: 0, minor: 1 },
     CAD: { code: 'CAD', label: 'Dollar canadien ($ CA)', short: '$ CA', symbol: '$', decimals: 2, minor: 100 },
     USD: { code: 'USD', label: 'Dollar américain ($ US)', short: '$ US', symbol: '$', decimals: 2, minor: 100 },
-    EUR: { code: 'EUR', label: 'Euro (€)', short: '€', symbol: '€', decimals: 2, minor: 100 }
+    EUR: { code: 'EUR', label: 'Euro (€)', short: '€', symbol: '€', decimals: 2, minor: 100 },
+    MAD: { code: 'MAD', label: 'Dirham marocain (DH)', short: 'DH', symbol: 'DH', decimals: 2, minor: 100 }
   };
-  var CURRENCY_CODES = ['XOF', 'CAD', 'USD', 'EUR'];
+  var CURRENCY_CODES = ['XOF', 'CAD', 'USD', 'EUR', 'MAD'];
   var CUR = 'XOF';
   function currencyCode(v) {
     var c = typeof v === 'string' ? v.trim().toUpperCase() : '';
