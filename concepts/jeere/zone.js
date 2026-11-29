@@ -44,6 +44,9 @@
         t.textContent = w[0] + NB + w[1];
       }
     });
+    // outside the franc CFA zones, the sentence « En FCFA, au mois. » becomes « Au mois. »
+    var lead = document.querySelector('[data-i18n="price.lead"]');
+    if (lead && z && z.show !== 'XOF') lead.textContent = lead.textContent.replace(/En FCFA, au mois\./, 'Au mois.').replace(/In FCFA, monthly\./, 'Monthly.');
     var note = document.querySelector('[data-zone-note]');
     if (note) {
       var other = z && (z.show === 'USD' || z.show === 'EUR' || z.show === 'MAD');
