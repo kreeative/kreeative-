@@ -21,11 +21,14 @@
 .sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); }
 .sum > div { display: grid; gap: 4px; }
 .sumV { font: 600 clamp(20px, 2.4vw, 28px)/1.15 var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.kLabel { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-sm); }
+.kLabel { display: inline-flex; align-items: center; gap: 6px; column-gap: 6px; color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+/* « Panier moyen » on a computer, « Panier moy. » on a phone: the three figures stay level */
+.narrow { display: none; }
+@media (max-width: 600px) { .wide { display: none; } .narrow { display: inline; } }
 .chart { display: grid; gap: 6px; margin-top: var(--sp-2); }
 .plot { display: flex; align-items: flex-end; gap: 4px; height: 180px; padding-bottom: 1px; border-bottom: 1px solid var(--line); }
 .col { flex: 1; display: flex; align-items: flex-end; height: 100%; outline: 0; }
-.bar { width: 100%; min-height: 0; border-radius: 6px 6px 2px 2px; background: var(--ink); transition: opacity var(--dur) var(--ease); }
+.bar { width: 100%; min-height: 0; border-radius: 6px 6px 2px 2px; background: #1D4ED8; transition: opacity var(--dur) var(--ease); }
 .col:hover .bar, .col:focus-visible .bar { opacity: .7; }
 .axis { display: flex; gap: 4px; }
 .axis span { flex: 1; text-align: center; color: var(--muted); font-size: 11px; white-space: nowrap; }

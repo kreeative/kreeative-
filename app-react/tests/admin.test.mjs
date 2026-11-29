@@ -2842,11 +2842,22 @@ await test('The Ivory Sukundu in the new dashboard: in the switcher for the foun
 });
 
 await test('a partner of The Ivory Sukundu without a store of her own opens on it at once (a new device, Atlas’s mirror)', async () => {
-  const w = world({ stores: [], orders: [], extStores: ['tishe'], tishe: { orders: [] } });
+  const w = world({ stores: [], orders: [], extStores: ['tishe'], tishe: { orders: [
+    { id: 'cs_9', number: 1009, name: 'Ama K.', email: 'ama@exemple.com', status: 'delivered', total: 35000, currency: 'cad', createdAt: new Date(Date.now() - 5 * 864e5).toISOString(), shipping: { city: 'Montréal', country: 'CA' } },
+  ] } });
   const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/admin/`);
   await page.getByRole('heading', { name: 'The Ivory Sukundu', level: 1 }).waitFor();
   await page.screenshot({ path: `${SHOTS}196-partenaire-tishe-direct.png` });
+  // the three figures level on a phone (« Panier moy. »), the bars from light to dark blue
+  await page.getByRole('button', { name: '6 derniers mois' }).click();
+  await page.waitForTimeout(300);
+  const labels = await page.locator('main').evaluate((m) => [...m.querySelectorAll('span')].filter((x) => /^Panier/.test(x.textContent || '') && x.offsetParent).map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
+  assert.ok(labels.includes('Panier moy.'), 'Panier moy. on a phone: ' + labels.join(' | '));
+  const blues = await page.getByRole('img', { name: 'Ventes par mois' }).locator('span span').evaluateAll((xs) => xs.map((x) => getComputedStyle(x).backgroundColor).filter((c, i, a) => c && a.indexOf(c) === i));
+  assert.ok(blues.length >= 2 && blues.every((c) => /rgb\(\d+, \d+, \d+\)/.test(c)), 'several blues: ' + blues.join(' '));
+  await page.getByRole('img', { name: 'Ventes par mois' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${SHOTS}197-tishe-barres-bleues.png` });
   assert.deepEqual(errors, []); await ctx.close();
 });
 
