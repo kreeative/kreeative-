@@ -239,7 +239,7 @@ export function readSiteMap(data: unknown): SiteMap | null {
 /** Sites drawn for one client (not a model on sale): edited the same way, found by the store's own address. */
 /** `rdv`: a booking business (appointments and services in the dashboard, like REGARD, VERNIE, MINUIT). */
 export const CLIENT_SITES: Record<string, { name: string; url: string; rdv?: boolean; icon?: string }> = {
-  'joshua-cooker': { name: 'Joshua Cooker', url: 'https://kreeative.xyz/concepts/joshua-cooker/', icon: 'https://kreeative.xyz/concepts/joshua-cooker/img/leaf-green.webp' },
+  'joshua-cooker': { name: 'Joshua Cooker', url: 'https://kreeative.xyz/concepts/joshua-cooker/', icon: 'https://jehre.com/img/icons/joshua-cooker.webp' },
   'sonia-luxury-hair': { name: 'Sonia Luxury Hair', url: 'https://kreeative.xyz/concepts/sonia-luxury-hair/', icon: 'https://kreeative.xyz/concepts/sonia-luxury-hair/favicon.svg' },
   lyzma: { name: 'La dame aux perles', url: 'https://kreeative.xyz/concepts/lyzma/', rdv: true, icon: 'https://kreeative.xyz/concepts/lyzma/img/marque.webp' },
 };
