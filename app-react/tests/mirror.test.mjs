@@ -98,6 +98,37 @@ await p.waitForTimeout(400);
 const left = await p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith('jehre-mirror')).length);
 console.log('after Quitter, mirror keys left:', left);
 assert.equal(left, 0);
+// a partner of The Ivory Sukundu with no store of her own (Sophie): the mirror opens on the store she manages, as she
+// sees it; reading the store passes, changing it is refused while read only
+const tx = await b.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 });
+const txSent = [];
+await tx.route('**/api/geo', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"pay":"cad","show":"CAD","rate":1}' }));
+await tx.route('https://www.theivorysukundu.com/api/admin', async (r) => {
+  const q = r.request(); if (q.method() === 'OPTIONS') return json(r, 204);
+  const a = JSON.parse(q.postData() || '{}').action; txSent.push(a);
+  if (a === 'jeere') return json(r, 200, { token: 'tx', expiresAt: Date.now() + 864e5, email: 'hello@theivorysukundu.com' });
+  if (a === 'overview') return json(r, 200, { stats: { todo: { toOrder: 0, awaitingTracking: 0 } }, setup: { stripe: true, webhook: true, resend: true }, orders: [] });
+  return json(r, 200, {});
+});
+await tx.route('https://aezchxfvzfoqlvzchqyk.supabase.co/**', async (r) => {
+  const q = r.request(); const u = new URL(q.url()); const m = q.method();
+  if (m === 'OPTIONS') return json(r, 204);
+  if (u.pathname === '/auth/v1/verify') return json(r, 200, { access_token: tok(CLIENT), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'client-r', user: CLIENT });
+  if (u.pathname === '/auth/v1/user') return json(r, 200, CLIENT);
+  if (u.pathname.startsWith('/rest/v1/rpc/my_ext_stores')) return json(r, 200, ['tishe']);
+  if (u.pathname.startsWith('/rest/v1/profiles')) return json(r, 200, m === 'GET' ? [{ id: CLIENT.id, first_name: 'Sophie', phone: '', store_name: '', plan: 'gratuit', created_at: CLIENT.created_at }] : []);
+  if (u.pathname.startsWith('/functions/v1/sites-publish')) return json(r, 200, { editor: false });
+  return json(r, 200, m === 'GET' ? [] : {});
+});
+const tp = await tx.newPage(); const txErr = []; tp.on('pageerror', (e) => txErr.push(e.message));
+await tp.goto(BASE + '/admin/#miroir=abcdefghijklmnop5678&m=sophie%40exemple.com&n=Sophie&e=1', { waitUntil: 'load' });
+await tp.getByRole('heading', { name: 'The Ivory Sukundu', level: 1 }).waitFor({ timeout: 15000 });
+await tp.screenshot({ path: SHOTS + 'mirror-partenaire-tishe.png' });
+const txWrite = await tp.evaluate(async () => (await fetch('https://www.theivorysukundu.com/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'update', id: 'x', status: 'cancelled' }) })).status);
+console.log('partner mirror: The Ivory Sukundu shown | store calls:', txSent.join(' · '), '| a change while read only →', txWrite);
+assert.equal(txWrite, 403); assert.ok(!txSent.includes('update'), 'the change never reaches the store');
+assert.deepEqual(txErr, []);
+await tx.close();
 console.log('errors', JSON.stringify(errs.slice(0, 4)));
 await b.close();
 console.log('mirror: all checks passed');
