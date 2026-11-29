@@ -222,7 +222,7 @@
           "value": "(jeere\\.kreeative\\.xyz|jehre\\.com)"
         }
       ],
-      "dest": "/concepts/jeere/modeles/index.html"
+      "dest": "/concepts/jeere/modeles/$1/index.html"
     },
     {
       "src": "^/modeles/voir/guillemot/(.*)$",
