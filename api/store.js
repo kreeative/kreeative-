@@ -225,7 +225,7 @@ const MODEL_ORIGIN = 'https://kreeative.xyz/concepts/';
 const MODEL_NAMES = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
 // the sites made to measure for a client (on the Kreeative site too, under the store's own name): her address shows
 // her site, never the old simple store
-const CLIENT_SITES = { 'sonia-luxury-hair': 1, 'joshua-cooker': 1, lyzma: 1 };
+const CLIENT_SITES = { 'sonia-luxury-hair': 1, lyzma: 1 };
 const ASSET = /\.(?:css|js|mjs|webp|avif|png|jpe?g|gif|svg|ico|woff2?|ttf|otf|mp4|webm|json)(?:[?#].*)?$/i;
 async function storeModel(slug) {
   try {
