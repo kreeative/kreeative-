@@ -27,7 +27,7 @@
     d.setAttribute('aria-labelledby', 'fiche-t');
     d.innerHTML =
       '<form class="appel__form fiche__form" id="fiche-form" novalidate>' +
-        '<button class="appel__x" type="button" data-fiche-close aria-label="Fermer">×</button>' +
+        '<button class="appel__x" type="button" data-fiche-close aria-label="Fermer"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" aria-hidden=\"true\"><path d=\"M6 6l12 12M18 6L6 18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg></button>' +
         '<img class="fiche__logo" src="/fiche/jehre.webp" width="240" height="130" alt="Jehre">' +
         '<p class="fiche__k">Fiche gratuite</p>' +
         '<h2 class="appel__t fiche__t" id="fiche-t">Pourquoi vos ventes sur WhatsApp et Instagram ne décollent pas</h2>' +

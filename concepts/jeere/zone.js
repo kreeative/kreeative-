@@ -21,7 +21,7 @@
     if (!z || z.show === 'XOF') return [num(xof, 0), 'FCFA'];
     if (z.show === 'CAD') return [num(cad, cad % 1 ? 2 : 0), '$' + NB + 'CA'];
     var v = Math.round(cad * z.rate);
-    return ['≈' + NB + num(v, 0), z.show === 'USD' ? '$' + NB + 'US' : '€'];
+    return ['≈' + NB + num(v, 0), z.show === 'USD' ? '$' + NB + 'US' : z.show === 'MAD' ? 'DH' : '€'];
   }
   function draw() {
     var month = en() ? 'month' : 'mois';
@@ -44,16 +44,19 @@
         t.textContent = w[0] + NB + w[1];
       }
     });
+    // outside the franc CFA zones, the sentence « En FCFA, au mois. » becomes « Au mois. »
+    var lead = document.querySelector('[data-i18n="price.lead"]');
+    if (lead && z && z.show !== 'XOF') lead.textContent = lead.textContent.replace(/En FCFA, au mois\./, 'Au mois.').replace(/In FCFA, monthly\./, 'Monthly.');
     var note = document.querySelector('[data-zone-note]');
     if (note) {
-      var other = z && (z.show === 'USD' || z.show === 'EUR');
+      var other = z && (z.show === 'USD' || z.show === 'EUR' || z.show === 'MAD');
       note.hidden = !other;
       note.textContent = other ? (en() ? 'Approximate amounts: the exact price in your money shows at checkout.' : 'Montants approximatifs : le prix exact dans votre monnaie s’affiche au paiement.') : '';
     }
   }
   document.addEventListener('jehre-lang', draw);
   fetch('/api/geo', { credentials: 'omit' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-    if (!j || !/^(XOF|CAD|USD|EUR)$/.test(j.show)) return;
+    if (!j || !/^(XOF|CAD|USD|EUR|MAD)$/.test(j.show)) return;
     z = { show: j.show, rate: Number(j.rate) || 1 };
     if (z.show !== 'XOF') draw();
   }).catch(function () { /* the page keeps its FCFA prices */ });

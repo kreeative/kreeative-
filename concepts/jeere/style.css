@@ -1032,7 +1032,8 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 38px; 
 .appel__done p { margin: 0; color: #5A554C; }
 .appel__t { margin: 0 32px 4px 0; font-size: 22px; line-height: 1.2; font-weight: 600; }
 .appel__done .appel__t { margin: 0; }
-.appel__x { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #F3F1EC; font-size: 22px; line-height: 1; cursor: pointer; }
+.appel__x { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: #F3F1EC; color: #111111; line-height: 0; cursor: pointer; }
+.appel__x svg { display: block; }
 .appel__l { display: grid; gap: 6px; font-size: 14px; font-weight: 500; }
 .appel__l input, .appel__l textarea { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid rgba(0,0,0,.18); border-radius: 12px; font: inherit; font-size: 16px; font-weight: 400; background: #FFFFFF; color: #141414; }
 .appel__l textarea { resize: vertical; }

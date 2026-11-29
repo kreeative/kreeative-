@@ -50,7 +50,7 @@
         .then(function (r) { return r.json().catch(function () { return { ok: false }; }); }, function () { return { ok: false, code: 'offline', message: 'Pas de connexion internet.' }; });
     });
   }
-  var CUR = { XOF: ['FCFA', 1], CAD: ['$' + NB + 'CA', 100], USD: ['$' + NB + 'US', 100], EUR: ['€', 100] };
+  var CUR = { XOF: ['FCFA', 1], CAD: ['$' + NB + 'CA', 100], USD: ['$' + NB + 'US', 100], EUR: ['€', 100], MAD: ['DH', 100] };
   function money(n) {
     var c = CUR[(R.store && R.store.currency) || 'XOF'] || CUR.XOF, x = Math.round((Number(n) || 0) * c[1]) / c[1];
     var whole = Math.floor(Math.abs(x)), cents = Math.round((Math.abs(x) - whole) * 100);
