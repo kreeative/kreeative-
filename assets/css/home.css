@@ -108,7 +108,7 @@
   .about__image img { position: static; width: 100%; height: 100%; object-fit: cover; object-position: center 42%; transform: none; }
 }
 @media (max-width: 809.98px) {
-  .about__image img { position: absolute; width: 673px; height: auto; transform: translate(-50%, -50%); }
+  /* Phones: keep the tablet fill so the whole face shows, not a close-up */
   .about__content { padding: 0 0 32px 0; }
   .about__skills { padding-bottom: 0; }
   .pill-row { flex-direction: column; }
