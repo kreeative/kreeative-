@@ -13,7 +13,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { Icon, Logo, type IconName } from '@/components/ui/Icon';
 import { signOut } from '@/lib/account';
 import { modelBySlug, isBooking } from '@/lib/models';
-import { storeName, storeUrl } from '@/lib/stores';
+import { storeIcon, storeName, storeUrl } from '@/lib/stores';
 import { useAdmin } from './AdminContext';
 import { TISHE } from '@/lib/tishe';
 import styles from './AdminShell.module.css';
@@ -73,6 +73,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pickId = tishe.on ? 'ext:tishe' : store?.id ?? '';
   const viewUrl = tishe.on ? TISHE.site : store ? storeUrl(store, model) : '';
   const shownName = tishe.on ? TISHE.name : store ? storeName(store) : '';
+  const shownIcon = tishe.on ? TISHE.icon : store ? storeIcon(store) : '';
+  const [iconBroken, setIconBroken] = useState('');
   const path = usePathname();
   // the free month asks for her card first (the plans page stays open, to choose another plan)
   // only a store taken offline waits for the card; during the free month the dashboard is hers, without asking
@@ -168,7 +170,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <header className={styles.topbar}>
           {store || tishe.on ? (
             <label className={styles.topStore}>
-              <span className={styles.topMark} aria-hidden="true">{shownName.slice(0, 1).toUpperCase()}</span>
+              {shownIcon && iconBroken !== shownIcon
+                ? <img className={styles.topIcon} src={shownIcon} alt="" aria-hidden="true" onError={() => setIconBroken(shownIcon)} />
+                : <span className={styles.topMark} aria-hidden="true">{shownName.slice(0, 1).toUpperCase()}</span>}
               <span className={styles.topName}>{shownName}</span>
               {picks.length > 1 ? <Icon name="down" size={14} /> : null}
               <select aria-label="Boutique" value={pickId} onChange={(e) => selectStore(e.target.value)} disabled={picks.length < 2}>
