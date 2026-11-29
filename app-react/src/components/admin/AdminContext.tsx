@@ -82,8 +82,12 @@ export function AdminProvider({ children, fallback }: { children: ReactNode; fal
     const tk = /[#&]tishe=([A-Za-z0-9._-]+)/.exec(h);
     if (/[#&]boutique=tishe\b/.test(h) || tk) { tisheEnter(); try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch { /* the hash stays */ } }
     if (tk) await tisheRedeem(tk[1]!, user.id).catch((e: Error) => setRedeemError(e.message));
+    const allowed = await tisheAllowed(user.id).catch(() => false);
+    // a partner of The Ivory Sukundu without a store of her own sees the store she manages, on any device and in
+    // Atlas's mirror (a new tab, which does not remember her last choice)
+    if (allowed && !list.length && !tisheOn()) tisheEnter();
     setExt(tisheOn());
-    setTisheOk(await tisheAllowed(user.id).catch(() => false));
+    setTisheOk(allowed);
     setAccount(acc);
     setStores(list);
     setModels(owned);
