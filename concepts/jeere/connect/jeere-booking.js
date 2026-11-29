@@ -78,7 +78,7 @@
         function () { clearTimeout(t); return { ok: false, code: 'offline', message: 'Pas de connexion. Vérifiez votre réseau et réessayez.' }; });
   }
 
-  var CUR = { XOF: ['FCFA', 1], CAD: ['$' + NB + 'CA', 100], USD: ['$' + NB + 'US', 100], EUR: ['€', 100] };
+  var CUR = { XOF: ['FCFA', 1], CAD: ['$' + NB + 'CA', 100], USD: ['$' + NB + 'US', 100], EUR: ['€', 100], MAD: ['DH', 100] };
   function cur() { var c = S.cfg && S.cfg.store && S.cfg.store.currency; return CUR[c] ? c : 'XOF'; }
   function money(n) {
     var c = CUR[cur()], x = Math.round((Number(n) || 0) * c[1]) / c[1];

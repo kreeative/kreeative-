@@ -42,7 +42,7 @@ const int = (v: unknown, min: number, max: number, d = 0) => { const n = Math.ro
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 // The store's currency (fiche: store.currency). Amounts are saved in the currency's smallest unit, as Stripe counts
 // them: whole FCFA, cents of a dollar or a euro (orders.total 2499 in CAD = 24,99 $ CA).
-const CURRENCIES: Record<string, { short: string; minor: number }> = { XOF: { short: 'FCFA', minor: 1 }, CAD: { short: '$ CA', minor: 100 }, USD: { short: '$ US', minor: 100 }, EUR: { short: '€', minor: 100 } };
+const CURRENCIES: Record<string, { short: string; minor: number }> = { XOF: { short: 'FCFA', minor: 1 }, CAD: { short: '$ CA', minor: 100 }, USD: { short: '$ US', minor: 100 }, EUR: { short: '€', minor: 100 }, MAD: { short: 'DH', minor: 100 } };
 const currencyOf = (fiche: unknown) => {
   const st = isObj(fiche) && isObj((fiche as Obj).store) ? (fiche as Obj).store as Obj : {};
   const c = typeof st.currency === 'string' ? st.currency.toUpperCase() : '';
