@@ -123,6 +123,14 @@ export const storeName = (s: Store): string => (typeof s.fiche?.store?.name === 
  *  own address; else <name>.store.jehre.com (the model's site with her store in it). The old simple store at
  *  jehre.com/b/<name> is never given out: that address now sends to <name>.store.jehre.com. */
 export const storeUrl = (s: Store, _model = ''): string => (s.custom_domain && s.domain_status === 'verified' ? `https://${s.custom_domain}` : CLIENT_SITES[s.slug]?.url ?? `https://${s.slug}.store.jehre.com`);
+/** The store's little picture (the top bar): the icon of a site drawn for her, else her logo; '' when she has none
+ *  (her initial shows instead). */
+export const storeIcon = (s: Store): string => {
+  const own = CLIENT_SITES[s.slug]?.icon;
+  if (own) return own;
+  const logo = typeof (s.fiche?.store as Record<string, unknown> | undefined)?.logo === 'string' ? String((s.fiche!.store as Record<string, unknown>).logo) : '';
+  return /^https:\/\/\S+$/.test(logo) || /^data:image\//.test(logo) ? logo : '';
+};
 export const productsOf = (s: Store): Product[] => (Array.isArray(s.fiche?.products) ? s.fiche.products : []);
 
 export type SaveResult = { ok: true; store: Store } | { ok: false; conflict: boolean };

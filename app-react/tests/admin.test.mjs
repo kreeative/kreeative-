@@ -2849,6 +2849,8 @@ await test('a partner of The Ivory Sukundu without a store of her own opens on i
   await page.goto(`${BASE}/admin/`);
   await page.getByRole('heading', { name: 'The Ivory Sukundu', level: 1 }).waitFor();
   await page.screenshot({ path: `${SHOTS}196-partenaire-tishe-direct.png` });
+  // the top bar shows the store's own icon, not a letter
+  assert.match(await page.locator('header img').first().getAttribute('src'), /theivorysukundu\.com\/apple-touch-icon/);
   // the three figures level on a phone (« Panier moy. »), the bars from light to dark blue
   await page.getByRole('button', { name: '6 derniers mois' }).click();
   await page.waitForTimeout(300);

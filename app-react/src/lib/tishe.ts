@@ -15,6 +15,7 @@ export const TISHE = {
   url: 'theivorysukundu.com',
   site: 'https://www.theivorysukundu.com',
   thumb: 'https://jehre.com/studio/sites/thumbs/live--the-ivory-sukundu.webp',
+  icon: 'https://www.theivorysukundu.com/apple-touch-icon.png?v=3',
   owner: 'hello@theivorysukundu.com',
 };
 const API = 'https://www.theivorysukundu.com/api/admin';
