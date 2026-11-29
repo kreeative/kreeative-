@@ -60,7 +60,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID = /^[a-z0-9_-]{1,24}$/;
 const DAY = 86400000;
 
-const CURRENCIES: Record<string, { short: string; minor: number }> = { XOF: { short: 'FCFA', minor: 1 }, CAD: { short: '$ CA', minor: 100 }, USD: { short: '$ US', minor: 100 }, EUR: { short: '€', minor: 100 } };
+const CURRENCIES: Record<string, { short: string; minor: number }> = { XOF: { short: 'FCFA', minor: 1 }, CAD: { short: '$ CA', minor: 100 }, USD: { short: '$ US', minor: 100 }, EUR: { short: '€', minor: 100 }, MAD: { short: 'DH', minor: 100 } };
 const currencyOf = (fiche: unknown) => {
   const st = isObj(fiche) && isObj((fiche as Obj).store) ? (fiche as Obj).store as Obj : {};
   const c = typeof st.currency === 'string' ? st.currency.toUpperCase() : '';

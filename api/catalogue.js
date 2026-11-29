@@ -9,7 +9,7 @@
 const SB_URL = process.env.JEERE_SB_URL || 'https://aezchxfvzfoqlvzchqyk.supabase.co';
 const SB_KEY = process.env.JEERE_SB_KEY || 'sb_publishable_w0gqMepSQZn-DWRboBOR1w_rh6-jg_w';
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
-const CUR = { XOF: 'XOF', CAD: 'CAD', USD: 'USD', EUR: 'EUR' };
+const CUR = { XOF: 'XOF', CAD: 'CAD', USD: 'USD', EUR: 'EUR', MAD: 'MAD' };
 
 const cell = (v) => { const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return /[",]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 
