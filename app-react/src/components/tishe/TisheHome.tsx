@@ -33,6 +33,14 @@ function buckets(key: string, all: { at: Date }[]): Bucket[] {
   return out;
 }
 
+/** A sales bar's blue: light for the weakest period, dark for the best (in between, in proportion). */
+function barBlue(sum: number, low: number, max: number): string {
+  const t = max > low ? (sum - low) / (max - low) : 1;
+  const light = [191, 219, 254], dark = [29, 78, 216];   // #BFDBFE → #1D4ED8
+  const c = light.map((v, k) => Math.round(v + (dark[k]! - v) * Math.max(0, Math.min(1, t))));
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+}
+
 export function TishePill({ status }: { status: TisheOrderRow['status'] }) {
   const t = TISHE_STATUS[status] ?? [status, 'muted'];
   return <span className={styles.pill} data-tone={t[1]}>{t[0]}</span>;
@@ -77,6 +85,8 @@ function Home() {
   bk.forEach((b) => { const xs = all.filter((x) => x.at >= b.from && x.at < b.to); b.sum = xs.reduce((n, x) => n + x.amount, 0); b.n = xs.length; });
   const tot = bk.reduce((n, b) => n + b.sum, 0), cnt = bk.reduce((n, b) => n + b.n, 0);
   const max = bk.reduce((m, b) => Math.max(m, b.sum), 0) || 1, many = bk.length > 14;
+  // the smallest month that sold: the lightest blue; the best one: the darkest
+  const low = Math.min(...bk.filter((b) => b.sum > 0).map((b) => b.sum), max);
   const s = o.setup ?? {};
   async function setup() {
     setFixing('busy');
@@ -103,12 +113,12 @@ function Home() {
           <div className={styles.sum}>
             <div><span className={styles.kLabel}><Icon name="wallet" size={16} />Ventes</span><span className={styles.sumV}>{dollars(tot)}</span></div>
             <div><span className={styles.kLabel}><Icon name="receipt" size={16} />Commandes</span><span className={styles.sumV}>{cnt}</span></div>
-            <div><span className={styles.kLabel}><Icon name="bag" size={16} />Panier moyen</span><span className={styles.sumV}>{dollars(cnt ? tot / cnt : 0)}</span></div>
+            <div><span className={styles.kLabel}><Icon name="bag" size={16} />Panier<span className={styles.wide}>moyen</span><span className={styles.narrow}>moy.</span></span><span className={styles.sumV}>{dollars(cnt ? tot / cnt : 0)}</span></div>
           </div>
           <div className={styles.chart} role="img" aria-label={`Ventes par ${many ? 'jour' : 'mois'}`}>
             <div className={styles.plot}>
               {bk.map((b, i) => { const tip = `${b.long} · ${dollars(b.sum)} · ${plural(b.n, 'commande', 'commandes')}`; return (
-                <span key={i} className={styles.col} tabIndex={0} title={tip} aria-label={tip}><span className={styles.bar} style={{ height: `${b.sum ? Math.max(3, Math.round((b.sum / max) * 100)) : 0}%` }} /></span>
+                <span key={i} className={styles.col} tabIndex={0} title={tip} aria-label={tip}><span className={styles.bar} style={{ height: `${b.sum ? Math.max(3, Math.round((b.sum / max) * 100)) : 0}%`, background: barBlue(b.sum, low, max) }} /></span>
               ); })}
             </div>
             <div className={styles.axis}>{bk.map((b, i) => <span key={i}>{!many || i === 0 || (i + 1) % 5 === 0 || i === bk.length - 1 ? b.label : ''}</span>)}</div>
