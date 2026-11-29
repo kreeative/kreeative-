@@ -111,7 +111,7 @@ await test('sign-up: code, store name, « Compte créé »; the profile and the 
   assert.equal(w.profile.first_name, 'Kady'); assert.equal(w.profile.phone, '+2250707123456');
   assert.equal(w.password, 'Karite#2026', 'the password chosen at sign-up is given to her account once her e-mail is confirmed');
   await page.getByLabel('Nom de la boutique').fill('Boutique Test');
-  assert.match(await page.locator('main').innerText(), /jehre\.com\/b\/boutique-test/);
+  assert.match(await page.locator('main').innerText(), /boutique-test\.store\.jehre\.com/);
   await page.screenshot({ path: `${SHOTS}04-boutique.png`, fullPage: true });
   await page.getByRole('button', { name: 'Créer mon compte' }).click();
   await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Compte créé');
