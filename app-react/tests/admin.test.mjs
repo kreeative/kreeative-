@@ -2841,6 +2841,15 @@ await test('The Ivory Sukundu in the new dashboard: in the switcher for the foun
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('a partner of The Ivory Sukundu without a store of her own opens on it at once (a new device, Atlas’s mirror)', async () => {
+  const w = world({ stores: [], orders: [], extStores: ['tishe'], tishe: { orders: [] } });
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/`);
+  await page.getByRole('heading', { name: 'The Ivory Sukundu', level: 1 }).waitFor();
+  await page.screenshot({ path: `${SHOTS}196-partenaire-tishe-direct.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('The Ivory Sukundu, its other pages: Produits (order, a product with its options and prices), Codes promo, Bandeau et soldes, Livraison, Clientes, Paramètres', async () => {
   const w = world({ founder: true, tishe: { orders: [] } });
   const { page, ctx, errors } = await open(browser, DESK, w);
