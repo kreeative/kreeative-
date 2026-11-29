@@ -336,7 +336,7 @@ export function AuthFlow() {
               <Field label="Nom de la boutique" name="store" autoComplete="organization" autoCapitalize="words" maxLength={40} value={storeName} onChange={(e) => { setStoreName(e.target.value); clearError('store'); }} error={errors.store} />
               <div className={styles.addr}>
                 <span>Votre adresse gratuite</span>
-                <b>jehre.com/b/{slug}</b>
+                <b>{slug}.store.jehre.com</b>
               </div>
               {failure && <Notice tone="error">{failure.text}</Notice>}
               <Button type="submit" variant="rainbow" block busy={busy}>Créer mon compte</Button>

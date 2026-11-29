@@ -75,7 +75,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const shownName = tishe.on ? TISHE.name : store ? storeName(store) : '';
   const path = usePathname();
   // the free month asks for her card first (the plans page stays open, to choose another plan)
-  const gate = !tishe.on && !/^\/admin\/abonnement\/?$/.test(path) ? cardNeed(store) : null;
+  // only a store taken offline waits for the card; during the free month the dashboard is hers, without asking
+  // (the plans page says it quietly)
+  const gate = !tishe.on && !/^\/admin\/abonnement\/?$/.test(path) && cardNeed(store) === 'offline' ? 'offline' : null;
   const [menu, setMenu] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const me = useRef<HTMLDivElement>(null);

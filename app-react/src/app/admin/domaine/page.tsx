@@ -42,7 +42,7 @@ export default function DomainPage() {
   const owner = store.role === 'owner';
   const domain = store.custom_domain ?? '';
   const status = DOMAIN_STATUS[store.domain_status ?? ''] ?? null;
-  const free = model ? `${store.slug}.store.jehre.com` : `jehre.com/b/${store.slug}`;
+  const free = `${store.slug}.store.jehre.com`;
   // the DNS lines are shown until the domain answers; once active there is nothing left to do
   const shown = domain && store.domain_status !== 'verified' ? records ?? dnsRecords(domain) : null;
   const run = async <T,>(key: string, f: () => Promise<{ ok: true } & T | { ok: false; message: string }>): Promise<T | null> => {

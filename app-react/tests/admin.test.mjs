@@ -3118,27 +3118,22 @@ await test('atlas: the mail of @jehre.com is read here and answered from contact
   await o2.ctx.close();
 });
 
-await test('the free month asks for her card first (nothing charged before its end); without one at the end, the store is offline', async () => {
+await test('the free month leaves her dashboard free (the plans page says it quietly); without a card at the end, the store is offline', async () => {
   const until = new Date(Date.now() + 20 * 864e5).toISOString();
   const w = world(); Object.assign(w.stores[0], { plan: 'essentiel', plan_until: until, plan_promo: 'essai' });
   w.zone = { pay: 'cad', show: 'CAD', rate: 1 };
   const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/admin/`);
-  await page.getByRole('heading', { name: 'Ajoute ta carte' }).waitFor();
-  await page.getByText(/Rien n’est prélevé avant\./).waitFor();
-  await page.getByText(/9\s\$\sCA par mois/).waitFor();
+  await page.locator('h1').first().waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(await page.getByRole('heading', { name: 'Ajoute ta carte' }).count(), 0, 'no card screen during the free month');
   await noOverflow(page);
-  await page.screenshot({ path: `${SHOTS}193-carte-mois-offert.png` });
-  // the other pages wait too; the plans page stays open
+  await page.screenshot({ path: `${SHOTS}193-mois-offert-sans-ecran-carte.png` });
   await page.goto(`${BASE}/admin/produits/`);
-  await page.getByRole('heading', { name: 'Ajoute ta carte' }).waitFor();
+  await page.locator('h1').first().waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Ajoute ta carte' }).count(), 0);
   await page.goto(`${BASE}/admin/abonnement/`);
   await page.getByText(/rien n’est prélevé avant le/).waitFor();
-  await page.goto(`${BASE}/admin/`);
-  await page.getByRole('button', { name: 'Ajouter ma carte' }).click();
-  await page.waitForTimeout(400);
-  const sub = w.calls.find((c) => c.path === '/functions/v1/billing' && c.body.action === 'subscribe');
-  assert.equal(sub.body.plan, 'essentiel'); assert.equal(sub.body.currency, 'cad'); assert.match(sub.body.returnUrl, /\/admin\/abonnement\/$/);
   assert.deepEqual(errors, []); await ctx.close();
   // the month ended without a card: offline, and the same card brings it back
   const w2 = world(); Object.assign(w2.stores[0], { plan: 'gratuit', plan_until: null, plan_promo: 'essai-coupe', published: false });
