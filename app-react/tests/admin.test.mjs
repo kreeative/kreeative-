@@ -3052,6 +3052,14 @@ await test('prices in her money: in Canada $ CA and charged in CAD; in the Unite
   await noOverflow(o2.page);
   await o2.page.screenshot({ path: `${SHOTS}192-zone-usd-abonnement.png` });
   assert.deepEqual(o2.errors, []); await o2.ctx.close();
+  // Morocco: about the same in dirhams, charged in $ CA (Stripe shows the dirhams at checkout)
+  const w3 = world({ zone: { pay: 'cad', show: 'MAD', rate: 7.25 } });
+  const o3 = await open(browser, PHONE, w3);
+  await o3.page.goto(`${BASE}/admin/abonnement/`);
+  await o3.page.getByText('≈ 138 DH').first().waitFor();
+  await o3.page.getByText(/Montants approximatifs/).waitFor();
+  await o3.page.screenshot({ path: `${SHOTS}192-zone-mad-abonnement.png` });
+  assert.deepEqual(o3.errors, []); await o3.ctx.close();
 });
 
 await test('in the franc CFA zones, nothing changes: FCFA prices, charged in FCFA', async () => {

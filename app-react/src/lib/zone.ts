@@ -9,14 +9,14 @@ import { money } from './format';
      money at checkout and she pays the conversion. On the page: $ CA in Canada and elsewhere, « ≈ » in $ US or €
      in the United States and the euro zone.
    The server (`billing`) has its own copy of every price and charges from it. */
-export type Show = 'XOF' | 'CAD' | 'USD' | 'EUR';
+export type Show = 'XOF' | 'CAD' | 'USD' | 'EUR' | 'MAD';
 export interface Zone { pay: 'xof' | 'cad'; show: Show; rate: number }
 export const XOF_ZONE: Zone = { pay: 'xof', show: 'XOF', rate: 1 };
 const KEY = 'jehre-zone';
 
 let known: Zone | null = null;
 let asking: Promise<Zone> | null = null;
-const valid = (z: Partial<Zone> | null): z is Zone => !!z && (z.pay === 'xof' || z.pay === 'cad') && ['XOF', 'CAD', 'USD', 'EUR'].includes(String(z.show)) && Number(z.rate) > 0;
+const valid = (z: Partial<Zone> | null): z is Zone => !!z && (z.pay === 'xof' || z.pay === 'cad') && ['XOF', 'CAD', 'USD', 'EUR', 'MAD'].includes(String(z.show)) && Number(z.rate) > 0;
 
 /** Her zone: asked once per tab (kept for the session), the franc CFA until it is known or if it can't be read. */
 export function loadZone(): Promise<Zone> {
@@ -52,4 +52,4 @@ export function zprice(z: Zone, xof: number, cad: number): string {
 /** The amount she signs for or is charged: FCFA in her zone, else the Canadian dollars Stripe charges. */
 export const chargedPrice = (z: Zone, xof: number, cad: number): string => (z.pay === 'xof' ? money(xof, 'XOF') : money(cad, 'CAD').replace(/,00(?= )/, ''));
 /** Said under prices that are only about right. */
-export const approxNote = (z: Zone): string => (z.show === 'USD' || z.show === 'EUR' ? 'Montants approximatifs : le prix exact dans votre monnaie s’affiche au paiement.' : '');
+export const approxNote = (z: Zone): string => (z.show === 'USD' || z.show === 'EUR' || z.show === 'MAD' ? 'Montants approximatifs : le prix exact dans votre monnaie s’affiche au paiement.' : '');

@@ -1,8 +1,8 @@
 const NB = ' ';
 
-const SYMBOL: Record<string, string> = { XOF: 'FCFA', EUR: '€', USD: '$', CAD: '$ CA' };
+const SYMBOL: Record<string, string> = { XOF: 'FCFA', EUR: '€', USD: '$', CAD: '$ CA', MAD: 'DH' };
 /** Currencies whose amounts are stored in cents (the franc CFA has no cents). */
-const CENTS = new Set(['EUR', 'USD', 'CAD']);
+const CENTS = new Set(['EUR', 'USD', 'CAD', 'MAD']);
 
 /** 18000, 'XOF' → « 18 000 FCFA » ; 2499, 'CAD' → « 24,99 $ CA » */
 export function money(amount: number, currency = 'XOF'): string {
