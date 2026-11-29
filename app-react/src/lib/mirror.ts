@@ -74,6 +74,8 @@ const READ_ACTIONS: Record<string, string[]> = {
   payments: ['status'],
   billing: ['status', 'whoami'],
 };
+// The Ivory Sukundu: what only reads (« jeere » opens her session with the store from her Jehre session)
+const TISHE_READ = new Set(['jeere', 'overview', 'order', 'store', 'customers', 'subscribers', 'legacyOrders']);
 const NEVER_FUNCTIONS = new Set(['atlas', 'push', 'handoff', 'appel', 'relances']);
 
 type Verdict = 'read' | 'write' | 'never';
@@ -129,6 +131,13 @@ export function installMirror(supabaseUrl: string): void {
   window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     let url: URL;
     try { url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, window.location.href); } catch { return real(input, init); }
+    // The Ivory Sukundu's own API (a partner's store): reading passes, anything that changes it waits for « Modifier »
+    if (url.host === 'www.theivorysukundu.com' && url.pathname.startsWith('/api/admin')) {
+      let action = '';
+      try { action = String((JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { action?: unknown }).action ?? ''); } catch { action = ''; }
+      if (TISHE_READ.has(action)) return real(input, init);
+      return mirrorInfo()?.edit ? real(input, init) : Promise.resolve(refuse(false));
+    }
     if (url.host !== host) return real(input, init);
     const method = String(init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const v = verdict(url, method, init?.body);

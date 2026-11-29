@@ -2940,11 +2940,13 @@ await test('atlas: the e-mail code comes first, then the overview', async () => 
   const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/atlas/`);
   await page.getByRole('button', { name: 'Recevoir le code' }).click();
+  for (let i = 0; i < 40 && !w.calls.some((c) => c.path === '/auth/v1/otp'); i++) await page.waitForTimeout(50);
   const otp = w.calls.find((c) => c.path === '/auth/v1/otp');
   assert.equal(otp.body.email, USER.email); assert.equal(otp.body.create_user, false);
   await page.screenshot({ path: `${SHOTS}180-atlas-code.png` });
   await page.locator('input[autocomplete="one-time-code"]').click();
   await page.keyboard.type('123456');
+  for (let i = 0; i < 40 && !w.calls.some((c) => c.path === '/auth/v1/verify'); i++) await page.waitForTimeout(50);
   assert.equal(w.calls.find((c) => c.path === '/auth/v1/verify').body.token, '123456');
   await page.getByRole('heading', { name: 'Vue d’ensemble' }).waitFor();
   await page.getByText('Formules payées').waitFor();
