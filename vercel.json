@@ -179,6 +179,19 @@
       }
     },
     {
+      "src": "^/creer(?:/|/index\\.html)?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "(jeere\\.kreeative\\.xyz|jehre\\.com|www\\.jehre\\.com)"
+        }
+      ],
+      "status": 308,
+      "headers": {
+        "Location": "/#modeles"
+      }
+    },
+    {
       "src": "^/(creer|admin|compte|abonnements|studio|b|mentions-legales|confidentialite)$",
       "has": [
         {
