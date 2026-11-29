@@ -223,6 +223,9 @@ function send(res, status, html, cache) {
  * the model's name and city become hers. Any failure: her simple store, as before. */
 const MODEL_ORIGIN = 'https://kreeative.xyz/concepts/';
 const MODEL_NAMES = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
+// the sites made to measure for a client (on the Kreeative site too, under the store's own name): her address shows
+// her site, never the old simple store
+const CLIENT_SITES = { 'sonia-luxury-hair': 1, 'joshua-cooker': 1, lyzma: 1 };
 const ASSET = /\.(?:css|js|mjs|webp|avif|png|jpe?g|gif|svg|ico|woff2?|ttf|otf|mp4|webm|json)(?:[?#].*)?$/i;
 async function storeModel(slug) {
   try {
@@ -237,6 +240,7 @@ async function storeModel(slug) {
 const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function textEsc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 async function modelPage(model, rest, row, cfg, canonical) {
+  const client = !!CLIENT_SITES[model];
   const clean = String(rest || '').replace(/^\/+/, '').replace(/\.\.+/g, '');
   if (clean && !/^[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?$/i.test(clean)) return null;
   const pageUrl = MODEL_ORIGIN + model + '/' + (clean && !clean.endsWith('/') ? clean + '/' : clean);
@@ -249,13 +253,14 @@ async function modelPage(model, rest, row, cfg, canonical) {
   html = html.replace(/\b(src|href|poster)=("|')([^"']+)\2/g, (all, a, q, v) => (/^(?:[a-z]+:|\/\/|#|data:)/i.test(v) || !ASSET.test(v) ? all : a + '=' + q + abs(v) + q));
   html = html.replace(/\bsrcset=("|')([^"']+)\1/g, (all, q, v) => 'srcset=' + q + v.split(',').map((part) => { const t = part.trim().split(/\s+/); return /^(?:[a-z]+:|\/\/|data:)/i.test(t[0]) ? part : [abs(t[0])].concat(t.slice(1)).join(' '); }).join(', ') + q);
   // every page of her site reads her store (the booking pages of a model do not carry the script)
-  if (!/jeere-connect\.js/.test(html)) html = html.replace('</head>', '<script src="https://jehre.com/connect/jeere-connect.js" data-store="' + row.slug + '" defer></script>\n</head>');
+  if (!client && !/jeere-connect\.js/.test(html)) html = html.replace('</head>', '<script src="https://jehre.com/connect/jeere-connect.js" data-store="' + row.slug + '" defer></script>\n</head>');
   // her store, not the model's
   html = html.replace(/data-store="[a-z0-9-]+"/g, 'data-store="' + row.slug + '"');
   // the demo band and the demo words
   html = html.replace(/<p class="concept">[\s\S]*?<\/p>/g, '').replace(/<div class="concept-bar"[\s\S]*?<\/div>/g, '');
   html = html.replace(/\s*(?:—|-)\s*(?:boutique|site) de démonstration\.?/gi, '').replace(/<p class="avis__note-exemple">[\s\S]*?<\/p>/g, '');
   html = html.replace(/,? ?(?:studio|boutique|site) de démonstration ?:?/gi, ' :').replace(/ : :/g, ' :');
+  html = html.replace(/\s*(?:·|—|-|\|)\s*Concept de site par Kreeative/gi, '');
   // the address search engines keep: her own domain once verified, else her free address
   if (canonical && !/rel="canonical"/.test(html)) {
     const u = canonical + (clean ? '/' + clean.replace(/\/?$/, '/') : '/');
@@ -266,6 +271,7 @@ async function modelPage(model, rest, row, cfg, canonical) {
   // her shop's name; without one, her address (never the model's own name on her shop)
   const name = String((cfg.store && cfg.store.name) || (row.slug !== model ? row.slug : '') || '').trim().slice(0, 40);
   const city = String((cfg.store && cfg.store.city) || '').split(',')[0].trim().slice(0, 40);
+  if (client) return html;   // a site made for her already carries her name and her city
   if (name) {
     // « MICHOU » and « Michou » (the header logo); never the lower-case form, which is in the model's addresses
     const n = MODEL_NAMES[model], t = n.charAt(0) + n.slice(1).toLowerCase();
@@ -299,11 +305,21 @@ async function handler(req, res) {
   // her own address (not jehre.com/b/…, which keeps the cart and the payment): the model she bought
   // (a product or a page of her site too: the model's own product page, her product in it; the old engine answers
   // only when the model has no such page, and for the cart and the payment, which stay on Jehre's engine)
-  if (!onJeere && !got.row.preview && !/^\/?(?:panier|paiement|confirmation)(?:\/|$)/.test(rest)) {
+  if (!got.row.preview && !/^\/?(?:panier|paiement|confirmation)(?:\/|$)/.test(rest)) {
     // the model bought by her account; the founder's own model stores (their address IS the model's name: seve,
-    // soyeuse…) carry their model without a purchase, exactly as the editor shows them
-    const model = (await storeModel(got.row.slug)) || (MODEL_NAMES[got.row.slug] ? got.row.slug : null);
-    if (model) {
+    // soyeuse…) carry their model without a purchase, exactly as the editor shows them; a client's own site
+    const model = (await storeModel(got.row.slug)) || (MODEL_NAMES[got.row.slug] || CLIENT_SITES[got.row.slug] ? got.row.slug : null);
+    // jehre.com/b/<slug> (the old simple store): her own address, which shows her site; the cart and the payment stay here
+    if (model && onJeere) {
+      const own = got.row.custom_domain && got.row.domain_status === 'verified' ? got.row.custom_domain : got.row.slug + '.store.jehre.com';
+      const clean = String(rest || '').replace(/^\/+/, '');
+      res.statusCode = 308;
+      res.setHeader('Location', 'https://' + own + '/' + (/^[a-z0-9\/-]*$/i.test(clean) ? clean : ''));
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300');
+      res.end();
+      return;
+    }
+    if (model && !onJeere) {
       let page = null;
       try {
         const own = got.row.custom_domain && got.row.domain_status === 'verified' ? got.row.custom_domain : '';

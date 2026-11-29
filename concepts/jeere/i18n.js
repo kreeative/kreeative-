@@ -39,7 +39,7 @@ window.JEERE_EN = {
   'hero.phonePh': 'Your WhatsApp number',
   'hero.go': 'Continue',
   'hero.err': 'Enter your full WhatsApp number.',
-  'hero.try': 'or try the editor',
+  'hero.try': 'or see the templates',
   'hero.next': 'One more step: your first name.',
   'hero.canvasAlt': 'Preview of the Jehre editor: a shea butter store whose colours change with one tap, a text toolbar with the Jehre assistant, a product card at 6,500 FCFA and a Wave payment received.',
   'hero.toolAi': 'Jehre assistant',

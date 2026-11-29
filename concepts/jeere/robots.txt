@@ -3,7 +3,9 @@ Allow: /
 Disallow: /admin/
 Disallow: /compte/
 Disallow: /creer/
+Allow: /creer/img/
 Disallow: /studio/
+Allow: /studio/sites/thumbs/
 Disallow: /pitch/
 
 Sitemap: https://jehre.com/sitemap.xml

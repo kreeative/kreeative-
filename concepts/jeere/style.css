@@ -1089,3 +1089,14 @@ a:not([class]) { font-weight: 600; }
 .hero__phone--c:hover, .hero__phone--c:active { transform: translateY(-5px) scale(1.04); }
 @media (prefers-reduced-motion: reduce) { .hero__phone { transform: none !important; transition: none; } }
 @media (max-width: 999px) { .hero__visual--phones { width: 100%; max-width: 560px; margin: 0 auto; } }
+
+/* the free guide window (fiche.js): the « appel » dialog, with the guide's first page on top */
+.fiche .fiche__form { gap: 12px; padding-top: 20px; }
+.fiche__logo { display: block; width: auto; height: 52px; margin: 2px 0 4px; }
+.fiche__k { margin: 4px 0 -6px; color: #5E5E5E; font-size: 13px; font-weight: 500; }
+.fiche .fiche__t { margin: 0; font-size: 20px; line-height: 1.25; }
+.fiche__p { margin: 0; color: #5E5E5E; font-size: 15px; }
+.fiche__note { margin: -4px 0 0; color: #8A8A8A; font-size: 12.5px; text-align: center; }
+.fiche__hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.fiche .appel__done { gap: 12px; }
+.fiche .appel__x { z-index: 1; background: rgba(255, 255, 255, .9); box-shadow: 0 0 0 1px rgba(17, 17, 17, .08); }

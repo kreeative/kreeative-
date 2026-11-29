@@ -2,4 +2,12 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://jehre.com/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
   <url><loc>https://jehre.com/a-propos/</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://jehre.com/modeles/seve/</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://jehre.com/modeles/soyeuse/</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://jehre.com/modeles/michou/</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://jehre.com/modeles/anse/</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://jehre.com/modeles/regard/</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://jehre.com/modeles/vernie/</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://jehre.com/modeles/minuit/</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://jehre.com/modeles/guillemot/</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
 </urlset>
