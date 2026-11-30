@@ -520,10 +520,10 @@ await test('models: the seven designer models and the GUILLEMOT premium site, wi
     buttons: [...li.querySelectorAll('button, a:not(:has(img))')].map((x) => x.textContent),
   })));
   assert.deepEqual(seen.map((c) => [c.name, c.kind, c.price, c.was]), [
-    ['SÈVE', 'Soins et cosmétiques', '25 000 FCFA', '50 000 FCFA'], ['SOYEUSE', 'Perruques et tissages', '25 000 FCFA', '50 000 FCFA'],
-    ['MICHOU', 'Streetwear', '50 000 FCFA', '100 000 FCFA'], ['ANSE', 'Maroquinerie', '300 000 FCFA', ''],
-    ['REGARD', 'Cils et sourcils · rendez-vous', '25 000 FCFA', '50 000 FCFA'], ['VERNIE', 'Ongles · rendez-vous', '25 000 FCFA', '50 000 FCFA'],
-    ['MINUIT', 'Cils et ongles · rendez-vous', '25 000 FCFA', '50 000 FCFA'], ['GUILLEMOT', 'Restaurant gastronomique', '300 000 FCFA', '']]);
+    ['SÈVE', 'Soins et cosmétiques', '50 000 FCFA', ''], ['SOYEUSE', 'Perruques et tissages', '50 000 FCFA', ''],
+    ['MICHOU', 'Streetwear', '100 000 FCFA', ''], ['ANSE', 'Maroquinerie', '300 000 FCFA', ''],
+    ['REGARD', 'Cils et sourcils · rendez-vous', '50 000 FCFA', ''], ['VERNIE', 'Ongles · rendez-vous', '50 000 FCFA', ''],
+    ['MINUIT', 'Cils et ongles · rendez-vous', '50 000 FCFA', ''], ['GUILLEMOT', 'Restaurant gastronomique', '300 000 FCFA', '']]);
   assert.match(await cards.nth(3).innerText(), /À partir de\s+300\s000\sFCFA/);
   assert.deepEqual(seen[7].demo.slice(0, 2), ['https://jehre.com/modeles/guillemot/|null', 'mailto:bonjour@jehre.com?subject=Mod%C3%A8le%20GUILLEMOT|null']);
   for (const [i, slug] of ['seve', 'soyeuse', 'michou', 'anse', 'regard', 'vernie', 'minuit'].entries()) {
@@ -545,7 +545,7 @@ await test('models: the seven designer models and the GUILLEMOT premium site, wi
   const sheet = page.getByRole('dialog');
   await sheet.getByText('Comment voulez-vous l’installer ?').waitFor();
   const opts = (await sheet.getByRole('radiogroup').innerText()).replace(/\s/g, ' ');
-  for (const t of ['Je remplis moi-même', '50 000 FCFA', 'Jehre installe tout pour moi', 'À partir de 150 000 FCFA', 'Un site 100 % sur mesure', 'À partir de 300 000 FCFA']) assert.ok(opts.includes(t), t);
+  for (const t of ['Je remplis moi-même', '100 000 FCFA', 'Jehre installe tout pour moi', 'À partir de 200 000 FCFA', 'Un site 100 % sur mesure', 'À partir de 300 000 FCFA']) assert.ok(opts.includes(t), t);
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}41-modele-choisir.png` });
   // she fills it herself: the card payment is asked from the server, for this model and this store
@@ -2563,7 +2563,7 @@ await test('installation by the team: a complete form, read to the end, accepted
   await page.getByLabel('Ce que vous vendez').fill('Streetwear : t-shirts et casquettes');
   await page.getByLabel('Nombre de produits à mettre en ligne').fill('14');
   assert.match((await page.locator('main').innerText()).replace(/\s/g, ' '), /Installation · 14 produits 120 000 FCFA/);
-  assert.match((await page.locator('main').innerText()).replace(/\s/g, ' '), /Total, payé une seule fois 170 000 FCFA/);
+  assert.match((await page.locator('main').innerText()).replace(/\s/g, ' '), /Total, payé une seule fois 220 000 FCFA/);
   const terms = page.getByLabel('Formulaire à lire');
   assert.match(await terms.innerText(), /plus 4 produits à 5\s000\sFCFA/);
   assert.match(await terms.innerText(), /2 séries de corrections/);
@@ -2580,7 +2580,7 @@ await test('installation by the team: a complete form, read to the end, accepted
   assert.equal(await page.getByText('Signez dans le cadre.').count(), 0, 'signed');
   await page.evaluate(() => { window.getSelection()?.removeAllRanges(); window.scrollTo(0, 0); });
   await page.screenshot({ path: `${SHOTS}134-formulaire-installation.png`, fullPage: true });
-  await page.getByRole('button', { name: 'Signer et payer 170 000 FCFA' }).click();
+  await page.getByRole('button', { name: 'Signer et payer 220 000 FCFA' }).click();
   await page.getByText('Paiement simulé : rien n’est prélevé.').waitFor();
   const row = w.installs[0];
   assert.equal(row.model, 'michou'); assert.equal(row.products_count, 14); assert.equal(row.install_price, 120000);
@@ -3052,8 +3052,9 @@ await test('prices in her money: in Canada $ CA and charged in CAD; in the Unite
   const sub = w.calls.find((c) => c.path === '/functions/v1/billing' && c.body.action === 'subscribe');
   assert.equal(sub.body.currency, 'cad');
   await page.goto(`${BASE}/admin/modeles/`);
-  await page.getByText('59,99 $ CA').first().waitFor();
   await page.getByText('119,99 $ CA').first().waitFor();
+  await page.getByText('239,99 $ CA').first().waitFor();
+  assert.equal(await page.getByText('59,99 $ CA').count(), 0);
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}191-zone-cad-modeles.png` });
   assert.deepEqual(errors, []); await ctx.close();
@@ -3095,14 +3096,14 @@ await test('atlas: a model paid by Interac is written by hand and opens for her'
   await page.getByRole('button', { name: /fanta@exemple\.com/ }).click();
   await page.getByRole('button', { name: 'Enregistrer un paiement Interac' }).click();
   await page.getByLabel('Ce qu’elle a payé').selectOption('SOYEUSE');
-  assert.equal(await page.getByLabel('Montant reçu ($ CA)').inputValue(), '59,99');
+  assert.equal(await page.getByLabel('Montant reçu ($ CA)').inputValue(), '119,99');
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}186-atlas-interac.png` });
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Enregistrer le paiement' }).click();
   await page.getByText('Paiement Interac enregistré : SOYEUSE est ouvert pour fanta@exemple.com.').waitFor();
-  assert.deepEqual(w.atlas.interac[0], { action: 'interac', userId: 'u2', model: 'soyeuse', amount: 59.99, storeId: 's2' });
-  await page.getByText(/soyeuse \(59,99\s\$\sCA par Interac/).waitFor();
+  assert.deepEqual(w.atlas.interac[0], { action: 'interac', userId: 'u2', model: 'soyeuse', amount: 119.99, storeId: 's2' });
+  await page.getByText(/soyeuse \(119,99\s\$\sCA par Interac/).waitFor();
   assert.deepEqual(errors, []); await ctx.close();
   const o2 = await open(browser, DESK, atlasWorld('support'));
   await o2.page.goto(`${BASE}/atlas/`);
