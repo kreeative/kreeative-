@@ -41,8 +41,22 @@ export interface Agenda { appointments: Appointment[]; pending: Appointment[]; b
 export interface Addon { id: string; name: string; duration: number; price: number; active: boolean }
 export interface Staff { id: string; name: string; role: string; photo: string; active: boolean; hours: DayHours[] | null }
 export interface SpecialDay { date: string; open: boolean; from: string; to: string }
-/** The cities offered for the store's clock, as in the current dashboard. */
-export const ZONES: [string, string][] = [['Africa/Abidjan', 'Abidjan, Dakar, Bamako (GMT)'], ['Africa/Lagos', 'Cotonou, Lagos, Douala'], ['Europe/Paris', 'Paris, Bruxelles'], ['Europe/London', 'Londres'], ['America/Toronto', 'Montréal, Toronto'], ['America/New_York', 'New York'], ['America/Chicago', 'Chicago, Houston'], ['America/Los_Angeles', 'Los Angeles']];
+/** The cities offered for the store's clock: francophone Africa first (by time zone, west to east), then Europe
+ *  and the Americas of the diaspora. Any other zone a store already has stays shown as it is. */
+export const ZONES: [string, string][] = [
+  ['Africa/Abidjan', 'Abidjan, Dakar, Bamako, Lomé, Ouagadougou'], ['Africa/Conakry', 'Conakry (Guinée)'],
+  ['Africa/Nouakchott', 'Nouakchott (Mauritanie)'], ['Africa/Casablanca', 'Casablanca, Rabat (Maroc)'],
+  ['Africa/Porto-Novo', 'Cotonou, Porto-Novo (Bénin)'], ['Africa/Niamey', 'Niamey (Niger)'], ['Africa/Lagos', 'Lagos, Abuja (Nigeria)'],
+  ['Africa/Douala', 'Douala, Yaoundé (Cameroun)'], ['Africa/Libreville', 'Libreville (Gabon)'], ['Africa/Malabo', 'Malabo (Guinée équatoriale)'],
+  ['Africa/Brazzaville', 'Brazzaville, Pointe-Noire (Congo)'], ['Africa/Kinshasa', 'Kinshasa (RD Congo)'], ['Africa/Lubumbashi', 'Lubumbashi, Goma (RD Congo)'],
+  ['Africa/Bangui', 'Bangui (Centrafrique)'], ['Africa/Ndjamena', 'N’Djamena (Tchad)'], ['Africa/Algiers', 'Alger (Algérie)'], ['Africa/Tunis', 'Tunis (Tunisie)'],
+  ['Africa/Kigali', 'Kigali (Rwanda)'], ['Africa/Bujumbura', 'Bujumbura (Burundi)'], ['Africa/Djibouti', 'Djibouti'],
+  ['Indian/Antananarivo', 'Antananarivo (Madagascar)'], ['Indian/Comoro', 'Moroni (Comores)'], ['Indian/Mauritius', 'Port-Louis (Maurice)'], ['Indian/Reunion', 'Saint-Denis (La Réunion)'],
+  ['Europe/Paris', 'Paris, Bruxelles, Genève'], ['Europe/London', 'Londres'],
+  ['America/Toronto', 'Montréal, Toronto, Ottawa'], ['America/Halifax', 'Halifax, Moncton'], ['America/New_York', 'New York, Washington'],
+  ['America/Chicago', 'Chicago, Houston'], ['America/Los_Angeles', 'Los Angeles, Vancouver'],
+  ['America/Port-au-Prince', 'Port-au-Prince (Haïti)'], ['America/Martinique', 'Martinique, Guadeloupe']
+];
 
 export type Reply<T> = ({ ok: true } & T) | { ok: false; message: string };
 

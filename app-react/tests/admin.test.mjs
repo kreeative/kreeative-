@@ -1635,7 +1635,12 @@ await test('booking hours and rules: hours, a break, special days, the team, the
   await page.getByRole('checkbox', { name: 'Wave' }).check();
   await page.getByLabel('Réserver jusqu’à').selectOption('Une date précise (j’ouvre mon agenda)');
   await page.getByLabel('Réservations ouvertes jusqu’au').fill('2027-01-31');
-  await page.getByLabel('Fuseau horaire').selectOption('Paris, Bruxelles');
+  const zones = await page.getByLabel('Fuseau horaire').locator('option').allTextContents();
+  for (const z of ['Brazzaville, Pointe-Noire (Congo)', 'Casablanca, Rabat (Maroc)', 'Kinshasa (RD Congo)', 'Douala, Yaoundé (Cameroun)', 'Conakry (Guinée)', 'Montréal, Toronto, Ottawa']) assert.ok(zones.includes(z), z);
+  await page.getByLabel('Fuseau horaire').selectOption('Brazzaville, Pointe-Noire (Congo)');
+  await page.getByLabel('Fuseau horaire').scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}rdv-fuseau-brazzaville.png` });
+  await page.getByLabel('Fuseau horaire').selectOption('Paris, Bruxelles, Genève');
   const sp = page.getByRole('region', { name: 'Jours particuliers' });
   assert.equal(await sp.getByRole('button', { name: 'Ajouter ce jour' }).isDisabled(), true);
   await sp.getByLabel('Date').fill('2026-12-25'); await sp.getByRole('checkbox', { name: 'Ouvert ce jour-là' }).uncheck();
