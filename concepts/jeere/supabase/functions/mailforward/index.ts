@@ -22,6 +22,7 @@ const READ_KEY = Deno.env.get('RESEND_FULL_KEY') || RESEND_KEY;
 const FORWARD_TO = Deno.env.get('MAIL_FORWARD_TO') || 'jehre.inc@gmail.com';
 const DOMAIN = 'jehre.com';
 const FALLBACK_FROM = 'bonjour@' + DOMAIN;
+const BLOCKED = [/^newsletter@service\.tiktok\.com$/i];
 
 type Obj = Record<string, unknown>;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -61,6 +62,8 @@ Deno.serve(async (req: Request) => {
   const r = await resend('/emails/receiving/' + id);
   if (!r.ok) return json({ ok: false, code: 'read', status: r.status }, r.status === 404 ? 404 : 502);
   const mail = await r.json() as Obj;
+  // senders never passed on: TikTok's newsletters (« X posted… », « … started following you »), decided 29 Nov 2026
+  if (BLOCKED.some((re) => re.test(who(mail.from).email))) return json({ ok: true, skipped: 'blocked' });
   const all = (Array.isArray(mail.to) ? mail.to : []).map((t) => who(t).email).filter(Boolean);
   let to = all.filter((e) => e.endsWith('@' + DOMAIN));
   let dest = FORWARD_TO;

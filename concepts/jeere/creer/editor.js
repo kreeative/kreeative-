@@ -4286,7 +4286,7 @@
     { slug: 'minuit', name: 'MINUIT', kind: 'Cils et ongles · rendez-vous', desc: 'Noir et champagne, tarifs, conditions, offre du mois.' },
   ];
   // what a designer model costs, once, on top of the monthly plan (shown on the cards; the same on the home page)
-  const MODEL_PRICE = `25${NB}000${NB}FCFA`, MODEL_PRICE_WAS = `50${NB}000${NB}FCFA`;   // launch offer: half price
+  const MODEL_PRICE = `50${NB}000${NB}FCFA`;
   function buildTemplateCards() {
     S.startBuilt = true;
     const box = els.tpls;
@@ -4302,7 +4302,7 @@
           el('p', { class: 'b-tcard__desc', text: m.desc }),
           // a model with its own price (ANSE: no launch discount, set up with her) or the launch offer
           m.price ? el('p', { class: 'b-tcard__price' }, el('b', { text: m.price }), m.was ? el('s', { 'aria-label': `au lieu de ${m.was}`, text: ` ${m.was}` }) : null, m.was ? el('em', { class: 'b-tcard__promo', text: `−50${NB}%` }) : null, el('span', { text: m.note || ' payé une seule fois' }))
-            : el('p', { class: 'b-tcard__price' }, el('b', { text: MODEL_PRICE }), el('s', { 'aria-label': `au lieu de ${MODEL_PRICE_WAS}`, text: ` ${MODEL_PRICE_WAS}` }), el('em', { class: 'b-tcard__promo', text: `−50${NB}%` }), el('span', { text: ' payé une seule fois' })),
+            : el('p', { class: 'b-tcard__price' }, el('b', { text: MODEL_PRICE }), el('span', { text: ' payé une seule fois' })),
           el('a', { class: 'b-btn b-btn--ghost b-btn--sm b-tcard__btn', href: `../admin/#modele=${m.slug}`, 'aria-label': `Choisir le modèle ${m.name}` },
             el('span', { class: 'b-lbl-long', text: 'Choisir ce modèle' }), el('span', { class: 'b-lbl-short', text: 'Choisir' }), icon('i-arrow')),
           el('a', { class: 'b-tcard__demo', href: demo, target: '_blank', rel: 'noopener', text: 'Voir la démo' }))));
