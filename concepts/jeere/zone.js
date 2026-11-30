@@ -6,10 +6,10 @@
   'use strict';
   var NB = ' ';
   var PLAN = { essentiel: [3500, 9], croissance: [7500, 19], pro: [15000, 39], business: [30000, 75], entreprise: [60000, 149] };
-  // [FCFA, $ CA, FCFA before, $ CA before]
+  // [FCFA, $ CA, FCFA before, $ CA before] (the two « before » prices only during an offer, shown struck through)
   var MODEL = {
-    seve: [25000, 59.99, 50000, 119.99], soyeuse: [25000, 59.99, 50000, 119.99], michou: [50000, 119.99, 100000, 239.99], anse: [300000, 729.99], guillemot: [300000, 729.99],
-    regard: [25000, 59.99, 50000, 119.99], vernie: [25000, 59.99, 50000, 119.99], minuit: [25000, 59.99, 50000, 119.99]
+    seve: [50000, 119.99], soyeuse: [50000, 119.99], michou: [100000, 239.99], anse: [300000, 729.99], guillemot: [300000, 729.99],
+    regard: [50000, 119.99], vernie: [50000, 119.99], minuit: [50000, 119.99]
   };
   var z = null;
   function en() { return /^en/i.test(document.documentElement.getAttribute('lang') || ''); }
