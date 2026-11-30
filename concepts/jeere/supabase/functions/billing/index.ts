@@ -65,8 +65,8 @@ const DAY = 86400000;
 const INSTALL_BASE = 100000, INSTALL_PRODUCTS = 10, INSTALL_EXTRA = 5000;
 const installFor = (n: number) => INSTALL_BASE + Math.max(0, Math.round(Number(n) || 0) - INSTALL_PRODUCTS) * INSTALL_EXTRA;
 const MODELS: Record<string, { name: string; price: number; installIncluded?: boolean }> = {
-  seve: { name: 'SÈVE', price: 25000 }, soyeuse: { name: 'SOYEUSE', price: 25000 }, michou: { name: 'MICHOU', price: 50000 },
-  anse: { name: 'ANSE', price: 300000, installIncluded: true }, regard: { name: 'REGARD', price: 25000 }, vernie: { name: 'VERNIE', price: 25000 }, minuit: { name: 'MINUIT', price: 25000 },
+  seve: { name: 'SÈVE', price: 50000 }, soyeuse: { name: 'SOYEUSE', price: 50000 }, michou: { name: 'MICHOU', price: 100000 },
+  anse: { name: 'ANSE', price: 300000, installIncluded: true }, regard: { name: 'REGARD', price: 50000 }, vernie: { name: 'VERNIE', price: 50000 }, minuit: { name: 'MINUIT', price: 50000 },
   // a booking site (REGARD, VERNIE, MINUIT) sells products with this option, bought for ONE store
   'option-produits': { name: 'Option vente de produits', price: 25000 }
 };
@@ -75,7 +75,7 @@ const RDV = ['regard', 'vernie', 'minuit'];
 // conversion on her side), with Stripe's Adaptive Pricing: the buyer sees and pays in her own money and pays the
 // conversion. Cents. Decided 25 Nov 2026: plans 9 / 19 / 39 / 75 / 149 $ CA; one-time prices in ,99.
 const CAD_PLAN: Record<string, number> = { essentiel: 900, croissance: 1900, pro: 3900, business: 7500, entreprise: 14900 };
-const CAD_MODEL: Record<string, number> = { seve: 5999, soyeuse: 5999, michou: 11999, anse: 72999, regard: 5999, vernie: 5999, minuit: 5999, 'option-produits': 5999 };
+const CAD_MODEL: Record<string, number> = { seve: 11999, soyeuse: 11999, michou: 23999, anse: 72999, regard: 11999, vernie: 11999, minuit: 11999, 'option-produits': 5999 };
 const CAD_INSTALL = 24999, CAD_INSTALL_EXTRA = 1199, USD_CAD = 1.40;
 const installCad = (n: number) => CAD_INSTALL + Math.max(0, Math.round(Number(n) || 0) - INSTALL_PRODUCTS) * CAD_INSTALL_EXTRA;
 // a domain: the Vercel price in dollars, with the same margin, in Canadian dollars ending in ,99
