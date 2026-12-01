@@ -27,6 +27,8 @@ export interface MobileEditorProps {
   goPage: (p: string) => void;
   canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void;
   busy: boolean; dirty: boolean; save: (publish: boolean) => void;
+  /** changes not online yet (a draft saved or not); a draft of the site online kept in Jehre, and how to drop it */
+  pending: boolean; hasDraft: boolean; onDropDraft: () => void;
   /** leaves the editor: asks first when changes are not saved */
   onLeave: (href: string) => void;
   site: string;
@@ -189,6 +191,7 @@ export function MobileEditor(p: MobileEditorProps) {
       <a className={styles.linkRow} href="/admin/branding/"><Icon name="brush" size={18} /><span>Logo, couleurs et boutons de la marque</span><Icon name="chevron" size={14} /></a>
       <a className={styles.linkRow} href="/admin/modeles/"><Icon name="template" size={18} /><span>Changer de modèle</span><Icon name="chevron" size={14} /></a>
       <button type="button" className={styles.linkRow} onClick={() => { setTool(''); p.onHelp(); }}><Icon name="info" size={18} /><span>Revoir la visite de l’éditeur</span></button>
+      {p.hasDraft ? <button type="button" className={styles.linkRow} onClick={() => { setTool(''); p.onDropDraft(); }}><Icon name="trash" size={18} /><span>Annuler le brouillon</span></button> : null}
     </> };
   } else if (tool === 'add') {
     const hiddenSecs = sections.filter((s) => sectionHidden(draft, s)), hiddenBits = hiddenItems(draft, map);
@@ -306,18 +309,17 @@ export function MobileEditor(p: MobileEditorProps) {
   const what = item ? (item.kind === 'm' ? 'Bandeau défilant' : item.kind === 'i' ? 'Photo' : item.kind === 'p' ? 'Produit' : item.kind === 's' ? 'Prestations' : isButton ? 'Bouton' : item.role) : section ? section.name : '';
   return (
     <div className={styles.editor} ref={root}>
-      <header className={styles.top} data-draft={p.published ? undefined : ''}>
+      <header className={styles.top} data-draft="">
         <div className={styles.side}>
           <a className={styles.icon} href="/admin/" aria-label="Retour au tableau de bord" onClick={(e) => { e.preventDefault(); p.onLeave('/admin/'); }}><Icon name="back" size={20} /></a>
           <button type="button" className={styles.icon} disabled={!p.canUndo} onClick={p.undo} aria-label="Annuler"><Icon name="undo" size={20} /></button>
           <button type="button" className={`${styles.icon} ${styles.redo}`} disabled={!p.canRedo} onClick={p.redo} aria-label="Rétablir" data-tour="history"><Icon name="redo" size={20} /></button>
-          {p.published ? <button type="button" className={styles.icon} onClick={p.onHelp} aria-label="Revoir la visite de l’éditeur"><Icon name="info" size={20} /></button> : null}
         </div>
         <div className={styles.side}>
           {p.pages.length > 1 ? <Menu label="Page" options={p.pages.map((x) => ({ value: x.path, label: x.name }))} value={p.path} onChange={p.goPage} /> : <span className={styles.onePage}>{pageName}</span>}
-          {/* a store still in draft: saved without going online */}
-          {p.published ? null : <Button className={styles.publish} variant="secondary" disabled={!p.dirty || p.busy} onClick={() => p.save(false)}>Enregistrer</Button>}
-          <span data-tour="publish" style={{ display: 'inline-flex' }}><Button className={styles.publish} busy={p.busy} disabled={p.published && !p.dirty} onClick={() => p.save(true)}>Publier</Button></span>
+          {/* saved without going online: a store not online yet, or the draft of a site online (her clients see no change) */}
+          <Button className={styles.publish} variant="secondary" disabled={!p.dirty || p.busy} onClick={() => p.save(false)}>Enregistrer</Button>
+          <span data-tour="publish" style={{ display: 'inline-flex' }}><Button className={styles.publish} busy={p.busy} disabled={p.published && !p.pending} onClick={() => p.save(true)}>Publier</Button></span>
         </div>
       </header>
 

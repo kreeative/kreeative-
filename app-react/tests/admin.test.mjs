@@ -214,6 +214,14 @@ async function open(browser, viewport, world, { logged = true } = {}) {
         return json(route, 200, [s]);
       }
     }
+    // the draft of a site online: one row per store, her team only (world.drafts: store id → row)
+    if (p === '/rest/v1/store_drafts') {
+      const d = (world.drafts ??= {}), id = /store_id=eq\.([^&]+)/.exec(url.search)?.[1] ?? body.store_id;
+      if (world.draftDown) return json(route, 503, { message: 'unavailable' });
+      if (method === 'GET') return json(route, 200, d[id] ? [d[id]] : []);
+      if (method === 'POST') { d[body.store_id] = { ...body, updated_at: new Date().toISOString() }; return json(route, 201, [d[body.store_id]]); }
+      if (method === 'DELETE') { delete d[id]; return json(route, 204); }
+    }
     if (p === '/rest/v1/orders') {
       if (method === 'HEAD') { const n = world.monthOrders ?? world.orders.length; return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*', 'content-range': n ? `0-${n - 1}/${n}` : '*/0' }, body: '' }); }
       if (method === 'GET') return json(route, 200, world.orders);
@@ -653,7 +661,7 @@ await test('editor: a bar, the sections, HER model in the middle, the inspector;
   assert.equal(await page.getByRole('button', { name: 'Annuler' }).isDisabled(), true);
   const save = page.getByRole('button', { name: 'Publier' });
   assert.equal(await save.isDisabled(), true, 'nothing to publish yet');
-  assert.equal(await page.getByRole('button', { name: 'Enregistrer' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Enregistrer' }).isDisabled(), true, 'nothing to keep in a draft yet');
   const left = page.getByRole('complementary', { name: 'Sections de la page' });
   await left.getByRole('list').first().waitFor({ timeout: 60000 });            // the model's page described itself
   assert.equal(Math.round((await left.boundingBox()).width), 260);
@@ -1358,7 +1366,7 @@ await test('from payment to a live site: the model bought is in the account at o
   assert.equal(await page.getByRole('link', { name: 'Voir mon site' }).getAttribute('href'), 'https://boutique-test.store.jehre.com');
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${SHOTS}54-editeur-publie.png` });
-  assert.equal(await page.getByRole('button', { name: 'Enregistrer' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Enregistrer' }).isDisabled(), true, 'online: nothing to keep in a draft');
   assert.equal(await page.getByRole('button', { name: 'Publier' }).isDisabled(), true);
   assert.deepEqual(errors, []); await ctx.close();
 });
@@ -1538,6 +1546,89 @@ await test('editor on a phone, the fixes: a text emptied stays empty while she t
 });
 
 const many = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Produit ${i + 1}`, price: 1000 * (i + 1), category: 'Corps', description: '', badge: '', image: null, photo: null }));
+
+await test('the draft of a site online: « Enregistrer » keeps it in Jehre (her clients see no change), it opens again on another device, « Publier » puts it online with the products changed meanwhile, « Annuler le brouillon » erases it', async () => {
+  const w = withModel(world(), 'michou'), id = w.stores[0].id;
+  const banner = async (page) => { const left = page.getByRole('complementary', { name: 'Sections de la page' }); await left.getByRole('list').first().waitFor({ timeout: 60000 }); await left.getByRole('button', { name: 'Grande bannière', exact: true }).click(); return page.getByRole('complementary', { name: 'Contenu : Grande bannière' }).getByRole('textbox').first(); };
+  let { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/editeur/`);
+  const site = () => page.frameLocator('iframe[title="Votre site"]');
+  let field = await banner(page);
+  const published = await field.inputValue();
+  const keep = page.getByRole('button', { name: 'Enregistrer' }), pub = page.getByRole('button', { name: 'Publier' });
+  assert.equal(await keep.isDisabled(), true);
+  await field.fill('Brouillon Test');
+  await site().getByText('Brouillon Test').first().waitFor({ timeout: 15000 });
+  await keep.click();
+  await page.getByRole('status').filter({ hasText: 'Brouillon enregistré. Pas encore en ligne.' }).waitFor();
+  assert.equal(w.calls.some((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH'), false, 'the site her clients see is not touched');
+  assert.ok(JSON.stringify(w.drafts[id].fiche).includes('Brouillon Test'), 'the draft is kept in Jehre');
+  assert.equal(await keep.isDisabled(), true, 'saved'); assert.equal(await pub.isDisabled(), false, 'still to publish');
+  await page.getByRole('button', { name: 'Annuler le brouillon' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Page : Accueil' }).isVisible(), true, 'the page menu keeps its place in the bar');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${SHOTS}210-brouillon-enregistre.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+
+  // meanwhile, in the dashboard: a product renamed (the site online changes)
+  w.stores[0].fiche = { ...w.stores[0].fiche, products: w.stores[0].fiche.products.map((x, i) => (i ? x : { ...x, name: 'Nom changé ailleurs' })) };
+  w.stores[0].updated_at = new Date().toISOString();
+  // another device: her draft opens, not the published site
+  ({ page, ctx, errors } = await open(browser, DESK, w));
+  await page.goto(`${BASE}/admin/editeur/`);
+  await page.getByRole('status').filter({ hasText: 'Votre brouillon est rouvert' }).waitFor({ timeout: 30000 });
+  field = await banner(page);
+  assert.equal(await field.inputValue(), 'Brouillon Test');
+  await site().getByText('Brouillon Test').first().waitFor({ timeout: 15000 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${SHOTS}211-brouillon-rouvert.png` });
+  // « Publier »: her draft goes online with the product renamed meanwhile; the draft is gone
+  await page.getByRole('button', { name: 'Publier' }).click();
+  await page.getByRole('status').filter({ hasText: 'Votre site est en ligne' }).waitFor();
+  const live = w.calls.filter((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH').pop().body.fiche;
+  assert.ok(JSON.stringify(live).includes('Brouillon Test'), 'her change is online');
+  assert.equal(live.products[0].name, 'Nom changé ailleurs', 'the product changed meanwhile is not undone');
+  await page.waitForFunction(() => true); await page.waitForTimeout(500);
+  assert.equal(w.drafts[id], undefined, 'the draft is removed once published');
+  assert.equal(await page.getByRole('button', { name: 'Annuler le brouillon' }).count(), 0);
+
+  // « Annuler le brouillon »: back to the site online, nothing written to it
+  field = page.getByRole('complementary', { name: 'Contenu : Grande bannière' }).getByRole('textbox').first();
+  await field.fill('À effacer');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByRole('status').filter({ hasText: 'Brouillon enregistré' }).waitFor();
+  const patches = w.calls.filter((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH').length;
+  await page.getByRole('button', { name: 'Annuler le brouillon' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Annuler le brouillon ?' });
+  await ask.waitFor();
+  await page.screenshot({ path: `${SHOTS}212-annuler-brouillon.png` });
+  await ask.getByRole('button', { name: 'Effacer le brouillon' }).click();
+  await ask.waitFor({ state: 'detached' });
+  assert.equal(await field.inputValue(), 'Brouillon Test', 'the text online comes back');
+  assert.equal(w.drafts[id], undefined);
+  assert.equal(w.calls.filter((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH').length, patches, 'the site online is not touched');
+  assert.equal(await page.getByRole('button', { name: 'Publier' }).isDisabled(), true, 'nothing left to publish');
+  assert.notEqual(published, 'Brouillon Test');
+  assert.deepEqual(errors, []); await ctx.close();
+
+  // on a phone: « Enregistrer » is there for a site online too; the draft is cancelled from « Thème »
+  w.drafts[id] = { store_id: id, fiche: { ...w.stores[0].fiche, store: { ...w.stores[0].fiche.store, name: 'Nom du brouillon' } }, base: w.stores[0].fiche, updated_at: new Date().toISOString() };
+  ({ page, ctx, errors } = await open(browser, PHONE, w));
+  await page.goto(`${BASE}/admin/editeur/`);
+  await page.getByRole('status').filter({ hasText: 'Votre brouillon est rouvert' }).waitFor({ timeout: 30000 });
+  await page.frameLocator('iframe[title="Votre site"]').locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  assert.equal(await page.getByRole('button', { name: 'Enregistrer' }).isVisible(), true);
+  assert.equal(await page.getByRole('button', { name: 'Publier' }).isDisabled(), false);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${SHOTS}213-brouillon-telephone.png` });
+  await page.getByRole('navigation', { name: /^Outils/ }).getByRole('button', { name: 'Thème', exact: true }).click();
+  await page.getByRole('button', { name: 'Annuler le brouillon' }).click();
+  await page.getByRole('alertdialog', { name: 'Annuler le brouillon ?' }).getByRole('button', { name: 'Effacer le brouillon' }).click();
+  await page.waitForTimeout(500);
+  assert.equal(w.drafts[id], undefined);
+  assert.equal(await page.getByRole('button', { name: 'Publier' }).isDisabled(), true);
+  assert.deepEqual(errors, []); await ctx.close();
+});
 
 await test('editor, her products: the catalogue shows ALL of them in her order; a case of the home page chosen apart; empty cases say so; « Aperçu » as her clients see it', async () => {
   const w = withModel(world(), 'seve'); w.stores[0].fiche.products = many(16);
@@ -2326,8 +2417,10 @@ await test('editor: leaving with changes not saved asks first — save and leave
   await page.getByRole('link', { name: 'Retour au tableau de bord' }).click();
   await ask.getByRole('button', { name: 'Enregistrer et quitter' }).click();
   await page.waitForURL(`${BASE}/admin/`);
-  const saved = w.calls.filter((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH').pop();
+  // her site is online: the change is kept in its draft, the site her clients see is not touched
+  const saved = w.calls.filter((c) => c.path === '/rest/v1/store_drafts' && c.method === 'POST').pop();
   assert.ok(saved && JSON.stringify(saved.body.fiche.store.site.x).includes('"bold"'), 'the change was saved before leaving');
+  assert.equal(w.calls.some((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH'), false, 'the site online is unchanged');
   assert.equal(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('jeere-editor-draft:'))), false, 'the safety copy is dropped once saved');
   // « Quitter sans enregistrer »: nothing is written
   await page.goto(`${BASE}/admin/editeur/`);
@@ -2459,7 +2552,7 @@ await test('a product card in the editor (SÈVE): which product of the catalogue
   const sheet = page.getByRole('dialog', { name: 'Modifier le produit' });
   assert.equal(await sheet.getByLabel('Nom du produit').inputValue(), 'Savon noir au karité');
   await page.screenshot({ path: `${SHOTS}103-produit-ouvert.png` });
-  assert.equal(Object.values(w.stores[0].fiche.store.slots ?? {}).includes('p2'), true, 'the card’s product was saved');
+  assert.equal(Object.values(w.drafts?.[w.stores[0].id]?.fiche.store.slots ?? {}).includes('p2'), true, 'the card’s product was saved (in the draft of her site online)');
   assert.deepEqual(errors, []); await ctx.close();
 });
 
