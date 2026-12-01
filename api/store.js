@@ -257,6 +257,11 @@ async function modelPage(model, rest, row, cfg, canonical) {
   if (!client && !/jeere-connect\.js/.test(html)) html = html.replace('</head>', '<script src="https://jehre.com/connect/jeere-connect.js" data-store="' + row.slug + '" defer></script>\n</head>');
   // her store, not the model's
   html = html.replace(/data-store="[a-z0-9-]+"/g, 'data-store="' + row.slug + '"');
+  // her published store comes with the page (the connector draws it at once), and the page waits hidden until her
+  // texts and photos are in it, so the model's own never show for a moment (at most 1,5 s, then shown anyway)
+  if (!client && row.fiche && typeof row.fiche === 'object') {
+    html = html.replace(/<head(\s[^>]*)?>/i, (h) => h + '\n<style>html.jeere-wait body{opacity:0}</style><script>document.documentElement.classList.add("jeere-wait");setTimeout(function(){document.documentElement.classList.remove("jeere-wait")},1500);window.__JEHRE_STORE__=' + jsonScript({ slug: row.slug, fiche: row.fiche }) + ';</script>');
+  }
   // the model's checkout script names the model's demo store (var SLUG = '<model>'): her orders must reach HER
   // store, so the script is read here and given her name (served inline as a data: script, still deferred)
   const ck = MODEL_ORIGIN + model + '/commande/commande.js';
