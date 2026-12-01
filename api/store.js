@@ -298,16 +298,9 @@ async function modelPage(model, rest, row, cfg, canonical) {
     [n, t].forEach((w) => { html = html.replace(new RegExp('(?<![\\p{L}/._-])' + escRe(w) + '(?![\\p{L}/._-])', 'gu'), textEsc(name)); });
   }
   if (city && city !== 'Abidjan') html = html.replace(/(?<![\p{L}-])Abidjan(?![\p{L}])/gu, textEsc(city));
-  if (row.slug !== model) {
-    // no city given: the model's city leaves her site (« Sur rendez-vous · Abidjan » → « Sur rendez-vous »)
-    if (!city) html = html.replace(/<span>\s*Abidjan\s*<\/span>/g, '').replace(/\s*(?:·|—|-|,)\s*Abidjan(?![\p{L}])/gu, '').replace(/\s+à Abidjan(?![\p{L}])/gu, '');
-    // the booking pages of a booking model say the model's trades (« Cils · Ongles · Sourcils »), which the editor does
-    // not reach: her « Phrase d'accroche » (Paramètres) takes their place, or the line goes
-    if (BOOKING_MODELS[model] && clean) {
-      const tag = String((cfg.store && cfg.store.tagline) || '').trim().slice(0, 80);
-      html = html.replace(/<p class="eyebrow">[^<]*<\/p>/, tag ? '<p class="eyebrow">' + textEsc(tag) + '</p>' : '');
-    }
-  }
+  // no city given: the model's city leaves the sentences of her site (« Sur rendez-vous · Abidjan » → « Sur rendez-vous »).
+  // Never an element taken out: her changes are numbered in page order, a missing element would move them all.
+  if (row.slug !== model && !city) html = html.replace(/(?<=[\p{L}.!?)»])\s*(?:·|—|,)\s*Abidjan(?![\p{L}])/gu, '').replace(/\s+à Abidjan(?![\p{L}])/gu, '');
   return html;
 }
 
