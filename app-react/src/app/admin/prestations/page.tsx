@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAdmin } from '@/components/admin/AdminContext';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button, ButtonLink } from '@/components/ui/Button';
+import { CategoryPicker } from '@/components/ui/CategoryPicker';
 import { Field, TextArea } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
@@ -14,9 +15,12 @@ import { plural, price } from '@/lib/format';
 import shared from '../admin.module.css';
 import styles from '../rendez-vous/rdv.module.css';
 
-interface Draft { id: string | null; name: string; category: string; duration: string; price: string; deposit: string; desc: string; active: boolean; from: boolean }
+interface Draft { id: string | null; name: string; category: string; duration: string; price: string; deposit: string; desc: string; active: boolean; from: boolean;
+  /** the options of this service (ids of her options), and the ones she creates here; newCat: she types a new category */
+  opts: string[]; fresh: { name: string; duration: number; price: number }[] }
+interface NewOpt { name: string; duration: string; price: string }
 interface Extra { index: number | null; name: string; duration: string; price: string; active: boolean; services: string[] }
-const draftOf = (s?: Service): Draft => ({ id: s?.id ?? null, name: s?.name ?? '', category: s?.category ?? '', duration: String(s?.duration ?? 60), price: s ? String(s.price) : '', deposit: s?.deposit === null || s?.deposit === undefined ? '' : String(s.deposit), desc: s?.desc ?? '', active: s?.active !== false, from: s?.from === true });
+const draftOf = (s?: Service, addons: Addon[] = []): Draft => ({ opts: addons.filter((a) => a.active && (!a.services?.length || (!!s && a.services.includes(s.id)))).map((a) => a.id), fresh: [], id: s?.id ?? null, name: s?.name ?? '', category: s?.category ?? '', duration: String(s?.duration ?? 60), price: s ? String(s.price) : '', deposit: s?.deposit === null || s?.deposit === undefined ? '' : String(s.deposit), desc: s?.desc ?? '', active: s?.active !== false, from: s?.from === true });
 const num = (v: string) => Number(v.replace(/\D/g, ''));
 
 /** Her services (a booking store's products): name, category, duration, price, deposit. Saved on the server with
@@ -31,6 +35,7 @@ export default function ServicesPage() {
   const [failed, setFailed] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [extra, setExtra] = useState<Extra | null>(null);
+  const [newOpt, setNewOpt] = useState<NewOpt | null>(null);
   const storeId = store?.id ?? '';
 
   const load = useCallback(async () => {
@@ -41,7 +46,7 @@ export default function ServicesPage() {
   useEffect(() => { setHome(null); void load(); }, [load]);
 
   const services = home?.settings.services ?? [];
-  const close = () => { setDraft(null); setErrors({}); setFailed(''); setConfirmDelete(false); };
+  const close = () => { setDraft(null); setErrors({}); setFailed(''); setConfirmDelete(false); setNewOpt(null); };
 
   const addons = home?.settings.addons ?? [];
   // « Pour : Ponytail, Lace » — the services an option goes with (none: every service)
@@ -66,11 +71,22 @@ export default function ServicesPage() {
     setErrors(err);
     if (Object.keys(err).length) return;
     const old = services.find((s) => s.id === draft.id);
+    const id = old?.id ?? `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
     const one: Service = {
-      id: old?.id ?? '', name: draft.name.trim(), category: draft.category.trim(), duration: d, price: num(draft.price), from: draft.from,
+      id, name: draft.name.trim(), category: draft.category.trim(), duration: d, price: num(draft.price), from: draft.from,
       deposit: draft.deposit.trim() === '' ? null : num(draft.deposit), desc: draft.desc.trim(), photo: old?.photo ?? '', active: draft.active, staff: old?.staff ?? [],
     };
-    if (await write(old ? services.map((s) => (s.id === old.id ? one : s)) : [...services, one])) close();
+    const nextServices = old ? services.map((s) => (s.id === old.id ? one : s)) : [...services, one];
+    // her options for this service: ticked → linked to it; unticked → not offered with it (an option « for every
+    // service » then lists the others); the ones she created here go with this service
+    const nextAddons = addons.map((a) => {
+      const was = a.active && (!a.services?.length || a.services.includes(id)), now = draft.opts.includes(a.id);
+      if (was === now) return a;
+      if (now) return { ...a, active: true, services: a.services?.length ? [...a.services, id] : a.active ? [] : [id] };
+      const rest = (a.services?.length ? a.services : nextServices.map((x) => x.id)).filter((x) => x !== id);
+      return rest.length ? { ...a, services: rest } : { ...a, active: false };
+    }).concat(draft.fresh.map((f) => ({ id: '', name: f.name, duration: f.duration, price: f.price, active: true, services: [id] })));
+    if (await write(nextServices, { addons: nextAddons })) close();
   }
   async function saveExtra(e: FormEvent) {
     e.preventDefault();
@@ -94,17 +110,17 @@ export default function ServicesPage() {
   return (
     <>
       <PageHead title="Prestations" sub={home ? plural(services.length, 'prestation', 'prestations') : undefined}
-        action={home ? <Button icon="plus" onClick={() => setDraft(draftOf())}>Ajouter une prestation</Button> : null} />
+        action={home ? <Button icon="plus" onClick={() => setDraft(draftOf(undefined, addons))}>Ajouter une prestation</Button> : null} />
       {error ? <Notice tone="error" action={<Button variant="secondary" onClick={() => void load()}>Réessayer</Button>}>{error}</Notice> : null}
       {!home && !error ? <CloudLoader /> : null}
 
       {home ? (services.length === 0
-        ? <Empty icon="tag" title="Aucune prestation pour l’instant" action={<Button icon="plus" onClick={() => setDraft(draftOf())}>Ajouter une prestation</Button>}>Ajoutez ce que vos clientes peuvent réserver : son nom, sa durée et son prix.</Empty>
+        ? <Empty icon="tag" title="Aucune prestation pour l’instant" action={<Button icon="plus" onClick={() => setDraft(draftOf(undefined, addons))}>Ajouter une prestation</Button>}>Ajoutez ce que vos clientes peuvent réserver : son nom, sa durée et son prix.</Empty>
         : <section className={shared.card} style={{ maxWidth: 1440 }}>
             <ul className={shared.rows}>
               {services.map((s) => (
                 <li key={s.id} className={s.active ? undefined : styles.off}>
-                  <button type="button" className={shared.row} onClick={() => setDraft(draftOf(s))} aria-label={`Modifier ${s.name}`}>
+                  <button type="button" className={shared.row} onClick={() => setDraft(draftOf(s, addons))} aria-label={`Modifier ${s.name}`}>
                     <span className={shared.rowMain}><b>{s.name}</b><small>{[s.category, durationLabel(s.duration), s.active ? '' : 'Masquée'].filter(Boolean).join(' · ')}</small></span>
                     <span className={styles.price}>{s.from ? 'Dès ' : ''}{price(s.price, home.currency)}</span>
                     <Icon name="chevron" size={16} />
@@ -173,13 +189,38 @@ export default function ServicesPage() {
         <Sheet title={draft.id ? 'Modifier la prestation' : 'Nouvelle prestation'} sub="Visible sur votre page de réservation dès l’enregistrement." onClose={close} expandable>
           <form className={shared.block} style={{ gap: 'var(--sp-4)' }} onSubmit={save} noValidate>
             <Field label="Nom de la prestation" maxLength={80} autoFocus placeholder="Pose de cils classique" value={draft.name} onChange={(e) => { setDraft({ ...draft, name: e.target.value }); setErrors(({ name: _gone, ...rest }) => rest); }} error={errors.name} />
-            <Field label="Catégorie" optional maxLength={40} placeholder="Cils" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} />
+            <CategoryPicker value={draft.category} categories={services.map((x) => x.category)} onChange={(v) => setDraft({ ...draft, category: v })} />
             <div className={styles.two}>
               <Field label="Durée (minutes)" inputMode="numeric" placeholder="60" value={draft.duration} onChange={(e) => { setDraft({ ...draft, duration: e.target.value }); setErrors(({ duration: _gone, ...rest }) => rest); }} error={errors.duration} />
               <Field label={`Prix (${home.currency === 'XOF' ? 'FCFA' : home.currency})`} inputMode="numeric" placeholder="15 000" value={draft.price} onChange={(e) => { setDraft({ ...draft, price: e.target.value }); setErrors(({ price: _gone, ...rest }) => rest); }} error={errors.price} />
             </div>
             <Field label="Acompte" optional inputMode="numeric" placeholder="5 000" value={draft.deposit} onChange={(e) => setDraft({ ...draft, deposit: e.target.value })} hint="Laissez vide pour suivre votre règle générale." />
             <TextArea label="Description" optional rows={3} maxLength={400} value={draft.desc} onChange={(e) => setDraft({ ...draft, desc: e.target.value })} />
+            <div className={styles.forWhich}>
+              <span className={styles.forTitle} id="svc-opts">Options de cette prestation</span>
+              <div className={styles.chips} role="group" aria-labelledby="svc-opts">
+                {addons.map((a) => {
+                  const on = draft.opts.includes(a.id);
+                  return <button key={a.id} type="button" aria-pressed={on} onClick={() => setDraft({ ...draft, opts: on ? draft.opts.filter((x) => x !== a.id) : [...draft.opts, a.id] })}>{a.name}</button>;
+                })}
+                {draft.fresh.map((f, i) => <button key={`f${i}`} type="button" aria-pressed onClick={() => setDraft({ ...draft, fresh: draft.fresh.filter((_, j) => j !== i) })} title="Retirer">{f.name}</button>)}
+                {newOpt ? null : <button type="button" aria-pressed={false} onClick={() => setNewOpt({ name: '', duration: '0', price: '' })}>+ Nouvelle option</button>}
+              </div>
+              {newOpt ? (
+                <div className={styles.newOpt} role="group" aria-label="Nouvelle option">
+                  <Field label="Nom de l’option" maxLength={80} autoFocus placeholder="Dépose" value={newOpt.name} onChange={(e) => setNewOpt({ ...newOpt, name: e.target.value })} />
+                  <div className={styles.two}>
+                    <Field label="Durée en plus (min)" inputMode="numeric" value={newOpt.duration} onChange={(e) => setNewOpt({ ...newOpt, duration: e.target.value })} />
+                    <Field label={`Prix (${home.currency === 'XOF' ? 'FCFA' : home.currency})`} inputMode="numeric" placeholder="2 000" value={newOpt.price} onChange={(e) => setNewOpt({ ...newOpt, price: e.target.value })} />
+                  </div>
+                  <div className={shared.sheetActions}>
+                    <Button variant="secondary" disabled={!newOpt.name.trim()} onClick={() => { setDraft({ ...draft, fresh: [...draft.fresh, { name: newOpt.name.trim(), duration: Math.min(240, num(newOpt.duration)), price: num(newOpt.price) }] }); setNewOpt(null); }}>Ajouter l’option</Button>
+                    <Button variant="quiet" onClick={() => setNewOpt(null)}>Annuler</Button>
+                  </div>
+                </div>
+              ) : null}
+              <small className={shared.muted}>{addons.length || draft.fresh.length ? 'La cliente verra seulement les options cochées.' : 'Ce que la cliente peut ajouter : une dépose, un soin…'}</small>
+            </div>
             <div className={styles.switchLine}>
               <span><b>Prix « à partir de »</b><small>Le prix final dépend de la cliente (longueur, volume…).</small></span>
               <button type="button" role="switch" aria-checked={draft.from} aria-label="Prix à partir de" className={shared.switch} onClick={() => setDraft({ ...draft, from: !draft.from })} />

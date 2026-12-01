@@ -333,7 +333,8 @@ await test('products: add, edit and delete write only the products; everything e
   assert.equal(await sheet.locator('[role="alert"]').count(), 2, 'a name and a price are asked');
   await sheet.getByLabel('Nom du produit').fill('Sérum éclat au baobab');
   await sheet.getByLabel('Prix (FCFA)').fill('9 500');
-  await sheet.getByLabel(/Catégorie/).fill('Visage');
+  await sheet.getByRole('group', { name: 'Catégorie' }).getByRole('button', { name: '+ Nouvelle' }).click();
+  await sheet.getByLabel('Nouvelle catégorie').fill('Visage');
   await sheet.getByRole('button', { name: 'Nouveau' }).click();
   await page.screenshot({ path: `${SHOTS}16-produit-nouveau.png` });
   await sheet.getByRole('button', { name: 'Ajouter le produit' }).click();
@@ -2045,7 +2046,9 @@ await test('services: add, edit and delete write only the services; her other bo
   await sheet.getByText('Donnez un nom à la prestation.').waitFor();
   assert.equal(w.calls.some((c) => c.path === '/functions/v1/bookings' && c.body.action === 'save'), false);
   await sheet.getByLabel('Nom de la prestation').fill('Pose gel');
-  await sheet.getByLabel('Catégorie').fill('Ongles');
+  // a category: buttons of hers, « Aucune », « + Nouvelle » (her first one is typed)
+  await sheet.getByRole('group', { name: 'Catégorie' }).getByRole('button', { name: '+ Nouvelle' }).click();
+  await sheet.getByLabel('Nouvelle catégorie').fill('Ongles');
   await sheet.getByLabel('Durée (minutes)').fill('75');
   await sheet.getByLabel('Prix (FCFA)').fill('12 000');
   await noOverflow(page);
@@ -2077,6 +2080,40 @@ await test('services: add, edit and delete write only the services; her other bo
   await sheet.getByRole('button', { name: 'Enregistrer' }).click();
   await page.getByRole('region', { name: 'Options' }).getByText('Pour : Pose gel').waitFor();
   assert.deepEqual(S().addons[0].services, [S().services[0].id]);
+  // from a service: its options to tick, and a new one created right there; its category among her buttons
+  await page.getByRole('button', { name: 'Ajouter une prestation' }).first().click();
+  await sheet.getByLabel('Nom de la prestation').fill('Ponytail');
+  const cats = sheet.getByRole('group', { name: 'Catégorie' });
+  assert.deepEqual(await cats.getByRole('button').allInnerTexts(), ['Ongles', 'Aucune', '+ Nouvelle'], 'her categories are buttons');
+  await cats.getByRole('button', { name: 'Ongles' }).click();
+  await sheet.getByLabel('Durée (minutes)').fill('90'); await sheet.getByLabel('Prix (FCFA)').fill('15000');
+  const mine = sheet.getByRole('group', { name: 'Options de cette prestation' });
+  assert.equal(await mine.getByRole('button', { name: 'Dépose' }).getAttribute('aria-pressed'), 'false', 'Dépose is for Pose gel only');
+  await mine.getByRole('button', { name: 'Dépose' }).click();
+  await mine.getByRole('button', { name: '+ Nouvelle option' }).click();
+  const fresh = sheet.getByRole('group', { name: 'Nouvelle option' });
+  await fresh.getByLabel('Nom de l’option').fill('Mèches en plus'); await fresh.getByLabel('Prix (FCFA)').fill('3000');
+  await fresh.getByRole('button', { name: 'Ajouter l’option' }).click();
+  await mine.getByRole('button', { name: 'Mèches en plus' }).waitFor();
+  await page.screenshot({ path: `${SHOTS}231-prestation-options-categories.png` });
+  await sheet.getByRole('button', { name: 'Ajouter la prestation' }).click();
+  await page.getByRole('button', { name: 'Modifier Ponytail' }).waitFor();
+  const pony = S().services.find((x) => x.name === 'Ponytail'), gel = S().services.find((x) => x.name === 'Pose gel');
+  assert.equal(pony.category, 'Ongles');
+  assert.deepEqual(S().addons.map((a) => [a.name, a.services]), [['Dépose', [gel.id, pony.id]], ['Mèches en plus', [pony.id]]]);
+  // unticked on Pose gel: Dépose stays for the ponytail only
+  await page.getByRole('button', { name: 'Modifier Pose gel' }).click();
+  await sheet.getByRole('group', { name: 'Options de cette prestation' }).getByRole('button', { name: 'Dépose' }).click();
+  await sheet.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+  assert.deepEqual(S().addons.find((a) => a.name === 'Dépose').services, [pony.id]);
+  await page.getByRole('button', { name: 'Modifier Ponytail' }).click();
+  await sheet.getByRole('button', { name: 'Supprimer cette prestation' }).click();
+  await sheet.getByRole('button', { name: 'Oui, supprimer' }).click();
+  await page.getByRole('button', { name: 'Modifier Ponytail' }).waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Modifier l’option Mèches en plus' }).click();
+  await sheet.getByRole('button', { name: 'Supprimer cette option' }).click();
+  await page.waitForFunction(() => !document.querySelector('main').innerText.includes('Mèches en plus'));
   await page.getByRole('button', { name: 'Modifier l’option Dépose' }).click();
   await sheet.getByRole('button', { name: 'Supprimer cette option' }).click();
   await page.waitForFunction(() => !document.querySelector('main').innerText.includes('Dépose'));

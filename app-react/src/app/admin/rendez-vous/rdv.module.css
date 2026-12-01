@@ -68,3 +68,4 @@
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--ink); font: var(--w-ui) var(--fs-sm)/1 var(--font); cursor: pointer; }
 .chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--white); }
+.newOpt { display: grid; gap: var(--sp-3); padding: var(--sp-3); border-radius: var(--r); background: var(--grey-1); }
