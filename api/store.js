@@ -222,6 +222,7 @@ function send(res, status, html, cache) {
  * its pictures and styles stay on the Kreeative site, its page links stay on her address. The demo band goes,
  * the model's name and city become hers. Any failure: her simple store, as before. */
 const MODEL_ORIGIN = 'https://kreeative.xyz/concepts/';
+const BOOKING_MODELS = { regard: 1, vernie: 1, minuit: 1 };
 const MODEL_NAMES = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
 // the sites made to measure for a client (on the Kreeative site too, under the store's own name): her address shows
 // her site, never the old simple store
@@ -256,6 +257,25 @@ async function modelPage(model, rest, row, cfg, canonical) {
   if (!client && !/jeere-connect\.js/.test(html)) html = html.replace('</head>', '<script src="https://jehre.com/connect/jeere-connect.js" data-store="' + row.slug + '" defer></script>\n</head>');
   // her store, not the model's
   html = html.replace(/data-store="[a-z0-9-]+"/g, 'data-store="' + row.slug + '"');
+  // her published store comes with the page (the connector draws it at once), and the page waits hidden until her
+  // texts and photos are in it, so the model's own never show for a moment (at most 1,5 s, then shown anyway)
+  if (!client && row.fiche && typeof row.fiche === 'object') {
+    html = html.replace(/<head(\s[^>]*)?>/i, (h) => h + '\n<style>html.jeere-wait body{opacity:0}</style><script>document.documentElement.classList.add("jeere-wait");setTimeout(function(){document.documentElement.classList.remove("jeere-wait")},1500);window.__JEHRE_STORE__=' + jsonScript({ slug: row.slug, fiche: row.fiche }) + ';</script>');
+  }
+  // the model's checkout script names the model's demo store (var SLUG = '<model>'): her orders must reach HER
+  // store, so the script is read here and given her name (served inline as a data: script, still deferred)
+  const ck = MODEL_ORIGIN + model + '/commande/commande.js';
+  if (!client && html.includes(ck)) {
+    try {
+      const j = await fetch(ck, { signal: AbortSignal.timeout(3000) });
+      let js = j.ok ? await j.text() : '';
+      const named = new RegExp("var SLUG = '" + escRe(model) + "';");
+      if (named.test(js)) {
+        js = js.replace(named, "var SLUG = '" + row.slug + "';").replace(new RegExp("'" + escRe(model) + ":derniere-commande'", 'g'), "'" + row.slug + ":derniere-commande'");
+        html = html.split('src="' + ck + '"').join('src="data:text/javascript;base64,' + Buffer.from(js, 'utf8').toString('base64') + '"');
+      }
+    } catch (e) { /* the page keeps the model's script */ }
+  }
   // the demo band and the demo words
   html = html.replace(/<p class="concept">[\s\S]*?<\/p>/g, '').replace(/<div class="concept-bar"[\s\S]*?<\/div>/g, '');
   html = html.replace(/\s*(?:—|-)\s*(?:boutique|site) de démonstration\.?/gi, '').replace(/<p class="avis__note-exemple">[\s\S]*?<\/p>/g, '');
@@ -278,6 +298,9 @@ async function modelPage(model, rest, row, cfg, canonical) {
     [n, t].forEach((w) => { html = html.replace(new RegExp('(?<![\\p{L}/._-])' + escRe(w) + '(?![\\p{L}/._-])', 'gu'), textEsc(name)); });
   }
   if (city && city !== 'Abidjan') html = html.replace(/(?<![\p{L}-])Abidjan(?![\p{L}])/gu, textEsc(city));
+  // no city given: the model's city leaves the sentences of her site (« Sur rendez-vous · Abidjan » → « Sur rendez-vous »).
+  // Never an element taken out: her changes are numbered in page order, a missing element would move them all.
+  if (row.slug !== model && !city) html = html.replace(/(?<=[\p{L}.!?)»])\s*(?:·|—|,)\s*Abidjan(?![\p{L}])/gu, '').replace(/\s+à Abidjan(?![\p{L}])/gu, '');
   return html;
 }
 
