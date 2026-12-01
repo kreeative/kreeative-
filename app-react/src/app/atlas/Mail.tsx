@@ -25,10 +25,14 @@ const when = (v: string) => {
 };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
-/** The e-mail as it leaves: the same white card as Jehre's other e-mails, the text in paragraphs. */
+/** The e-mail as it leaves, like Jehre's other e-mails: Poppins, the rainbow « ombré » with the name Jehre on top
+ *  (img/brand/email-header.png, no cloud), the text in paragraphs, Kelly's signature line left to the text. */
 export function mailHtml(text: string): string {
-  const body = text.trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#141414;">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#F6F6F4;font-family:Poppins,Arial,Helvetica,sans-serif;color:#141414;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F6F6F4;padding:28px 12px;"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border-radius:20px;border:1px solid #ECECEA;"><tr><td style="padding:28px 32px 6px;"><img src="https://jehre.com/img/brand/email-logo.png" width="96" alt="Jehre" style="display:block;border:0;height:auto;"></td></tr><tr><td style="padding:18px 32px 20px;">${body}</td></tr></table><p style="margin:16px 0 0;font-size:12px;color:#8A8A8A;">jehre.com</p></td></tr></table></body></html>`;
+  const body = text.trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#333333;">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+  // Poppins declared directly (no stylesheet to wait for: the text shows at once, in the preview too)
+  const face = (w: number, f: string) => `@font-face{font-family:Poppins;font-style:normal;font-weight:${w};font-display:swap;src:url(https://fonts.gstatic.com/s/poppins/v24/${f}.woff2) format('woff2')}`;
+  const font = face(400, 'pxiEyp8kv8JHgFVrJJfecnFHGPc') + face(600, 'pxiByp8kv8JHgFVrLEj6Z1xlFd2JQEk') + face(700, 'pxiByp8kv8JHgFVrLCz7Z1xlFd2JQEk') + 'body,td,p,a,b,span{font-family:Poppins,Arial,Helvetica,sans-serif!important}';
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${font}</style></head><body style="margin:0;padding:0;background:#FFFFFF;font-family:Poppins,Arial,Helvetica,sans-serif;color:#141414;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 0 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;"><tr><td style="line-height:0;font-size:0;"><img src="https://jehre.com/img/brand/email-header.png" width="560" height="150" alt="Jehre" style="display:block;width:100%;height:auto;border:0;"></td></tr><tr><td style="padding:12px 20px 0;">${body}</td></tr></table></td></tr></table></body></html>`;
 }
 const quote = (m: Mail) => `\n\n\nLe ${new Date(m.at).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}, ${name(m.from)} a écrit :\n${(m.text || '').trim().split('\n').slice(0, 40).map((l) => `> ${l}`).join('\n')}`;
 
