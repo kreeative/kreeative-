@@ -7,10 +7,11 @@
 // key only (they have no policy): nothing here is open to a browser.
 //
 //   { action: 'me' }                                → { role, email }
-//   { action: 'overview' }                          → counts
-//   { action: 'accounts' }                          → every account, its stores, its purchases, suspended or not
+//   { action: 'accounts' }                          → every account (team: a member of Atlas, kept out of the figures), its
+//                                                     stores (promo: still in its free month), its purchases, suspended or not
 //   { action: 'suspend', userId, on }               → admin+ · the account cannot sign in; its stores go offline (back with it)
-//   { action: 'plan', storeId, plan }               → admin+
+//   { action: 'plan', storeId, plan, endOffer? }    → admin+ · nothing charged by Stripe; endOffer ends the free month too
+//   { action: 'installed', purchaseId, done }       → admin+ · the installation by the team is done (or not)
 //   { action: 'interac', userId, model, amount, storeId? } → admin+ · a model paid by Interac (in $ CA): written like a card
 //                                                     purchase (the model opens, and the first month comes with it)
 //   { action: 'reset', email }                      → support+ · the « choose a new password » e-mail
@@ -92,32 +93,29 @@ Deno.serve(async (req) => {
 
   if (action === 'me') return json({ ok: true, role, email });
 
-  if (action === 'overview' || action === 'accounts') {
-    const [us, stores, buys, susp, profs] = await Promise.all([
+  if (action === 'accounts') {
+    const [us, stores, buys, susp, profs, team] = await Promise.all([
       users(),
       rows('stores?select=id,owner,slug,published,plan,plan_until,plan_promo,created_at,custom_domain,fiche->store->>name&order=created_at.desc&limit=5000'),
-      rows('model_purchases?select=user_id,store_id,model,amount,currency,session_id,created_at,install,installed_at&order=created_at.desc&limit=5000'),
+      rows('model_purchases?select=id,user_id,store_id,model,amount,currency,session_id,created_at,install,installed_at,shop_name&order=created_at.desc&limit=5000'),
       rows<{ user_id: string }>('atlas_suspended?select=user_id'),
       rows<{ id: string; first_name: string | null; phone: string | null; source: string | null }>('profiles?select=id,first_name,phone,source&limit=10000'),
+      rows<{ email: string }>('jehre_admins?select=email'),
     ]);
+    const crew = new Set(team.map((t) => String(t.email).toLowerCase()));
+    // a store is « offered » only while its free month runs: billing writes « essai-fini » / « lancement-fini » once she
+    // pays, and « …-coupe » when the month ended without a card
+    const now = Date.now();
+    const inOffer = (s: Obj) => /^(lancement|essai)$/.test(String(s.plan_promo ?? '')) && (!s.plan_until || Date.parse(String(s.plan_until)) > now);
     const prof = new Map(profs.map((p) => [p.id, p]));
     const off = new Set(susp.map((s) => s.user_id));
-    if (action === 'overview') {
-      const paying = stores.filter((s) => s.plan && s.plan !== 'gratuit' && !s.plan_promo);
-      const byPlan: Record<string, number> = {};
-      paying.forEach((s) => { byPlan[String(s.plan)] = (byPlan[String(s.plan)] ?? 0) + 1; });
-      const week = Date.now() - 7 * 864e5;
-      return json({ ok: true, accounts: us.length, newWeek: us.filter((u) => Date.parse(String(u.created_at)) > week).length, verified: us.filter((u) => u.email_confirmed_at).length,
-        stores: stores.length, published: stores.filter((s) => s.published).length, paying: paying.length, byPlan, suspended: off.size,
-        purchases: buys.length, purchasesAmount: buys.reduce((n, p) => n + (Number(p.amount) || 0), 0) });
-    }
     const accounts = us.map((u) => {
       const meta = isObj(u.user_metadata) ? u.user_metadata : {};
       return {
-        id: u.id, email: u.email, firstName: str(prof.get(String(u.id))?.first_name ?? meta.first_name, 60), phone: prof.get(String(u.id))?.phone ?? '', source: prof.get(String(u.id))?.source ?? '', createdAt: u.created_at, lastSignIn: u.last_sign_in_at, verified: !!u.email_confirmed_at,
+        id: u.id, email: u.email, team: crew.has(String(u.email ?? '').toLowerCase()), firstName: str(prof.get(String(u.id))?.first_name ?? meta.first_name, 60), phone: prof.get(String(u.id))?.phone ?? '', source: prof.get(String(u.id))?.source ?? '', createdAt: u.created_at, lastSignIn: u.last_sign_in_at, verified: !!u.email_confirmed_at,
         suspended: off.has(String(u.id)) || (typeof u.banned_until === 'string' && Date.parse(u.banned_until) > Date.now()),
-        stores: stores.filter((s) => s.owner === u.id).map((s) => ({ id: s.id, slug: s.slug, createdAt: s.created_at, name: s.name || s.slug, published: !!s.published, plan: s.plan || 'gratuit', promo: !!s.plan_promo, until: s.plan_until, domain: s.custom_domain })),
-        purchases: buys.filter((p) => p.user_id === u.id).map((p) => ({ model: p.model, amount: p.amount, currency: p.currency || 'xof', method: String(p.session_id ?? '').startsWith('interac:') ? 'interac' : 'carte', at: p.created_at, install: !!p.install, installedAt: p.installed_at ?? null })),
+        stores: stores.filter((s) => s.owner === u.id).map((s) => ({ id: s.id, slug: s.slug, createdAt: s.created_at, name: s.name || s.slug, published: !!s.published, plan: s.plan || 'gratuit', promo: inOffer(s), until: inOffer(s) ? s.plan_until : null, domain: s.custom_domain })),
+        purchases: buys.filter((p) => p.user_id === u.id).map((p) => ({ id: p.id, storeId: p.store_id ?? null, shop: str(p.shop_name, 60), model: p.model, amount: p.amount, currency: p.currency || 'xof', method: String(p.session_id ?? '').startsWith('interac:') ? 'interac' : 'carte', at: p.created_at, install: !!p.install, installedAt: p.installed_at ?? null })),
       };
     });
     return json({ ok: true, accounts });
@@ -226,11 +224,25 @@ Deno.serve(async (req) => {
     if (!need('admin')) return no();
     const id = str(b.storeId, 40), plan = str(b.plan, 20);
     if (!UUID.test(id) || !PLANS.includes(plan)) return json({ ok: false, message: 'Formule inconnue.' }, 400);
-    const st = (await rows<{ slug: string; plan: string }>('stores?select=slug,plan&id=eq.' + id))[0];
+    const st = (await rows<{ slug: string; plan: string; plan_promo: string | null }>('stores?select=slug,plan,plan_promo&id=eq.' + id))[0];
     if (!st) return json({ ok: false, message: 'Boutique introuvable.' }, 404);
-    const r = await svc('/rest/v1/stores?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ plan }) });
+    // ending the free month: the same mark billing writes when she pays (« essai-fini »), so nothing takes it back
+    const end = b.endOffer === true && /^(lancement|essai)$/.test(String(st.plan_promo ?? ''));
+    const r = await svc('/rest/v1/stores?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ plan, ...(end ? { plan_promo: st.plan_promo + '-fini', plan_until: null } : {}) }) });
     if (!r.ok) return json({ ok: false, message: 'La formule n’a pas pu être changée.' }, 500);
-    await log(email, 'formule', st.slug, { from: st.plan, to: plan });
+    await log(email, 'formule', st.slug, { avant: st.plan, après: plan, ...(end ? { 'mois offert': 'terminé' } : {}) });
+    return json({ ok: true });
+  }
+
+  if (action === 'installed') {
+    if (!need('admin')) return no();
+    const id = str(b.purchaseId, 40), done = b.done !== false;
+    if (!UUID.test(id)) return json({ ok: false, message: 'Achat introuvable.' }, 400);
+    const p = (await rows<{ model: string; email: string | null; shop_name: string | null; install: boolean }>('model_purchases?select=model,email,shop_name,install&id=eq.' + id))[0];
+    if (!p || !p.install) return json({ ok: false, message: 'Cet achat n’a pas d’installation.' }, 404);
+    const r = await svc('/rest/v1/model_purchases?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ installed_at: done ? new Date().toISOString() : null }) });
+    if (!r.ok) return json({ ok: false, message: 'L’installation n’a pas pu être notée. Réessayez.' }, 500);
+    await log(email, done ? 'installation faite' : 'installation à refaire', String(p.email ?? ''), { modèle: p.model, boutique: str(p.shop_name, 60) });
     return json({ ok: true });
   }
 
@@ -278,6 +290,8 @@ Deno.serve(async (req) => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who)) return json({ ok: false, message: 'Adresse invalide.' }, 400);
     if (r0 !== null && !ROLES.includes(r0)) return json({ ok: false, message: 'Rôle inconnu.' }, 400);
     if (who === email) return json({ ok: false, message: 'Vous ne pouvez pas changer votre propre rôle.' }, 400);
+    if (r0 === 'fondatrice') return json({ ok: false, message: 'Il n’y a qu’une fondatrice.' }, 400);
+    if ((await rows<{ role: Role }>('jehre_admins?select=role&email=eq.' + encodeURIComponent(who)))[0]?.role === 'fondatrice') return json({ ok: false, message: 'Le rôle de la fondatrice ne se change pas.' }, 400);
     if (r0 === null) {
       await svc('/rest/v1/jehre_admins?email=eq.' + encodeURIComponent(who), { method: 'DELETE' });
       await log(email, 'retirer un administrateur', who);
