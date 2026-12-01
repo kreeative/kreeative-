@@ -15,7 +15,7 @@ import shared from '../admin.module.css';
 import styles from '../rendez-vous/rdv.module.css';
 
 interface Draft { id: string | null; name: string; category: string; duration: string; price: string; deposit: string; desc: string; active: boolean; from: boolean }
-interface Extra { index: number | null; name: string; duration: string; price: string; active: boolean }
+interface Extra { index: number | null; name: string; duration: string; price: string; active: boolean; services: string[] }
 const draftOf = (s?: Service): Draft => ({ id: s?.id ?? null, name: s?.name ?? '', category: s?.category ?? '', duration: String(s?.duration ?? 60), price: s ? String(s.price) : '', deposit: s?.deposit === null || s?.deposit === undefined ? '' : String(s.deposit), desc: s?.desc ?? '', active: s?.active !== false, from: s?.from === true });
 const num = (v: string) => Number(v.replace(/\D/g, ''));
 
@@ -44,6 +44,8 @@ export default function ServicesPage() {
   const close = () => { setDraft(null); setErrors({}); setFailed(''); setConfirmDelete(false); };
 
   const addons = home?.settings.addons ?? [];
+  // « Pour : Ponytail, Lace » — the services an option goes with (none: every service)
+  const forWhich = (a: Addon) => { const names = (a.services ?? []).map((id) => services.find((s) => s.id === id)?.name).filter(Boolean); return names.length ? `Pour : ${names.join(', ')}` : 'Toutes les prestations'; };
   async function write(next: Service[], patch: Partial<BookingSettings> = {}) {
     if (!home) return false;
     setBusy(true); setFailed('');
@@ -75,7 +77,7 @@ export default function ServicesPage() {
     if (!extra || busy) return;
     if (!extra.name.trim()) { setFailed('Donnez un nom à l’option.'); return; }
     const old = extra.index === null ? undefined : addons[extra.index];
-    const one: Addon = { id: old?.id ?? '', name: extra.name.trim(), duration: Math.min(240, num(extra.duration)), price: num(extra.price), active: extra.active };
+    const one: Addon = { id: old?.id ?? '', name: extra.name.trim(), duration: Math.min(240, num(extra.duration)), price: num(extra.price), active: extra.active, services: extra.services.filter((id) => services.some((s) => s.id === id)) };
     if (await write(services, { addons: old ? addons.map((a, i) => (i === extra.index ? one : a)) : [...addons, one] })) { setExtra(null); setFailed(''); }
   }
   async function removeExtra() {
@@ -121,8 +123,8 @@ export default function ServicesPage() {
               <ul className={shared.rows}>
                 {addons.map((a, i) => (
                   <li key={a.id || i} className={a.active ? undefined : styles.off}>
-                    <button type="button" className={shared.row} onClick={() => { setFailed(''); setExtra({ index: i, name: a.name, duration: String(a.duration), price: String(a.price), active: a.active }); }} aria-label={`Modifier l’option ${a.name}`}>
-                      <span className={shared.rowMain}><b>{a.name}</b><small>{[a.duration ? `+ ${durationLabel(a.duration)}` : '', a.active ? '' : 'Masquée'].filter(Boolean).join(' · ') || 'Sans durée en plus'}</small></span>
+                    <button type="button" className={shared.row} onClick={() => { setFailed(''); setExtra({ index: i, name: a.name, duration: String(a.duration), price: String(a.price), active: a.active, services: a.services ?? [] }); }} aria-label={`Modifier l’option ${a.name}`}>
+                      <span className={shared.rowMain}><b>{a.name}</b><small>{[forWhich(a), a.duration ? `+ ${durationLabel(a.duration)}` : '', a.active ? '' : 'Masquée'].filter(Boolean).join(' · ')}</small></span>
                       <span className={styles.price}>+ {price(a.price, home.currency)}</span>
                       <Icon name="chevron" size={16} />
                     </button>
@@ -131,7 +133,7 @@ export default function ServicesPage() {
               </ul>
             </div>
           ) : null}
-          <Button variant="secondary" icon="plus" onClick={() => { setFailed(''); setExtra({ index: null, name: '', duration: '0', price: '', active: true }); }}>Ajouter une option</Button>
+          <Button variant="secondary" icon="plus" onClick={() => { setFailed(''); setExtra({ index: null, name: '', duration: '0', price: '', active: true, services: [] }); }}>Ajouter une option</Button>
         </section>
       ) : null}
 
@@ -143,6 +145,19 @@ export default function ServicesPage() {
               <Field label="Durée en plus (minutes)" inputMode="numeric" value={extra.duration} onChange={(e) => setExtra({ ...extra, duration: e.target.value })} />
               <Field label={`Prix (${home.currency === 'XOF' ? 'FCFA' : home.currency})`} inputMode="numeric" placeholder="2 000" value={extra.price} onChange={(e) => setExtra({ ...extra, price: e.target.value })} />
             </div>
+            {services.length ? (
+              <div className={styles.forWhich}>
+                <span className={styles.forTitle} id="opt-for">Pour quelles prestations ?</span>
+                <div className={styles.chips} role="group" aria-labelledby="opt-for">
+                  <button type="button" aria-pressed={extra.services.length === 0} onClick={() => setExtra({ ...extra, services: [] })}>Toutes</button>
+                  {services.map((s) => {
+                    const on = extra.services.includes(s.id);
+                    return <button key={s.id} type="button" aria-pressed={on} onClick={() => setExtra({ ...extra, services: on ? extra.services.filter((x) => x !== s.id) : [...extra.services, s.id] })}>{s.name}</button>;
+                  })}
+                </div>
+                <small className={shared.muted}>{extra.services.length ? 'La cliente la verra seulement pour ces prestations.' : 'La cliente la verra pour toutes les prestations.'}</small>
+              </div>
+            ) : null}
             <div className={styles.switchLine}>
               <span><b>Proposée à la réservation</b></span>
               <button type="button" role="switch" aria-checked={extra.active} aria-label="Option proposée à la réservation" className={shared.switch} onClick={() => setExtra({ ...extra, active: !extra.active })} />
