@@ -128,7 +128,7 @@ export default function PaymentsPage() {
           <section className={`${styles.card} ${pay.deposit}`} aria-label="Acompte" style={{ display: 'grid', gap: 'var(--sp-3)' }}>
             <h2 style={{ margin: 0, font: '600 var(--fs-lg)/1.3 var(--font)' }}>Acompte</h2>
             <Check checked={depOn} onChange={(e) => { setDepOn(e.target.checked); setDirty(true); }}>Avec Wave ou le mobile money, la cliente paie une partie à la commande, et le reste à la livraison.</Check>
-            {depOn ? <Field label="Part payée à la commande (%)" inputMode="numeric" maxLength={2} value={depPct} onChange={(e) => { setDepPct(e.target.value.replace(/\D/g, '')); setDirty(true); }} hint="Entre 10 et 90 %. La carte bancaire paie toujours la totalité." /> : null}
+            {depOn ? <Field label="Part payée à la commande" unit="%" inputMode="numeric" maxLength={2} value={depPct} onChange={(e) => { setDepPct(e.target.value.replace(/\D/g, '')); setDirty(true); }} hint="Entre 10 et 90 %. La carte bancaire paie toujours la totalité." /> : null}
           </section>
           <SaveBar busy={busy} problem={problem} saved={saved} dirty={dirty} />
         </form>

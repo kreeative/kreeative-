@@ -37,3 +37,6 @@
 
 .box { transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease); }
 .box:active { transform: scale(.94); }
+/* the unit of a field (« min », « FCFA »), in grey inside it on the right */
+.withUnit { position: relative; flex: 1; min-width: 0; display: flex; }
+.unit { position: absolute; right: var(--ctl-pad); top: 50%; transform: translateY(-50%); color: var(--muted); font: var(--w-text) var(--fs-sm)/1 var(--font); pointer-events: none; }

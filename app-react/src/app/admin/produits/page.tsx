@@ -7,6 +7,7 @@ import { zprice, useZone } from '@/lib/zone';
 import { SHOP_OPTION_CAD, SHOP_OPTION_PRICE, buyShopOption, modelBySlug, shopOptionStores, isBooking } from '@/lib/models';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button } from '@/components/ui/Button';
+import { moneyUnit } from '@/lib/format';
 import { CategoryPicker } from '@/components/ui/CategoryPicker';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
@@ -186,7 +187,7 @@ function ProductsPage() {
               </div>
               {photoError ? <Notice tone="error">{photoError}</Notice> : null}
               <Field label="Nom du produit" name="name" maxLength={80} autoFocus value={draft.name} onChange={(e) => { setDraft({ ...draft, name: e.target.value }); setErrors(({ name: _n, ...rest }) => rest); }} error={errors.name} />
-              <Field label="Prix (FCFA)" name="price" inputMode="numeric" placeholder="15 000" value={draft.price} onChange={(e) => { setDraft({ ...draft, price: e.target.value }); setErrors(({ price: _p, ...rest }) => rest); }} error={errors.price} />
+              <Field label="Prix" unit={moneyUnit((store?.fiche?.store as { currency?: string } | undefined)?.currency)} name="price" inputMode="numeric" placeholder="15 000" value={draft.price} onChange={(e) => { setDraft({ ...draft, price: e.target.value }); setErrors(({ price: _p, ...rest }) => rest); }} error={errors.price} />
               <CategoryPicker value={draft.category} categories={categories} placeholder="Visage" onChange={(v) => setDraft({ ...draft, category: v })} />
               <div className={styles.block}>
                 <label className={styles.label} htmlFor="product-desc">Description <span className={styles.muted}>(facultatif)</span></label>

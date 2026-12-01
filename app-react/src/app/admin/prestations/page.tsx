@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAdmin } from '@/components/admin/AdminContext';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button, ButtonLink } from '@/components/ui/Button';
+import { moneyUnit } from '@/lib/format';
 import { CategoryPicker } from '@/components/ui/CategoryPicker';
 import { Field, TextArea } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
@@ -49,6 +50,8 @@ export default function ServicesPage() {
   const close = () => { setDraft(null); setErrors({}); setFailed(''); setConfirmDelete(false); setNewOpt(null); };
 
   const addons = home?.settings.addons ?? [];
+  // the money of her prices, written inside the price fields
+  const cur = moneyUnit(home?.currency);
   // « Pour : Ponytail, Lace » — the services an option goes with (none: every service)
   const forWhich = (a: Addon) => { const names = (a.services ?? []).map((id) => services.find((s) => s.id === id)?.name).filter(Boolean); return names.length ? `Pour : ${names.join(', ')}` : 'Toutes les prestations'; };
   async function write(next: Service[], patch: Partial<BookingSettings> = {}) {
@@ -158,8 +161,8 @@ export default function ServicesPage() {
           <form className={shared.block} style={{ gap: 'var(--sp-4)' }} onSubmit={saveExtra} noValidate>
             <Field label="Nom de l’option" maxLength={80} autoFocus placeholder="Dépose" value={extra.name} onChange={(e) => setExtra({ ...extra, name: e.target.value })} />
             <div className={styles.two}>
-              <Field label="Durée en plus (minutes)" inputMode="numeric" value={extra.duration} onChange={(e) => setExtra({ ...extra, duration: e.target.value })} />
-              <Field label={`Prix (${home.currency === 'XOF' ? 'FCFA' : home.currency})`} inputMode="numeric" placeholder="2 000" value={extra.price} onChange={(e) => setExtra({ ...extra, price: e.target.value })} />
+              <Field label="Durée en plus" unit="min" inputMode="numeric" value={extra.duration} onChange={(e) => setExtra({ ...extra, duration: e.target.value })} />
+              <Field label="Prix" unit={cur} inputMode="numeric" placeholder="2 000" value={extra.price} onChange={(e) => setExtra({ ...extra, price: e.target.value })} />
             </div>
             {services.length ? (
               <div className={styles.forWhich}>
@@ -191,10 +194,10 @@ export default function ServicesPage() {
             <Field label="Nom de la prestation" maxLength={80} autoFocus placeholder="Pose de cils classique" value={draft.name} onChange={(e) => { setDraft({ ...draft, name: e.target.value }); setErrors(({ name: _gone, ...rest }) => rest); }} error={errors.name} />
             <CategoryPicker value={draft.category} categories={services.map((x) => x.category)} onChange={(v) => setDraft({ ...draft, category: v })} />
             <div className={styles.two}>
-              <Field label="Durée (minutes)" inputMode="numeric" placeholder="60" value={draft.duration} onChange={(e) => { setDraft({ ...draft, duration: e.target.value }); setErrors(({ duration: _gone, ...rest }) => rest); }} error={errors.duration} />
-              <Field label={`Prix (${home.currency === 'XOF' ? 'FCFA' : home.currency})`} inputMode="numeric" placeholder="15 000" value={draft.price} onChange={(e) => { setDraft({ ...draft, price: e.target.value }); setErrors(({ price: _gone, ...rest }) => rest); }} error={errors.price} />
+              <Field label="Durée" unit="min" inputMode="numeric" placeholder="60" value={draft.duration} onChange={(e) => { setDraft({ ...draft, duration: e.target.value }); setErrors(({ duration: _gone, ...rest }) => rest); }} error={errors.duration} />
+              <Field label="Prix" unit={cur} inputMode="numeric" placeholder="15 000" value={draft.price} onChange={(e) => { setDraft({ ...draft, price: e.target.value }); setErrors(({ price: _gone, ...rest }) => rest); }} error={errors.price} />
             </div>
-            <Field label="Acompte" optional inputMode="numeric" placeholder="5 000" value={draft.deposit} onChange={(e) => setDraft({ ...draft, deposit: e.target.value })} hint="Laissez vide pour suivre votre règle générale." />
+            <Field label="Acompte" optional unit={cur} inputMode="numeric" placeholder="5 000" value={draft.deposit} onChange={(e) => setDraft({ ...draft, deposit: e.target.value })} hint="Laissez vide pour suivre votre règle générale." />
             <TextArea label="Description" optional rows={3} maxLength={400} value={draft.desc} onChange={(e) => setDraft({ ...draft, desc: e.target.value })} />
             <div className={styles.forWhich}>
               <span className={styles.forTitle} id="svc-opts">Options de cette prestation</span>
@@ -210,8 +213,8 @@ export default function ServicesPage() {
                 <div className={styles.newOpt} role="group" aria-label="Nouvelle option">
                   <Field label="Nom de l’option" maxLength={80} autoFocus placeholder="Dépose" value={newOpt.name} onChange={(e) => setNewOpt({ ...newOpt, name: e.target.value })} />
                   <div className={styles.two}>
-                    <Field label="Durée en plus (min)" inputMode="numeric" value={newOpt.duration} onChange={(e) => setNewOpt({ ...newOpt, duration: e.target.value })} />
-                    <Field label={`Prix (${home.currency === 'XOF' ? 'FCFA' : home.currency})`} inputMode="numeric" placeholder="2 000" value={newOpt.price} onChange={(e) => setNewOpt({ ...newOpt, price: e.target.value })} />
+                    <Field label="Durée en plus" unit="min" inputMode="numeric" value={newOpt.duration} onChange={(e) => setNewOpt({ ...newOpt, duration: e.target.value })} />
+                    <Field label="Prix" unit={cur} inputMode="numeric" placeholder="2 000" value={newOpt.price} onChange={(e) => setNewOpt({ ...newOpt, price: e.target.value })} />
                   </div>
                   <div className={shared.sheetActions}>
                     <Button variant="secondary" disabled={!newOpt.name.trim()} onClick={() => { setDraft({ ...draft, fresh: [...draft.fresh, { name: newOpt.name.trim(), duration: Math.min(240, num(newOpt.duration)), price: num(newOpt.price) }] }); setNewOpt(null); }}>Ajouter l’option</Button>
