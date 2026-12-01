@@ -39,7 +39,7 @@ export function setMirrorEdit(on: boolean): void {
 export function endMirror(): void {
   const s = ss();
   if (s) {
-    for (let i = s.length - 1; i >= 0; i--) { const k = s.key(i); if (k && (k.startsWith(PREFIX) || k === INFO || k === TOKEN)) s.removeItem(k); }
+    for (let i = s.length - 1; i >= 0; i--) { const k = s.key(i); if (k && (k.startsWith(PREFIX) || k.startsWith('jehre-mirror') || k === INFO || k === TOKEN)) s.removeItem(k); }
   }
   window.close();
   window.setTimeout(() => window.location.replace('/atlas/'), 150);
