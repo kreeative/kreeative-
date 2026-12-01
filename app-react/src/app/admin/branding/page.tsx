@@ -67,7 +67,7 @@ export default function BrandingPage() {
           <section className={styles.card} aria-label="Logo">
             <h2><Icon name="image" size={18} />Logo</h2>
             <PhotoField name="Votre logo" src={logo} own={!!logo} userId={account.userId} onChange={setLogo} logo />
-            <Field label="Hauteur dans l’en-tête (px)" inputMode="numeric" placeholder="42" value={b.logoH ? String(b.logoH) : ''} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')); set({ logoH: n >= 16 && n <= 120 ? n : undefined }); }} />
+            <Field label="Hauteur dans l’en-tête" unit="px" inputMode="numeric" placeholder="42" value={b.logoH ? String(b.logoH) : ''} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')); set({ logoH: n >= 16 && n <= 120 ? n : undefined }); }} />
           </section>
 
           <ColorPalette value={MODEL_COLORS[modelSlug || site?.key || ''] ?? []}><section className={styles.card} aria-label="Couleurs">

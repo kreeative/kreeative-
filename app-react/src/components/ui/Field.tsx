@@ -11,10 +11,12 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string;
   /** a control placed before the field on the same line (a country code) */
   before?: ReactNode;
+  /** its unit, written in grey inside the field on the right: « min », « FCFA », « % », « px » */
+  unit?: string;
 }
 
 /** A labelled text field with its hint and its error, tied together for screen readers. */
-export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field({ label, optional, hint, error, before, id, className, ...rest }, ref) {
+export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field({ label, optional, hint, error, before, unit, id, className, style, ...rest }, ref) {
   const auto = useId();
   const fid = id ?? auto;
   const describedBy = [error ? `${fid}-err` : '', hint ? `${fid}-hint` : ''].filter(Boolean).join(' ') || undefined;
@@ -25,7 +27,12 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field({ l
       </label>
       <div className={styles.line}>
         {before}
-        <input ref={ref} id={fid} className={styles.input} aria-invalid={error ? true : undefined} aria-describedby={describedBy} {...rest} />
+        {unit ? (
+          <span className={styles.withUnit}>
+            <input ref={ref} id={fid} className={styles.input} aria-invalid={error ? true : undefined} aria-describedby={describedBy} style={{ paddingRight: `calc(var(--ctl-pad) + ${unit.length + 1}ch)`, ...style }} {...rest} />
+            <span className={styles.unit} aria-hidden="true">{unit}</span>
+          </span>
+        ) : <input ref={ref} id={fid} className={styles.input} aria-invalid={error ? true : undefined} aria-describedby={describedBy} style={style} {...rest} />}
       </div>
       {error ? <p className={styles.error} id={`${fid}-err`} role="alert">{error}</p> : null}
       {hint ? <p className={styles.hint} id={`${fid}-hint`}>{hint}</p> : null}

@@ -1,5 +1,6 @@
 'use client';
 
+import { moneyUnit } from '@/lib/format';
 import { useCallback, useEffect, useState } from 'react';
 import { TishePromos } from '@/components/tishe/TishePromos';
 import { useAdmin } from '@/components/admin/AdminContext';
@@ -13,7 +14,7 @@ import { supabase } from '@/lib/supabase';
 import styles from '../admin.module.css';
 
 interface Promo { id: string; code: string; kind: 'percent' | 'amount'; value: number; min_total: number; max_uses: number | null; uses: number; ends_at: string | null; active: boolean }
-const KINDS: [Promo['kind'], string][] = [['percent', 'Pourcentage (%)'], ['amount', 'Montant (FCFA)']];
+const KINDS: [Promo['kind'], string][] = [['percent', 'Pourcentage'], ['amount', 'Montant']];
 
 /** « Codes promo »: the codes her buyers type at the checkout. The server (`orders`) checks them and applies them;
  *  they never appear in the public store. */
@@ -25,6 +26,7 @@ export default function PromosPageSwitch() {
 
 function PromosPage() {
   const { store } = useAdmin();
+  const unit = moneyUnit((store?.fiche?.store as { currency?: string } | undefined)?.currency);
   const [list, setList] = useState<Promo[] | null>(null);
   const [code, setCode] = useState('');
   const [kind, setKind] = useState<Promo['kind']>('percent');
@@ -53,7 +55,7 @@ function PromosPage() {
     const v = Number(value.replace(/\D/g, ''));
     const e: Record<string, string> = {};
     if (!/^[A-Z0-9-]{3,24}$/.test(c)) e.code = 'De 3 à 24 lettres ou chiffres, sans espace (ex. BIENVENUE10).';
-    if (!v || (kind === 'percent' && v > 100)) e.value = kind === 'percent' ? 'Entre 1 et 100 %.' : 'Un montant en FCFA.';
+    if (!v || (kind === 'percent' && v > 100)) e.value = kind === 'percent' ? 'Entre 1 et 100 %.' : `Un montant en ${unit}.`;
     setErrors(e); setProblem('');
     if (Object.keys(e).length) return;
     setBusy(true);
@@ -78,8 +80,8 @@ function PromosPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--sp-3)' }}>
               <Field label="Code" autoCapitalize="characters" maxLength={24} placeholder="BIENVENUE10" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} error={errors.code} />
               <Select label="Réduction" options={KINDS.map(([, l]) => l)} value={KINDS.find(([k]) => k === kind)![1]} onChange={(e) => setKind(KINDS.find(([, l]) => l === e.target.value)![0])} />
-              <Field label={kind === 'percent' ? 'Valeur (%)' : 'Valeur (FCFA)'} inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} error={errors.value} />
-              <Field label="Panier minimum (FCFA)" optional inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value)} />
+              <Field label="Valeur" unit={kind === 'percent' ? '%' : unit} inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} error={errors.value} />
+              <Field label="Panier minimum" unit={unit} optional inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value)} />
               <Field label="Nombre d’utilisations" optional inputMode="numeric" placeholder="Illimité" value={max} onChange={(e) => setMax(e.target.value)} />
               <Field label="Valable jusqu’au" optional type="date" value={ends} onChange={(e) => setEnds(e.target.value)} />
             </div>

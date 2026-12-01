@@ -1,6 +1,8 @@
 const NB = ' ';
 
 const SYMBOL: Record<string, string> = { XOF: 'FCFA', EUR: '€', USD: '$', CAD: '$ CA', MAD: 'DH' };
+/** The unit of a price field (written inside it): « FCFA », « $ CA », « $ US », « € », « DH » */
+export const moneyUnit = (currency?: string): string => { const c = String(currency || 'XOF').toUpperCase(); return c === 'USD' ? '$ US' : SYMBOL[c] ?? c; };
 /** Currencies whose amounts are stored in cents (the franc CFA has no cents). */
 const CENTS = new Set(['EUR', 'USD', 'CAD', 'MAD']);
 

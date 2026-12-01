@@ -1,5 +1,6 @@
 'use client';
 
+import { moneyUnit } from '@/lib/format';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAdmin } from '@/components/admin/AdminContext';
@@ -191,7 +192,7 @@ export default function BookingSettingsPage() {
             <div className={styles.stack}>
               <div className={styles.two}>
                 <Pick label="Demander" options={DEPOSIT} value={s.deposit.mode} onChange={(v) => set({ deposit: { mode: v as BookingSettings['deposit']['mode'], value: v === 'percent' ? 30 : v === 'none' ? 0 : s.deposit.value } })} />
-                {s.deposit.mode === 'none' ? null : <Field label={s.deposit.mode === 'percent' ? 'Pourcentage (%)' : `Montant (${home.currency === 'XOF' ? 'FCFA' : home.currency})`} inputMode="numeric" value={String(s.deposit.value || '')} onChange={(e) => set({ deposit: { ...s.deposit, value: Number(e.target.value.replace(/\D/g, '')) } })} />}
+                {s.deposit.mode === 'none' ? null : <Field label={s.deposit.mode === 'percent' ? 'Pourcentage' : 'Montant'} unit={s.deposit.mode === 'percent' ? '%' : moneyUnit(home.currency)} inputMode="numeric" value={String(s.deposit.value || '')} onChange={(e) => set({ deposit: { ...s.deposit, value: Number(e.target.value.replace(/\D/g, '')) } })} />}
               </div>
               <fieldset className={styles.checks}>
                 <legend>Moyens de paiement proposés</legend>

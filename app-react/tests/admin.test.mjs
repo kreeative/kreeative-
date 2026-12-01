@@ -332,7 +332,7 @@ await test('products: add, edit and delete write only the products; everything e
   await sheet.getByRole('button', { name: 'Ajouter le produit' }).click();
   assert.equal(await sheet.locator('[role="alert"]').count(), 2, 'a name and a price are asked');
   await sheet.getByLabel('Nom du produit').fill('Sérum éclat au baobab');
-  await sheet.getByLabel('Prix (FCFA)').fill('9 500');
+  await sheet.getByLabel('Prix', { exact: true }).fill('9 500');
   await sheet.getByRole('group', { name: 'Catégorie' }).getByRole('button', { name: '+ Nouvelle' }).click();
   await sheet.getByLabel('Nouvelle catégorie').fill('Visage');
   await sheet.getByRole('button', { name: 'Nouveau' }).click();
@@ -347,7 +347,7 @@ await test('products: add, edit and delete write only the products; everything e
   assert.deepEqual(Object.keys(first.body), ['fiche']); assert.match(first.query, /updated_at=eq\./);
   // edit: the price changes, the drawing and the colour of the product stay
   await page.getByText('Beurre de karité brut').click();
-  await sheet.getByLabel('Prix (FCFA)').fill('7000');
+  await sheet.getByLabel('Prix', { exact: true }).fill('7000');
   await sheet.getByRole('button', { name: 'Enregistrer' }).click();
   await page.getByText(/7\s000\sFCFA/).waitFor();
   f = w.stores[0].fiche;
@@ -369,7 +369,7 @@ await test('products: a store changed elsewhere meanwhile is not overwritten', a
   w.stores[0].updated_at = '2026-11-23T09:00:00.000Z';                    // a partner saved the store in the meantime
   w.stores[0].fiche.products[0].name = 'Beurre de karité (nouveau nom)';
   const sheet = page.getByRole('dialog');
-  await sheet.getByLabel('Prix (FCFA)').fill('1');
+  await sheet.getByLabel('Prix', { exact: true }).fill('1');
   await sheet.getByRole('button', { name: 'Enregistrer' }).click();
   await sheet.getByText('Votre boutique a changé entre-temps').waitFor();
   assert.equal(w.stores[0].fiche.products[0].price, 6500, 'her partner’s version is intact');
@@ -489,10 +489,10 @@ await test('the product panel opens full page and comes back; on a phone it is a
   await page.screenshot({ path: `${SHOTS}30-produit-panneau.png` });
   await sheet.getByRole('button', { name: 'Ouvrir en grand' }).click(); await page.waitForTimeout(400);
   assert.equal(await width(), 1280, 'the panel takes the whole page');
-  await sheet.getByLabel('Prix (FCFA)').fill('6 900');                       // what she typed stays when the size changes
+  await sheet.getByLabel('Prix', { exact: true }).fill('6 900');                       // what she typed stays when the size changes
   await page.screenshot({ path: `${SHOTS}31-produit-pleine-page.png` });
   await sheet.getByRole('button', { name: 'Revenir au panneau' }).click(); await page.waitForTimeout(400);
-  assert.equal(await width(), 480); assert.equal(await sheet.getByLabel('Prix (FCFA)').inputValue(), '6 900');
+  assert.equal(await width(), 480); assert.equal(await sheet.getByLabel('Prix', { exact: true }).inputValue(), '6 900');
   await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
   // a phone
   await page.setViewportSize(PHONE);
@@ -1216,8 +1216,9 @@ await test('editor on a phone, a button: size, bold, filled or outlined, rounded
   const site = page.frameLocator('iframe[title="Votre site"]');
   await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
   const btn = site.locator('a.hero__btn');
-  await btn.click();
   const tools = page.getByRole('navigation', { name: 'Outils : Bouton' });
+  // the model's page settles (its own entrance): a tap is tried again until the button is chosen
+  for (let i = 0; i < 5 && !(await tools.isVisible()); i++) { await page.waitForTimeout(700); await btn.click(); await tools.waitFor({ timeout: 2000 }).catch(() => {}); }
   assert.deepEqual(await tools.getByRole('button').allInnerTexts().then((l) => l.map((x) => x.trim()).filter(Boolean)), ['Texte', 'Lier à…', 'Bouton', 'Taille', 'Gras', 'Couleur', 'Supprimer']);
   const before = Math.round(await btn.evaluate((n) => parseFloat(getComputedStyle(n).fontSize)));
   await tools.getByRole('button', { name: 'Taille', exact: true }).click();
@@ -1252,8 +1253,8 @@ await test('« Supprimer » everywhere: a text, a button and a photo on a comput
   const shown = (loc) => loc.evaluate((n) => getComputedStyle(n).display !== 'none');
   // a text
   const title = site.locator('#t-hello');
-  await page.waitForTimeout(900);                                      // the model's page settles (its own entrance)
-  await title.click();
+  // the model's page settles (its own entrance): a click is tried again until the text is chosen
+  for (let i = 0; i < 5 && !(await right.getByRole('button', { name: 'Supprimer ce texte' }).isVisible()); i++) { await page.waitForTimeout(700); await title.click(); await right.getByRole('button', { name: 'Supprimer ce texte' }).waitFor({ timeout: 2000 }).catch(() => {}); }
   await right.getByRole('button', { name: 'Supprimer ce texte' }).click();
   await page.waitForTimeout(300);
   assert.equal(await shown(title), false, 'the text leaves the page');
@@ -2049,8 +2050,10 @@ await test('services: add, edit and delete write only the services; her other bo
   // a category: buttons of hers, « Aucune », « + Nouvelle » (her first one is typed)
   await sheet.getByRole('group', { name: 'Catégorie' }).getByRole('button', { name: '+ Nouvelle' }).click();
   await sheet.getByLabel('Nouvelle catégorie').fill('Ongles');
-  await sheet.getByLabel('Durée (minutes)').fill('75');
-  await sheet.getByLabel('Prix (FCFA)').fill('12 000');
+  await sheet.getByLabel('Durée', { exact: true }).fill('75');
+  // the units are written inside the fields, in grey (« min », « FCFA »), never in their names
+  assert.deepEqual(await sheet.locator('input[inputmode="numeric"]').evaluateAll((l) => l.slice(0, 2).map((i) => i.parentElement.querySelector('span[aria-hidden]')?.textContent)), ['min', 'FCFA']);
+  await sheet.getByLabel('Prix', { exact: true }).fill('12 000');
   await noOverflow(page);
   await page.screenshot({ path: `${SHOTS}71-prestation-telephone.png` });
   await sheet.getByRole('button', { name: 'Ajouter la prestation' }).click();
@@ -2062,7 +2065,7 @@ await test('services: add, edit and delete write only the services; her other bo
   // an option the client can add
   await page.getByRole('button', { name: 'Ajouter une option' }).click();
   await sheet.getByLabel('Nom de l’option').fill('Dépose');
-  await sheet.getByLabel('Durée en plus (minutes)').fill('15'); await sheet.getByLabel('Prix (FCFA)').fill('2000');
+  await sheet.getByLabel('Durée en plus', { exact: true }).fill('15'); await sheet.getByLabel('Prix', { exact: true }).fill('2000');
   await sheet.getByRole('button', { name: 'Ajouter l’option' }).click();
   await page.getByRole('region', { name: 'Options' }).getByText('Dépose', { exact: true }).waitFor();
   await page.getByRole('region', { name: 'Options' }).getByText(/\+ 2.000.FCFA/).waitFor();
@@ -2086,13 +2089,13 @@ await test('services: add, edit and delete write only the services; her other bo
   const cats = sheet.getByRole('group', { name: 'Catégorie' });
   assert.deepEqual(await cats.getByRole('button').allInnerTexts(), ['Ongles', 'Aucune', '+ Nouvelle'], 'her categories are buttons');
   await cats.getByRole('button', { name: 'Ongles' }).click();
-  await sheet.getByLabel('Durée (minutes)').fill('90'); await sheet.getByLabel('Prix (FCFA)').fill('15000');
+  await sheet.getByLabel('Durée', { exact: true }).fill('90'); await sheet.getByLabel('Prix', { exact: true }).fill('15000');
   const mine = sheet.getByRole('group', { name: 'Options de cette prestation' });
   assert.equal(await mine.getByRole('button', { name: 'Dépose' }).getAttribute('aria-pressed'), 'false', 'Dépose is for Pose gel only');
   await mine.getByRole('button', { name: 'Dépose' }).click();
   await mine.getByRole('button', { name: '+ Nouvelle option' }).click();
   const fresh = sheet.getByRole('group', { name: 'Nouvelle option' });
-  await fresh.getByLabel('Nom de l’option').fill('Mèches en plus'); await fresh.getByLabel('Prix (FCFA)').fill('3000');
+  await fresh.getByLabel('Nom de l’option').fill('Mèches en plus'); await fresh.getByLabel('Prix', { exact: true }).fill('3000');
   await fresh.getByRole('button', { name: 'Ajouter l’option' }).click();
   await mine.getByRole('button', { name: 'Mèches en plus' }).waitFor();
   await page.screenshot({ path: `${SHOTS}231-prestation-options-categories.png` });
@@ -2156,7 +2159,7 @@ await test('booking hours and rules: hours, a break, special days, the team, the
   await page.getByRole('switch', { name: 'Confirmer automatiquement' }).click();
   await page.getByLabel('Un créneau toutes les').selectOption('45 minutes');
   await page.getByLabel('Demander').selectOption('Un montant fixe');
-  await page.getByLabel('Montant (FCFA)').fill('5000');
+  await page.getByLabel('Montant', { exact: true }).fill('5000');
   await page.getByRole('checkbox', { name: 'Wave' }).check();
   await page.getByLabel('Réserver jusqu’à').selectOption('Une date précise (j’ouvre mon agenda)');
   await page.getByLabel('Réservations ouvertes jusqu’au').fill('2027-01-31');
@@ -2842,7 +2845,7 @@ await test('Branding on a phone: one calm line per colour, one open at a time, r
   assert.equal(await logoCard.getByLabel('Aperçu du logo').count(), 0);
   assert.equal(await logoCard.locator('img').count(), 1);
   for (const n of ['Remplacer : Votre logo', 'Recadrer : Votre logo', 'Retirer : Votre logo']) await logoCard.getByRole('button', { name: n }).waitFor();
-  await logoCard.getByLabel('Hauteur dans l’en-tête (px)').waitFor();
+  await logoCard.getByLabel('Hauteur dans l’en-tête').waitFor();
   const inside = await logoCard.evaluate((c) => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('button')].every((e) => { const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }); });
   assert.equal(inside, true, 'the logo buttons stay inside the card');
   await page.screenshot({ path: `${SHOTS}115-branding-logo-telephone.png` });
@@ -3164,7 +3167,7 @@ await test('promo codes, abandoned carts, pickup in the shop, WhatsApp button, t
   await page.getByRole('button', { name: 'Créer le code' }).click();
   await page.getByText('De 3 à 24 lettres ou chiffres, sans espace (ex. BIENVENUE10).').waitFor();
   await page.getByLabel('Code', { exact: true }).fill('BIENVENUE10');
-  await page.getByLabel('Panier minimum (FCFA)').fill('10000');
+  await page.getByLabel('Panier minimum').fill('10000');
   await page.getByRole('button', { name: 'Créer le code' }).click();
   await page.getByText('BIENVENUE10', { exact: true }).waitFor();
   assert.deepEqual([w.promos[0].code, w.promos[0].kind, w.promos[0].value, w.promos[0].min_total, w.promos[0].store_id], ['BIENVENUE10', 'percent', 10, 10000, w.stores[0].id]);
@@ -3248,7 +3251,7 @@ await test('home with her store in a phone on the right; pages use the width; Ab
   // the deposit, in Paiements
   await page.goto(`${BASE}/admin/paiements/`);
   await page.getByText('Avec Wave ou le mobile money, la cliente paie une partie à la commande, et le reste à la livraison.').click();
-  await page.getByLabel('Part payée à la commande (%)').fill('30');
+  await page.getByLabel('Part payée à la commande').fill('30');
   await page.getByRole('button', { name: 'Enregistrer' }).first().click();
   await page.waitForTimeout(800);
   const saved = w.calls.filter((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH').pop();
