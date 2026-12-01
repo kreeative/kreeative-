@@ -22,3 +22,9 @@
 /* the four fonts: two by two on a wide screen */
 .fonts { display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 640px) { .fonts { grid-template-columns: minmax(0, 1fr); } }
+
+/* the metals of a model with a metallic effect: a chip of its shine and its name */
+.metals { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 6px 0; }
+.metals button { display: grid; gap: 6px; justify-items: center; padding: 8px 6px; border: 0; border-radius: var(--r); background: var(--grey-1); color: var(--muted); font: var(--w-ui) var(--fs-xs)/1.2 var(--font); cursor: pointer; }
+.metals button[aria-pressed="true"] { background: var(--white); color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
+.metals span { width: 100%; height: 18px; border-radius: 9999px; }

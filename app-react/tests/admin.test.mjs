@@ -2364,6 +2364,35 @@ await test('partners: invite by e-mail, cancel an invitation, remove a partner; 
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('Branding, the metal (MINUIT): her metal in one tap (Or, Argent…) or any colour; the shine stays on every button, line and band of her site; a model without the effect has no such card', async () => {
+  const w = withModel(world(), 'minuit'); let { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/branding/`);
+  const site = page.frameLocator('iframe[title="Aperçu de votre site"]');
+  await site.locator('.hero__btn').waitFor({ timeout: 60000 });
+  const card = page.getByRole('region', { name: 'Effet métal' });
+  const metals = card.getByRole('group', { name: 'Métal' });
+  assert.deepEqual(await metals.getByRole('button').allInnerTexts(), ['Champagne', 'Or', 'Argent', 'Or rose', 'Bronze']);
+  assert.equal(await metals.getByRole('button', { name: 'Champagne' }).getAttribute('aria-pressed'), 'true', 'the model’s own metal first');
+  await metals.getByRole('button', { name: 'Or', exact: true }).click();
+  await site.locator('style#jeere-brand').waitFor({ state: 'attached' });
+  await page.waitForTimeout(400);
+  const shine = await site.locator('.hero__btn').evaluate((n) => getComputedStyle(n).backgroundImage);
+  assert.match(shine, /linear-gradient\(90deg, rgb\(153, 126, 40\), rgb\(239, 225, 179\) 50%, rgb\(153, 126, 40\)\)/, shine);
+  const line = await site.locator('.rule').first().evaluate((n) => getComputedStyle(n).borderImageSource);
+  assert.match(line, /rgb\(153, 126, 40\)/, 'the lines under the titles follow');
+  await page.screenshot({ path: `${SHOTS}228-branding-metal-or.png` });
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.waitForFunction(() => document.body.innerText.includes('enregistré'));
+  assert.equal(w.stores[0].fiche.store.site.b.metal, '#D4AF37');
+  assert.deepEqual(errors, []); await ctx.close();
+  // a model drawn without metal: no card
+  const w2 = withModel(world(), 'soyeuse'); ({ page, ctx, errors } = await open(browser, DESK, w2));
+  await page.goto(`${BASE}/admin/branding/`);
+  await page.getByRole('region', { name: 'Couleurs' }).waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Effet métal' }).count(), 0);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('Branding: logo, colours and shape of the buttons for the whole site, seen at once on her site, saved in her store', async () => {
   const w = withModel(world(), 'soyeuse'); const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/branding/`);

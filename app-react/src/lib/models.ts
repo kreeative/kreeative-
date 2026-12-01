@@ -424,7 +424,16 @@ export function withSectionSource(fiche: Fiche, key: string, cat: string): Fiche
 export const categoriesOf = (fiche: Fiche): string[] => [...new Set((Array.isArray(fiche.products) ? fiche.products : []).map((x) => String(x.category ?? '').trim()).filter(Boolean))];
 
 /** Her brand, for the whole site: colours, buttons. Every value optional; none = the model's own. */
-export interface Brand { btnBg?: string; btnText?: string; bg?: string; text?: string; muted?: string; accent?: string; shape?: 'square' | 'round' | 'pill'; btnStyle?: 'fill' | 'outline'; logoH?: number; /** fonts of lib/fonts.ts: titles, sub-titles, texts of the interface, paragraphs */ headFont?: string; subFont?: string; textFont?: string; paraFont?: string }
+export interface Brand { /** the metal of a model with a metallic effect (MINUIT): one colour, the shine is drawn from it */ metal?: string; btnBg?: string; btnText?: string; bg?: string; text?: string; muted?: string; accent?: string; shape?: 'square' | 'round' | 'pill'; btnStyle?: 'fill' | 'outline'; logoH?: number; /** fonts of lib/fonts.ts: titles, sub-titles, texts of the interface, paragraphs */ headFont?: string; subFont?: string; textFont?: string; paraFont?: string }
+/** The models drawn with a metallic effect, and their own metal (the colour its shine is made from). */
+export const MODEL_METAL: Record<string, string> = { minuit: '#C4BAAE' };
+export const METALS: [string, string][] = [['#C4BAAE', 'Champagne'], ['#D4AF37', 'Or'], ['#BFC1C6', 'Argent'], ['#C98B7E', 'Or rose'], ['#B07A45', 'Bronze']];
+/** The shine of a metal: dark at the edges, light in the middle (the same recipe as the model's own, from one colour). */
+export function metalGradient(hex: string): string {
+  const n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const mix = (to: number, t: number) => `#${c.map((v) => Math.round(v + (to - v) * t).toString(16).padStart(2, '0')).join('')}`;
+  return `linear-gradient(90deg, ${mix(0, 0.28)}, ${mix(255, 0.62)} 50%, ${mix(0, 0.28)})`;
+}
 export const brandOf = (fiche: Fiche): Brand => bag(bag(bag(fiche.store).site).b) as Brand;
 export function withBrand(fiche: Fiche, patch: Brand): Fiche {
   const st = bag(fiche.store), site = bag(st.site), one = { ...bag(site.b), ...patch } as Record<string, unknown>;
