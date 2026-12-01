@@ -13,12 +13,13 @@ import { useCropper } from '@/components/ui/useCropper';
 import { Menu } from '@/components/ui/Menu';
 import { Notice } from '@/components/ui/Notice';
 import { Toast } from '@/components/ui/Toast';
-import { brandOf, editorSite, MODEL_COLORS, readSiteMap, sectionLook, sectionOrder, siteValue, withSectionLook, withSectionOrder, withSiteEdit, withSlot, type SectionLook, type SiteItem, type SiteMap, type SiteSection } from '@/lib/models';
+import { brandOf, editorSite, MODEL_COLORS, readSiteMap, sectionLook, sectionOrder, siteValue, withSectionLook, withSectionOrder, withSiteEdit, withSlot, slotOf, type SectionLook, type SiteItem, type SiteMap, type SiteSection } from '@/lib/models';
 import { storeName, storeUrl, type Fiche } from '@/lib/stores';
 import { ColorPalette } from '@/components/ui/ColorField';
 import { LeaveDialog } from './LeaveDialog';
 import { AddedInspector, BandInspector, ColorField, PhotoField, TextStyle } from './Extras';
 import { MobileEditor } from './MobileEditor';
+import { DraftPreview } from './Preview';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { DESK_TOUR, PHONE_TOUR, TOUR_KEY, Tour } from './Tour';
 import { photoTarget } from '@/lib/models';
@@ -60,6 +61,7 @@ export default function EditorPage() {
   const [toast, setToast] = useState<'live' | 'saved' | null>(null);
   // demo contact details still on the page: said before « Publier » (publishing anyway stays possible)
   const [demo, setDemo] = useState<{ item: SiteItem; text: string } | null>(null);
+  const [previewing, setPreviewing] = useState(false);
   const [dragged, setDragged] = useState<number | null>(null);
   const [unfolded, setUnfolded] = useState<number[]>([]);
   const [query, setQuery] = useState('');
@@ -303,21 +305,22 @@ export default function EditorPage() {
   const shown = needle ? sections.filter((x) => x.name.toLowerCase().includes(needle) || (map?.items ?? []).some((i) => i.sec === x.n && `${i.role} ${i.text}`.toLowerCase().includes(needle))) : sections;
   const url = storeUrl(store, modelSlug);
   const inspector = current ? (
-    <Inspector key={current.key} section={current} items={items} fiche={draft} userId={account.userId} focus={focus} pages={pages}
+    <Inspector key={current.key} page={page} section={current} items={items} fiche={draft} userId={account.userId} focus={focus} pages={pages}
       onTextLook={(key, patch, tag) => change((d) => withTextLook(d, key, patch), `x:${key}:${tag}`)}
       onSource={(cat) => change((d) => withSectionSource(d, current.key, cat))}
       onLogo={(v) => change((d) => { const st = { ...(d.store ?? {}) } as Record<string, unknown>; if (v) { st.logo = v; delete st.brand; } else delete st.logo; return { ...d, store: st }; })}
       onBrand={(patch) => change((d) => { const st = { ...(d.store ?? {}) } as Record<string, unknown>; Object.entries(patch).forEach(([k, v]) => { if (v === undefined) delete st[k]; else st[k] = v; }); return { ...d, store: st }; }, `brand:${Object.keys(patch).join()}`)}
       onLook={(patch) => change((d) => withSectionLook(d, current.key, patch), `look:${current.key}:${Object.keys(patch).join()}`)}
-      onEdit={(kind, key, value) => change((d) => withSiteEdit(d, kind, key, value), `${kind}:${key}`)} onSlot={(slot, value) => change((d) => withSlot(d, slot, value))} />
+      onEdit={(kind, key, value) => change((d) => withSiteEdit(d, kind, key, value), `${kind}:${key}`)} onSlot={(slot, value) => change((d) => withSlot(d, page, slot, value))} />
   ) : null;
 
   const looseInspector = loose ? (
-    <Inspector key={loose.key} section={{ n: -1, key: `loose|${loose.key}`, name: loose.role || 'Élément', fixed: true, demo: false }} items={[loose]} fiche={draft} userId={account.userId} focus={loose.key} pages={pages} bare
+    <Inspector key={loose.key} page={page} section={{ n: -1, key: `loose|${loose.key}`, name: loose.role || 'Élément', fixed: true, demo: false }} items={[loose]} fiche={draft} userId={account.userId} focus={loose.key} pages={pages} bare
       onTextLook={(key, patch, tag) => change((d) => withTextLook(d, key, patch), `x:${key}:${tag}`)} onSource={() => undefined} onLogo={() => undefined} onBrand={() => undefined} onLook={() => undefined}
-      onEdit={(kind, key, value) => change((d) => withSiteEdit(d, kind, key, value), `${kind}:${key}`)} onSlot={(slot, value) => change((d) => withSlot(d, slot, value))} />
+      onEdit={(kind, key, value) => change((d) => withSiteEdit(d, kind, key, value), `${kind}:${key}`)} onSlot={(slot, value) => change((d) => withSlot(d, page, slot, value))} />
   ) : null;
   const toasts = (<>
+      {previewing ? <DraftPreview site={site} path={path} modelKey={model.key} store={store.slug} fiche={draft} onClose={() => setPreviewing(false)} /> : null}
       {exitTo ? <LeaveDialog published={!!store.published} busy={busy} onSave={() => void saveAndLeave()} onDrop={() => { dropBackup(); go(exitTo); }} onStay={() => setExitTo(null)} /> : null}
       {recovered ? <Toast onDone={() => { setRecovered(null); dropBackup(); }} ms={15000} action={<button type="button" onClick={() => { change(() => recovered); setRecovered(null); }}>Reprendre</button>}>Des modifications non enregistrées ont été retrouvées.</Toast> : null}
       {tour && map ? <Tour steps={phone ? PHONE_TOUR : DESK_TOUR} onDone={endTour} /> : null}
@@ -337,7 +340,7 @@ export default function EditorPage() {
   if (phone) return (
     <ColorPalette value={palette}><MobileEditor published={store.published} pages={pages} path={path} goPage={goPage} canUndo={past.length > 0} canRedo={future.length > 0} undo={undo} redo={redo}
       busy={busy} dirty={dirty} save={(pub) => void save(pub)} site={site} frame={frame} map={map} sections={sections} draft={draft} change={change} moveSection={moveSection}
-      sel={sel} setSel={setSel} onHelp={() => setTour(true)} hideHint={tour} onLeave={leave} userId={account.userId} modelName={modelBySlug(modelSlug)?.name ?? model.name} booking={!!modelBySlug(modelSlug)?.rdv}>{toasts}</MobileEditor></ColorPalette>
+      sel={sel} setSel={setSel} onHelp={() => setTour(true)} onPreview={() => setPreviewing(true)} hideHint={tour} onLeave={leave} userId={account.userId} modelName={modelBySlug(modelSlug)?.name ?? model.name} booking={!!modelBySlug(modelSlug)?.rdv}>{toasts}</MobileEditor></ColorPalette>
   );
 
   return (
@@ -364,6 +367,7 @@ export default function EditorPage() {
           </div>
           {store.published ? null : <Button className={styles.action} variant="secondary" disabled={!dirty || busy} onClick={() => void save(false)}>Enregistrer</Button>}
           <button type="button" className={styles.icon} onClick={() => setTour(true)} aria-label="Revoir la visite de l’éditeur" title="Revoir la visite"><Icon name="info" size={18} /></button>
+          <Button className={styles.action} variant="secondary" icon="eye" onClick={() => setPreviewing(true)}>Aperçu</Button>
           <span data-tour="publish" style={{ display: 'inline-flex' }}><Button className={styles.action} busy={busy} disabled={store.published && !dirty} onClick={() => void save(true)}>Publier</Button></span>
         </div>
       </header>
@@ -519,15 +523,16 @@ export default function EditorPage() {
 /** What one section of the model holds, in two calm groups: its texts, then its pictures (and its product cases). */
 const ALIGN: [SectionLook['align'] | undefined, string][] = [[undefined, 'Modèle'], ['left', 'Gauche'], ['center', 'Centre'], ['right', 'Droite']];
 
-function Inspector({ section, items, fiche, userId, focus, pages, onEdit, onSlot, onLook, onTextLook, onLogo, onBrand, onSource, bare = false }: {
-  section: SiteSection; items: SiteItem[]; fiche: Fiche; userId: string; focus: string; pages: { path: string; name: string }[]; onLook: (patch: SectionLook) => void; bare?: boolean;
+function Inspector({ page, section, items, fiche, userId, focus, pages, onEdit, onSlot, onLook, onTextLook, onLogo, onBrand, onSource, bare = false }: {
+  page: string; section: SiteSection; items: SiteItem[]; fiche: Fiche; userId: string; focus: string; pages: { path: string; name: string }[]; onLook: (patch: SectionLook) => void; bare?: boolean;
   onTextLook: (key: string, patch: TextLook, tag: string) => void; onLogo: (v: string | null) => void; onSource: (cat: string) => void;
   onBrand: (patch: { brand?: 'text' | undefined }) => void;
   onEdit: (kind: 't' | 'i' | 'c' | 'k' | 'l', key: string, value: string | null) => void; onSlot: (slot: string, value: string) => void;
 }) {
   const products = Array.isArray(fiche.products) ? fiche.products : [];
-  const slots = ((fiche.store?.slots ?? {}) as Record<string, string>);
-  const texts = items.filter((x) => x.kind === 't' || x.kind === 'c'), images = items.filter((x) => x.kind === 'i'), cases = items.filter((x) => x.kind === 'p');
+  const texts = items.filter((x) => x.kind === 't' || x.kind === 'c'), images = items.filter((x) => x.kind === 'i'), caseItems = items.filter((x) => x.kind === 'p');
+  // the cases of the catalogue fill themselves with all her products: nothing to choose there
+  const cases = caseItems.filter((x) => !x.auto), autoCases = caseItems.length > 0 && !cases.length;
   const look = sectionLook(fiche, section.key);
   // long lists stay short until she asks for the rest; what she clicked on the site is always shown
   const [allTexts, setAllTexts] = useState(false);
@@ -589,7 +594,7 @@ function Inspector({ section, items, fiche, userId, focus, pages, onEdit, onSlot
           {casesShown.map((x, i) => {
             // a case shows the product of the same number; when she has fewer products, it keeps the model's own
             const none = 'Masquer cette case', keep = 'Produit du modèle';
-            const now = slots[x.ref] ?? x.ref;
+            const now = slotOf(fiche, page, x.ref);
             // the list shows names, but keeps ids: two products of the same name are both choices (« Savon · 2 »)
             const choices = productChoices(products);
             const mine = choices.find((p) => p.id === now);
@@ -603,6 +608,12 @@ function Inspector({ section, items, fiche, userId, focus, pages, onEdit, onSlot
           })}
           {casesShown.length < cases.length ? <button type="button" className={styles.more} onClick={() => setAllCases(true)}>Afficher les {cases.length - casesShown.length} autres cases</button> : null}
           <p className={styles.hint}>Vos produits se gèrent et se modifient dans <Link href="/admin/produits/"><b>Produits</b></Link>.</p>
+        </section>
+      ) : null}
+      {autoCases ? (
+        <section className={styles.block} aria-label="Produits">
+          <h3>Produits</h3>
+          <p className={styles.hint}>Cette page montre <b>tous vos produits</b>, dans l’ordre de <Link href="/admin/produits/"><b>Produits</b></Link>. Un nouveau produit s’ajoute tout seul.</p>
         </section>
       ) : null}
       {items.some((x) => x.kind === 's') ? <p className={styles.hint}>Vos prestations s’affichent ici. Elles se gèrent dans <Link href="/admin/prestations/"><b>Prestations</b></Link>.</p> : null}

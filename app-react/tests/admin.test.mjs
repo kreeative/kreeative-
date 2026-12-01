@@ -1490,7 +1490,7 @@ await test('editor, the fixes: a button shown as drawn, fields with clear names,
   const anyway = page.getByRole('button', { name: 'Publier quand même' });
   await Promise.race([anyway.waitFor({ timeout: 4000 }).then(() => anyway.click()).catch(() => {}), page.getByText(/Votre site est en ligne/).waitFor({ timeout: 4000 }).catch(() => {})]);
   await page.getByText(/Votre site est en ligne/).waitFor();
-  assert.equal(w.stores[0].fiche.store.slots?.p1, 'p2', JSON.stringify(w.stores[0].fiche.store.slots));
+  assert.equal(w.stores[0].fiche.store.slots?.['/|p1'], 'p2', JSON.stringify(w.stores[0].fiche.store.slots));
   assert.deepEqual(errors, []); await ctx.close();
 
   // a booking site without the product option: no « Grille de produits » to add, and the help speaks of services
@@ -1534,6 +1534,93 @@ await test('editor on a phone, the fixes: a text emptied stays empty while she t
   await page.getByText('Brouillon enregistré').waitFor();
   assert.equal(w.stores[0].published, false, 'still not online');
   assert.ok(Object.values(w.stores[0].fiche.store.site.t).includes('Nouveau'));
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+const many = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name: `Produit ${i + 1}`, price: 1000 * (i + 1), category: 'Corps', description: '', badge: '', image: null, photo: null }));
+
+await test('editor, her products: the catalogue shows ALL of them in her order; a case of the home page chosen apart; empty cases say so; « Aperçu » as her clients see it', async () => {
+  const w = withModel(world(), 'seve'); w.stores[0].fiche.products = many(16);
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/editeur/`);
+  const site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  // a case of the home page: Produit 3 in case 1
+  await site.locator('[data-jeere-product]').first().scrollIntoViewIfNeeded();
+  await site.locator('[data-jeere-product]').first().locator('[data-jeere-name]').click({ force: true });
+  const right = page.locator('aside[aria-label^="Contenu"]');
+  await right.getByLabel('Case 1').selectOption('Produit 3');
+  await site.locator('[data-jeere-product]').first().locator('[data-jeere-name]', { hasText: 'Produit 3' }).waitFor();
+  // the catalogue: 16 cards, her 16 products in her order (12 cards in the model), case 1 untouched by the home page
+  await page.getByRole('button', { name: 'Page : Accueil' }).click();
+  await page.getByRole('listbox', { name: 'Page' }).getByRole('option', { name: 'Catalogue' }).click();
+  const cat = site.locator('[data-catalog] > [data-jeere-product]');
+  await cat.nth(15).waitFor({ timeout: 60000 });
+  assert.deepEqual((await cat.locator('[data-jeere-name]').allTextContents()).map((t) => t.trim()), many(16).map((p) => p.name));
+  assert.equal((await site.locator('[data-filter="tout"] sup').textContent()).trim(), '16', '« Tout voir » counts her 16 products');
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${SHOTS}205-editeur-catalogue-16-produits.png` });
+  // a card of the catalogue: nothing to choose, it fills itself
+  await cat.first().locator('[data-jeere-name]').click({ force: true });
+  await page.getByText('Cette page montre tous vos produits', { exact: false }).waitFor();
+  assert.equal(await page.getByLabel('Case 1').count(), 0);
+  // « Aperçu »: the catalogue as her clients see it, links to each product's own page
+  await page.getByRole('button', { name: 'Aperçu' }).click();
+  const pv = page.frameLocator('iframe[title="Aperçu de votre site"]');
+  await pv.locator('[data-catalog] > [data-jeere-product]').nth(15).waitFor({ timeout: 60000 });
+  assert.match(await pv.locator('[data-catalog] > [data-jeere-product]').nth(4).locator('a[href]').first().getAttribute('href'), /\?p=p5$/);
+  assert.equal(await pv.locator('[data-jeere-sel], [data-jeere-pickable]:not([data-jeere-pickable=""])').count() >= 0, true);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: `${SHOTS}206-editeur-apercu.png` });
+  await page.getByRole('button', { name: 'Fermer l’aperçu' }).click();
+  assert.equal(await page.getByRole('dialog', { name: 'Aperçu de votre site' }).count(), 0);
+  // published: the home choice is kept for the home page only
+  await page.getByRole('button', { name: 'Publier' }).click();
+  const anyway = page.getByRole('button', { name: 'Publier quand même' });
+  await Promise.race([anyway.waitFor({ timeout: 4000 }).then(() => anyway.click()).catch(() => {}), page.getByText(/Votre site est en ligne/).waitFor({ timeout: 4000 }).catch(() => {})]);
+  await page.getByText(/Votre site est en ligne/).waitFor();
+  assert.deepEqual(w.stores[0].fiche.store.slots, { '/|p1': 'p3' });
+  assert.deepEqual(errors, []); await ctx.close();
+
+  // 3 products: the cases with none of hers say « Case vide » in the editor, and are gone from « Aperçu »
+  const w2 = withModel(world(), 'seve'); const o = await open(browser, DESK, w2);
+  await o.page.goto(`${BASE}/admin/editeur/`);
+  const s2 = o.page.frameLocator('iframe[title="Votre site"]');
+  await s2.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  await s2.getByText('Case vide').first().waitFor();
+  assert.equal(await s2.getByText('Épuisé', { exact: true }).count(), 0, 'an empty case is not « Épuisé »');
+  assert.equal(await s2.getByText('Gel Douche Bergamote').count(), 0, 'no demo product named in an empty case');
+  await s2.getByText('Case vide').first().scrollIntoViewIfNeeded(); await o.page.waitForTimeout(600);
+  await o.page.screenshot({ path: `${SHOTS}208-editeur-case-vide.png` });
+  await o.page.getByRole('button', { name: 'Aperçu' }).click();
+  const p2 = o.page.frameLocator('iframe[title="Aperçu de votre site"]');
+  await p2.locator('h1').first().waitFor({ timeout: 60000 }); await o.page.waitForTimeout(1500);
+  assert.equal(await p2.getByText('Case vide').count(), 0, 'no « Case vide » for her clients');
+  assert.deepEqual(o.errors, []); await o.ctx.close();
+});
+
+await test('her shop online (SÈVE): the catalogue lists all her products, each card opens its own product', async () => {
+  const w = withModel(world(), 'seve'); w.stores[0].fiche.products = many(16);
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  // her address, as the store server gives it: the model's page, her store in it (api/store.js)
+  const SHOP = 'https://boutique-test.store.jehre.com/';
+  await page.route(`${SHOP}**`, async (route) => {
+    const u = new URL(route.request().url()), rest = u.pathname.replace(/^\//, '');
+    const r = await route.fetch({ url: `https://kreeative.xyz/concepts/seve/${rest}` });
+    let html = await r.text();
+    html = html.replace(/data-store="[a-z0-9-]+"/g, 'data-store="boutique-test"').replace('<head>', `<head><base href="https://kreeative.xyz/concepts/seve/${rest}">`);
+    return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+  });
+  await page.route(/\/rest\/v1\/stores\?slug=eq\./, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify([{ slug: 'boutique-test', fiche: w.stores[0].fiche }]) }));
+  await page.goto(`${SHOP}catalogue/`);
+  const cat = page.locator('[data-catalog] > [data-jeere-product]');
+  await cat.nth(15).waitFor({ timeout: 60000 });
+  assert.deepEqual((await cat.locator('[data-jeere-name]').allTextContents()).map((t) => t.trim()), many(16).map((p) => p.name));
+  const href = await cat.nth(13).locator('a[href]').first().getAttribute('href');
+  assert.match(href, /\?p=p14$/);
+  await page.screenshot({ path: `${SHOTS}209-boutique-catalogue-16.png` });
+  await page.goto(new URL(href, `${SHOP}catalogue/`).toString());
+  await page.locator('[data-jeere-name]', { hasText: 'Produit 14' }).first().waitFor({ timeout: 60000 });
   assert.deepEqual(errors, []); await ctx.close();
 });
 

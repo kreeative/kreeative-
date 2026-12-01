@@ -10,7 +10,7 @@ import { Menu } from '@/components/ui/Menu';
 import { useCropper } from '@/components/ui/useCropper';
 import { LinkPicker } from './Extras';
 import { CloudLoader } from '@/components/ui/CloudLoader';
-import { bandOf, categoriesOf, fieldLabel, productChoices, hiddenItems, hiddenLabel, imageFrame, linkLabel, linkOk, sectionHidden, sectionSource, withBand, withSectionHidden, withSectionSource, sectionLook, siteValue, textLook, withImageFrame, withSectionLook, withSiteEdit, withSlot, withTextLook, type SiteMap, type SiteSection, type TextLook, photoTarget } from '@/lib/models';
+import { bandOf, categoriesOf, fieldLabel, productChoices, hiddenItems, hiddenLabel, imageFrame, linkLabel, linkOk, sectionHidden, sectionSource, withBand, withSectionHidden, withSectionSource, sectionLook, siteValue, textLook, withImageFrame, withSectionLook, withSiteEdit, withSlot, slotOf, withTextLook, type SiteMap, type SiteSection, type TextLook, photoTarget } from '@/lib/models';
 import type { Fiche } from '@/lib/stores';
 import styles from './mobile.module.css';
 
@@ -38,6 +38,8 @@ export interface MobileEditorProps {
   moveSection: (n: number, to: number) => void;
   sel: string; setSel: (key: string) => void;
   onHelp: () => void;
+  /** « Aperçu »: her draft as her clients will see it */
+  onPreview: () => void;
   hideHint?: boolean;
   userId: string;
   modelName: string;
@@ -91,9 +93,9 @@ export function MobileEditor(p: MobileEditorProps) {
   }
 
   // the product a case shows (hers, chosen for the case, or the one of the same number); none: the model's demo
-  const slotsNow = ((draft.store?.slots ?? {}) as Record<string, string>);
+  const pageNow = map?.page ?? '';
   const productsNow = Array.isArray(draft.products) ? draft.products : [];
-  const shown = item && item.kind === 'p' ? productsNow.find((x) => x.id === (slotsNow[item.ref] ?? item.ref)) : undefined;
+  const shown = item && item.kind === 'p' ? productsNow.find((x) => x.id === slotOf(draft, pageNow, item.ref)) : undefined;
   const linkOf = item ? (item.kind === 'i' ? siteValue(draft, 'l', item.key.replace('|i|', '|l|')) : siteValue(draft, 'k', item.key)) ?? '' : '';
   const linked = item && linkOf ? (item.kind === 'i' ? (linkOf.startsWith('c:') ? `Catégorie ${linkOf.slice(2)}` : linkLabel(linkOf, draft, p.pages)) : linkLabel(linkOf, draft, p.pages)) : '';
   const cases = section && map ? map.items.filter((x) => x.kind === 'p' && x.sec === section.n) : [];
@@ -102,7 +104,7 @@ export function MobileEditor(p: MobileEditorProps) {
   const tools: { id: string; label: string; icon: IconName; on?: boolean; open?: Tool; act?: () => void }[] = [];
   if (mode === 'site') {
     tools.push({ id: 'sections', label: 'Sections', icon: 'layers', open: 'sections' }, { id: 'pages', label: 'Pages', icon: 'pages', open: 'pages' },
-      { id: 'style', label: 'Style', icon: 'brush', open: 'style' }, { id: 'theme', label: 'Thème', icon: 'template', open: 'theme' }, { id: 'add', label: 'Ajouter', icon: 'plus', open: 'add' });
+      { id: 'style', label: 'Style', icon: 'brush', open: 'style' }, { id: 'theme', label: 'Thème', icon: 'template', open: 'theme' }, { id: 'add', label: 'Ajouter', icon: 'plus', open: 'add' }, { id: 'preview', label: 'Aperçu', icon: 'eye', act: p.onPreview });
   } else if (item && (mode === 'text' || mode === 'button')) {
     const kind = item.kind === 'c' ? 'c' : 't', look = textLook(draft, item.key);
     const set = (patch: TextLook, tag: string) => change((d) => withTextLook(d, item.key, patch), `x:${item.key}:${tag}`);
@@ -127,7 +129,7 @@ export function MobileEditor(p: MobileEditorProps) {
       { id: 'hide', label: 'Masquer', icon: 'eyeOff', act: () => { change((d) => withBand(d, item.key, { hide: true })); done(); } });
   } else if (item && mode === 'product') {
     tools.push({ id: 'product', label: 'Produit', icon: 'tag', open: 'product' });
-    tools.push({ id: 'hide', label: 'Masquer', icon: 'eyeOff', act: () => { change((d) => withSlot(d, item.ref, '-')); done(); } });
+    if (!item.auto) tools.push({ id: 'hide', label: 'Masquer', icon: 'eyeOff', act: () => { change((d) => withSlot(d, pageNow, item.ref, '-')); done(); } });
   } else if (section) {
     const off = sectionHidden(draft, section);
     const movable = sections.filter((s) => !s.fixed), at = movable.findIndex((s) => s.n === section.n);
@@ -273,13 +275,15 @@ export function MobileEditor(p: MobileEditorProps) {
       {fr.fit !== undefined || fr.x !== undefined || fr.y !== undefined ? <button type="button" className={styles.reset} onClick={() => change((d) => withImageFrame(d, item.key, { fit: undefined, x: undefined, y: undefined }))}>Remettre le cadre du modèle</button> : null}
     </> };
   } else if (item && tool === 'product') {
-    const products = Array.isArray(draft.products) ? draft.products : [], slots = ((draft.store?.slots ?? {}) as Record<string, string>);
-    const none = 'Masquer cette case', keep = 'Produit du modèle', now = slots[item.ref] ?? item.ref, mine = products.find((x) => x.id === now);
+    const products = Array.isArray(draft.products) ? draft.products : [];
+    const none = 'Masquer cette case', keep = 'Produit du modèle', now = slotOf(draft, pageNow, item.ref), mine = products.find((x) => x.id === now);
     const choices = productChoices(products), mineLabel = choices.find((x) => x.id === now)?.label;
-    drawer = { title: 'Produit de cette case', body: <>
+    drawer = item.auto ? { title: 'Produits', body: <>
+      <p className={styles.hint}>Cette page montre <b>tous vos produits</b>, dans l’ordre de <a href="/admin/produits/"><b>Produits</b></a>. Un nouveau produit s’ajoute tout seul.</p>
+    </> } : { title: 'Produit de cette case', body: <>
       <p className={styles.badge}><Icon name="tag" size={14} />Cette carte → {now === '-' ? 'masquée' : mineLabel ? `Produit ${mineLabel}` : 'Produit du modèle'}</p>
       <Select label="Produit" options={[...choices.map((x) => x.label), ...(products.some((x) => x.id === item.ref) ? [] : [keep]), none]} value={now === '-' ? none : mineLabel ?? keep}
-        onChange={(e) => change((d) => withSlot(d, item.ref, e.target.value === none ? '-' : choices.find((x) => x.label === e.target.value)?.id ?? item.ref))} />
+        onChange={(e) => change((d) => withSlot(d, pageNow, item.ref, e.target.value === none ? '-' : choices.find((x) => x.label === e.target.value)?.id ?? item.ref))} />
       <p className={styles.hint}>Vos produits se gèrent et se modifient dans <a href={mine ? `/admin/produits/?produit=${encodeURIComponent(mine.id)}` : '/admin/produits/'}><b>Produits</b></a>.</p>
     </> };
   } else if (section && tool === 'bg') {
