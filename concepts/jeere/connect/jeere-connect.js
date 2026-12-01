@@ -1472,7 +1472,44 @@
     try { css += brandFonts(b); } catch (e) { /* the model's own fonts stay */ }
     st.textContent = css;
   }
+  // A line made of pieces side by side (« Cils | Ongles | Sourcils »), in a row that never goes to the next line: with
+  // her own, longer words, the pieces squeeze and break each in its own way on a phone. They go to the next line whole,
+  // still centred as the model draws them.
+  function wrapStacked() {
+    editTexts().forEach(function (el) {
+      if (!ownNodes(el).length || !stacked(el)) return;
+      var cs = window.getComputedStyle(el);
+      if (!/flex/.test(cs.display) || cs.flexWrap !== 'nowrap') return;
+      el.style.flexWrap = 'wrap';
+      if (!el.style.rowGap) el.style.rowGap = '6px';
+    });
+  }
+  // A word of hers too wide for the screen (her name in a big title, on a phone) would widen the whole page and push
+  // it off centre: that text is made just small enough for its longest word to fit. Only when it does not fit.
+  var fitted = [];
+  function fitWords() {
+    fitted.forEach(function (el) { el.style.fontSize = el.getAttribute('data-jeere-fs0') || ''; el.removeAttribute('data-jeere-fs0'); });
+    fitted = [];
+    var vw = window.innerWidth || document.documentElement.clientWidth;
+    if (!vw) return;
+    editTexts().forEach(function (el) {
+      var cs = window.getComputedStyle(el), fs = parseFloat(cs.fontSize) || 0;
+      if (fs < 20 || cs.display === 'none') return;
+      var pad = 16, par = el.parentElement;
+      if (par) { var pc = window.getComputedStyle(par); pad = Math.max(12, parseFloat(pc.paddingLeft) || 0, parseFloat(pc.paddingRight) || 0); }
+      var prev = el.style.width; el.style.width = 'min-content';
+      var need = el.getBoundingClientRect().width; el.style.width = prev;
+      var room = vw - 2 * pad;
+      if (need <= room + 0.5) return;
+      el.setAttribute('data-jeere-fs0', el.style.fontSize || '');
+      el.style.fontSize = (fs * room / need * 0.98).toFixed(2) + 'px';
+      fitted.push(el);
+    });
+  }
+  var fitTimer = 0;
+  window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(function () { try { fitWords(); } catch (e) { /* as it is */ } }, 150); });
   function applySite(fiche) {
+    try { setTimeout(function () { wrapStacked(); fitWords(); }, 0); } catch (e) { /* the model's own line */ }
     prodCat = {};
     (Array.isArray(fiche.products) ? fiche.products : []).forEach(function (p) { if (isObj(p) && typeof p.id === 'string' && typeof p.category === 'string' && p.category.trim()) prodCat[p.id] = p.category.trim(); });
     var site = isObj(fiche.store) && isObj(fiche.store.site) ? fiche.store.site : {};
