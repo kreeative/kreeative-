@@ -100,13 +100,13 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       if (!A || A.state === 'denied') return json(route, 403, { ok: false, code: 'denied', message: 'Cet espace est réservé à l’équipe Jehre.' });
       if (A.state === 'code') return json(route, 403, { ok: false, code: 'code', message: 'Confirmez avec le code reçu par e-mail.', email: USER.email });
       const RK = { fondatrice: 4, admin: 3, support: 2, lecture: 1 };
-      const need = { suspend: 'admin', plan: 'admin', interac: 'admin', reset: 'support', mail_list: 'support', mail_get: 'support', mail_send: 'support', admin_set: 'fondatrice' }[body.action];
+      const need = { suspend: 'admin', plan: 'admin', interac: 'admin', reset: 'support', mail_list: 'support', mail_get: 'support', mail_send: 'support', admin_set: 'fondatrice', installed: 'admin' }[body.action];
       if (need && RK[A.role] < RK[need]) return json(route, 403, { ok: false, code: 'role', message: 'Votre rôle ne permet pas cette action.' });
       if (body.action === 'me') return json(route, 200, { ok: true, role: A.role, email: USER.email });
-      if (body.action === 'overview') return json(route, 200, { ok: true, accounts: A.accounts.length, newWeek: 1, verified: 2, stores: 2, published: 1, paying: 1, byPlan: { croissance: 1 }, suspended: A.accounts.filter((a) => a.suspended).length, purchases: 1, purchasesAmount: 25000 });
       if (body.action === 'accounts') return json(route, 200, { ok: true, accounts: A.accounts });
       if (body.action === 'suspend') { const a = A.accounts.find((x) => x.id === body.userId); a.suspended = body.on; a.stores.forEach((st) => { st.published = !body.on; }); return json(route, 200, { ok: true }); }
-      if (body.action === 'plan') { A.accounts.flatMap((a) => a.stores).find((x) => x.id === body.storeId).plan = body.plan; return json(route, 200, { ok: true }); }
+      if (body.action === 'plan') { const st = A.accounts.flatMap((a) => a.stores).find((x) => x.id === body.storeId); st.plan = body.plan; if (body.endOffer) { st.promo = false; st.until = null; } return json(route, 200, { ok: true }); }
+      if (body.action === 'installed') { A.accounts.flatMap((a) => a.purchases).find((x) => x.id === body.purchaseId).installedAt = body.done ? new Date().toISOString() : null; return json(route, 200, { ok: true }); }
       if (body.action === 'reset') return json(route, 200, { ok: true });
       if (body.action === 'mail_list') return json(route, 200, { ok: true, more: false, mails: [
         { id: 'm1', from: 'Awa Koné <awa@exemple.com>', to: ['contact@jehre.com'], subject: 'Question sur ma boutique', at: new Date().toISOString(), read: false },
@@ -2946,10 +2946,12 @@ await test('The Ivory Sukundu, its other pages: Produits (order, a product with 
 });
 
 const atlasWorld = (role = 'fondatrice', state = 'in') => world({ atlas: { state, role,
-  admins: [{ email: USER.email, role: 'fondatrice', added_by: 'migration', added_at: '2026-11-01T10:00:00Z' }],
+  admins: [{ email: USER.email, role: 'fondatrice', added_by: 'migration', added_at: '2026-11-01T10:00:00Z' }, { email: 'cofondatrice@exemple.com', role: 'fondatrice', added_by: 'migration', added_at: '2026-11-01T10:00:00Z' }],
   accounts: [
-    { id: 'u1', email: 'awa@exemple.com', firstName: 'Awa', source: 'tiktok', phone: '+2250707000000', createdAt: ago(48), lastSignIn: ago(2), verified: true, suspended: false, stores: [{ id: 's1', slug: 'awa-beaute', name: 'Awa Beauté', published: true, plan: 'croissance', promo: false }], purchases: [{ model: 'SÈVE', amount: 25000, at: ago(40), install: true, installedAt: null }] },
-    { id: 'u2', email: 'fanta@exemple.com', firstName: 'Fanta', createdAt: ago(300), lastSignIn: null, verified: true, suspended: false, stores: [{ id: 's2', slug: 'fanta-wax', name: 'Fanta Wax', published: false, plan: 'gratuit', promo: false }], purchases: [] },
+    // her own test account (team): never in the figures
+    { id: 'u0', email: USER.email, team: true, firstName: 'Kady', createdAt: ago(600), lastSignIn: ago(1), verified: true, suspended: false, stores: [{ id: 's0', slug: 'test-kady', name: 'Test Kady', published: true, plan: 'pro', promo: false }], purchases: [{ id: 'p0', model: 'michou', amount: 50000, at: ago(500), install: true, installedAt: null }] },
+    { id: 'u1', email: 'awa@exemple.com', firstName: 'Awa', source: 'tiktok', phone: '+2250707000000', createdAt: ago(48), lastSignIn: ago(2), verified: true, suspended: false, stores: [{ id: 's1', slug: 'awa-beaute', name: 'Awa Beauté', published: true, plan: 'croissance', promo: false }], purchases: [{ id: 'p1', shop: 'Awa Beauté', model: 'seve', amount: 25000, at: ago(40), install: true, installedAt: null }] },
+    { id: 'u2', email: 'fanta@exemple.com', firstName: 'Fanta', createdAt: ago(300), lastSignIn: null, verified: true, suspended: false, stores: [{ id: 's2', slug: 'fanta-wax', name: 'Fanta Wax', published: false, plan: 'essentiel', promo: true, until: new Date(Date.now() + 3 * 864e5 - 36e5).toISOString() }], purchases: [] },
     { id: 'u3', email: 'nouvelle@exemple.com', firstName: '', createdAt: ago(5), lastSignIn: ago(5), verified: false, suspended: false, stores: [], purchases: [] },
   ] } });
 
@@ -2991,7 +2993,8 @@ await test('atlas: the founder suspends, reactivates, changes a plan and manages
   await page.getByRole('searchbox', { name: 'Rechercher un compte' }).fill('awa');
   await page.getByRole('button', { name: /awa@exemple\.com/ }).click();
   await page.screenshot({ path: `${SHOTS}182-atlas-comptes.png` });
-  await page.getByLabel('Formule de Awa Beauté').selectOption('Pro');
+  page.once('dialog', (d) => d.accept());
+  await page.getByLabel('Formule de Awa Beauté (awa-beaute)').selectOption('Pro');
   await page.getByText('Formule de Awa Beauté : Pro.').waitFor();
   assert.deepEqual(w.calls.filter((c) => c.path === '/functions/v1/atlas' && c.body.action === 'plan').pop().body, { action: 'plan', storeId: 's1', plan: 'pro' });
   page.once('dialog', (d) => d.accept());
@@ -3014,7 +3017,9 @@ await test('atlas: the founder suspends, reactivates, changes a plan and manages
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Retirer' }).click();
   await page.getByText('aide@exemple.com n’est plus administrateur.').waitFor();
-  assert.equal(w.atlas.admins.length, 1);
+  assert.equal(w.atlas.admins.length, 2);
+  // there is only one founder: another founder's role is not a choice, and « Fondatrice » is never offered
+  assert.equal(await page.getByLabel('Rôle de cofondatrice@exemple.com').count(), 0);
   // Journal and En direct
   await page.getByRole('button', { name: 'Journal', exact: true }).click();
   await page.getByText('suspendre · awa@exemple.com').waitFor();
@@ -3036,9 +3041,58 @@ await test('atlas: read-only sees, but cannot act; on a phone nothing overflows'
   await page.getByRole('button', { name: /awa@exemple\.com/ }).click();
   assert.equal(await page.getByRole('button', { name: 'Suspendre le compte' }).count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Envoyer un lien de mot de passe' }).count(), 0);
-  assert.equal(await page.getByLabel('Formule de Awa Beauté').count(), 0);
+  assert.equal(await page.getByLabel('Formule de Awa Beauté (awa-beaute)').count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Installation faite' }).count(), 0);
   await noOverflow(page);
   await page.screenshot({ path: `${SHOTS}185-atlas-phone.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('atlas: true figures (the team left out, paid after the free month), installations done, free months ending, a plan changed with care', async () => {
+  const w = atlasWorld('fondatrice');
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/atlas/`);
+  await page.getByRole('heading', { name: 'Vue d’ensemble' }).waitFor();
+  const kpi = async (l) => (await page.locator('main div', { has: page.locator(`span:text-is("${l}")`) }).last().locator('b').first().innerText()).replace(/\s/g, ' ');
+  assert.equal(await kpi('Inscrits'), '3');
+  assert.equal(await kpi('Formules payées'), '1');
+  assert.equal(await kpi('En mois offert'), '1');
+  assert.equal(await kpi('Modèles vendus'), '1');
+  assert.equal(await kpi('Installations à faire'), '1');
+  // free months ending this week, with their date
+  const ending = page.getByRole('region', { name: 'Mois offerts qui finissent' });
+  await ending.getByText('Fanta Wax').waitFor();
+  await ending.getByText('dans 3 j').waitFor();
+  // the installation to do: its real name, done in one click, gone from the list
+  const todo = page.getByRole('region', { name: 'Installations à faire' });
+  await todo.getByText('SÈVE', { exact: true }).waitFor();
+  assert.equal(await todo.getByText('MICHOU').count(), 0, 'her own test is not a job');
+  await page.screenshot({ path: `${SHOTS}198-atlas-vue-vraie.png` });
+  await todo.getByRole('button', { name: 'Installation faite' }).click();
+  await page.getByText('Installation SÈVE notée comme faite.').waitFor();
+  assert.deepEqual(w.calls.filter((c) => c.path === '/functions/v1/atlas' && c.body.action === 'installed').pop().body, { action: 'installed', purchaseId: 'p1', done: true });
+  await todo.getByText('Rien en attente.').waitFor();
+  // Achats: her test is marked « Équipe » and left out of the sums
+  await page.getByRole('button', { name: 'Achats', exact: true }).click();
+  await page.getByText('sans votre test').waitFor();
+  await page.getByText('installée le', { exact: false }).first().waitFor();
+  await page.screenshot({ path: `${SHOTS}199-atlas-achats.png` });
+  // a plan in its free month: asked twice, nothing charged by Stripe, the free month ends only if she says so
+  await page.getByRole('button', { name: 'Boutiques', exact: true }).click();
+  await page.getByText(/mois offert jusqu’au/).first().waitFor();
+  const asked = [];
+  page.on('dialog', (d) => { asked.push(d.message()); void d.accept(); });
+  await page.getByLabel('Formule de Fanta Wax (fanta-wax)').selectOption('Croissance');
+  await page.getByText('Formule de Fanta Wax : Croissance.').waitFor();
+  assert.match(asked[0], /Essentiel → Croissance/); assert.match(asked[0], /Rien n’est prélevé par Stripe/);
+  assert.match(asked[1], /fin à son mois offert/);
+  assert.deepEqual(w.calls.filter((c) => c.path === '/functions/v1/atlas' && c.body.action === 'plan').pop().body, { action: 'plan', storeId: 's2', plan: 'croissance', endOffer: true });
+  // an Interac payment: the option is not offered to an account without a store
+  await page.getByRole('button', { name: 'Comptes', exact: true }).click();
+  await page.getByRole('button', { name: /nouvelle@exemple\.com/ }).click();
+  await page.getByRole('button', { name: 'Enregistrer un paiement Interac' }).click();
+  const opts = await page.getByLabel('Ce qu’elle a payé').locator('option').allTextContents();
+  assert.ok(!opts.includes('Option vente de produits'));
   assert.deepEqual(errors, []); await ctx.close();
 });
 
@@ -3108,7 +3162,7 @@ await test('atlas: a model paid by Interac is written by hand and opens for her'
   await page.getByRole('button', { name: 'Enregistrer le paiement' }).click();
   await page.getByText('Paiement Interac enregistré : SOYEUSE est ouvert pour fanta@exemple.com.').waitFor();
   assert.deepEqual(w.atlas.interac[0], { action: 'interac', userId: 'u2', model: 'soyeuse', amount: 119.99, storeId: 's2' });
-  await page.getByText(/soyeuse \(119,99\s\$\sCA par Interac/).waitFor();
+  await page.getByText(/SOYEUSE \(119,99\s\$\sCA par Interac/).waitFor();
   assert.deepEqual(errors, []); await ctx.close();
   const o2 = await open(browser, DESK, atlasWorld('support'));
   await o2.page.goto(`${BASE}/atlas/`);
@@ -3140,6 +3194,10 @@ await test('atlas: the mail of @jehre.com is read here and answered from contact
   await page.getByLabel('Message').fill('Bonjour Awa,\n\nDans Produits, touchez « Ajouter ».\n\nL’équipe Jehre');
   await page.getByRole('button', { name: 'Voir avant d’envoyer' }).click();
   assert.match(await page.frameLocator('iframe[title="Aperçu du courriel"]').locator('body').innerText(), /touchez « Ajouter »/);
+  // the rule of Jehre's e-mails: the rainbow « ombré » with the name on top (no cloud), Poppins
+  const prev = page.frameLocator('iframe[title="Aperçu du courriel"]');
+  assert.equal(await prev.locator('img').first().getAttribute('src'), 'https://jehre.com/img/brand/email-header.png');
+  await page.waitForTimeout(800);
   await page.screenshot({ path: `${SHOTS}189-atlas-courriel-apercu.png` });
   assert.equal((w.atlas.sent ?? []).length, 0, 'nothing leaves before « Envoyer »');
   await page.getByRole('button', { name: 'Envoyer', exact: true }).click();

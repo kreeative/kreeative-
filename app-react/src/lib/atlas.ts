@@ -24,9 +24,11 @@ export async function atlas<T = Record<string, unknown>>(action: string, body: R
   } catch { return { ok: false, message: 'La connexion a été coupée. Réessayez.' }; }
 }
 
+/** promo: still in its free month (until: its end) */
 export interface AtlasStore { id: string; slug: string; createdAt?: string; name: string; published: boolean; plan: string; promo: boolean; until?: string | null; domain?: string | null }
-export interface AtlasAccount { id: string; email: string; firstName: string; phone?: string; source?: string; createdAt: string; lastSignIn?: string | null; verified: boolean; suspended: boolean; stores: AtlasStore[]; purchases: { model: string; amount: number; currency?: string; method?: 'carte' | 'interac'; at: string; install: boolean; installedAt?: string | null }[] }
-export interface AtlasOverview { accounts: number; newWeek: number; verified: number; stores: number; published: number; paying: number; byPlan: Record<string, number>; suspended: number; purchases: number; purchasesAmount: number }
+export interface AtlasPurchase { id?: string; storeId?: string | null; shop?: string; model: string; amount: number; currency?: string; method?: 'carte' | 'interac'; at: string; install: boolean; installedAt?: string | null }
+/** team: a member of Atlas (her own tests), kept out of every figure */
+export interface AtlasAccount { id: string; email: string; team?: boolean; firstName: string; phone?: string; source?: string; createdAt: string; lastSignIn?: string | null; verified: boolean; suspended: boolean; stores: AtlasStore[]; purchases: AtlasPurchase[] }
 export interface AtlasAdmin { email: string; role: AtlasRole; added_by?: string; added_at: string }
 export interface AtlasLog { at: string; actor: string; action: string; target?: string; detail?: Record<string, unknown> }
 export interface AtlasLive { now: number; today: number; week: number; countries?: { country: string; n: number }[]; points: { lat?: number | null; lon?: number | null; city?: string | null; country?: string | null; at: string; path?: string | null; live?: boolean }[] }

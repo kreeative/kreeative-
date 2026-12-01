@@ -10,7 +10,7 @@ import { Notice } from '@/components/ui/Notice';
 import { Globe } from '@/components/admin/Globe';
 import live from '../admin/en-direct/live.module.css';
 import { Toast } from '@/components/ui/Toast';
-import { atlas, can, ROLE_LABEL, ROLE_TEXT, type AtlasStore, type AtlasAccount, type AtlasAdmin, type AtlasLive, type AtlasLog, type AtlasRole } from '@/lib/atlas';
+import { atlas, can, ROLE_LABEL, ROLE_TEXT, type AtlasStore, type AtlasAccount, type AtlasAdmin, type AtlasLive, type AtlasLog, type AtlasPurchase, type AtlasRole } from '@/lib/atlas';
 import { maskEmail, sendCode, verifyCode } from '@/lib/auth';
 import { money } from '@/lib/format';
 import { planOf, PLANS } from '@/lib/billing';
@@ -112,10 +112,10 @@ function Space({ role, email }: { role: AtlasRole; email: string }) {
         {shown.map(([t, l]) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>{l}</button>)}
       </nav>
       <main className={styles.main}>
-        {tab === 'vue' ? <Overview me={email} /> : null}
+        {tab === 'vue' ? <Overview role={role} me={email} onToast={setToast} /> : null}
         {tab === 'comptes' ? <Accounts role={role} me={email} onToast={setToast} /> : null}
         {tab === 'boutiques' ? <Stores role={role} onToast={setToast} /> : null}
-        {tab === 'achats' ? <Purchases /> : null}
+        {tab === 'achats' ? <Purchases role={role} me={email} onToast={setToast} /> : null}
         {tab === 'direct' ? <Live /> : null}
         {tab === 'admins' ? <Admins role={role} me={email} onToast={setToast} /> : null}
         {tab === 'courriels' ? <MailTab onToast={setToast} /> : null}
@@ -144,8 +144,40 @@ function Loading({ error, retry }: { error: string; retry: () => void }) {
 const NB = ' ';
 const COUNTRY = (code: string): string => { try { return new Intl.DisplayNames(['fr'], { type: 'region' }).of(code.toUpperCase()) ?? code; } catch { return code; } };
 const num = (n: number) => n.toLocaleString('fr-FR').replace(/\s/g, NB);
-/** Her own test stores never count as paid plans or launch offers. */
-const others = (list: AtlasAccount[], me: string) => list.filter((a) => a.email.toLowerCase() !== me);
+/** Her own accounts and the team's (their tests) never count in the figures. */
+const others = (list: AtlasAccount[], me: string) => list.filter((a) => !a.team && a.email.toLowerCase() !== me);
+const isTeam = (a: AtlasAccount, me: string) => !!a.team || a.email.toLowerCase() === me;
+/** A model by its real name: « SÈVE », « Option vente de produits ». */
+const MODEL_NAME: Record<string, string> = Object.fromEntries([...MODELS.map((m) => [m.slug, m.name]), [SHOP_OPTION, 'Option vente de produits']]);
+const modelName = (v: string) => MODEL_NAME[v.toLowerCase()] ?? v;
+const days = (v?: string | null) => (v ? Math.ceil((Date.parse(v) - Date.now()) / 864e5) : NaN);
+const planName = (id: string) => PLAN_CHOICES.find((p) => p.id === id)?.name ?? planOf(id).name;
+const planLabel = (s: AtlasStore) => `Formule de ${s.name} (${s.slug})`;
+/** A plan changed by hand: said first, and nothing is charged by Stripe. In its free month, she chooses whether it ends. */
+async function changePlan(s: AtlasStore, id: string, onToast: (m: string) => void, reload: () => void, setBusy: (v: string) => void) {
+  if (id === s.plan) return;
+  if (!window.confirm(`${s.name} (${s.slug}) : ${planName(s.plan)} → ${planName(id)} ?\n\nRien n’est prélevé par Stripe : c’est un changement à la main.`)) return;
+  const endOffer = s.promo && id !== 'gratuit' && window.confirm(`Mettre aussi fin à son mois offert ?\n\nOK : la formule compte comme payée.\nAnnuler : le mois offert continue jusqu’au ${day(s.until)}.`);
+  setBusy(s.id);
+  const r = await atlas('plan', { storeId: s.id, plan: id, ...(endOffer ? { endOffer: true } : {}) });
+  setBusy('');
+  onToast(r.ok ? `Formule de ${s.name} : ${planName(id)}.` : r.message);
+  if (r.ok) reload();
+}
+/** « Installation faite », written for the seller's dashboard too (model_purchases.installed_at). */
+function InstallButton({ p, done = true, onToast, onDone }: { p: AtlasPurchase; done?: boolean; onToast: (m: string) => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  if (!p.id) return null;
+  async function go() {
+    setBusy(true);
+    const r = await atlas('installed', { purchaseId: p.id, done });
+    setBusy(false);
+    onToast(r.ok ? (done ? `Installation ${modelName(p.model)} notée comme faite.` : `Installation ${modelName(p.model)} remise à faire.`) : r.message);
+    if (r.ok) onDone();
+  }
+  return done ? <Button variant="secondary" icon="check" busy={busy} onClick={() => void go()}>Installation faite</Button>
+    : <Button variant="quiet" busy={busy} onClick={() => void go()}>Remettre à faire</Button>;
+}
 const paid = (s: AtlasStore) => s.plan !== 'gratuit' && !s.promo;
 const offered = (s: AtlasStore) => s.plan !== 'gratuit' && s.promo;
 
@@ -156,19 +188,22 @@ const sums = (list: { amount: number; currency?: string }[]) => {
   return Object.entries(by).map(([c, n]) => money(n, c)).join(' · ') || money(0, 'XOF');
 };
 
-function Overview({ me }: { me: string }) {
-  const { data: all, error, reload } = useAtlas<AtlasAccount[]>('accounts', (j) => (j.accounts as AtlasAccount[]) ?? []);
-  if (!all) return <Loading error={error} retry={reload} />;
-  const stores = all.flatMap((a) => a.stores);
-  const theirs = others(all, me).flatMap((a) => a.stores);
+function Overview({ role, me, onToast }: { role: AtlasRole; me: string; onToast: (m: string) => void }) {
+  const { data: everyone, error, reload } = useAtlas<AtlasAccount[]>('accounts', (j) => (j.accounts as AtlasAccount[]) ?? []);
+  if (!everyone) return <Loading error={error} retry={reload} />;
+  // every figure leaves the team's own accounts out (their tests)
+  const all = others(everyone, me);
+  const stores = all.flatMap((a) => a.stores.map((s) => ({ ...s, a })));
+  const theirs = stores;
   const pay = theirs.filter(paid), off = theirs.filter(offered);
+  const ending = theirs.filter((s) => s.promo && days(s.until) <= 7).sort((x, y) => days(x.until) - days(y.until));
   const mrr = pay.reduce((n, s) => n + planOf(s.plan).month, 0);
   const buys = all.flatMap((a) => a.purchases.map((p) => ({ ...p, a })));
   const todo = buys.filter((b) => b.install && !b.installedAt);
   const since = (h: number) => all.filter((a) => Date.now() - Date.parse(a.createdAt) < h * 36e5).length;
-  const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 13 + i); return { d, n: 0 }; });
-  all.forEach((a) => { const t = new Date(a.createdAt); t.setHours(0, 0, 0, 0); const x = days.find((y) => +y.d === +t); if (x) x.n++; });
-  const max = Math.max(1, ...days.map((x) => x.n));
+  const last14 = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 13 + i); return { d, n: 0 }; });
+  all.forEach((a) => { const t = new Date(a.createdAt); t.setHours(0, 0, 0, 0); const x = last14.find((y) => +y.d === +t); if (x) x.n++; });
+  const max = Math.max(1, ...last14.map((x) => x.n));
   const src: Record<string, number> = {};
   all.forEach((a) => { const k = a.source || 'direct'; src[k] = (src[k] ?? 0) + 1; });
   const srcs = Object.entries(src).sort((x, y) => y[1] - x[1]);
@@ -177,7 +212,7 @@ function Overview({ me }: { me: string }) {
     ['E-mail confirmé', num(all.filter((a) => a.verified).length), ''],
     ['Boutiques', num(stores.length), `${stores.filter((s) => s.published).length} en ligne`],
     ['Formules payées', num(pay.length), `≈${NB}${money(mrr, 'XOF')} / mois`],
-    ['En offre de lancement', num(off.length), 'gratuit pour l’instant'],
+    ['En mois offert', num(off.length), ending.length === 1 ? `1 finit sous 7${NB}j` : ending.length ? `${ending.length} finissent sous 7${NB}j` : 'gratuit pour l’instant'],
     ['Modèles vendus', num(buys.length), sums(buys)],
     ['Installations à faire', num(todo.length), ''],
     ['Comptes suspendus', num(all.filter((a) => a.suspended).length), ''],
@@ -190,7 +225,7 @@ function Overview({ me }: { me: string }) {
         <div className={styles.col}>
           <section className={styles.card} aria-label="Inscriptions">
             <h2>Inscriptions <small className={styles.muted}>14 derniers jours</small></h2>
-            <div className={styles.bars}>{days.map((x) => <div key={+x.d}><b>{x.n || ''}</b><i style={{ height: `${Math.round(100 * x.n / max)}%` }} /><span>{x.d.getDate()}</span></div>)}</div>
+            <div className={styles.bars}>{last14.map((x) => <div key={+x.d}><b>{x.n || ''}</b><i style={{ height: `${Math.round(100 * x.n / max)}%` }} /><span>{x.d.getDate()}</span></div>)}</div>
           </section>
           <section className={styles.card} aria-label="Derniers inscrits">
             <h2>Derniers inscrits</h2>
@@ -206,7 +241,11 @@ function Overview({ me }: { me: string }) {
           </section>
           <section className={styles.card} aria-label="Installations à faire">
             <h2>Installations à faire</h2>
-            {todo.length ? <ul className={styles.rows}>{todo.map((b, i) => <li key={i} className={styles.store}><span><b>{b.model.toUpperCase()}</b><small>{b.a.firstName ? `${b.a.firstName} · ` : ''}{b.a.email}</small></span><small className={styles.right}>{day(b.at)}</small></li>)}</ul> : <p className={styles.muted}>Rien en attente.</p>}
+            {todo.length ? <ul className={styles.rows}>{todo.map((b, i) => <li key={b.id ?? i} className={styles.store}><span><b>{modelName(b.model)}</b><small>{b.a.firstName ? `${b.a.firstName} · ` : ''}{b.a.email}{b.shop ? ` · ${b.shop}` : ''} · payé le {day(b.at)}</small></span>{can(role, 'admin') ? <InstallButton p={b} onToast={onToast} onDone={reload} /> : null}</li>)}</ul> : <p className={styles.muted}>Rien en attente.</p>}
+          </section>
+          <section className={styles.card} aria-label="Mois offerts qui finissent">
+            <h2>Mois offerts qui finissent <small className={styles.muted}>sous 7 jours</small></h2>
+            {ending.length ? <ul className={styles.rows}>{ending.map((s) => { const n = days(s.until); return <li key={s.id} className={styles.store}><span><b>{s.name}</b><small>{s.a.firstName ? `${s.a.firstName} · ` : ''}{s.a.email}</small></span><small className={styles.right}>finit le {day(s.until)}<br />{n <= 1 ? 'demain ou aujourd’hui' : `dans ${n}${NB}j`}</small></li>; })}</ul> : <p className={styles.muted}>Aucun cette semaine.</p>}
           </section>
         </div>
       </div>
@@ -263,19 +302,19 @@ function Accounts({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
             <li key={a.id}>
               <button type="button" className={styles.row} aria-expanded={open === a.id} onClick={() => setOpen(open === a.id ? null : a.id)}>
                 <span className={styles.rowMain}><b>{a.firstName ? `${a.firstName} · ` : ''}{a.email}</b><small>Inscrit le {day(a.createdAt)} · vu {ago(a.lastSignIn)}{a.verified ? '' : ' · e-mail non vérifié'}</small></span>
-                <span className={styles.tags}>{a.suspended ? <span className={styles.pill} data-tone="err">Suspendu</span> : null}{a.stores.map((s) => <span key={s.id} className={styles.pill} data-tone={s.plan !== 'gratuit' && !s.promo ? 'ok' : undefined}>{planOf(s.plan).name}</span>)}</span>
+                <span className={styles.tags}>{isTeam(a, me) ? <span className={styles.pill}>Équipe</span> : null}{a.suspended ? <span className={styles.pill} data-tone="err">Suspendu</span> : null}{a.stores.map((s) => <span key={s.id} className={styles.pill} data-tone={s.plan !== 'gratuit' && !s.promo ? 'ok' : undefined}>{planOf(s.plan).name}</span>)}</span>
                 <Icon name="down" size={14} />
               </button>
               {open === a.id ? (
                 <div className={styles.detail}>
                   {a.stores.length ? a.stores.map((s) => (
                     <div key={s.id} className={styles.store}>
-                      <span><b>{s.name}</b><small>{s.slug}.store.jehre.com · {s.published ? 'en ligne' : 'hors ligne'}{s.promo ? ' · formule offerte' : ''}</small></span>
-                      {can(role, 'admin') ? <Select label={`Formule de ${s.name}`} options={PLAN_CHOICES.map((p) => p.name)} value={PLAN_CHOICES.find((p) => p.id === s.plan)?.name ?? 'Aucune formule'} disabled={busy === s.id}
-                        onChange={(e) => { const p = PLAN_CHOICES.find((x) => x.name === e.target.value)?.id; if (p) void act(s.id, 'plan', { storeId: s.id, plan: p }, `Formule de ${s.name} : ${e.target.value}.`); }} /> : <span className={styles.pill}>{planOf(s.plan).name}</span>}
+                      <span><b>{s.name}</b><small>{s.slug}.store.jehre.com · {s.published ? 'en ligne' : 'hors ligne'}{s.promo ? ` · mois offert jusqu’au ${day(s.until)}` : ''}</small></span>
+                      {can(role, 'admin') ? <Select label={planLabel(s)} options={PLAN_CHOICES.map((p) => p.name)} value={planName(s.plan)} disabled={busy === s.id}
+                        onChange={(e) => { const p = PLAN_CHOICES.find((x) => x.name === e.target.value)?.id; if (p) void changePlan(s, p, onToast, reload, setBusy); }} /> : <span className={styles.pill}>{planOf(s.plan).name}</span>}
                     </div>
                   )) : <p className={styles.muted}>Pas de boutique.</p>}
-                  {a.purchases.length ? <p className={styles.muted}>Achats : {a.purchases.map((p) => `${p.model} (${money(p.amount, p.currency || 'XOF')}${p.method === 'interac' ? ' par Interac' : ''}, ${day(p.at)})`).join(' · ')}</p> : null}
+                  {a.purchases.length ? <p className={styles.muted}>Achats : {a.purchases.map((p) => `${modelName(p.model)} (${money(p.amount, p.currency || 'XOF')}${p.method === 'interac' ? ' par Interac' : ''}, ${day(p.at)})`).join(' · ')}</p> : null}
                   {interac === a.id ? <InteracForm account={a} onToast={onToast} onDone={() => { setInterac(null); reload(); }} /> : null}
                   <div className={styles.acts}>
                     {can(role, 'support') && a.email.toLowerCase() !== me && !a.suspended ? <Button variant="secondary" icon="eye" busy={busy === `m${a.id}`} onClick={() => void mirror(a)}>Voir son compte</Button> : null}
@@ -300,6 +339,8 @@ function Accounts({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
 const PAYABLE = [...MODELS.map((m) => ({ slug: m.slug, name: m.name, cad: m.cad })), { slug: SHOP_OPTION, name: 'Option vente de produits', cad: SHOP_OPTION_CAD }];
 const dollars = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
 function InteracForm({ account: a, onToast, onDone }: { account: AtlasAccount; onToast: (m: string) => void; onDone: () => void }) {
+  // the option is bought for a store: not offered to an account without one
+  const choices = a.stores.length ? PAYABLE : PAYABLE.filter((x) => x.slug !== SHOP_OPTION);
   const [slug, setSlug] = useState(PAYABLE[0]!.slug);
   const [amount, setAmount] = useState(dollars(PAYABLE[0]!.cad));
   const [storeId, setStoreId] = useState(a.stores[0]?.id ?? '');
@@ -320,7 +361,7 @@ function InteracForm({ account: a, onToast, onDone }: { account: AtlasAccount; o
   return (
     <div className={styles.interac} role="group" aria-label="Paiement Interac">
       <div className={styles.interacRow}>
-        <Select label="Ce qu’elle a payé" options={PAYABLE.map((x) => x.name)} value={item.name} onChange={(e) => { const x = PAYABLE.find((y) => y.name === e.target.value); if (x) { setSlug(x.slug); setAmount(dollars(x.cad)); } }} />
+        <Select label="Ce qu’elle a payé" options={choices.map((x) => x.name)} value={item.name} onChange={(e) => { const x = choices.find((y) => y.name === e.target.value); if (x) { setSlug(x.slug); setAmount(dollars(x.cad)); } }} />
         <Field label="Montant reçu ($ CA)" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         {a.stores.length > 1 ? <Select label="Pour la boutique" options={a.stores.map((s) => s.name)} value={a.stores.find((s) => s.id === storeId)?.name ?? a.stores[0]!.name} onChange={(e) => setStoreId(a.stores.find((s) => s.name === e.target.value)?.id ?? '')} /> : null}
       </div>
@@ -345,9 +386,9 @@ function Stores({ role, onToast }: { role: AtlasRole; onToast: (m: string) => vo
         <ul className={styles.rows}>
           {all.map((s) => (
             <li key={s.id} className={styles.store}>
-              <span><b>{s.name}</b><small>{s.domain || `${s.slug}.store.jehre.com`} · {s.owner} · {s.published ? 'en ligne' : 'hors ligne'}</small></span>
-              {can(role, 'admin') ? <Select label={`Formule de ${s.name}`} options={PLAN_CHOICES.map((p) => p.name)} value={PLAN_CHOICES.find((p) => p.id === s.plan)?.name ?? 'Aucune formule'} disabled={busy === s.id}
-                onChange={async (e) => { const p = PLAN_CHOICES.find((x) => x.name === e.target.value)?.id; if (!p) return; setBusy(s.id); const r = await atlas('plan', { storeId: s.id, plan: p }); setBusy(''); onToast(r.ok ? `Formule de ${s.name} : ${e.target.value}.` : r.message); if (r.ok) reload(); }} />
+              <span><b>{s.name}</b><small>{s.domain || `${s.slug}.store.jehre.com`} · {s.owner} · {s.published ? 'en ligne' : 'hors ligne'}{s.promo ? ` · mois offert jusqu’au ${day(s.until)}` : ''}</small></span>
+              {can(role, 'admin') ? <Select label={planLabel(s)} options={PLAN_CHOICES.map((p) => p.name)} value={planName(s.plan)} disabled={busy === s.id}
+                onChange={(e) => { const p = PLAN_CHOICES.find((x) => x.name === e.target.value)?.id; if (p) void changePlan(s, p, onToast, reload, setBusy); }} />
                 : <span className={styles.pill}>{planOf(s.plan).name}</span>}
             </li>
           ))}
@@ -357,23 +398,25 @@ function Stores({ role, onToast }: { role: AtlasRole; onToast: (m: string) => vo
   );
 }
 
-function Purchases() {
+function Purchases({ role, me, onToast }: { role: AtlasRole; me: string; onToast: (m: string) => void }) {
   const { data, error, reload } = useAtlas<AtlasAccount[]>('accounts', (j) => (j.accounts as AtlasAccount[]) ?? []);
   if (!data) return <Loading error={error} retry={reload} />;
-  const all = data.flatMap((a) => a.purchases.map((p) => ({ ...p, a }))).sort((x, y) => (x.at < y.at ? 1 : -1));
+  const all = data.flatMap((a) => a.purchases.map((p) => ({ ...p, a, team: isTeam(a, me) }))).sort((x, y) => (x.at < y.at ? 1 : -1));
+  const real = all.filter((p) => !p.team);
   return (
     <>
       <h1 className={styles.h1}>Achats <span className={styles.count}>{all.length}</span></h1>
       <div className={styles.kpis}>
-        <div className={styles.kpi}><span>Modèles vendus</span><b>{num(all.length)}</b><small>{NB}</small></div>
-        <div className={styles.kpi}><span>Encaissé</span><b>{sums(all)}</b><small>{NB}</small></div>
-        <div className={styles.kpi}><span>Avec installation</span><b>{num(all.filter((p) => p.install).length)}</b><small>{NB}</small></div>
+        <div className={styles.kpi}><span>Modèles vendus</span><b>{num(real.length)}</b><small>{all.length - real.length === 1 ? 'sans votre test' : all.length > real.length ? `sans vos ${all.length - real.length} tests` : NB}</small></div>
+        <div className={styles.kpi}><span>Encaissé</span><b>{sums(real)}</b><small>{NB}</small></div>
+        <div className={styles.kpi}><span>Avec installation</span><b>{num(real.filter((p) => p.install).length)}</b><small>{real.filter((p) => p.install && !p.installedAt).length} à faire</small></div>
       </div>
       <section className={styles.card}>
         <ul className={styles.rows}>{all.map((p, i) => (
-          <li key={i} className={styles.store}>
-            <span><b>{p.model.toUpperCase()}</b><small>{p.a.firstName ? `${p.a.firstName} · ` : ''}{p.a.email}{p.a.phone ? ` · ${p.a.phone}` : ''} · {day(p.at)}{p.method === 'interac' ? ' · Interac' : ''}</small></span>
+          <li key={p.id ?? i} className={styles.store}>
+            <span><b>{modelName(p.model)}{p.team ? <span className={styles.pill}>Équipe</span> : null}</b><small>{p.a.firstName ? `${p.a.firstName} · ` : ''}{p.a.email}{p.shop ? ` · ${p.shop}` : ''}{p.a.phone ? ` · ${p.a.phone}` : ''} · {day(p.at)}{p.method === 'interac' ? ' · Interac' : ''}</small></span>
             <span className={styles.pill} data-tone={!p.install ? undefined : p.installedAt ? 'ok' : 'warn'}>{!p.install ? 'elle remplit elle-même' : p.installedAt ? `installée le ${day(p.installedAt)}` : 'installation à faire'}</span>
+            {p.install && can(role, 'admin') ? <InstallButton p={p} done={!p.installedAt} onToast={onToast} onDone={reload} /> : null}
             <b className={styles.amount}>{money(p.amount, p.currency || 'XOF')}</b>
           </li>
         ))}</ul>
@@ -459,9 +502,9 @@ function Admins({ role, me, onToast }: { role: AtlasRole; me: string; onToast: (
           {data.map((a) => (
             <li key={a.email} className={styles.store}>
               <span><b>{a.email}{a.email === me ? ' (vous)' : ''}</b><small>Depuis le {day(a.added_at)}{a.added_by && a.added_by !== 'migration' ? ` · ajouté par ${a.added_by}` : ''}</small></span>
-              {boss && a.email !== me ? (
+              {boss && a.email !== me && a.role !== 'fondatrice' ? (
                 <span className={styles.adminActs}>
-                  <Select label={`Rôle de ${a.email}`} options={ROLES.map((r) => ROLE_LABEL[r])} value={ROLE_LABEL[a.role]} disabled={busy === a.email} onChange={(e) => { const r = ROLES.find((x) => ROLE_LABEL[x] === e.target.value); if (r) void set(a.email, r, `${a.email} : ${ROLE_LABEL[r]}.`); }} />
+                  <Select label={`Rôle de ${a.email}`} options={ROLES.filter((r) => r !== 'fondatrice').map((r) => ROLE_LABEL[r])} value={ROLE_LABEL[a.role]} disabled={busy === a.email} onChange={(e) => { const r = ROLES.find((x) => ROLE_LABEL[x] === e.target.value); if (r) void set(a.email, r, `${a.email} : ${ROLE_LABEL[r]}.`); }} />
                   <Button variant="quiet" icon="trash" busy={busy === a.email} onClick={() => { if (window.confirm(`Retirer ${a.email} des administrateurs ?`)) void set(a.email, null, `${a.email} n’est plus administrateur.`); }}>Retirer</Button>
                 </span>
               ) : <span className={styles.pill}>{ROLE_LABEL[a.role]}</span>}
