@@ -4,7 +4,7 @@
 .wait { display: grid; place-items: center; min-height: 50dvh; color: var(--muted); }
 .editor { --toast-bottom: 68px; }      /* a message sits above the zoom bar, never on it */
 
-.top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--sp-3); height: 52px; padding: 0 12px; background: var(--white); border-bottom: 1px solid var(--line); }
+.top { position: relative; z-index: 6; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--sp-3); height: 52px; padding: 0 12px; background: var(--white); border-bottom: 1px solid var(--line); }
 .topLeft, .topRight { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .topRight { justify-content: flex-end; }
 .topCenter { display: flex; justify-content: center; min-width: 0; }
@@ -237,3 +237,6 @@ span.fold { cursor: default; }
 .example { position: absolute; z-index: 2; left: 10px; top: 10px; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(255, 255, 255, .82); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4); box-shadow: 0 0 0 1px rgba(17, 17, 17, .08), 0 4px 12px -6px rgba(17, 17, 17, .3); color: var(--ink); font: 500 11.5px/1 var(--font); pointer-events: none; }
 .frameBox { position: relative; }
 .mediaActs .iconOnly span:empty { display: none; }
+
+/* the note of the order page, at the top of the list of sections */
+.left .hint svg { vertical-align: -2px; }

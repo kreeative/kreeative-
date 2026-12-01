@@ -230,10 +230,43 @@ export function readSiteMap(data: unknown): SiteMap | null {
   return {
     page: s(m.page),
     items: (m.items as unknown[]).map((x) => bag(x)).filter((x) => typeof x.key === 'string' && /^[ticpsm]$/.test(s(x.kind)))
-      .map((x) => ({ key: s(x.key), kind: s(x.kind) as SiteItem['kind'], ref: s(x.ref), label: s(x.label), text: s(x.text), role: s(x.role), sec: typeof x.sec === 'number' ? x.sec : -1, src: s(x.src), long: x.long === true, tag: s(x.tag), href: s(x.href), size: typeof x.size === 'number' && Number.isFinite(x.size) ? x.size : 0, link: x.link === true })),
+      .map((x) => ({ key: s(x.key), kind: s(x.kind) as SiteItem['kind'], ref: s(x.ref), label: s(x.label), text: s(x.text), role: s(x.role), sec: typeof x.sec === 'number' ? x.sec : -1, src: s(x.src), long: x.long === true, tag: s(x.tag), href: s(x.href), size: typeof x.size === 'number' && Number.isFinite(x.size) ? x.size : 0, link: x.link === true,
+        // a button as the model draws it (filled or see-through, rounded or square): its style is shown as it is
+        ...(typeof x.fill === 'boolean' ? { fill: x.fill } : {}), ...(typeof x.round === 'boolean' ? { round: x.round } : {}) })),
     sections: (m.sections as unknown[]).map((x) => bag(x)).filter((x) => typeof x.key === 'string' && typeof x.n === 'number')
       .map((x) => ({ n: x.n as number, key: s(x.key), name: s(x.name) || 'Section', fixed: x.fixed === true, demo: x.demo === true })),
   };
+}
+
+/** Her products as choices of a list: their name, told apart when two have the same one (« Savon · 2 »). The value
+ *  kept is always the product's id, never its name. */
+export function productChoices(products: { id: string; name?: string }[]): { id: string; label: string }[] {
+  const seen: Record<string, number> = {};
+  return products.map((p) => {
+    const base = (p.name || p.id).trim() || p.id;
+    const n = (seen[base] = (seen[base] ?? 0) + 1);
+    return { id: p.id, label: n > 1 ? `${base} · ${n}` : base };
+  });
+}
+
+/** The name of a text field, told apart from its neighbours: « Bouton – Réserver », « Sous-texte – Livraison offerte ».
+ *  The words are the model's own (they do not move while she types). */
+export function fieldLabel(x: SiteItem, around: SiteItem[]): string {
+  const button = x.tag === 'a' || x.tag === 'button';
+  const role = button ? 'Bouton' : x.role || 'Texte';
+  const twins = around.filter((y) => y.key !== x.key && (y.role || 'Texte') === (x.role || 'Texte')).length;
+  if (!button && !twins) return role;
+  const words = x.text.replace(/\s+/g, ' ').trim();
+  if (!words) return role;
+  return `${role} – ${words.length > 26 ? `${words.slice(0, 25).trimEnd()}…` : words}`;
+}
+
+/** Contact details of the model's demo still on the page (« 07 00 00 00 00 », « bonjour@minuit.example »). */
+const DEMO_CONTACT = /(\b0?7\s?00\s?00\s?00\s?00\b|\b0{2}\s?0{2}\s?0{2}\s?0{2}\b|@[\w.-]*\.example\b|\bexemple@|@exemple\.|\.example\b)/i;
+export function demoContacts(fiche: Fiche, map: SiteMap | null): { item: SiteItem; text: string }[] {
+  if (!map) return [];
+  return map.items.filter((x) => x.kind === 't' || x.kind === 'c').map((x) => ({ item: x, text: (siteValue(fiche, x.kind === 'c' ? 'c' : 't', x.key) ?? x.text).trim() }))
+    .filter((x) => DEMO_CONTACT.test(x.text) || DEMO_CONTACT.test(x.item.href));
 }
 
 /** Sites drawn for one client (not a model on sale): edited the same way, found by the store's own address. */

@@ -7,7 +7,7 @@ import { Field, Select, TextArea } from '@/components/ui/Field';
 import { ColorField } from '@/components/ui/ColorField';
 import { Icon } from '@/components/ui/Icon';
 import { useCropper } from '@/components/ui/useCropper';
-import { addedName, bandOf, categorySlug, linkLabel, linkOk, textLook, type Added, type Band, type SiteItem, type TextLook } from '@/lib/models';
+import { addedName, bandOf, categorySlug, linkLabel, linkOk, productChoices, textLook, type Added, type Band, type SiteItem, type TextLook } from '@/lib/models';
 import type { Fiche } from '@/lib/stores';
 import styles from './editeur.module.css';
 
@@ -22,6 +22,7 @@ const DEST: [Dest, string][] = [['model', 'Lien du modèle'], ['page', 'Page'], 
 /** Where a button or a link leads: a page of her site, one of her categories, one of her products, or an address. */
 export function LinkPicker({ value, fiche, pages, onChange }: { value: string; fiche: Fiche; pages: { path: string; name: string }[]; onChange: (v: string | null) => void }) {
   const products = Array.isArray(fiche.products) ? fiche.products : [];
+  const choices = productChoices(products);
   const cats = [...new Set(products.map((p) => String(p.category ?? '').trim()).filter(Boolean))];
   const shop = pages.find((p) => /boutique|catalogue/i.test(p.name))?.path ?? '';
   const kind: Dest = value.startsWith('p:') ? 'product' : value.startsWith('page:') ? (value.includes('#') ? 'cat' : 'page') : value ? 'out' : 'model';
@@ -41,7 +42,7 @@ export function LinkPicker({ value, fiche, pages, onChange }: { value: string; f
       <Select label="Destination" options={DEST.map(([, l]) => l)} value={DEST.find(([m]) => m === mode)![1]} onChange={(e) => pick(DEST.find(([, l]) => l === e.target.value)![0])} />
       {mode === 'page' ? <Select label="Page" options={pages.map((p) => p.name)} value={pages.find((p) => `page:${p.path}` === value)?.name ?? pages[0]?.name ?? ''} onChange={(e) => onChange(`page:${pages.find((p) => p.name === e.target.value)?.path ?? ''}`)} /> : null}
       {mode === 'cat' ? (cats.length ? <Select label="Collection" options={cats} value={cats.find((c) => value.endsWith(`#${categorySlug(c)}`)) ?? cats[0]!} onChange={(e) => onChange(`page:${shop}#${categorySlug(e.target.value)}`)} /> : <p className={styles.hint}>Donnez une catégorie à vos produits pour en choisir une ici.</p>) : null}
-      {mode === 'product' ? (products.length ? <Select label="Produit" options={products.map((p) => p.name || p.id)} value={(products.find((p) => `p:${p.id}` === value) ?? products[0]!).name || products[0]!.id} onChange={(e) => onChange(`p:${products.find((p) => (p.name || p.id) === e.target.value)?.id ?? ''}`)} /> : <p className={styles.hint}>Ajoutez d’abord un produit.</p>) : null}
+      {mode === 'product' ? (choices.length ? <Select label="Produit" options={choices.map((p) => p.label)} value={(choices.find((p) => `p:${p.id}` === value) ?? choices[0]!).label} onChange={(e) => onChange(`p:${choices.find((p) => p.label === e.target.value)?.id ?? ''}`)} /> : <p className={styles.hint}>Ajoutez d’abord un produit.</p>) : null}
       {mode === 'out' ? <Field label="Adresse" type="url" inputMode="url" autoCapitalize="none" placeholder="https://…" value={out} error={bad ? 'Commence par https://, mailto: ou tel:' : undefined}
         onChange={(e) => { const v = e.target.value; setOut(v); if (linkOk(v.trim())) onChange(v.trim()); else if (v.trim() === '') onChange(null); }} /> : null}
     </div>
