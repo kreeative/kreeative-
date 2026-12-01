@@ -1,0 +1,16 @@
+{
+  "kit": 1,
+  "name": "DÉPART",
+  "type": "boutique",
+  "designer": "Jehre",
+  "store": "depart",
+  "pages": [
+    { "path": "", "name": "Accueil", "role": "accueil" },
+    { "path": "catalogue/", "name": "Catalogue", "role": "catalogue" },
+    { "path": "produit/", "name": "Produit", "role": "produit" },
+    { "path": "commande/", "name": "Commande", "role": "commande" },
+    { "path": "mentions-legales/", "name": "Mentions légales", "role": "legal" }
+  ],
+  "colors": [["#16161A", "Encre"], ["#F6F5F2", "Lin"], ["#E4572E", "Corail"], ["#7A7770", "Gris"]],
+  "fonts": ["Système"]
+}
