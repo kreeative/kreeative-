@@ -1466,7 +1466,8 @@
     if (rad) rule += 'border-radius:' + rad + '!important;';
     if (b.btnStyle === 'outline') rule += 'background:transparent!important;border:1.5px solid ' + (c(b.btnBg) || 'currentColor') + '!important;color:' + (c(b.btnBg) || 'inherit') + '!important;';
     else { if (c(b.btnBg)) rule += 'background:' + b.btnBg + '!important;border-color:' + b.btnBg + '!important;'; if (c(b.btnText)) rule += 'color:' + b.btnText + '!important;'; }
-    if (rule) css += BTN.split(',').map(function (x) { return x + ':not([data-jeere-x])'; }).join(',') + '{' + rule + '}';
+    // a card that opens a booking or a product (a photo in it) is not a button: it keeps the model's own look
+    if (rule) css += BTN.split(',').map(function (x) { return x + ':not([data-jeere-x]):not(:has(img))'; }).join(',') + '{' + rule + '}';
     var lh = typeof b.logoH === 'number' && b.logoH >= 16 && b.logoH <= 120 ? Math.round(b.logoH) : 0;
     if (lh) css += '.logo__mark img,.brand img,a.logo img{height:' + lh + 'px!important}';
     try { css += brandFonts(b); } catch (e) { /* the model's own fonts stay */ }
