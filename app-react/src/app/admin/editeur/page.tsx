@@ -16,7 +16,8 @@ import { Toast } from '@/components/ui/Toast';
 import { brandOf, editorSite, MODEL_COLORS, readSiteMap, sectionLook, sectionOrder, siteValue, withSectionLook, withSectionOrder, withSiteEdit, withSlot, slotOf, type SectionLook, type SiteItem, type SiteMap, type SiteSection } from '@/lib/models';
 import { storeName, storeUrl, type Fiche } from '@/lib/stores';
 import { ColorPalette } from '@/components/ui/ColorField';
-import { LeaveDialog } from './LeaveDialog';
+import { DropDraftDialog, LeaveDialog } from './LeaveDialog';
+import { draftOn, dropDraft, loadDraft, saveDraft, type Draft } from '@/lib/drafts';
 import { AddedInspector, BandInspector, ColorField, PhotoField, TextStyle } from './Extras';
 import { MobileEditor } from './MobileEditor';
 import { DraftPreview } from './Preview';
@@ -32,7 +33,8 @@ const IMAGE_NAMES = ['Image principale', 'Image secondaire'];
 
 /** The editor of a store, in the manner of a theme editor: a bar on top (the page, the screen size, undo, publish),
  *  the sections of the page on the left, HER site in the middle (the designer's real model, with her products in
- *  it), and what the chosen section holds on the right. Nothing is live until « Publier ». */
+ *  it), and what the chosen section holds on the right. Nothing is live until « Publier »: a site already online
+ *  keeps its changes in a draft (« Enregistrer »), found again on any device, that her clients do not see. */
 export default function EditorPage() {
   const { account, store, stores, selectStore, reload, model: modelSlug } = useAdmin();
   const { busy, problem, write, clear } = useSave();
@@ -58,7 +60,14 @@ export default function EditorPage() {
   const [device, setDevice] = useState<Device>('desktop');
   const [phone, setPhone] = useState(false);
   const [room, setRoom] = useState({ w: 900, h: 700 });
-  const [toast, setToast] = useState<'live' | 'saved' | null>(null);
+  const [toast, setToast] = useState<'live' | 'saved' | 'draft' | 'resumed' | null>(null);
+  // the draft of a site online (store_drafts): its row, her site as saved in it, the question before erasing it
+  const row = useRef<Draft | null>(null);
+  const [saved, setSaved] = useState<Fiche | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [dropAsk, setDropAsk] = useState(false);
+  const [dBusy, setDBusy] = useState(false);
+  const [dFail, setDFail] = useState(false);
   // demo contact details still on the page: said before « Publier » (publishing anyway stays possible)
   const [demo, setDemo] = useState<{ item: SiteItem; text: string } | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -80,8 +89,23 @@ export default function EditorPage() {
     if (want && want !== store?.id && stores.some((x) => x.id === want)) selectStore(want);
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const storeId = store?.id, stamp = store?.updated_at;
-  useEffect(() => { if (store) { setDraft(store.fiche); setOrigin(store.fiche); } }, [storeId, stamp]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (store) { const f = draftOn(row.current, store.fiche); setDraft(f ?? store.fiche); setOrigin(store.fiche); setSaved(f); } }, [storeId, stamp]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPast([]); setFuture([]); }, [storeId]);
+  // a site online: its draft, if she left one (on this device or another), opens instead of the published site
+  useEffect(() => {
+    row.current = null; setSaved(null); setChecked(false);
+    if (!store) return;
+    if (!store.published) { setChecked(true); return; }
+    let on = true;
+    void loadDraft(store.id).then((d) => {
+      if (!on) return;
+      const f = draftOn(d, store.fiche);
+      row.current = f ? d : null;
+      if (f) { setDraft(f); setSaved(f); setPast([]); setFuture([]); setToast('resumed'); }
+      setChecked(true);
+    });
+    return () => { on = false; };
+  }, [storeId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // what this store is made with: a client's own site, else the designer model in use
   const model = useMemo(() => (store ? editorSite(store.slug, modelSlug) : null), [store?.slug, modelSlug]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -154,7 +178,10 @@ export default function EditorPage() {
     return () => ro.disconnect();
   }, [ready]);
 
-  const dirty = !!draft && !!origin && !same(draft, origin);
+  // dirty: changes not saved anywhere yet; pending: changes not online yet (saved in the draft or not)
+  const dirty = !!draft && !!origin && !same(draft, saved ?? origin);
+  const pending = !!draft && !!origin && !same(draft, origin);
+  const busyAll = busy || dBusy;
   // closing or reloading the tab with changes not saved: the browser asks first
   const leaving = useRef(false);
   useEffect(() => {
@@ -166,21 +193,23 @@ export default function EditorPage() {
   // a safety copy of her changes on this device, while they are not saved: a crash or a closed tab loses nothing
   const backupKey = storeId ? `jeere-editor-draft:${storeId}` : '';
   const dropBackup = useCallback(() => { try { if (backupKey) window.localStorage.removeItem(backupKey); } catch { /* nothing kept */ } }, [backupKey]);
+  // the version the copy was made on: the site saved, and her draft when there is one
+  const backupBase = `${stamp ?? ''}${saved && row.current ? `|${row.current.updated_at}` : ''}`;
   useEffect(() => {
-    if (!backupKey || !draft || !dirty) return;
-    const t = window.setTimeout(() => { try { window.localStorage.setItem(backupKey, JSON.stringify({ base: stamp ?? '', at: Date.now(), fiche: draft })); } catch { /* the device is full: the question before leaving still protects her */ } }, 500);
+    if (!backupKey || !draft || !dirty || !checked) return;
+    const t = window.setTimeout(() => { try { window.localStorage.setItem(backupKey, JSON.stringify({ base: backupBase, at: Date.now(), fiche: draft })); } catch { /* the device is full: the question before leaving still protects her */ } }, 500);
     return () => window.clearTimeout(t);
-  }, [backupKey, draft, dirty, stamp]);
+  }, [backupKey, draft, dirty, backupBase, checked]);
   const [recovered, setRecovered] = useState<Fiche | null>(null);
   useEffect(() => {
-    if (!backupKey || !store) return;
+    if (!backupKey || !store || !checked) return;
     try {
       const raw = window.localStorage.getItem(backupKey); if (!raw) return;
       const b = JSON.parse(raw) as { base?: string; fiche?: Fiche };
       // only on top of the same saved version: a copy older than what is saved now would undo newer work
-      if (b.fiche && b.base === (stamp ?? '') && !same(b.fiche, store.fiche)) setRecovered(b.fiche); else window.localStorage.removeItem(backupKey);
+      if (b.fiche && b.base === backupBase && !same(b.fiche, saved ?? store.fiche)) setRecovered(b.fiche); else window.localStorage.removeItem(backupKey);
     } catch { /* an unreadable copy is ignored */ }
-  }, [backupKey, stamp]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [backupKey, stamp, checked]);   // eslint-disable-line react-hooks/exhaustive-deps
   // leaving the editor (the arrow, a link of the editor): with changes not saved, she is asked first
   const [exitTo, setExitTo] = useState<string | null>(null);
   const go = useCallback((href: string) => { leaving.current = true; window.location.assign(href); }, []);
@@ -219,18 +248,45 @@ export default function EditorPage() {
   const redo = () => { const d = latest.current, next = future[0]; if (!d || !next) return; lastEdit.current = { at: 0, tag: '' }; setFuture(future.slice(1)); setPast([...past, d]); setDraft(next); clear(); };
 
   const goPage = (p: string) => { if (p !== path) { setPath(p); setMap(null); setPicked(null); setFocus(''); setSel(''); } };
+  /** « Enregistrer » on a site online: her changes go into its draft; her clients still see the published site. */
+  async function keepDraft(): Promise<boolean> {
+    if (!draft || !store || !origin) return false;
+    setDBusy(true); setDFail(false); clear();
+    const d = await saveDraft(store.id, draft, origin);
+    setDBusy(false);
+    if (!d) { setDFail(true); return false; }
+    row.current = d; setSaved(draft); dropBackup();
+    return true;
+  }
   async function save(publish: boolean, anyway = false) {
-    if (!draft || busy || (!dirty && !(publish && !store?.published))) return;
-    setToast(null);
+    if (!draft || busyAll) return;
+    if (publish ? store?.published && !pending : !dirty) return;
+    setToast(null); setDFail(false);
+    if (!publish && store?.published) { if (await keepDraft()) setToast('draft'); return; }
     const left = publish && !anyway ? demoContacts(draft, map)[0] : undefined;
     if (left) { setDemo(left); setPicked(left.item.sec >= 0 ? left.item.sec : null); setFocus(left.item.key); setSel(left.item.key); return; }
     setDemo(null);
-    if (await write(draft, publish)) { setOrigin(draft); dropBackup(); setToast(publish ? 'live' : 'saved'); }
+    const had = !!row.current;
+    row.current = null;   // published: the draft is spent (before the store comes back from the server)
+    if (await write(draft, publish)) {
+      setOrigin(draft); setSaved(null); dropBackup(); setToast(publish ? 'live' : 'saved');
+      if (had && store) void dropDraft(store.id);
+    } else if (had && store) row.current = await loadDraft(store.id);
   }
   async function saveAndLeave() {
     if (!draft || !exitTo) return;
-    if (await write(draft, !!store?.published)) { setOrigin(draft); dropBackup(); go(exitTo); }
+    const ok = store?.published ? await keepDraft() : await write(draft, false);
+    if (ok) { setOrigin(store?.published ? origin : draft); dropBackup(); go(exitTo); }
     else setExitTo(null);   // the reason is shown below; she stays with her changes
+  }
+  /** « Annuler le brouillon »: back to the site online, the draft erased (here and in Jehre). */
+  async function eraseDraft() {
+    if (!store || !origin) return;
+    setDBusy(true);
+    const ok = !row.current || await dropDraft(store.id);
+    setDBusy(false);
+    if (!ok) { setDropAsk(false); setDFail(true); return; }
+    row.current = null; setSaved(null); setDraft(origin); setPast([]); setFuture([]); dropBackup(); setDropAsk(false); setToast(null);
   }
 
   // the sections of the page, in HER order (the header first and the footer last, always)
@@ -321,7 +377,8 @@ export default function EditorPage() {
   ) : null;
   const toasts = (<>
       {previewing ? <DraftPreview site={site} path={path} modelKey={model.key} store={store.slug} fiche={draft} onClose={() => setPreviewing(false)} /> : null}
-      {exitTo ? <LeaveDialog published={!!store.published} busy={busy} onSave={() => void saveAndLeave()} onDrop={() => { dropBackup(); go(exitTo); }} onStay={() => setExitTo(null)} /> : null}
+      {dropAsk ? <DropDraftDialog busy={dBusy} onDrop={() => void eraseDraft()} onStay={() => setDropAsk(false)} /> : null}
+      {exitTo ? <LeaveDialog published={!!store.published} busy={busyAll} onSave={() => void saveAndLeave()} onDrop={() => { dropBackup(); go(exitTo); }} onStay={() => setExitTo(null)} /> : null}
       {recovered ? <Toast onDone={() => { setRecovered(null); dropBackup(); }} ms={15000} action={<button type="button" onClick={() => { change(() => recovered); setRecovered(null); }}>Reprendre</button>}>Des modifications non enregistrées ont été retrouvées.</Toast> : null}
       {tour && map ? <Tour steps={phone ? PHONE_TOUR : DESK_TOUR} onDone={endTour} /> : null}
       {path.includes('commande') && map && phone ? <p className={styles.payNotePhone}><Icon name="wallet" size={14} />Le paiement se règle dans <a href="/admin/paiements/"><b>Paiements</b></a>.</p> : null}
@@ -330,6 +387,9 @@ export default function EditorPage() {
       {problem === 'network' ? <Toast onDone={clear} ms={8000}>Rien n’a été enregistré. Vérifiez votre connexion.</Toast> : null}
       {toast === 'live' && !problem ? <Toast onDone={() => setToast(null)} action={<a href={url} target="_blank" rel="noopener">Voir mon site</a>}>Votre site est en ligne · {url.replace(/^https:\/\//, '')}</Toast> : null}
       {toast === 'saved' && !problem ? <Toast onDone={() => setToast(null)} ms={3000}>Brouillon enregistré. Votre site n’est pas encore en ligne.</Toast> : null}
+      {toast === 'draft' && !problem ? <Toast onDone={() => setToast(null)} ms={4000}>Brouillon enregistré. Pas encore en ligne.</Toast> : null}
+      {toast === 'resumed' && !problem ? <Toast onDone={() => setToast(null)} ms={6000}>Votre brouillon est rouvert.</Toast> : null}
+      {dFail ? <Toast onDone={() => setDFail(false)} ms={8000}>Rien n’a été enregistré. Vérifiez votre connexion.</Toast> : null}
   </>);
   // the colours offered in every colour field: her brand's, then her model's own
   const b0 = brandOf(draft);
@@ -339,7 +399,7 @@ export default function EditorPage() {
   ];
   if (phone) return (
     <ColorPalette value={palette}><MobileEditor published={store.published} pages={pages} path={path} goPage={goPage} canUndo={past.length > 0} canRedo={future.length > 0} undo={undo} redo={redo}
-      busy={busy} dirty={dirty} save={(pub) => void save(pub)} site={site} frame={frame} map={map} sections={sections} draft={draft} change={change} moveSection={moveSection}
+      busy={busyAll} dirty={dirty} pending={pending} hasDraft={!!saved} onDropDraft={() => setDropAsk(true)} save={(pub) => void save(pub)} site={site} frame={frame} map={map} sections={sections} draft={draft} change={change} moveSection={moveSection}
       sel={sel} setSel={setSel} onHelp={() => setTour(true)} onPreview={() => setPreviewing(true)} hideHint={tour} onLeave={leave} userId={account.userId} modelName={modelBySlug(modelSlug)?.name ?? model.name} booking={!!modelBySlug(modelSlug)?.rdv}>{toasts}</MobileEditor></ColorPalette>
   );
 
@@ -351,6 +411,7 @@ export default function EditorPage() {
           {phone ? null : <button type="button" className={styles.icon} aria-pressed={leftOpen} onClick={() => setLeftOpen((v) => !v)} aria-label={leftOpen ? 'Masquer les sections' : 'Afficher les sections'}><Icon name="menu" size={16} /></button>}
           <b className={styles.name}>{storeName(store)}</b>
           <span className={styles.badge} data-live={store.published ? '' : undefined}>{store.published ? 'En ligne' : 'Brouillon'}</span>
+          {store.published && saved ? <span className={styles.draftChip}>Brouillon<button type="button" onClick={() => setDropAsk(true)} aria-label="Annuler le brouillon" title="Annuler le brouillon"><Icon name="close" size={12} /></button></span> : null}
         </div>
         <div className={styles.topCenter}>
           {pages.length > 1 ? <Menu label="Page" options={pages.map((p) => ({ value: p.path, label: p.name }))} value={path} onChange={goPage} /> : <span className={styles.onePage}>{pageName}</span>}
@@ -365,10 +426,10 @@ export default function EditorPage() {
             <button type="button" className={styles.icon} disabled={!past.length} onClick={undo} aria-label="Annuler"><Icon name="undo" size={18} /></button>
             <button type="button" className={styles.icon} disabled={!future.length} onClick={redo} aria-label="Rétablir"><Icon name="redo" size={18} /></button>
           </div>
-          {store.published ? null : <Button className={styles.action} variant="secondary" disabled={!dirty || busy} onClick={() => void save(false)}>Enregistrer</Button>}
+          <Button className={styles.action} variant="secondary" busy={dBusy} disabled={!dirty || busyAll} onClick={() => void save(false)}>Enregistrer</Button>
           <button type="button" className={styles.icon} onClick={() => setTour(true)} aria-label="Revoir la visite de l’éditeur" title="Revoir la visite"><Icon name="info" size={18} /></button>
-          <Button className={styles.action} variant="secondary" icon="eye" onClick={() => setPreviewing(true)}>Aperçu</Button>
-          <span data-tour="publish" style={{ display: 'inline-flex' }}><Button className={styles.action} busy={busy} disabled={store.published && !dirty} onClick={() => void save(true)}>Publier</Button></span>
+          <Button className={`${styles.action} ${styles.pvBtn}`} variant="secondary" icon="eye" aria-label="Aperçu" title="Aperçu" onClick={() => setPreviewing(true)}>Aperçu</Button>
+          <span data-tour="publish" style={{ display: 'inline-flex' }}><Button className={styles.action} busy={busy} disabled={(store.published && !pending) || dBusy} onClick={() => void save(true)}>Publier</Button></span>
         </div>
       </header>
 
