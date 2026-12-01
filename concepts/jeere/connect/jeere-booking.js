@@ -114,6 +114,9 @@
 
   function service(id) { var a = (S.cfg && S.cfg.services) || []; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
   function addon(id) { var a = (S.cfg && S.cfg.addons) || []; for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
+  // the options of one service: those she linked to it, and those for every service (none linked)
+  function addonsFor(serviceId) { return ((S.cfg && S.cfg.addons) || []).filter(function (a) { return !a.services || !a.services.length || a.services.indexOf(serviceId) >= 0; }); }
+  function keepAddons() { var ok = addonsFor(S.serviceId).map(function (a) { return a.id; }); S.addons = S.addons.filter(function (id) { return ok.indexOf(id) >= 0; }); }
   function staffOf(svc) {
     var team = (S.cfg && S.cfg.staff) || [];
     var who = svc && svc.staff && svc.staff.length ? team.filter(function (t) { return svc.staff.indexOf(t.id) >= 0; }) : team;
@@ -246,14 +249,14 @@
     return html;
   }
   function servicePanel(svc) {
-    var c = S.cfg, t = totals(), from = svc.from ? 'dès' + NB : '';
+    var c = S.cfg, t = totals(), from = svc.from ? 'dès' + NB : '', mine = addonsFor(svc.id);
     return '<dl class="jb-acc__facts">' +
       '<div><dt>Durée</dt><dd>' + duration(t.duration) + '</dd></div>' +
       '<div><dt>Total</dt><dd>' + from + money(t.total) + '</dd></div>' +
       (t.deposit > 0 ? '<div><dt>Acompte à régler</dt><dd>' + money(t.deposit) + '</dd></div>' : '') +
       '</dl>' +
-      (c.addons.length ? '<p class="jb-acc__label">Ajouter une option <small>facultatif</small></p><div class="jb-options jb-acc__addons">' +
-        c.addons.map(function (a) {
+      (mine.length ? '<p class="jb-acc__label">Ajouter une option <small>facultatif</small></p><div class="jb-options jb-acc__addons">' +
+        mine.map(function (a) {
           var on = S.addons.indexOf(a.id) >= 0;
           return '<button type="button" class="jb-option jb-option--check' + (on ? ' is-on' : '') + '" role="checkbox" aria-checked="' + on + '" data-jb="addon" data-id="' + esc(a.id) + '">' +
             '<span class="jb-option__box" aria-hidden="true"></span>' +
@@ -548,7 +551,7 @@
     var act = b.getAttribute('data-jb'), id2 = b.getAttribute('data-id') || '';
     if (act === 'service') {
       var was = b.getBoundingClientRect().top;
-      S.serviceId = S.serviceId === id2 ? '' : id2; S.staffId = 'any'; S.slot = null; S.date = ''; S.fresh = !!S.serviceId;
+      S.serviceId = S.serviceId === id2 ? '' : id2; keepAddons(); S.staffId = 'any'; S.slot = null; S.date = ''; S.fresh = !!S.serviceId;
       draw(); S.fresh = false;
       var keep = document.querySelector('.jb [data-jb="service"][data-id="' + id2 + '"]');
       if (keep) {

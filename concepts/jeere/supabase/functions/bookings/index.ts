@@ -79,7 +79,8 @@ const money = (n: number, cur?: unknown) => {
 /* ------------------------------------------------------------------ her settings, cleaned */
 type Hours = { open: boolean; from: string; to: string; breaks: { from: string; to: string }[] };
 type Service = { id: string; name: string; category: string; duration: number; price: number; from: boolean; deposit: number | null; desc: string; photo: string; active: boolean; staff: string[] };
-type Addon = { id: string; name: string; duration: number; price: number; active: boolean };
+// services: the services it goes with (their ids); none = every service
+type Addon = { id: string; name: string; duration: number; price: number; active: boolean; services: string[] };
 type Staff = { id: string; name: string; role: string; photo: string; active: boolean; hours: Hours[] | null };
 type Settings = {
   enabled: boolean; timezone: string; step: number; lead: number; horizon: number; buffer: number; autoConfirm: boolean; cancelWindow: number;
@@ -135,7 +136,8 @@ function cleanSettings(raw: unknown): Settings {
   });
   const addons: Addon[] = arr(r.addons).filter(isObj).slice(0, 40).map((x) => {
     const s = x as Obj;
-    return { id: freshId(s.id, 'a'), name: str(s.name, 80) || 'Option', duration: int(s.duration, 0, 240, 0), price: price(s.price), active: s.active !== false };
+    const only = arr(s.services).filter((v): v is string => typeof v === 'string' && services.some((sv) => sv.id === v)).slice(0, 60);
+    return { id: freshId(s.id, 'a'), name: str(s.name, 80) || 'Option', duration: int(s.duration, 0, 240, 0), price: price(s.price), active: s.active !== false, services: Array.from(new Set(only)) };
   });
   const dep = isObj(r.deposit) ? r.deposit : {};
   const mode = dep.mode === 'fixed' || dep.mode === 'percent' ? dep.mode : 'none';
@@ -289,7 +291,8 @@ function pick(S: Settings, cur: string, serviceId: unknown, addonIds: unknown) {
   if (!svc) return null;
   const k = CURRENCIES[cur].minor;
   const minor = (v: number) => Math.round(v * k);
-  const adds = arr(addonIds).slice(0, 10).map((id) => S.addons.find((a) => a.active && a.id === id)).filter((a): a is Addon => !!a);
+  // an option goes with this service only if she said so (or with every service when she named none)
+  const adds = arr(addonIds).slice(0, 10).map((id) => S.addons.find((a) => a.active && a.id === id && (!a.services.length || a.services.includes(svc.id)))).filter((a): a is Addon => !!a);
   const uniq = adds.filter((a, i) => adds.indexOf(a) === i);
   const duration = svc.duration + uniq.reduce((n, a) => n + a.duration, 0);
   const total = minor(svc.price) + uniq.reduce((n, a) => n + minor(a.price), 0);
@@ -462,7 +465,7 @@ Deno.serve(async (req: Request) => {
         timezone: S.timezone, step: S.step, horizon: S.horizon, autoConfirm: S.autoConfirm, cancelWindow: S.cancelWindow, deposit: S.deposit,
         intro: S.intro, address: S.address, mapUrl: S.mapUrl, hours: S.hours, policies: S.policies, payments: S.payments,
         services: S.services.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name, category: s.category, duration: s.duration, price: s.price, from: s.from, deposit: s.deposit, desc: s.desc, photo: s.photo, staff: s.staff })),
-        addons: S.addons.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, duration: a.duration, price: a.price })),
+        addons: S.addons.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, duration: a.duration, price: a.price, services: a.services })),
         staff: team.map((s) => ({ id: s.id, name: s.name, role: s.role, photo: s.photo })), today: localDate(S.timezone, now).date,
         until: localDate(S.timezone, lastBookable(S, now) - 60000).date, special: S.special.filter((x) => x.date >= localDate(S.timezone, now).date)
       });
