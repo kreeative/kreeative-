@@ -52,6 +52,18 @@
   var slugOk = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug);
   var TOKEN = /^[0-9a-f]{64}$/.test(param('rdv')) ? param('rdv') : '';
 
+  // The booking pages are edited in Jehre like the others (her texts, her photos): Jehre's connector is brought here
+  // when the page does not carry it (same address as this script, same store)
+  try {
+    if (slugOk && !window.JeereConnect && !document.querySelector('script[src*="jeere-connect"]') && me && me.src) {
+      var jc = document.createElement('script');
+      jc.src = me.src.replace(/jeere-booking\.js(?:[?#].*)?$/, 'jeere-connect.js');
+      jc.setAttribute('data-store', slug);
+      jc.async = false;
+      (document.head || document.documentElement).appendChild(jc);
+    }
+  } catch (e) { /* the page is shown as it is */ }
+
   var S = {
     status: 'loading', cfg: null,
     step: 'service', serviceId: '', addons: [], staffId: 'any', month: '', date: '', slot: null,
