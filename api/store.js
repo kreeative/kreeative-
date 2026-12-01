@@ -222,6 +222,7 @@ function send(res, status, html, cache) {
  * its pictures and styles stay on the Kreeative site, its page links stay on her address. The demo band goes,
  * the model's name and city become hers. Any failure: her simple store, as before. */
 const MODEL_ORIGIN = 'https://kreeative.xyz/concepts/';
+const BOOKING_MODELS = { regard: 1, vernie: 1, minuit: 1 };
 const MODEL_NAMES = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
 // the sites made to measure for a client (on the Kreeative site too, under the store's own name): her address shows
 // her site, never the old simple store
@@ -292,6 +293,16 @@ async function modelPage(model, rest, row, cfg, canonical) {
     [n, t].forEach((w) => { html = html.replace(new RegExp('(?<![\\p{L}/._-])' + escRe(w) + '(?![\\p{L}/._-])', 'gu'), textEsc(name)); });
   }
   if (city && city !== 'Abidjan') html = html.replace(/(?<![\p{L}-])Abidjan(?![\p{L}])/gu, textEsc(city));
+  if (row.slug !== model) {
+    // no city given: the model's city leaves her site (« Sur rendez-vous · Abidjan » → « Sur rendez-vous »)
+    if (!city) html = html.replace(/<span>\s*Abidjan\s*<\/span>/g, '').replace(/\s*(?:·|—|-|,)\s*Abidjan(?![\p{L}])/gu, '').replace(/\s+à Abidjan(?![\p{L}])/gu, '');
+    // the booking pages of a booking model say the model's trades (« Cils · Ongles · Sourcils »), which the editor does
+    // not reach: her « Phrase d'accroche » (Paramètres) takes their place, or the line goes
+    if (BOOKING_MODELS[model] && clean) {
+      const tag = String((cfg.store && cfg.store.tagline) || '').trim().slice(0, 80);
+      html = html.replace(/<p class="eyebrow">[^<]*<\/p>/, tag ? '<p class="eyebrow">' + textEsc(tag) + '</p>' : '');
+    }
+  }
   return html;
 }
 
