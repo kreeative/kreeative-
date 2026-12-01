@@ -7,6 +7,7 @@ import { zprice, useZone } from '@/lib/zone';
 import { SHOP_OPTION_CAD, SHOP_OPTION_PRICE, buyShopOption, modelBySlug, shopOptionStores, isBooking } from '@/lib/models';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button } from '@/components/ui/Button';
+import { CategoryPicker } from '@/components/ui/CategoryPicker';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
@@ -186,8 +187,7 @@ function ProductsPage() {
               {photoError ? <Notice tone="error">{photoError}</Notice> : null}
               <Field label="Nom du produit" name="name" maxLength={80} autoFocus value={draft.name} onChange={(e) => { setDraft({ ...draft, name: e.target.value }); setErrors(({ name: _n, ...rest }) => rest); }} error={errors.name} />
               <Field label="Prix (FCFA)" name="price" inputMode="numeric" placeholder="15 000" value={draft.price} onChange={(e) => { setDraft({ ...draft, price: e.target.value }); setErrors(({ price: _p, ...rest }) => rest); }} error={errors.price} />
-              <Field label="Catégorie" optional name="category" maxLength={40} list="product-categories" value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} hint={categories.length ? `Vos catégories : ${categories.slice(0, 5).join(', ')}` : undefined} />
-              <datalist id="product-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
+              <CategoryPicker value={draft.category} categories={categories} placeholder="Visage" onChange={(v) => setDraft({ ...draft, category: v })} />
               <div className={styles.block}>
                 <label className={styles.label} htmlFor="product-desc">Description <span className={styles.muted}>(facultatif)</span></label>
                 <textarea id="product-desc" className={styles.textarea} maxLength={2000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />

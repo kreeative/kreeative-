@@ -1,0 +1,8 @@
+/* A category as buttons: hers, « Aucune », « + Nouvelle » (black when chosen) */
+.pick { display: grid; gap: 8px; }
+.title { font-size: var(--fs-sm); font-weight: var(--w-title); }
+.title small { font-weight: var(--w-text); color: var(--muted); font-size: var(--fs-sm); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--white); color: var(--ink); font: var(--w-ui) var(--fs-sm)/1 var(--font); cursor: pointer; }
+.chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--white); }
+.chips button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
