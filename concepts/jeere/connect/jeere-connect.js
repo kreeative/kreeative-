@@ -265,12 +265,43 @@
       c.setAttribute('data-jeere-model-name', n ? plainName(n.textContent) : '');
     });
   }
+  // The catalogue (a grid marked data-catalog): ALL her products, in her order, one card each. The model's cards take
+  // her first products; more products get more cards, copies of the model's last card (data-jeere-extra); cards left
+  // over have no product. Returns, for each card's own number, the product it shows ('-': none).
+  function catalogs(fiche) {
+    var out = {}, prods = (fiche && Array.isArray(fiche.products) ? fiche.products : []).filter(function (p) { return p && typeof p.id === 'string' && ID_RE.test(p.id); });
+    if (!prods.length || !plainOn()) return out;      // the model's own demo page keeps its demo
+    $$('[data-catalog]').forEach(function (grid, g) {
+      var kids = Array.prototype.filter.call(grid.children, function (c) { return c.hasAttribute('data-jeere-product'); });
+      var base = kids.filter(function (c) { return !c.hasAttribute('data-jeere-extra'); }), extra = kids.filter(function (c) { return c.hasAttribute('data-jeere-extra'); });
+      if (!base.length) return;
+      if (!grid.jeereTpl) grid.jeereTpl = base[base.length - 1].cloneNode(true);   // the model's card, untouched
+      var need = Math.max(0, prods.length - base.length);
+      while (extra.length > need) { var gone = extra.pop(); if (gone.parentNode) gone.parentNode.removeChild(gone); }
+      for (var k = extra.length; k < need; k++) {
+        var c = grid.jeereTpl.cloneNode(true), id = 'c' + g + '-' + (base.length + k + 1);
+        c.setAttribute('data-jeere-extra', ''); c.setAttribute('data-jeere-product', id);
+        c.removeAttribute('data-jeere-model-name');
+        c.classList.remove('reveal');                                      // shown at once (no entrance on scroll)
+        var last = extra.length ? extra[extra.length - 1] : base[base.length - 1];
+        last.parentNode.insertBefore(c, last.nextSibling);
+        extra.push(c);
+      }
+      base.concat(extra).forEach(function (c, i) {
+        var slot = c.getAttribute('data-jeere-slot-product') || c.getAttribute('data-jeere-product');
+        if (slot && ID_RE.test(slot)) out[slot] = prods[i] ? prods[i].id : '-';
+      });
+    });
+    return out;
+  }
   function remapSlots(fiche) {
     try { keepModelNames(); } catch (e) { /* the cases keep their model's words */ }
     var map = fiche && isObj(fiche.store) && isObj(fiche.store.slots) ? fiche.store.slots : {};
     try {
       var q = isObj(fiche.store) && isObj(fiche.store.site) && isObj(fiche.store.site.q) ? fiche.store.site.q : {}, base = pagePath(), own = {};
-      Object.keys(map).forEach(function (k) { own[k] = map[k]; });
+      // her choices: « p1 » (an older choice, every page) then « <page>|p1 » (this page only), which wins
+      Object.keys(map).forEach(function (k) { if (k.indexOf('|') < 0) own[k] = map[k]; });
+      Object.keys(map).forEach(function (k) { var i = k.lastIndexOf('|'); if (i > 0 && k.slice(0, i) === base) own[k.slice(i + 1)] = map[k]; });
       sections().forEach(function (sec, n) {
         var cat = isObj(q[base + '|h|' + n]) ? str(q[base + '|h|' + n].cat).trim() : '';
         if (!cat) return;
@@ -280,6 +311,16 @@
           if (slot && ID_RE.test(slot)) own[slot] = prods[i] ? prods[i].id : '-';
         });
       });
+      // the catalogue shows all her products by itself
+      var auto = catalogs(fiche);
+      Object.keys(auto).forEach(function (k) { own[k] = auto[k]; });
+      // a product page opened from one of her cards (…/produits/…/?p=<id>): that product
+      var want = new URLSearchParams(location.search).get('p');
+      if (want && ID_RE.test(want) && (Array.isArray(fiche.products) ? fiche.products : []).some(function (p) { return p && p.id === want; })) {
+        var pg = $$('main[data-jeere-product], [data-jeere-product][data-jeere-page]');
+        if (!pg.length && /\/produits?\/[^/]+\/?$/.test(location.pathname)) { var f0 = document.querySelector('[data-jeere-product]'); if (f0) pg = [f0]; }
+        pg.forEach(function (el) { var sl = el.getAttribute('data-jeere-slot-product') || el.getAttribute('data-jeere-product'); if (sl && ID_RE.test(sl)) own[sl] = want; });
+      }
       map = own;
     } catch (e) { /* the cases keep her own choice */ }
     SLOT_ATTRS.forEach(function (n) {
@@ -304,7 +345,7 @@
   var DEMO_STORES = { michou: 1, seve: 1, soyeuse: 1, anse: 1, regard: 1, vernie: 1, minuit: 1 };
   var BADGE_FR = { 'new': 'Nouveau', best: 'Best-seller', promo: 'Promo' };
   function cleanCards() {
-    if (DEMO_STORES[slug] && !inEditor) return;
+    if (!plainOn() && !inEditor) return;
     $$('[data-jeere-product]').filter(isCard).forEach(function (c) {
       var p = S.products && S.products[c.getAttribute('data-jeere-product')];
       Array.prototype.forEach.call(c.querySelectorAll('s, del, [class*="promo"], [class*="meta"]'), function (el) {
@@ -357,7 +398,7 @@
       remember(b);
       var o = originals ? originals.get(b) : null;
       var p = product(id);
-      if (sellable(id)) {
+      if (sellable(id) || (inEditor && !p && plainOn())) {
         if (b.getAttribute('data-jeere-off') === '1') {
           b.removeAttribute('data-jeere-off');
           if (o) { b.innerHTML = o.text; if (o.label === null) b.removeAttribute('aria-label'); else b.setAttribute('aria-label', o.label); }
@@ -505,7 +546,7 @@
      The model's own demo (its gallery, the team's demo stores) keeps its photos. */
   var PLAIN = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" preserveAspectRatio="xMidYMid slice"><rect width="1200" height="1200" fill="#D9D9D3"/></svg>');
   var PLAIN_EDIT = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" preserveAspectRatio="xMidYMid slice"><rect width="1200" height="1200" fill="#E4E4DF"/><g transform="translate(600 560)"><circle r="54" fill="#FFFFFF" stroke="#D6D6D0" stroke-width="3"/><path d="M0 -20v40M-20 0h40" stroke="#6F6F68" stroke-width="5" stroke-linecap="round"/></g><text x="600" y="660" text-anchor="middle" font-family="Poppins, Arial, sans-serif" font-size="30" font-weight="500" fill="#6F6F68">Ajoutez votre photo</text></svg>');
-  function plainOn() { return !DEMO_STORES[inEditor ? (viewing || slug) : slug]; }
+  function plainOn() { return !DEMO_STORES[preview ? (viewing || slug) : slug]; }
   function plainSrc() { return inEditor ? PLAIN_EDIT : PLAIN; }
   // a photo of the page that is a decoration of the model (a logo, an icon, an avatar) keeps its picture
   function plainable(img) {
@@ -549,6 +590,19 @@
       // on her store, a case showing the model's demo product (none of hers in it): hidden on her shop, a plain
       // frame in the editor (she chooses a product for it)
       var demo = !p && plainOn() && !!S.products;
+      var nm2 = c.querySelector('[data-jeere-name]'), pr2 = c.querySelector('[data-jeere-price]');
+      if (demo && isCard(c) && inEditor) {
+        [nm2, pr2].forEach(function (e) { if (e) keepOrig(e); });
+        if (nm2) nm2.textContent = 'Case vide';
+        if (pr2) pr2.textContent = 'Choisissez un produit';
+      } else if (!p) [nm2, pr2].forEach(function (e) { if (e) backOrig(e); });
+      // her product's own page: the model's page of this card, told which product (?p=<id>)
+      $$('a[href]', c).forEach(function (a) {
+        var h = a.getAttribute('href') || '';
+        if (!a.hasAttribute('data-jeere-href0')) { if (!h || h.charAt(0) === '#' || /^(mailto|tel|javascript):/i.test(h)) return; a.setAttribute('data-jeere-href0', h); }
+        var h0 = a.getAttribute('data-jeere-href0');
+        a.setAttribute('href', p && !demo ? h0.split('?')[0] + '?p=' + encodeURIComponent(id) : h0);
+      });
       if (isCard(c)) {
         if (demo && !inEditor) { if (!c.hasAttribute('data-jeere-plain-hid')) { c.setAttribute('data-jeere-plain-hid', c.style.display || ''); c.style.display = 'none'; } }
         else if (c.hasAttribute('data-jeere-plain-hid')) { c.style.display = c.getAttribute('data-jeere-plain-hid'); c.removeAttribute('data-jeere-plain-hid'); }
@@ -759,7 +813,7 @@
   // On a seller's own store, the shop's filters are HER categories: each card takes its product's category, the
   // filter buttons take her category names (the model's own are for its demo products).
   function applyCats(fiche) {
-    if (DEMO_STORES[slug] && !inEditor) return;
+    if (!plainOn() && !inEditor) return;
     var prods = Array.isArray(fiche.products) ? fiche.products : [], cat = {};
     prods.forEach(function (p) { if (p && p.id) cat[p.id] = String(p.category || '').trim(); });
     var shown = [];
@@ -769,18 +823,25 @@
       c.setAttribute('data-cat', catSlug(name) || 'autres');
       if (name && shown.indexOf(name) === -1) shown.push(name);
     });
+    // how many of HER products each filter shows (a model's button with a <sup> keeps its count up to date)
+    var howMany = function (slug) { return $$('[data-jeere-product][data-cat]').filter(function (c) { return !c.hasAttribute('data-jeere-hid') && cat[c.getAttribute('data-jeere-product')] !== undefined && (!slug || c.getAttribute('data-cat') === slug); }).length; };
+    var named = function (b, name) {
+      var sp = b.querySelector('span'), su = b.querySelector('sup');
+      if (sp && su) { sp.textContent = name; su.textContent = String(howMany(catSlug(name))); } else b.textContent = name.toLowerCase();
+    };
+    $$('[data-filter="tout"] sup').forEach(function (su) { su.textContent = String(howMany('')); });
     var pills = $$('[data-filter]').filter(function (b) { return b.getAttribute('data-filter') !== 'tout' && !b.hasAttribute('data-jeere-pill'); });
     if (!pills.length) return;
     $$('[data-jeere-pill]').forEach(function (b) { b.parentNode.removeChild(b); });
     pills.forEach(function (b, i) {
-      if (i < shown.length) { b.hidden = false; b.style.display = ''; b.textContent = shown[i].toLowerCase(); b.setAttribute('data-filter', catSlug(shown[i])); }
+      if (i < shown.length) { b.hidden = false; b.style.display = ''; named(b, shown[i]); b.setAttribute('data-filter', catSlug(shown[i])); }
       else { b.hidden = true; b.style.display = 'none'; }
     });
     // more categories than the model has buttons: the extra ones, working the same way
     var last = pills[pills.length - 1];
     shown.slice(pills.length).forEach(function (name) {
       var b = last.cloneNode(true);
-      b.hidden = false; b.style.display = ''; b.textContent = name.toLowerCase(); b.setAttribute('data-filter', catSlug(name)); b.setAttribute('data-jeere-pill', ''); b.setAttribute('aria-pressed', 'false');
+      b.hidden = false; b.style.display = ''; named(b, name); b.setAttribute('data-filter', catSlug(name)); b.setAttribute('data-jeere-pill', ''); b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', function () {
         var want = b.getAttribute('data-filter');
         $$('[data-filter]').forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
@@ -940,7 +1001,7 @@
     if (!editing || !parentOrigin) return;
     var all = sections(), base = pagePath();
     var items = keyed().map(function (x) {
-      return { key: x.key, kind: x.kind, ref: x.ref || '', link: x.kind === 'i' && !!photoLink(x.el), label: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : label(x), text: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : x.own ? ownWords(x.el) : x.kind === 't' || x.kind === 'c' ? words(x.el) : '', role: x.kind === 'm' ? 'Bandeau défilant' : role(x), sec: secOf(x.el, all), src: x.kind === 'i' ? (x.el.currentSrc || x.el.src || '') : '',
+      return { key: x.key, kind: x.kind, ref: x.ref || '', auto: x.kind === 'p' && !!(x.el.closest && x.el.closest('[data-catalog]')), link: x.kind === 'i' && !!photoLink(x.el), label: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : label(x), text: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : x.own ? ownWords(x.el) : x.kind === 't' || x.kind === 'c' ? words(x.el) : '', role: x.kind === 'm' ? 'Bandeau défilant' : role(x), sec: secOf(x.el, all), src: x.kind === 'i' ? (x.el.currentSrc || x.el.src || '') : '',
         tag: x.el.tagName.toLowerCase(), href: x.el.tagName === 'A' ? (x.el.getAttribute('data-jeere-k') || x.el.getAttribute('href') || '') : x.kind === 'i' && photoLink(x.el) ? (photoLink(x.el).getAttribute('data-jeere-href') || photoLink(x.el).getAttribute('href') || '') : '', size: x.kind === 't' || x.kind === 'c' ? Math.round(parseFloat(window.getComputedStyle(x.el).fontSize) || 0) : 0, fill: btnLook(x.el).fill, round: btnLook(x.el).round, long: x.kind === 't' && (x.el.textContent || '').length > 70 };
     });
     var secs = all.map(function (el, n) { var nm = secName(el, n, all); return { n: n, key: base + '|h|' + n, name: nm[0], icon: nm[1], fixed: el.tagName === 'HEADER' || el.tagName === 'FOOTER', demo: demoSec(el) }; });
@@ -1517,7 +1578,8 @@
         preview = true;
         if (typeof e.data.store === 'string' && /^[a-z0-9-]{2,40}$/.test(e.data.store)) viewing = e.data.store;
         parentOrigin = e.origin;
-        inEditor = true;
+        // the editor (edit), or « Aperçu »: her draft exactly as her clients will see it (empty cases hidden, no frames)
+        inEditor = e.data.edit !== false;
         try { S.products = readFiche(e.data.fiche); S.status = 'ready'; remapSlots(e.data.fiche); drawSocial(e.data.fiche); if (prune()) saveCart(); bind(); render(); } catch (err) { /* the page keeps what it had */ }
         try { brand(e.data.fiche); applySite(e.data.fiche); if (e.data.edit) pickOn(); sendMap(); drawSel(); } catch (err) { /* the page keeps what it had */ }
         emit('jeere:update', { status: S.status, products: list() });
