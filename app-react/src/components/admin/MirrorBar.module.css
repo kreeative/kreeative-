@@ -12,7 +12,18 @@
 .btn:hover { background: var(--grey-2); }
 .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .who small { white-space: nowrap; }
+/* the name: where she holds it to move it */
+.grip { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.grip:active { cursor: grabbing; }
+.fold { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.fold:hover { background: var(--grey-1); color: var(--ink); }
+/* folded: a small round eye, out of the way, that can be moved too */
+.dot { position: fixed; z-index: 95; top: calc(8px + env(safe-area-inset-top)); right: 8px; }
+.dot button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--white); color: var(--ink); cursor: grab; touch-action: none;
+  box-shadow: 0 0 0 1px var(--line), 0 8px 22px rgba(17, 17, 17, .18); }
+.dot[data-edit] button { background: var(--warn-bg); color: var(--warn-ink); }
 /* a phone: above the bar of the menu, so the top of the dashboard (her store, the account) stays visible */
 @media (max-width: 699px) {
   .bar { top: auto; bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .dot { top: auto; bottom: calc(160px + env(safe-area-inset-bottom)); right: 8px; }
 }

@@ -91,6 +91,26 @@ const hasEdit = await pp.$$eval('[aria-label="Miroir d’un compte"] button', (x
 console.log('support role buttons:', hasEdit.join(' · '));
 assert.ok(!hasEdit.includes('Modifier'), 'no « Modifier » without the admin role');
 await pp.screenshot({ path: SHOTS + 'mirror-phone.png' });
+// the bar never stays in her way: « Réduire » folds it into a small eye; it moves with a finger; a tap opens it again
+const bar = '[aria-label="Miroir d’un compte"]';
+await pp.click(`${bar} button[aria-label="Réduire"]`);
+const eye = await pp.waitForSelector(`${bar} button[aria-label^="Miroir : Lyse-Marie"]`);
+const r0 = await eye.boundingBox();
+assert.ok(r0.width <= 48 && r0.height <= 48, 'folded: a small round eye');
+await pp.mouse.move(r0.x + 20, r0.y + 20); await pp.mouse.down(); await pp.mouse.move(r0.x - 120, r0.y - 300, { steps: 8 }); await pp.mouse.up();
+const r1 = await (await pp.$(`${bar} button`)).boundingBox();
+assert.ok(Math.abs(r1.y - (r0.y - 320)) < 4 && Math.abs(r1.x - (r0.x - 140)) < 4, `moved: ${JSON.stringify([r0, r1])}`);
+assert.equal(await pp.$$eval(`${bar} button`, (x) => x.length), 1, 'a move is not a tap: it stays folded');
+await pp.screenshot({ path: SHOTS + 'mirror-phone-reduit.png' });
+await pp.click(`${bar} button`);
+await pp.waitForSelector(`${bar} button:has-text("Quitter")`);
+await pp.reload(); await pp.waitForSelector(bar, { timeout: 15000 }); await pp.waitForTimeout(500);
+const kept = await pp.$eval(bar, (n) => [Math.round(n.getBoundingClientRect().top), n.querySelectorAll('button').length]);
+assert.ok(kept[1] > 1, 'opened again after the reload (her choice is kept)');
+assert.ok(Math.abs(kept[0] - r1.y) < 4, 'at the place she gave it');
+assert.equal(await pp.$eval(bar, (n) => n.getBoundingClientRect().right <= window.innerWidth && n.getBoundingClientRect().left >= 0), true, 'whole inside the screen');
+await pp.screenshot({ path: SHOTS + 'mirror-phone-deplace.png' });
+console.log('mirror bar folded, moved, opened:', JSON.stringify(kept));
 // « Quitter » forgets her session in this tab
 await p.evaluate(() => { window.close = () => {}; });
 await p.click('[aria-label="Miroir d’un compte"] button:has-text("Quitter")');
