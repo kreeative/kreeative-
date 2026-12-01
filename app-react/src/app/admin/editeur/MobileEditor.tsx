@@ -118,7 +118,7 @@ export function MobileEditor(p: MobileEditorProps) {
       { id: 'bold', label: 'Gras', icon: 'bold', on: look.bold === true, act: () => set({ bold: look.bold ? undefined : true }, 'bold') });
     tools.push({ id: 'color', label: 'Couleur', icon: 'drop', open: 'color' });
     if (mode === 'text') tools.push({ id: 'bold', label: 'Gras', icon: 'bold', on: look.bold === true, act: () => set({ bold: look.bold ? undefined : true }, 'bold') }, { id: 'align', label: 'Alignement', icon: 'alignText', open: 'align' });
-    tools.push({ id: 'hide', label: look.hide ? 'Afficher' : 'Masquer', icon: look.hide ? 'eye' : 'eyeOff', on: look.hide === true, act: () => { set({ hide: look.hide ? undefined : true }, 'hide'); if (!look.hide) done(); } });
+    tools.push({ id: 'hide', label: look.hide ? 'Remettre' : 'Supprimer', icon: look.hide ? 'eye' : 'trash', on: look.hide === true, act: () => { set({ hide: look.hide ? undefined : true }, 'hide'); if (!look.hide) done(); } });
   } else if (item && mode === 'image') {
     const fr = imageFrame(draft, item.key);
     const shownSrc = siteValue(draft, 'i', item.key) ?? item.src;
@@ -131,17 +131,17 @@ export function MobileEditor(p: MobileEditorProps) {
     const b = bandOf(draft, item.key);
     tools.push({ id: 'band', label: 'Modifier le texte', icon: 'edit', open: 'band' }, { id: 'bandLook', label: 'Couleurs', icon: 'drop', open: 'bandLook' },
       { id: 'speed', label: b.speed === 'slow' ? 'Lente' : b.speed === 'fast' ? 'Rapide' : 'Vitesse', icon: 'chart', act: () => change((d) => withBand(d, item.key, { speed: b.speed === undefined ? 'fast' : b.speed === 'fast' ? 'slow' : undefined })) },
-      { id: 'hide', label: 'Masquer', icon: 'eyeOff', act: () => { change((d) => withBand(d, item.key, { hide: true })); done(); } });
+      { id: 'hide', label: 'Supprimer', icon: 'trash', act: () => { change((d) => withBand(d, item.key, { hide: true })); done(); } });
   } else if (item && mode === 'product') {
     tools.push({ id: 'product', label: 'Produit', icon: 'tag', open: 'product' });
-    if (!item.auto) tools.push({ id: 'hide', label: 'Masquer', icon: 'eyeOff', act: () => { change((d) => withSlot(d, pageNow, item.ref, '-')); done(); } });
+    if (!item.auto) tools.push({ id: 'hide', label: 'Supprimer', icon: 'trash', act: () => { change((d) => withSlot(d, pageNow, item.ref, '-')); done(); } });
   } else if (section) {
     const off = sectionHidden(draft, section);
     const movable = sections.filter((s) => !s.fixed), at = movable.findIndex((s) => s.n === section.n);
     if (cases.length) tools.push({ id: 'source', label: 'Produits', icon: 'tag', open: 'source' });
     tools.push({ id: 'bg', label: 'Couleur', icon: 'drop', open: 'bg' }, { id: 'space', label: 'Espaces', icon: 'alignText', open: 'space' });
     if (!section.fixed) {
-      tools.push({ id: 'hide', label: off ? 'Afficher' : 'Masquer', icon: off ? 'eye' : 'eyeOff', on: off, act: () => { change((d) => withSectionHidden(d, section, !off)); if (!off) done(); } });
+      tools.push({ id: 'hide', label: off ? 'Remettre' : 'Supprimer', icon: off ? 'eye' : 'trash', on: off, act: () => { change((d) => withSectionHidden(d, section, !off)); if (!off) done(); } });
       if (at > 0) tools.push({ id: 'up', label: 'Monter', icon: 'up', act: () => p.moveSection(section.n, at - 1) });
       if (at >= 0 && at < movable.length - 1) tools.push({ id: 'down', label: 'Descendre', icon: 'downArrow', act: () => p.moveSection(section.n, at + 1) });
     }
@@ -162,6 +162,7 @@ export function MobileEditor(p: MobileEditorProps) {
                 <button type="button" className={styles.mini} disabled={at <= 0} onClick={() => p.moveSection(s.n, at - 1)} aria-label={`Monter ${s.name}`}><Icon name="up" size={16} /></button>
                 <button type="button" className={styles.mini} disabled={at >= movable.length - 1} onClick={() => p.moveSection(s.n, at + 1)} aria-label={`Descendre ${s.name}`}><Icon name="downArrow" size={16} /></button>
                 <button type="button" className={styles.mini} aria-pressed={!off} onClick={() => change((d) => withSectionHidden(d, s, !off))} aria-label={off ? `Afficher ${s.name}` : `Masquer ${s.name}`}><Icon name={off ? 'eyeOff' : 'eye'} size={16} /></button>
+                {off ? null : <button type="button" className={styles.mini} onClick={() => change((d) => withSectionHidden(d, s, true))} aria-label={`Supprimer ${s.name}`}><Icon name="trash" size={16} /></button>}
               </>}
             </li>
           );
@@ -296,7 +297,7 @@ export function MobileEditor(p: MobileEditorProps) {
     </> };
   } else if (item && tool === 'product') {
     const products = Array.isArray(draft.products) ? draft.products : [];
-    const none = 'Masquer cette case', keep = 'Produit du modèle', now = slotOf(draft, pageNow, item.ref), mine = products.find((x) => x.id === now);
+    const none = 'Supprimer cette case', keep = 'Produit du modèle', now = slotOf(draft, pageNow, item.ref), mine = products.find((x) => x.id === now);
     const choices = productChoices(products), mineLabel = choices.find((x) => x.id === now)?.label;
     drawer = item.auto ? { title: 'Produits', body: <>
       <p className={styles.hint}>Cette page montre <b>tous vos produits</b>, dans l’ordre de <a href="/admin/produits/"><b>Produits</b></a>. Un nouveau produit s’ajoute tout seul.</p>

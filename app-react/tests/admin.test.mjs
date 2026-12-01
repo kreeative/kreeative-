@@ -1125,7 +1125,7 @@ await test('editor, MINUIT: hiding a line of the checklist removes its ticked bo
   await page.waitForTimeout(900);                                    // the list comes in with the model's own animation
   await line.locator('span').click({ force: true });
   const tools = page.getByRole('navigation', { name: /^Outils : / });
-  await tools.getByRole('button', { name: 'Masquer', exact: true }).click();
+  await tools.getByRole('button', { name: 'Supprimer', exact: true }).click();
   await page.getByRole('navigation', { name: 'Outils du site' }).waitFor();
   await page.waitForTimeout(300);
   assert.equal(await line.evaluate((n) => getComputedStyle(n).display), 'none', 'the whole line is gone: the box does not stay alone');
@@ -1184,7 +1184,7 @@ await test('booking pages (MINUIT): « Réserver » and « Mon rendez-vous » ar
   await page.waitForFunction(() => document.querySelector('iframe[title="Votre site"]').getAttribute('src') === 'https://kreeative.xyz/concepts/minuit/rendez-vous/');
   await site.locator('p.eyebrow[data-jeere-pickable]').waitFor({ timeout: 60000 });
   await site.locator('p.eyebrow').click();
-  await page.getByRole('navigation', { name: /^Outils : / }).getByRole('button', { name: 'Masquer', exact: true }).click();
+  await page.getByRole('navigation', { name: /^Outils : / }).getByRole('button', { name: 'Supprimer', exact: true }).click();
   await page.waitForTimeout(400);
   assert.equal(await site.locator('p.eyebrow').evaluate((n) => getComputedStyle(n).display), 'none');
   await page.waitForTimeout(300);
@@ -1217,7 +1217,7 @@ await test('editor on a phone, a button: size, bold, filled or outlined, rounded
   const btn = site.locator('a.hero__btn');
   await btn.click();
   const tools = page.getByRole('navigation', { name: 'Outils : Bouton' });
-  assert.deepEqual(await tools.getByRole('button').allInnerTexts().then((l) => l.map((x) => x.trim()).filter(Boolean)), ['Texte', 'Lier à…', 'Bouton', 'Taille', 'Gras', 'Couleur', 'Masquer']);
+  assert.deepEqual(await tools.getByRole('button').allInnerTexts().then((l) => l.map((x) => x.trim()).filter(Boolean)), ['Texte', 'Lier à…', 'Bouton', 'Taille', 'Gras', 'Couleur', 'Supprimer']);
   const before = Math.round(await btn.evaluate((n) => parseFloat(getComputedStyle(n).fontSize)));
   await tools.getByRole('button', { name: 'Taille', exact: true }).click();
   await page.getByRole('button', { name: 'Plus grand' }).click();
@@ -1238,6 +1238,62 @@ await test('editor on a phone, a button: size, bold, filled or outlined, rounded
   await publishAll(page);
   const x = Object.values(w.stores[0].fiche.store.site.x ?? {})[0];
   assert.deepEqual({ size: x.size, bold: x.bold, round: x.round, btn: x.btn }, { size: before + 4, bold: true, round: true, btn: 'fill' });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('« Supprimer » everywhere: a text, a button and a photo on a computer, a section on a phone; « Remettre » brings each back', async () => {
+  const w = withModel(world(), 'minuit');
+  let { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/editeur/`);
+  let site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  const right = page.locator('aside[aria-label^="Contenu"]');
+  const shown = (loc) => loc.evaluate((n) => getComputedStyle(n).display !== 'none');
+  // a text
+  const title = site.locator('#t-hello');
+  await page.waitForTimeout(900);                                      // the model's page settles (its own entrance)
+  await title.click();
+  await right.getByRole('button', { name: 'Supprimer ce texte' }).click();
+  await page.waitForTimeout(300);
+  assert.equal(await shown(title), false, 'the text leaves the page');
+  await right.getByRole('button', { name: 'Remettre ce texte' }).click();
+  await page.waitForTimeout(300);
+  assert.equal(await shown(title), true);
+  // a button
+  const btn = site.locator('a.hero__btn');
+  await btn.click();
+  await right.getByRole('button', { name: 'Supprimer ce bouton' }).click();
+  await page.waitForTimeout(300);
+  assert.equal(await shown(btn), false);
+  await page.screenshot({ path: `${SHOTS}226-supprimer-ordinateur.png` });
+  // a photo
+  const photo = site.locator('.hero__media img').first();
+  await photo.click({ force: true });
+  await right.getByRole('button', { name: 'Supprimer la photo' }).click();
+  await page.waitForTimeout(300);
+  assert.equal(await right.getByRole('button', { name: 'Remettre la photo' }).count(), 1);
+  await publishAll(page);
+  const st = w.stores[0].fiche.store.site;
+  assert.equal(Object.values(st.x ?? {}).filter((x) => x.hide === true).length, 1, 'the button is removed, the text came back');
+  assert.equal(Object.values(st.f ?? {}).filter((x) => x.hide === true).length, 1, 'the photo is removed');
+  assert.deepEqual(errors, []); await ctx.close();
+  // a phone: a section removed from the list of sections (its bin), brought back with its eye
+  ({ page, ctx, errors } = await open(browser, PHONE, w));
+  await page.goto(`${BASE}/admin/editeur/`);
+  site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  await page.getByRole('navigation', { name: 'Outils du site' }).getByRole('button', { name: 'Sections', exact: true }).click();
+  const list = page.getByRole('dialog', { name: 'Sections' });
+  const bins = list.getByRole('button', { name: /^Supprimer / });
+  const n = await bins.count();
+  assert.ok(n >= 2, 'a bin on every section that can go');
+  const first = (await bins.first().getAttribute('aria-label')).replace(/^Supprimer /, '');
+  await bins.first().click();
+  await list.getByRole('button', { name: `Afficher ${first}` }).waitFor();
+  assert.equal(await bins.count(), n - 1);
+  await page.screenshot({ path: `${SHOTS}227-supprimer-section-telephone.png` });
+  await list.getByRole('button', { name: `Afficher ${first}` }).click();
+  assert.equal(await bins.count(), n);
   assert.deepEqual(errors, []); await ctx.close();
 });
 
@@ -1389,8 +1445,8 @@ await test('editor on a phone: a thin bar, her site on the whole screen, one bar
   // a section chosen in « Sections »: colour, spaces, hide, move
   await bar.getByRole('button', { name: 'Sections', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Grande bannière', exact: true }).click();
-  for (const t of ['Couleur', 'Espaces', 'Masquer']) await tools.getByRole('button', { name: t, exact: true }).waitFor();
-  await tools.getByRole('button', { name: 'Masquer', exact: true }).click();
+  for (const t of ['Couleur', 'Espaces', 'Supprimer']) await tools.getByRole('button', { name: t, exact: true }).waitFor();
+  await tools.getByRole('button', { name: 'Supprimer', exact: true }).click();
   await bar.getByRole('button', { name: 'Sections', exact: true }).waitFor();
   await page.waitForTimeout(300);
   assert.equal(await site.locator('section').first().evaluate((n) => n.style.display), 'none', 'a hidden section is gone from the editor too');
@@ -2647,7 +2703,7 @@ await test('a product card in the editor (SÈVE): which product of the catalogue
   await drawer.getByText('Vos produits se gèrent et se modifient dans').waitFor();
   await page.screenshot({ path: `${SHOTS}102b-carte-produit-tiroir.png` });
   await drawer.getByRole('button', { name: 'Fermer' }).click(); await page.waitForTimeout(500);
-  assert.deepEqual(await tools.locator('button span').allInnerTexts(), ['Produit', 'Masquer'], 'no Photo, Nom or Prix on a card, and no second way to Produits');
+  assert.deepEqual(await tools.locator('button span').allInnerTexts(), ['Produit', 'Supprimer'], 'no Photo, Nom or Prix on a card, and no second way to Produits');
   await page.screenshot({ path: `${SHOTS}102-carte-produit-barre.png` });
   // the sentence's link: her changes are kept first, then the product opens in Produits
   await tools.getByRole('button', { name: 'Produit', exact: true }).click();

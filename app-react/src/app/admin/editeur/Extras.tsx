@@ -78,6 +78,11 @@ export function PhotoField({ name, src, own, userId, onChange, logo = false }: {
 }
 
 /** The look of the text she is on: its colour, its size, bold, and for a button its shape and its destination. */
+/** « Supprimer » an element of her site (it leaves the page; « Remettre » brings it back, as « Éléments masqués » does). */
+export function RemoveButton({ off, what, onToggle }: { off: boolean; what: string; onToggle: () => void }) {
+  return <Button variant="secondary" icon={off ? 'eye' : 'trash'} block onClick={onToggle}>{off ? `Remettre ${what}` : `Supprimer ${what}`}</Button>;
+}
+
 export function TextStyle({ item, fiche, pages, link, onLook, onLink }: {
   item: SiteItem; fiche: Fiche; pages: { path: string; name: string }[]; link: string;
   onLook: (patch: TextLook, tag: string) => void; onLink: (v: string | null) => void;
@@ -113,6 +118,7 @@ export function TextStyle({ item, fiche, pages, link, onLook, onLink }: {
         </div>
         {(look.btn ?? (item.fill ? 'fill' : 'outline')) === 'fill' ? <ColorField key={`f${item.key}`} label="Couleur du bouton" value={look.fill ?? ''} onChange={(v) => onLook({ fill: v, btn: 'fill' }, 'fill')} /> : null}
       </> : null}
+      <RemoveButton off={look.hide === true} what={button ? 'ce bouton' : 'ce texte'} onToggle={() => onLook({ hide: look.hide ? undefined : true }, 'hide')} />
     </section>
   );
 }
@@ -167,6 +173,7 @@ export function BandInspector({ item, fiche, onChange, focus }: { item: SiteItem
           <div className={styles.segments} role="group" aria-labelledby="band-speed">{SPEED.map(([v, l]) => <button key={l} type="button" aria-pressed={b.speed === v} onClick={() => onChange({ speed: v })}>{l}</button>)}</div>
         </div>
       </section>
+      <RemoveButton off={b.hide === true} what="le bandeau" onToggle={() => onChange({ hide: b.hide ? undefined : true })} />
     </div>
   );
 }

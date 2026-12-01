@@ -18,12 +18,12 @@ import { storeName, storeUrl, type Fiche } from '@/lib/stores';
 import { ColorPalette } from '@/components/ui/ColorField';
 import { DropDraftDialog, LeaveDialog } from './LeaveDialog';
 import { draftOn, dropDraft, loadDraft, saveDraft, type Draft } from '@/lib/drafts';
-import { AddedInspector, BandInspector, ColorField, PhotoField, TextStyle } from './Extras';
+import { AddedInspector, BandInspector, ColorField, PhotoField, RemoveButton, TextStyle } from './Extras';
 import { MobileEditor } from './MobileEditor';
 import { DraftPreview } from './Preview';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { DESK_TOUR, PHONE_TOUR, TOUR_KEY, Tour } from './Tour';
-import { photoTarget } from '@/lib/models';
+import { imageFrame, photoTarget } from '@/lib/models';
 import { ADDED_KINDS, addedName, addedSections, categoriesOf, demoContacts, fieldLabel, hiddenItems, hiddenLabel, isBooking, linkLabel, modelBySlug, productChoices, sectionHidden, sectionSource, shopOptionStores, withBand, withImageFrame, withSectionHidden, withSectionSource, newAddedId, withAdded, withTextLook, type Added, type TextLook } from '@/lib/models';
 import styles from './editeur.module.css';
 
@@ -362,7 +362,7 @@ export default function EditorPage() {
   const url = storeUrl(store, modelSlug);
   const inspector = current ? (
     <Inspector key={current.key} page={page} section={current} items={items} fiche={draft} userId={account.userId} focus={focus} pages={pages}
-      onTextLook={(key, patch, tag) => change((d) => withTextLook(d, key, patch), `x:${key}:${tag}`)}
+      onTextLook={(key, patch, tag) => change((d) => withTextLook(d, key, patch), `x:${key}:${tag}`)} onFrame={(key, patch) => change((d) => withImageFrame(d, key, patch))}
       onSource={(cat) => change((d) => withSectionSource(d, current.key, cat))}
       onLogo={(v) => change((d) => { const st = { ...(d.store ?? {}) } as Record<string, unknown>; if (v) { st.logo = v; delete st.brand; } else delete st.logo; return { ...d, store: st }; })}
       onBrand={(patch) => change((d) => { const st = { ...(d.store ?? {}) } as Record<string, unknown>; Object.entries(patch).forEach(([k, v]) => { if (v === undefined) delete st[k]; else st[k] = v; }); return { ...d, store: st }; }, `brand:${Object.keys(patch).join()}`)}
@@ -372,7 +372,7 @@ export default function EditorPage() {
 
   const looseInspector = loose ? (
     <Inspector key={loose.key} page={page} section={{ n: -1, key: `loose|${loose.key}`, name: loose.role || 'Élément', fixed: true, demo: false }} items={[loose]} fiche={draft} userId={account.userId} focus={loose.key} pages={pages} bare
-      onTextLook={(key, patch, tag) => change((d) => withTextLook(d, key, patch), `x:${key}:${tag}`)} onSource={() => undefined} onLogo={() => undefined} onBrand={() => undefined} onLook={() => undefined}
+      onTextLook={(key, patch, tag) => change((d) => withTextLook(d, key, patch), `x:${key}:${tag}`)} onFrame={(key, patch) => change((d) => withImageFrame(d, key, patch))} onSource={() => undefined} onLogo={() => undefined} onBrand={() => undefined} onLook={() => undefined}
       onEdit={(kind, key, value) => change((d) => withSiteEdit(d, kind, key, value), `${kind}:${key}`)} onSlot={(slot, value) => change((d) => withSlot(d, page, slot, value))} />
   ) : null;
   const toasts = (<>
@@ -584,9 +584,9 @@ export default function EditorPage() {
 /** What one section of the model holds, in two calm groups: its texts, then its pictures (and its product cases). */
 const ALIGN: [SectionLook['align'] | undefined, string][] = [[undefined, 'Modèle'], ['left', 'Gauche'], ['center', 'Centre'], ['right', 'Droite']];
 
-function Inspector({ page, section, items, fiche, userId, focus, pages, onEdit, onSlot, onLook, onTextLook, onLogo, onBrand, onSource, bare = false }: {
+function Inspector({ page, section, items, fiche, userId, focus, pages, onEdit, onSlot, onLook, onTextLook, onFrame, onLogo, onBrand, onSource, bare = false }: {
   page: string; section: SiteSection; items: SiteItem[]; fiche: Fiche; userId: string; focus: string; pages: { path: string; name: string }[]; onLook: (patch: SectionLook) => void; bare?: boolean;
-  onTextLook: (key: string, patch: TextLook, tag: string) => void; onLogo: (v: string | null) => void; onSource: (cat: string) => void;
+  onTextLook: (key: string, patch: TextLook, tag: string) => void; onFrame: (key: string, patch: { hide?: boolean }) => void; onLogo: (v: string | null) => void; onSource: (cat: string) => void;
   onBrand: (patch: { brand?: 'text' | undefined }) => void;
   onEdit: (kind: 't' | 'i' | 'c' | 'k' | 'l', key: string, value: string | null) => void; onSlot: (slot: string, value: string) => void;
 }) {
@@ -639,6 +639,7 @@ function Inspector({ page, section, items, fiche, userId, focus, pages, onEdit, 
             </div>
           ) : null}
           {picked ? <MediaCard key={picked.key} item={picked} name={imageName(images.indexOf(picked))} own={siteValue(fiche, 'i', picked.key)} userId={userId} onChange={(v) => onEdit('i', picked.key, v)} /> : null}
+          {picked ? <RemoveButton off={imageFrame(fiche, picked.key).hide === true} what="la photo" onToggle={() => onFrame(picked.key, { hide: imageFrame(fiche, picked.key).hide ? undefined : true })} /> : null}
           {picked && picked.link ? (() => { const lk = picked.key.replace('|i|', '|l|'), now = siteValue(fiche, 'l', lk) ?? '', prods = productChoices(Array.isArray(fiche.products) ? fiche.products : []);
             const opts = ['Lien du modèle', ...cats.map((c) => `Catégorie ${c}`), ...prods.map((x) => `Produit ${x.label}`)];
             const cur = now.startsWith('c:') ? `Catégorie ${now.slice(2)}` : now.startsWith('p:') ? `Produit ${prods.find((x) => x.id === now.slice(2))?.label ?? ''}` : 'Lien du modèle';
@@ -654,7 +655,7 @@ function Inspector({ page, section, items, fiche, userId, focus, pages, onEdit, 
             onChange={(e) => onSource(cats.find((c) => `Catégorie ${c}` === e.target.value) ?? '')} />}
           {casesShown.map((x, i) => {
             // a case shows the product of the same number; when she has fewer products, it keeps the model's own
-            const none = 'Masquer cette case', keep = 'Produit du modèle';
+            const none = 'Supprimer cette case', keep = 'Produit du modèle';
             const now = slotOf(fiche, page, x.ref);
             // the list shows names, but keeps ids: two products of the same name are both choices (« Savon · 2 »)
             const choices = productChoices(products);
