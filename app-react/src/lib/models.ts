@@ -185,9 +185,9 @@ export const MODEL_PAGES: Record<string, { path: string; name: string }[]> = {
   soyeuse: [{ path: '', name: 'Accueil' }, { path: 'boutique/', name: 'Boutique' }, { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
   michou: [{ path: '', name: 'Accueil' }, { path: 'boutique/', name: 'Boutique' }, { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
   anse: [{ path: '', name: 'Accueil' }, { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
-  regard: [{ path: '', name: 'Accueil' }],
-  vernie: [{ path: '', name: 'Accueil' }],
-  minuit: [{ path: '', name: 'Accueil' }],
+  regard: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }],
+  vernie: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }],
+  minuit: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }],
 };
 
 /** One thing of the page: a text (t), a picture (i), a category (c), a product case (p), the list of services (s). */
