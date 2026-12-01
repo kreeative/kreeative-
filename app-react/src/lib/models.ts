@@ -191,7 +191,7 @@ export const MODEL_PAGES: Record<string, { path: string; name: string }[]> = {
 };
 
 /** One thing of the page: a text (t), a picture (i), a category (c), a product case (p), the list of services (s). */
-export interface SiteItem { key: string; kind: 't' | 'i' | 'c' | 'p' | 's' | 'm'; ref: string; label: string; text: string; role: string; sec: number; src: string; long: boolean; tag: string; href: string; size: number; link: boolean; /** a button: filled (not see-through) and rounded, as drawn now */ fill?: boolean; round?: boolean }
+export interface SiteItem { key: string; kind: 't' | 'i' | 'c' | 'p' | 's' | 'm'; ref: string; label: string; text: string; role: string; sec: number; src: string; long: boolean; tag: string; href: string; size: number; link: boolean; /** a case of the catalogue: it shows her products by itself, in her order */ auto?: boolean; /** a button: filled (not see-through) and rounded, as drawn now */ fill?: boolean; round?: boolean }
 export interface SiteSection { n: number; key: string; name: string; fixed: boolean; demo?: boolean }
 export interface SiteMap { page: string; items: SiteItem[]; sections: SiteSection[] }
 export type SiteKind = 't' | 'i' | 'c' | 'h' | 'k' | 'l';
@@ -215,9 +215,18 @@ export function withSiteEdit(fiche: Fiche, kind: SiteKind, key: string, value: s
 }
 
 /** The store with another product in a case of the model ('-' hides the case; the case's own product: no entry). */
-export function withSlot(fiche: Fiche, slot: string, value: string): Fiche {
-  const st = bag(fiche.store), slots = bag(st.slots);
-  if (!value || value === slot) delete slots[slot]; else slots[slot] = value;
+/** The product a case of one page shows: her choice for this page (« <page>|p1 »), else an older choice made for every
+ *  page (« p1 »), else the product of the case's own number. « - »: the case is hidden. */
+export function slotOf(fiche: Fiche, page: string, ref: string): string {
+  const slots = bag(bag(fiche.store).slots);
+  const here = slots[`${page}|${ref}`], all = slots[ref];
+  return typeof here === 'string' ? here : typeof all === 'string' ? all : ref;
+}
+/** Her choice for ONE case of ONE page: the same case number on another page (the catalogue above all) is not touched. */
+export function withSlot(fiche: Fiche, page: string, ref: string, value: string): Fiche {
+  const st = bag(fiche.store), slots = { ...bag(st.slots) }, key = `${page}|${ref}`, all = slots[ref];
+  const fallback = typeof all === 'string' ? all : ref;
+  if (!value || value === fallback) delete slots[key]; else slots[key] = value;
   if (Object.keys(slots).length) st.slots = slots; else delete st.slots;
   return { ...fiche, store: st };
 }
@@ -230,7 +239,7 @@ export function readSiteMap(data: unknown): SiteMap | null {
   return {
     page: s(m.page),
     items: (m.items as unknown[]).map((x) => bag(x)).filter((x) => typeof x.key === 'string' && /^[ticpsm]$/.test(s(x.kind)))
-      .map((x) => ({ key: s(x.key), kind: s(x.kind) as SiteItem['kind'], ref: s(x.ref), label: s(x.label), text: s(x.text), role: s(x.role), sec: typeof x.sec === 'number' ? x.sec : -1, src: s(x.src), long: x.long === true, tag: s(x.tag), href: s(x.href), size: typeof x.size === 'number' && Number.isFinite(x.size) ? x.size : 0, link: x.link === true,
+      .map((x) => ({ key: s(x.key), kind: s(x.kind) as SiteItem['kind'], ref: s(x.ref), label: s(x.label), text: s(x.text), role: s(x.role), sec: typeof x.sec === 'number' ? x.sec : -1, src: s(x.src), long: x.long === true, tag: s(x.tag), href: s(x.href), size: typeof x.size === 'number' && Number.isFinite(x.size) ? x.size : 0, link: x.link === true, ...(x.auto === true ? { auto: true } : {}),
         // a button as the model draws it (filled or see-through, rounded or square): its style is shown as it is
         ...(typeof x.fill === 'boolean' ? { fill: x.fill } : {}), ...(typeof x.round === 'boolean' ? { round: x.round } : {}) })),
     sections: (m.sections as unknown[]).map((x) => bag(x)).filter((x) => typeof x.key === 'string' && typeof x.n === 'number')
