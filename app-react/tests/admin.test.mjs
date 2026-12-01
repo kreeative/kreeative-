@@ -1311,6 +1311,11 @@ await test('editor on a phone: a thin bar, her site on the whole screen, one bar
   await o.page.getByRole('navigation', { name: 'Outils du site' }).getByRole('button', { name: 'Style', exact: true }).click();
   await o.page.getByRole('dialog').getByRole('button', { name: 'Classique' }).click();
   await o.page.getByRole('button', { name: 'Publier' }).click();
+  // the model's demo contact details are still on the page: said first, nothing is sent; publishing anyway stays possible
+  await o.page.getByText(/Il reste une coordonnée d’exemple/).waitFor();
+  assert.equal(w2.stores[0].fiche.store.site, undefined, 'nothing sent before her answer');
+  await o.page.screenshot({ path: `${SHOTS}207-editeur-coordonnees-exemple.png` });
+  await o.page.getByRole('button', { name: 'Publier quand même' }).click();
   await o.page.getByText('Votre boutique a changé entre-temps').waitFor();
   assert.equal(w2.stores[0].fiche.store.site, undefined);
   assert.deepEqual(o.errors, []); await o.ctx.close();
@@ -1431,6 +1436,105 @@ await test('a model is seen inside Jehre by anyone, without an account; only « 
   await o.page.goto(`${BASE}/admin/modeles/apercu/?m=inconnu`);
   await o.page.getByText('Ce modèle n’existe pas').waitFor();
   assert.deepEqual([...errors, ...o.errors], []); await ctx.close(); await o.ctx.close();
+});
+
+await test('editor, the fixes: a button shown as drawn, fields with clear names, two products of one name, a title outside every section, the order page, a booking site without the option', async () => {
+  const w = withModel(world(), 'seve');
+  w.stores[0].fiche.products[1].name = w.stores[0].fiche.products[0].name;          // two « Beurre de karité brut »
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/editeur/`);
+  const site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  // the button of the model is filled and rounded: shown so, and its colour can be changed
+  await site.getByText('Découvrir la boutique').first().click();
+  const right = page.locator('aside[aria-label^="Contenu"]');
+  await right.getByText('Bouton choisi').waitFor();
+  assert.equal(await right.getByRole('button', { name: 'Plein' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await right.getByRole('button', { name: 'Arrondi' }).getAttribute('aria-pressed'), 'true');
+  await right.getByText('Couleur du bouton').waitFor();
+  // every text field of the section has its own name (« Bouton – Découvrir la boutique »)
+  const labels = await right.getByRole('region', { name: 'Textes' }).locator('label').allInnerTexts();
+  assert.ok(labels.length > 1); assert.equal(new Set(labels).size, labels.length, `labels: ${labels.join(' | ')}`);
+  assert.ok(labels.some((l) => /^Bouton – /.test(l)), labels.join(' | '));
+  // two products of the same name: both are choices, and the second is kept by its own id
+  await site.locator('[data-jeere-product]').first().scrollIntoViewIfNeeded();
+  await site.locator('[data-jeere-product]').first().locator('[data-jeere-name]').click({ force: true });
+  const case1 = right.getByLabel('Case 1');
+  await case1.waitFor();
+  const opts = await case1.locator('option').allTextContents();
+  assert.ok(opts.includes('Beurre de karité brut') && opts.includes('Beurre de karité brut · 2'), opts.join(' | '));
+  await case1.selectOption('Beurre de karité brut · 2');
+  await page.screenshot({ path: `${SHOTS}200-editeur-produits-meme-nom.png` });
+  // Catalogue: its title is outside every section, and opens its own panel
+  await page.getByRole('button', { name: 'Page : Accueil' }).click();
+  await page.getByRole('listbox', { name: 'Page' }).getByRole('option', { name: 'Catalogue' }).click();
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  await site.locator('h1').first().click();
+  const loose = page.locator('aside[aria-label^="Contenu"]');
+  await loose.locator('input, textarea').first().waitFor();
+  await loose.locator('input, textarea').first().fill('Toute la boutique');
+  await site.getByText('Toute la boutique').first().waitFor();
+  await page.screenshot({ path: `${SHOTS}201-editeur-titre-hors-section.png` });
+  // the order page: its note sits in the list, and the page menu opens over everything
+  await page.getByRole('button', { name: /^Page :/ }).click();
+  await page.getByRole('listbox', { name: 'Page' }).getByRole('option', { name: 'Commande' }).click();
+  await page.getByText('Le paiement se règle dans').first().waitFor();
+  await page.getByRole('button', { name: /^Page :/ }).click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}202-editeur-page-commande-menu.png` });
+  await page.getByRole('listbox', { name: 'Page' }).getByRole('option', { name: 'Accueil' }).click({ timeout: 5000 });
+  await page.getByRole('button', { name: 'Page : Accueil' }).waitFor();
+  // publish: case 1 shows the second product, kept by its id
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  await page.getByRole('button', { name: 'Publier' }).click();
+  const anyway = page.getByRole('button', { name: 'Publier quand même' });
+  await Promise.race([anyway.waitFor({ timeout: 4000 }).then(() => anyway.click()).catch(() => {}), page.getByText(/Votre site est en ligne/).waitFor({ timeout: 4000 }).catch(() => {})]);
+  await page.getByText(/Votre site est en ligne/).waitFor();
+  assert.equal(w.stores[0].fiche.store.slots?.p1, 'p2', JSON.stringify(w.stores[0].fiche.store.slots));
+  assert.deepEqual(errors, []); await ctx.close();
+
+  // a booking site without the product option: no « Grille de produits » to add, and the help speaks of services
+  const w2 = withModel(world(), 'minuit'); const o = await open(browser, DESK, w2);
+  await o.page.goto(`${BASE}/admin/editeur/`);
+  await o.page.frameLocator('iframe[title="Votre site"]').locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  await o.page.getByRole('button', { name: 'Ajouter une section' }).click();
+  const kinds = await o.page.getByRole('menu', { name: 'Type de section' }).getByRole('menuitem').allInnerTexts();
+  assert.ok(!kinds.includes('Grille de produits'), kinds.join(' | '));
+  assert.deepEqual(o.errors, []); await o.ctx.close();
+});
+
+await test('editor on a phone, the fixes: a text emptied stays empty while she types the new one; a store in draft is saved without going online', async () => {
+  const w = withModel(world(), 'seve'); w.stores[0].published = false;
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/editeur/`);
+  const site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('h1[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  const save = page.getByRole('button', { name: 'Enregistrer', exact: true });
+  assert.equal(await save.isDisabled(), true, 'nothing to save yet');
+  await site.locator('h1').first().click();
+  await page.getByRole('navigation', { name: /^Outils : / }).getByRole('button', { name: /Modifier/ }).click();
+  const box = page.getByRole('dialog').locator('input, textarea').first();
+  await box.fill('');
+  assert.equal(await box.inputValue(), '', 'an emptied text stays empty');
+  await box.pressSequentially('Nouveau');
+  assert.equal(await box.inputValue(), 'Nouveau');
+  await site.getByText('Nouveau', { exact: true }).first().waitFor();
+  await page.getByRole('dialog').getByRole('button', { name: 'Fermer' }).click();
+  // the bar holds « Enregistrer » and « Publier » and the name of the page, whole, on a small phone too
+  const whole = () => page.getByRole('button', { name: /^Page :/ }).evaluate((b) => [...b.querySelectorAll('span')].every((x) => x.scrollWidth <= x.clientWidth + 1));
+  assert.equal(await whole(), true, 'the page name is not cut');
+  await noOverflow(page);
+  await page.screenshot({ path: `${SHOTS}203-editeur-telephone-enregistrer.png` });
+  await page.setViewportSize({ width: 360, height: 780 }); await page.waitForTimeout(300);
+  assert.equal(await whole(), true, 'the page name is not cut at 360 px');
+  await noOverflow(page);
+  await page.screenshot({ path: `${SHOTS}204-editeur-telephone-360.png` });
+  await page.setViewportSize(PHONE); await page.waitForTimeout(300);
+  await save.click();
+  await page.getByText('Brouillon enregistré').waitFor();
+  assert.equal(w.stores[0].published, false, 'still not online');
+  assert.ok(Object.values(w.stores[0].fiche.store.site.t).includes('Nouveau'));
+  assert.deepEqual(errors, []); await ctx.close();
 });
 
 await test('editor: without a model there is nothing to edit, and no example store is shown', async () => {

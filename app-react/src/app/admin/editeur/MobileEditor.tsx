@@ -10,7 +10,7 @@ import { Menu } from '@/components/ui/Menu';
 import { useCropper } from '@/components/ui/useCropper';
 import { LinkPicker } from './Extras';
 import { CloudLoader } from '@/components/ui/CloudLoader';
-import { bandOf, categoriesOf, hiddenItems, hiddenLabel, imageFrame, linkLabel, linkOk, sectionHidden, sectionSource, withBand, withSectionHidden, withSectionSource, sectionLook, siteValue, textLook, withImageFrame, withSectionLook, withSiteEdit, withSlot, withTextLook, type SiteMap, type SiteSection, type TextLook, photoTarget } from '@/lib/models';
+import { bandOf, categoriesOf, fieldLabel, productChoices, hiddenItems, hiddenLabel, imageFrame, linkLabel, linkOk, sectionHidden, sectionSource, withBand, withSectionHidden, withSectionSource, sectionLook, siteValue, textLook, withImageFrame, withSectionLook, withSiteEdit, withSlot, withTextLook, type SiteMap, type SiteSection, type TextLook, photoTarget } from '@/lib/models';
 import type { Fiche } from '@/lib/stores';
 import styles from './mobile.module.css';
 
@@ -186,6 +186,7 @@ export function MobileEditor(p: MobileEditorProps) {
       <p className={styles.hint}>Votre site utilise le modèle <b>{p.modelName}</b>. Vos textes et vos photos sont gardés pour chaque modèle.</p>
       <a className={styles.linkRow} href="/admin/branding/"><Icon name="brush" size={18} /><span>Logo, couleurs et boutons de la marque</span><Icon name="chevron" size={14} /></a>
       <a className={styles.linkRow} href="/admin/modeles/"><Icon name="template" size={18} /><span>Changer de modèle</span><Icon name="chevron" size={14} /></a>
+      <button type="button" className={styles.linkRow} onClick={() => { setTool(''); p.onHelp(); }}><Icon name="info" size={18} /><span>Revoir la visite de l’éditeur</span></button>
     </> };
   } else if (tool === 'add') {
     const hiddenSecs = sections.filter((s) => sectionHidden(draft, s)), hiddenBits = hiddenItems(draft, map);
@@ -210,10 +211,8 @@ export function MobileEditor(p: MobileEditorProps) {
   } else if (item && tool === 'edit') {
     const kind = item.kind === 'c' ? 'c' : 't', own = siteValue(draft, kind, item.key), value = own ?? item.text;
     const set = (v: string) => change((d) => withSiteEdit(d, kind, item.key, v.trim() ? v : null), `${kind}:${item.key}`);
-    drawer = { title: item.role, body: <>
-      {item.long ? <TextArea label="Texte" rows={3} maxLength={800} value={value} onChange={(e) => set(e.target.value)} autoFocus />
-        : <Field label="Texte" maxLength={200} value={value} onChange={(e) => set(e.target.value)} autoFocus />}
-    </> };
+    const around = map ? map.items.filter((x) => x.sec === item.sec && (x.kind === 't' || x.kind === 'c')) : [];
+    drawer = { title: fieldLabel(item, around), body: <EditText key={item.key} long={!!item.long} value={value} onChange={set} /> };
   } else if (item && tool === 'link') {
     const own = siteValue(draft, 'k', item.key), value = own ?? '';
     drawer = { title: 'Lier à…', body: <>
@@ -221,13 +220,13 @@ export function MobileEditor(p: MobileEditorProps) {
       <LinkPicker key={item.key} value={value} fiche={draft} pages={p.pages} onChange={(v) => change((d) => withSiteEdit(d, 'k', item.key, v), `k:${item.key}`)} />
     </> };
   } else if (item && tool === 'imgLink') {
-    const lk = item.key.replace('|i|', '|l|'), now = siteValue(draft, 'l', lk) ?? '', cats = categoriesOf(draft), prods = productsNow;
-    const opts = ['Lien du modèle', ...cats.map((c) => `Catégorie ${c}`), ...prods.map((x) => `Produit ${x.name || x.id}`)];
-    const cur = now.startsWith('c:') ? `Catégorie ${now.slice(2)}` : now.startsWith('p:') ? `Produit ${prods.find((x) => x.id === now.slice(2))?.name ?? ''}` : 'Lien du modèle';
+    const lk = item.key.replace('|i|', '|l|'), now = siteValue(draft, 'l', lk) ?? '', cats = categoriesOf(draft), prods = productChoices(productsNow);
+    const opts = ['Lien du modèle', ...cats.map((c) => `Catégorie ${c}`), ...prods.map((x) => `Produit ${x.label}`)];
+    const cur = now.startsWith('c:') ? `Catégorie ${now.slice(2)}` : now.startsWith('p:') ? `Produit ${prods.find((x) => x.id === now.slice(2))?.label ?? ''}` : 'Lien du modèle';
     const tg = p.map ? photoTarget(draft, item, p.map.items) : null;
     drawer = { title: 'Associer à une catégorie / un produit', body: <>
       {tg ? <p className={styles.badge}><Icon name="link" size={14} />{tg.who} → {tg.to}{tg.own ? '' : ' (modèle)'}</p> : null}
-      <Select label="Associer à" options={opts} value={cur} onChange={(e) => { const v = e.target.value; const c = cats.find((x) => `Catégorie ${x}` === v), pr = prods.find((x) => `Produit ${x.name || x.id}` === v); change((d) => withSiteEdit(d, 'l', lk, c ? `c:${c}` : pr ? `p:${pr.id}` : null)); }} />
+      <Select label="Associer à" options={opts} value={cur} onChange={(e) => { const v = e.target.value; const c = cats.find((x) => `Catégorie ${x}` === v), pr = prods.find((x) => `Produit ${x.label}` === v); change((d) => withSiteEdit(d, 'l', lk, c ? `c:${c}` : pr ? `p:${pr.id}` : null)); }} />
       {!cats.length && !prods.length ? <p className={styles.hint}>Ajoutez des produits avec une catégorie pour les lier ici.</p> : null}
     </> };
   } else if (section && tool === 'source') {
@@ -276,10 +275,11 @@ export function MobileEditor(p: MobileEditorProps) {
   } else if (item && tool === 'product') {
     const products = Array.isArray(draft.products) ? draft.products : [], slots = ((draft.store?.slots ?? {}) as Record<string, string>);
     const none = 'Masquer cette case', keep = 'Produit du modèle', now = slots[item.ref] ?? item.ref, mine = products.find((x) => x.id === now);
+    const choices = productChoices(products), mineLabel = choices.find((x) => x.id === now)?.label;
     drawer = { title: 'Produit de cette case', body: <>
-      <p className={styles.badge}><Icon name="tag" size={14} />Cette carte → {now === '-' ? 'masquée' : mine ? `Produit ${mine.name || mine.id}` : 'Produit du modèle'}</p>
-      <Select label="Produit" options={[...products.map((x) => x.name || x.id), ...(products.some((x) => x.id === item.ref) ? [] : [keep]), none]} value={now === '-' ? none : mine ? mine.name || mine.id : keep}
-        onChange={(e) => change((d) => withSlot(d, item.ref, e.target.value === none ? '-' : products.find((x) => (x.name || x.id) === e.target.value)?.id ?? item.ref))} />
+      <p className={styles.badge}><Icon name="tag" size={14} />Cette carte → {now === '-' ? 'masquée' : mineLabel ? `Produit ${mineLabel}` : 'Produit du modèle'}</p>
+      <Select label="Produit" options={[...choices.map((x) => x.label), ...(products.some((x) => x.id === item.ref) ? [] : [keep]), none]} value={now === '-' ? none : mineLabel ?? keep}
+        onChange={(e) => change((d) => withSlot(d, item.ref, e.target.value === none ? '-' : choices.find((x) => x.label === e.target.value)?.id ?? item.ref))} />
       <p className={styles.hint}>Vos produits se gèrent et se modifient dans <a href={mine ? `/admin/produits/?produit=${encodeURIComponent(mine.id)}` : '/admin/produits/'}><b>Produits</b></a>.</p>
     </> };
   } else if (section && tool === 'bg') {
@@ -302,15 +302,17 @@ export function MobileEditor(p: MobileEditorProps) {
   const what = item ? (item.kind === 'm' ? 'Bandeau défilant' : item.kind === 'i' ? 'Photo' : item.kind === 'p' ? 'Produit' : item.kind === 's' ? 'Prestations' : isButton ? 'Bouton' : item.role) : section ? section.name : '';
   return (
     <div className={styles.editor} ref={root}>
-      <header className={styles.top}>
+      <header className={styles.top} data-draft={p.published ? undefined : ''}>
         <div className={styles.side}>
           <a className={styles.icon} href="/admin/" aria-label="Retour au tableau de bord" onClick={(e) => { e.preventDefault(); p.onLeave('/admin/'); }}><Icon name="back" size={20} /></a>
           <button type="button" className={styles.icon} disabled={!p.canUndo} onClick={p.undo} aria-label="Annuler"><Icon name="undo" size={20} /></button>
-          <button type="button" className={styles.icon} disabled={!p.canRedo} onClick={p.redo} aria-label="Rétablir" data-tour="history"><Icon name="redo" size={20} /></button>
-          <button type="button" className={styles.icon} onClick={p.onHelp} aria-label="Revoir la visite de l’éditeur"><Icon name="info" size={20} /></button>
+          <button type="button" className={`${styles.icon} ${styles.redo}`} disabled={!p.canRedo} onClick={p.redo} aria-label="Rétablir" data-tour="history"><Icon name="redo" size={20} /></button>
+          {p.published ? <button type="button" className={styles.icon} onClick={p.onHelp} aria-label="Revoir la visite de l’éditeur"><Icon name="info" size={20} /></button> : null}
         </div>
         <div className={styles.side}>
           {p.pages.length > 1 ? <Menu label="Page" options={p.pages.map((x) => ({ value: x.path, label: x.name }))} value={p.path} onChange={p.goPage} /> : <span className={styles.onePage}>{pageName}</span>}
+          {/* a store still in draft: saved without going online */}
+          {p.published ? null : <Button className={styles.publish} variant="secondary" disabled={!p.dirty || p.busy} onClick={() => p.save(false)}>Enregistrer</Button>}
           <span data-tour="publish" style={{ display: 'inline-flex' }}><Button className={styles.publish} busy={p.busy} disabled={p.published && !p.dirty} onClick={() => p.save(true)}>Publier</Button></span>
         </div>
       </header>
@@ -348,7 +350,15 @@ export function MobileEditor(p: MobileEditorProps) {
   );
 }
 
-/** A row of colours: the model's own first, then a few plain ones. */
+/** One text of the site, typed freely: the box shows exactly what she types (emptied, it stays empty while she writes
+ *  the new words); the page follows at once. Left empty, the model's own text comes back. */
+function EditText({ long, value, onChange }: { long: boolean; value: string; onChange: (v: string) => void }) {
+  const [text, setText] = useState(value);
+  const type = (v: string) => { setText(v); onChange(v); };
+  return long ? <TextArea label="Texte" rows={3} maxLength={800} value={text} onChange={(e) => type(e.target.value)} autoFocus />
+    : <Field label="Texte" maxLength={200} value={text} onChange={(e) => type(e.target.value)} autoFocus />;
+}
+
 /** Where a button of the site leads: an https address, an e-mail or a phone number. A wrong one is not kept. */
 function LinkField({ value, model, onSet }: { value: string; model: string; onSet: (v: string | null) => void }) {
   const [text, setText] = useState(value);

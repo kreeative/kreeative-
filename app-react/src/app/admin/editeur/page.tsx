@@ -22,7 +22,7 @@ import { MobileEditor } from './MobileEditor';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { DESK_TOUR, PHONE_TOUR, TOUR_KEY, Tour } from './Tour';
 import { photoTarget } from '@/lib/models';
-import { ADDED_KINDS, addedName, addedSections, categoriesOf, hiddenItems, hiddenLabel, linkLabel, modelBySlug, sectionHidden, sectionSource, withBand, withImageFrame, withSectionHidden, withSectionSource, newAddedId, withAdded, withTextLook, type Added, type TextLook } from '@/lib/models';
+import { ADDED_KINDS, addedName, addedSections, categoriesOf, demoContacts, fieldLabel, hiddenItems, hiddenLabel, isBooking, linkLabel, modelBySlug, productChoices, sectionHidden, sectionSource, shopOptionStores, withBand, withImageFrame, withSectionHidden, withSectionSource, newAddedId, withAdded, withTextLook, type Added, type TextLook } from '@/lib/models';
 import styles from './editeur.module.css';
 
 type Device = 'phone' | 'desktop';
@@ -58,6 +58,8 @@ export default function EditorPage() {
   const [phone, setPhone] = useState(false);
   const [room, setRoom] = useState({ w: 900, h: 700 });
   const [toast, setToast] = useState<'live' | 'saved' | null>(null);
+  // demo contact details still on the page: said before « Publier » (publishing anyway stays possible)
+  const [demo, setDemo] = useState<{ item: SiteItem; text: string } | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
   const [unfolded, setUnfolded] = useState<number[]>([]);
   const [query, setQuery] = useState('');
@@ -81,6 +83,11 @@ export default function EditorPage() {
 
   // what this store is made with: a client's own site, else the designer model in use
   const model = useMemo(() => (store ? editorSite(store.slug, modelSlug) : null), [store?.slug, modelSlug]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // a booking site sells products only with the option: without it, no « Grille de produits » to add
+  const booking = !!store && isBooking(store.slug, modelSlug);
+  const [shopOn, setShopOn] = useState(true);
+  useEffect(() => { if (!booking || !storeId) { setShopOn(true); return; } let on = true; void shopOptionStores().then((ids) => { if (on) setShopOn(ids.includes(storeId)); }); return () => { on = false; }; }, [booking, storeId]);
+  const kinds = booking && !shopOn ? ADDED_KINDS.filter((k) => k.type !== 'products') : ADDED_KINDS;
   const site = model?.url ?? '';
   const siteOrigin = site ? new URL(site).origin : '';
   const pages = model?.pages ?? [];
@@ -210,9 +217,12 @@ export default function EditorPage() {
   const redo = () => { const d = latest.current, next = future[0]; if (!d || !next) return; lastEdit.current = { at: 0, tag: '' }; setFuture(future.slice(1)); setPast([...past, d]); setDraft(next); clear(); };
 
   const goPage = (p: string) => { if (p !== path) { setPath(p); setMap(null); setPicked(null); setFocus(''); setSel(''); } };
-  async function save(publish: boolean) {
+  async function save(publish: boolean, anyway = false) {
     if (!draft || busy || (!dirty && !(publish && !store?.published))) return;
     setToast(null);
+    const left = publish && !anyway ? demoContacts(draft, map)[0] : undefined;
+    if (left) { setDemo(left); setPicked(left.item.sec >= 0 ? left.item.sec : null); setFocus(left.item.key); setSel(left.item.key); return; }
+    setDemo(null);
     if (await write(draft, publish)) { setOrigin(draft); dropBackup(); setToast(publish ? 'live' : 'saved'); }
   }
   async function saveAndLeave() {
@@ -231,6 +241,8 @@ export default function EditorPage() {
     return all.map((s) => (s.fixed ? s : queue.shift()!));
   }, [map, draft]);
   const current = picked === null ? undefined : sections.find((s) => s.n === picked);
+  // what she clicked outside every section (« Catalogue », the titles of the order page…): its own small panel
+  const loose = !current && map && sel && !sel.startsWith('a:') ? map.items.find((x) => x.key === sel && x.kind !== 'm' && !sections.some((s) => s.n === x.sec)) : undefined;
   const items = useMemo(() => (map && picked !== null ? map.items.filter((x) => x.sec === picked) : []), [map, picked]);
 
   /** One element of a section, chosen in the tree: its section opens, its field is brought up, the site shows it. */
@@ -300,11 +312,17 @@ export default function EditorPage() {
       onEdit={(kind, key, value) => change((d) => withSiteEdit(d, kind, key, value), `${kind}:${key}`)} onSlot={(slot, value) => change((d) => withSlot(d, slot, value))} />
   ) : null;
 
+  const looseInspector = loose ? (
+    <Inspector key={loose.key} section={{ n: -1, key: `loose|${loose.key}`, name: loose.role || 'Élément', fixed: true, demo: false }} items={[loose]} fiche={draft} userId={account.userId} focus={loose.key} pages={pages} bare
+      onTextLook={(key, patch, tag) => change((d) => withTextLook(d, key, patch), `x:${key}:${tag}`)} onSource={() => undefined} onLogo={() => undefined} onBrand={() => undefined} onLook={() => undefined}
+      onEdit={(kind, key, value) => change((d) => withSiteEdit(d, kind, key, value), `${kind}:${key}`)} onSlot={(slot, value) => change((d) => withSlot(d, slot, value))} />
+  ) : null;
   const toasts = (<>
       {exitTo ? <LeaveDialog published={!!store.published} busy={busy} onSave={() => void saveAndLeave()} onDrop={() => { dropBackup(); go(exitTo); }} onStay={() => setExitTo(null)} /> : null}
       {recovered ? <Toast onDone={() => { setRecovered(null); dropBackup(); }} ms={15000} action={<button type="button" onClick={() => { change(() => recovered); setRecovered(null); }}>Reprendre</button>}>Des modifications non enregistrées ont été retrouvées.</Toast> : null}
       {tour && map ? <Tour steps={phone ? PHONE_TOUR : DESK_TOUR} onDone={endTour} /> : null}
-      {path.includes('commande') && map ? <p className={phone ? styles.payNotePhone : styles.payNote}><Icon name="wallet" size={14} />Le paiement se règle dans <a href="/admin/paiements/"><b>Paiements</b></a>.</p> : null}
+      {path.includes('commande') && map && phone ? <p className={styles.payNotePhone}><Icon name="wallet" size={14} />Le paiement se règle dans <a href="/admin/paiements/"><b>Paiements</b></a>.</p> : null}
+      {demo ? <Toast onDone={() => setDemo(null)} ms={15000} action={<button type="button" onClick={() => { setDemo(null); void save(true, true); }}>Publier quand même</button>}>Il reste une coordonnée d’exemple : « {demo.text.length > 40 ? `${demo.text.slice(0, 40)}…` : demo.text} ». Remplacez-la par la vôtre.</Toast> : null}
       {problem === 'conflict' ? <Toast onDone={clear} ms={12000} action={<button type="button" onClick={() => void reload()}>Recharger</button>}>Votre boutique a changé entre-temps. Rien n’a été écrasé.</Toast> : null}
       {problem === 'network' ? <Toast onDone={clear} ms={8000}>Rien n’a été enregistré. Vérifiez votre connexion.</Toast> : null}
       {toast === 'live' && !problem ? <Toast onDone={() => setToast(null)} action={<a href={url} target="_blank" rel="noopener">Voir mon site</a>}>Votre site est en ligne · {url.replace(/^https:\/\//, '')}</Toast> : null}
@@ -350,10 +368,11 @@ export default function EditorPage() {
         </div>
       </header>
 
-      <div className={styles.cols} data-open={(current || chosen || band) && !phone ? '' : undefined} data-left={leftOpen || phone ? '' : undefined} data-narrow={narrow ? '' : undefined}>
+      <div className={styles.cols} data-open={(current || chosen || band || loose) && !phone ? '' : undefined} data-left={leftOpen || phone ? '' : undefined} data-narrow={narrow ? '' : undefined}>
         {leftOpen || phone ? (
         <aside className={styles.left} aria-label="Sections de la page" data-tour="sections">
           <h2 className={styles.title}>{path === '' ? 'Page d’accueil' : `Page ${pageName}`}</h2>
+          {path.includes('commande') && map ? <p className={styles.hint}><Icon name="wallet" size={14} /> Le paiement se règle dans <a href="/admin/paiements/"><b>Paiements</b></a>.</p> : null}
           {sections.length > 5 ? <input className={styles.search} type="search" placeholder="Rechercher..." aria-label="Rechercher une section ou un texte" value={query} onChange={(e) => setQuery(e.target.value)} /> : null}
           {map ? (
             <ol className={styles.list}>
@@ -424,7 +443,7 @@ export default function EditorPage() {
               <button type="button" className={styles.add} data-tour="add" aria-expanded={adding} aria-haspopup="menu" onClick={() => setAdding((v) => !v)}><Icon name="plus" size={14} /><span>Ajouter une section</span></button>
               {adding ? (
                 <div className={styles.addMenu} role="menu" aria-label="Type de section">
-                  {ADDED_KINDS.map((k) => <button key={k.type} type="button" role="menuitem" onClick={() => addSection(k.type)}>{k.name}</button>)}
+                  {kinds.map((k) => <button key={k.type} type="button" role="menuitem" onClick={() => addSection(k.type)}>{k.name}</button>)}
                 </div>
               ) : null}
             </div>
@@ -441,7 +460,7 @@ export default function EditorPage() {
         {/* the one-line help: a small notice on top of the screen, over the site, closed for good with × */}
         {tip && !tour && !phone ? (
             <p className={styles.tip} role="note">
-              <span>Cliquez sur un texte ou une photo pour le changer. Vos produits : <Link href="/admin/produits/"><b>Produits</b></Link>.</span>
+              <span>Cliquez sur un texte ou une photo pour le changer. {booking ? <>Vos prestations : <Link href="/admin/prestations/"><b>Prestations</b></Link>.</> : <>Vos produits : <Link href="/admin/produits/"><b>Produits</b></Link>.</>}</span>
               <button type="button" onClick={() => { setTip(false); try { window.localStorage.setItem('jehre-editor-tip', '1'); } catch { /* shown again next time */ } }} aria-label="Fermer cette aide"><Icon name="close" size={12} /></button>
             </p>
         ) : null}
@@ -472,6 +491,15 @@ export default function EditorPage() {
             <AddedInspector key={chosen.id} added={chosen} fiche={draft} pages={pages} userId={account.userId} onChange={(patch, tag) => patchAdded(chosen.id, patch, tag)} />
           </aside>
         ) : null}
+        {loose && !band && !phone ? (
+          <aside className={styles.right} aria-label={`Contenu : ${loose.role || 'Élément'}`}>
+            <div className={styles.rightHead}>
+              <h2>{fieldLabel(loose, [])}</h2>
+              <button type="button" className={styles.icon} onClick={() => { setPicked(null); setSel(''); setFocus(''); }} aria-label="Fermer"><Icon name="close" size={16} /></button>
+            </div>
+            {looseInspector}
+          </aside>
+        ) : null}
         {current && !band && !phone ? (
           <aside className={styles.right} aria-label={`Contenu : ${current.name}`}>
             <div className={styles.rightHead}>
@@ -491,8 +519,8 @@ export default function EditorPage() {
 /** What one section of the model holds, in two calm groups: its texts, then its pictures (and its product cases). */
 const ALIGN: [SectionLook['align'] | undefined, string][] = [[undefined, 'Modèle'], ['left', 'Gauche'], ['center', 'Centre'], ['right', 'Droite']];
 
-function Inspector({ section, items, fiche, userId, focus, pages, onEdit, onSlot, onLook, onTextLook, onLogo, onBrand, onSource }: {
-  section: SiteSection; items: SiteItem[]; fiche: Fiche; userId: string; focus: string; pages: { path: string; name: string }[]; onLook: (patch: SectionLook) => void;
+function Inspector({ section, items, fiche, userId, focus, pages, onEdit, onSlot, onLook, onTextLook, onLogo, onBrand, onSource, bare = false }: {
+  section: SiteSection; items: SiteItem[]; fiche: Fiche; userId: string; focus: string; pages: { path: string; name: string }[]; onLook: (patch: SectionLook) => void; bare?: boolean;
   onTextLook: (key: string, patch: TextLook, tag: string) => void; onLogo: (v: string | null) => void; onSource: (cat: string) => void;
   onBrand: (patch: { brand?: 'text' | undefined }) => void;
   onEdit: (kind: 't' | 'i' | 'c' | 'k' | 'l', key: string, value: string | null) => void; onSlot: (slot: string, value: string) => void;
@@ -516,9 +544,9 @@ function Inspector({ section, items, fiche, userId, focus, pages, onEdit, onSlot
   const logo = typeof fiche.store?.logo === 'string' ? fiche.store.logo : '';
   return (
     <div className={styles.inspector}>
-      <h3 className={styles.group3}>Contenu</h3>
+      {bare ? null : <h3 className={styles.group3}>Contenu</h3>}
       {section.name === 'En-tête' ? <BrandPick fiche={fiche} logo={logo} userId={userId} onLogo={onLogo} onBrand={onBrand} /> : null}
-      {!items.length ? <p className={styles.hint}>{section.fixed ? 'Votre nom et votre logo viennent de vos paramètres.' : 'Cette section n’a pas de texte ni de photo à changer.'}</p> : null}
+      {!items.length && !bare ? <p className={styles.hint}>{section.fixed ? 'Votre nom et votre logo viennent de vos paramètres.' : 'Cette section n’a pas de texte ni de photo à changer.'}</p> : null}
       {texts.length ? (
         <section className={styles.block} aria-label="Textes">
           <h3>Textes{texts.length > 1 ? <span> · {texts.length}</span> : null}</h3>
@@ -526,7 +554,7 @@ function Inspector({ section, items, fiche, userId, focus, pages, onEdit, onSlot
             const kind = x.kind === 'c' ? 'c' : 't';
             const own = siteValue(fiche, kind, x.key);
             const value = own ?? x.text;
-            return <TextRow key={x.key} siteKey={x.key} label={x.role} long={!!x.long} value={value} onChange={(v) => onEdit(kind, x.key, v.trim() ? v : null)} />;
+            return <TextRow key={x.key} siteKey={x.key} label={fieldLabel(x, texts)} long={!!x.long} value={value} onChange={(v) => onEdit(kind, x.key, v.trim() ? v : null)} />;
           })}
           {textsShown.length < texts.length ? <button type="button" className={styles.more} onClick={() => setAllTexts(true)}>Afficher les {texts.length - textsShown.length} autres textes</button> : null}
         </section>
@@ -545,30 +573,31 @@ function Inspector({ section, items, fiche, userId, focus, pages, onEdit, onSlot
             </div>
           ) : null}
           {picked ? <MediaCard key={picked.key} item={picked} name={imageName(images.indexOf(picked))} own={siteValue(fiche, 'i', picked.key)} userId={userId} onChange={(v) => onEdit('i', picked.key, v)} /> : null}
-          {picked && picked.link ? (() => { const lk = picked.key.replace('|i|', '|l|'), now = siteValue(fiche, 'l', lk) ?? '', prods = Array.isArray(fiche.products) ? fiche.products : [];
-            const opts = ['Lien du modèle', ...cats.map((c) => `Catégorie ${c}`), ...prods.map((x) => `Produit ${x.name || x.id}`)];
-            const cur = now.startsWith('c:') ? `Catégorie ${now.slice(2)}` : now.startsWith('p:') ? `Produit ${prods.find((x) => x.id === now.slice(2))?.name ?? ''}` : 'Lien du modèle';
+          {picked && picked.link ? (() => { const lk = picked.key.replace('|i|', '|l|'), now = siteValue(fiche, 'l', lk) ?? '', prods = productChoices(Array.isArray(fiche.products) ? fiche.products : []);
+            const opts = ['Lien du modèle', ...cats.map((c) => `Catégorie ${c}`), ...prods.map((x) => `Produit ${x.label}`)];
+            const cur = now.startsWith('c:') ? `Catégorie ${now.slice(2)}` : now.startsWith('p:') ? `Produit ${prods.find((x) => x.id === now.slice(2))?.label ?? ''}` : 'Lien du modèle';
             const tg = photoTarget(fiche, picked, items);
-            return <><p className={styles.linked}><Icon name="link" size={12} />{tg.who} → {tg.to}{tg.own ? '' : ' (modèle)'}</p><Select label="Associer à une catégorie / un produit" options={opts} value={cur} onChange={(e) => { const v = e.target.value, c = cats.find((x) => `Catégorie ${x}` === v), pr = prods.find((x) => `Produit ${x.name || x.id}` === v); onEdit('l', lk, c ? `c:${c}` : pr ? `p:${pr.id}` : null); }} /></>; })() : null}
+            return <><p className={styles.linked}><Icon name="link" size={12} />{tg.who} → {tg.to}{tg.own ? '' : ' (modèle)'}</p><Select label="Associer à une catégorie / un produit" options={opts} value={cur} onChange={(e) => { const v = e.target.value, c = cats.find((x) => `Catégorie ${x}` === v), pr = prods.find((x) => `Produit ${x.label}` === v); onEdit('l', lk, c ? `c:${c}` : pr ? `p:${pr.id}` : null); }} /></>; })() : null}
         </section>
       ) : null}
       {cases.length ? (
         <section className={styles.block} aria-label="Produits">
           <h3>Produits{cases.length > 1 ? <span> · {cases.length}</span> : null}</h3>
           {source ? <p className={styles.linked}><Icon name="link" size={12} />Lié à : Catégorie {source}</p> : null}
-          <Select label="Afficher" options={['Ma sélection, case par case', ...cats.map((c) => `Catégorie ${c}`)]} value={source ? `Catégorie ${source}` : 'Ma sélection, case par case'}
-            onChange={(e) => onSource(cats.find((c) => `Catégorie ${c}` === e.target.value) ?? '')} />
+          {bare ? null : <Select label="Afficher" options={['Ma sélection, case par case', ...cats.map((c) => `Catégorie ${c}`)]} value={source ? `Catégorie ${source}` : 'Ma sélection, case par case'}
+            onChange={(e) => onSource(cats.find((c) => `Catégorie ${c}` === e.target.value) ?? '')} />}
           {casesShown.map((x, i) => {
             // a case shows the product of the same number; when she has fewer products, it keeps the model's own
             const none = 'Masquer cette case', keep = 'Produit du modèle';
             const now = slots[x.ref] ?? x.ref;
-            const names = products.map((p) => p.name || p.id);
-            const mine = products.find((p) => p.id === now);
-            const label = now === '-' ? none : mine ? mine.name || mine.id : keep;
+            // the list shows names, but keeps ids: two products of the same name are both choices (« Savon · 2 »)
+            const choices = productChoices(products);
+            const mine = choices.find((p) => p.id === now);
+            const label = now === '-' ? none : mine ? mine.label : keep;
             return (
               <div key={x.key} data-site-key={x.key}>
-                <Select label={`Case ${i + 1}`} options={[...names, ...(products.some((x) => x.id === x.ref) ? [] : [keep]), none]} value={label}
-                  onChange={(e) => onSlot(x.ref, e.target.value === none ? '-' : products.find((p) => (p.name || p.id) === e.target.value)?.id ?? x.ref)} />
+                <Select label={`Case ${i + 1}`} options={[...choices.map((p) => p.label), ...(products.some((p) => p.id === x.ref) ? [] : [keep]), none]} value={label}
+                  onChange={(e) => onSlot(x.ref, e.target.value === none ? '-' : choices.find((p) => p.label === e.target.value)?.id ?? x.ref)} />
               </div>
             );
           })}
@@ -578,6 +607,7 @@ function Inspector({ section, items, fiche, userId, focus, pages, onEdit, onSlot
       ) : null}
       {items.some((x) => x.kind === 's') ? <p className={styles.hint}>Vos prestations s’affichent ici. Elles se gèrent dans <Link href="/admin/prestations/"><b>Prestations</b></Link>.</p> : null}
 
+      {bare ? null : <>
       <h3 className={styles.group3}>Mise en page</h3>
       <section className={styles.block} aria-label="Mise en page">
         <div className={styles.pair}>
@@ -604,6 +634,7 @@ function Inspector({ section, items, fiche, userId, focus, pages, onEdit, onSlot
         </div>
         {Object.keys(look).length ? <button type="button" className={styles.reset} onClick={() => onLook({ pt: undefined, pb: undefined, align: undefined, bg: undefined, line: undefined, radius: undefined })}>Remettre l’apparence du modèle</button> : null}
       </section>
+      </>}
     </div>
   );
 }
