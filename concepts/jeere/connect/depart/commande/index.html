@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commande — DÉPART</title>
+  <meta name="description" content="Votre commande.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="../style.css">
+  <script src="https://jehre.com/connect/jeere-connect.js" data-store="depart" defer></script>
+  <script src="https://jehre.com/connect/jeere-commande.js" defer></script>
+  <script src="../site.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top__in">
+      <a class="logo" href="../" data-jeere-logo data-jeere-shop-name>DÉPART</a>
+      <nav class="nav" aria-label="Menu">
+        <a href="../">Accueil</a>
+        <a href="../catalogue/">Catalogue</a>
+        <a class="cart-link" href="../commande/">Panier <span data-jeere-count>0</span></a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="checkout" data-checkout>
+      <form class="form" data-checkout-form novalidate>
+        <h1>Commande</h1>
+        <p class="alert" data-checkout-alert hidden></p>
+        <label>Nom complet <input name="name" autocomplete="name"><span class="err" data-err="name">Écrivez votre nom.</span></label>
+        <label>Téléphone <input name="phone" type="tel" autocomplete="tel"><span class="err" data-err="phone">Écrivez un numéro valable.</span></label>
+        <label>E-mail (facultatif) <input name="email" type="email" autocomplete="email"><span class="err" data-err="email">Cet e-mail n’est pas valable.</span></label>
+        <label>Zone de livraison <select data-communes><option value="">Choisissez votre zone</option></select><span class="err" data-err="commune">Choisissez une zone.</span></label>
+        <label>Adresse <input name="address" autocomplete="street-address"><span class="err" data-err="address">Écrivez votre adresse.</span></label>
+        <label>Note (facultatif) <textarea name="note" rows="3"></textarea></label>
+        <fieldset class="pays">
+          <legend>Paiement</legend>
+          <label class="pay" data-pay="wave"><input type="radio" name="pay" value="wave"> Wave</label>
+          <label class="pay" data-pay="orange"><input type="radio" name="pay" value="orange"> Orange Money</label>
+          <label class="pay" data-pay="mtn"><input type="radio" name="pay" value="mtn"> MTN MoMo</label>
+          <label class="pay" data-pay="moov" hidden><input type="radio" name="pay" value="moov"> Moov Money</label>
+          <label class="pay" data-pay="cod"><input type="radio" name="pay" value="cod" checked> Paiement à la livraison</label>
+          <label class="pay" data-pay="card" hidden><input type="radio" name="pay" value="card"> Carte bancaire</label>
+        </fieldset>
+        <button class="btn" type="submit" data-checkout-submit>Confirmer la commande</button>
+      </form>
+      <aside class="recap" aria-label="Votre panier">
+        <h2>Votre panier</h2>
+        <div data-jeere-lines>
+          <template data-jeere-line>
+            <div class="line">
+              <img data-jeere-photo src="../img/photo.svg" alt="">
+              <div>
+                <b data-jeere-name></b>
+                <div class="line__qty"><button type="button" data-jeere-dec aria-label="Retirer un {name}">−</button><span data-jeere-qty></span><button type="button" data-jeere-inc aria-label="Ajouter un {name}">+</button></div>
+              </div>
+              <span data-jeere-line-total></span>
+            </div>
+          </template>
+          <template data-jeere-empty><p>Votre panier est vide. <a href="../catalogue/">Voir le catalogue</a></p></template>
+        </div>
+        <p class="sum"><span>Livraison</span><span data-recap-fee>Choisissez une zone</span></p>
+        <p class="sum sum--total"><span>Total</span><span data-recap-total>0 FCFA</span></p>
+      </aside>
+    </div>
+    <div class="merci" data-merci hidden>
+      <p data-merci-eyebrow>Commande enregistrée</p>
+      <h1 data-merci-num></h1>
+      <p data-merci-text></p>
+      <div data-merci-recap></div>
+      <div data-merci-actions></div>
+      <a class="btn" href="../">Retour à l’accueil</a>
+    </div>
+  </main>
+  <footer class="bottom">
+    <div class="wrap bottom__in">
+      <span data-jeere-shop-name>DÉPART</span>
+      <div class="socials" data-jeere-social></div>
+      <a href="../mentions-legales/">Mentions légales</a>
+      <span>Modèle par Jehre</span>
+    </div>
+  </footer>
+</body>
+</html>

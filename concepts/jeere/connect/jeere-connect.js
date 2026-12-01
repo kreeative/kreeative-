@@ -740,7 +740,7 @@
   var INLINE = { B: 1, I: 1, EM: 1, STRONG: 1, BR: 1, SMALL: 1, U: 1, SPAN: 1 };
   var original = {}, editing = false, parentOrigin = '';
   function pagePath() { var p = location.pathname.replace(/^\/concepts\/[a-z0-9-]+/, '').replace(/index\.html$/, ''); return p ? (p.charAt(p.length - 1) === '/' ? p : p + '/') : '/'; }
-  function skip(el) { return !!(el.closest && el.closest('[data-jeere-added], [data-jeere-note], [data-jeere-gallery], label.paiement, [data-pay], .concept, .concept-bar, .avis__note-exemple, script, style, noscript, [data-jeere-lines], [data-jeere-price], [data-jeere-name], [data-jeere-count], [data-jeere-total], [data-jeere-services], [data-jeere-social], .jb, [hidden]')); }
+  function skip(el) { return !!(el.closest && el.closest('[data-jeere-added], [data-jeere-note], [data-jeere-gallery], label.paiement, [data-pay], .concept, .concept-bar, .avis__note-exemple, script, style, noscript, [data-jeere-lines], [data-jeere-price], [data-jeere-name], [data-jeere-count], [data-jeere-total], [data-jeere-services], [data-jeere-social], [data-jeere-shop-name], .jb, [hidden]')); }
   function editTexts() {
     return $$(TEXT_SEL).filter(function (el) {
       if (skip(el)) return false;
@@ -997,6 +997,67 @@
     var fill = !!m && (p.length < 4 || parseFloat(p[3]) > 0.1) || (cs.backgroundImage && cs.backgroundImage !== 'none');
     return { fill: !!fill, round: (parseFloat(cs.borderTopLeftRadius) || 0) >= 14 };
   }
+  /* The test of a designer's model (jehre.com/designers/test/): what this page offers, read from inside it, after the
+   * test store was put in (a fiche of 16 products). Nothing is changed but the cart, emptied after its own test. */
+  var TRACKERS = /googletagmanager\.com|google-analytics\.com|connect\.facebook\.net|facebook\.com\/tr|hotjar\.com|clarity\.ms|analytics\.tiktok\.com|snap\.licdn\.com|static\.ads-twitter\.com/i;
+  var FAKE_CONTACT = /(\b0?7\s?00\s?00\s?00\s?00\b|\b0{2}\s?0{2}\s?0{2}\s?0{2}\b|@[\w.-]*\.example\b|\bexemple@|@exemple\.|lorem ipsum)/i;
+  function audit() {
+    var cardsAll = $$('[data-jeere-product]'), grids = $$('[data-catalog]');
+    var shown = function (el) { if (el.hasAttribute('data-jeere-hid') || el.hidden) return false; var r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    var part = function (sel) { return cardsAll.filter(function (c) { return !!c.querySelector(sel); }).length; };
+    var form = document.querySelector('[data-checkout-form]');
+    var fieldOk = function (n) { return !!(form && form.elements && form.elements[n]); };
+    var text = (document.body && document.body.innerText) || '';
+    var fake = FAKE_CONTACT.exec(text);
+    var imgs = $$('img'), heavy = [];
+    imgs.forEach(function (im) { if (im.naturalWidth > 2600 || im.naturalHeight > 2600) heavy.push(im.currentSrc || im.src); });
+    try {
+      (performance.getEntriesByType('resource') || []).forEach(function (r) {
+        var size = r.encodedBodySize || r.transferSize || 0;
+        if (r.initiatorType === 'img' && size > 450000 && heavy.indexOf(r.name) === -1) heavy.push(r.name);
+      });
+    } catch (e) { /* no timing */ }
+    var items = keyed(), mainName = '';
+    var want = new URLSearchParams(location.search).get('p');
+    if (want) {
+      var main = $$('main[data-jeere-product], [data-jeere-product][data-jeere-page]')[0] || (/\/produits?\/?/.test(location.pathname) ? cardsAll[0] : null);
+      var nm = main ? (main.matches('[data-jeere-name]') ? main : main.querySelector('[data-jeere-name]')) : null;
+      mainName = nm ? (nm.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    }
+    return {
+      version: api.version, store: slug, page: pagePath(), lang: document.documentElement.getAttribute('lang') || '',
+      title: document.title || '', description: ((document.querySelector('meta[name="description"]') || {}).content || ''),
+      viewport: !!document.querySelector('meta[name="viewport"]'),
+      cards: cardsAll.length, cardsShown: cardsAll.filter(shown).length,
+      parts: { name: part('[data-jeere-name]'), price: part('[data-jeere-price]'), photo: part('[data-jeere-photo]'), add: part('[data-jeere-add]'), link: part('a[href]') },
+      catalogs: grids.length, catalogShown: grids.reduce(function (n, g) { return n + Array.prototype.filter.call(g.children, function (c) { return c.hasAttribute('data-jeere-product') && shown(c); }).length; }, 0),
+      filters: $$('[data-filter]').length, cats: $$('[data-cat]').length,
+      cart: { add: $$('[data-jeere-add]').length, count: $$('[data-jeere-count]').length, total: $$('[data-jeere-total]').length, lines: $$('[data-jeere-lines]').length, checkout: $$('[data-jeere-checkout], a[href*="commande"]').length },
+      checkout: form ? {
+        fields: ['name', 'phone', 'email', 'address', 'note'].filter(fieldOk), communes: !!form.querySelector('[data-communes]'),
+        pay: $$('[data-pay]', form).map(function (el) { return el.getAttribute('data-pay'); }), submit: !!form.querySelector('[data-checkout-submit]'),
+        alert: !!form.querySelector('[data-checkout-alert]'), recap: !!document.querySelector('[data-recap-total]'), merci: !!document.querySelector('[data-merci]'),
+        script: !!(window.JeereCommande || $$('script[src*="jeere-commande"], script[src*="commande.js"]').length)
+      } : null,
+      texts: items.filter(function (x) { return x.kind === 't'; }).length, photos: items.filter(function (x) { return x.kind === 'i'; }).length, sections: sections().length,
+      shopName: $$('[data-jeere-shop-name]').length, logo: $$('[data-jeere-logo], .logo__mark, a.logo, .brand').length,
+      overflow: Math.max(0, (document.documentElement.scrollWidth || 0) - (window.innerWidth || 0)), width: window.innerWidth || 0,
+      heavy: heavy.slice(0, 6), broken: imgs.filter(function (im) { return im.complete && !im.naturalWidth && (im.getAttribute('src') || '') !== ''; }).map(function (im) { return im.getAttribute('src'); }).slice(0, 6),
+      fake: fake ? fake[0] : '', trackers: $$('script[src]').map(function (x) { return x.src; }).filter(function (u) { return TRACKERS.test(u); }),
+      want: want || '', mainName: mainName
+    };
+  }
+  // the cart, tried: one product added by its own button, the count shown, then emptied
+  function auditCart() {
+    S.cart = {}; changed();
+    var btn = $$('[data-jeere-add]').filter(function (b) { return !b.disabled && b.getAttribute('aria-disabled') !== 'true'; })[0];
+    if (!btn) return { ok: false, why: 'button' };
+    try { btn.click(); } catch (e) { /* counted below */ }
+    var c = cartDetail(), shown = $$('[data-jeere-count]').map(function (el) { return (el.textContent || '').trim(); });
+    var out = { ok: c.count >= 1, count: c.count, shown: shown, total: c.total };
+    S.cart = {}; changed();
+    return out;
+  }
   function sendMap() {
     if (!editing || !parentOrigin) return;
     var all = sections(), base = pagePath();
@@ -1017,7 +1078,7 @@
     // The model's name is never taken out of the page: it is only hidden, and her logo is drawn in a copy of its box
     // just before it (same classes, same link). So the texts and the pictures of the page keep their numbers, and
     // what she changed stays on the right text and the right picture, logo or not.
-    $$('.logo__mark:not([data-jeere-logo-img]), a.logo:not(:has(.logo__mark)):not([data-jeere-logo-img]), .brand:not([data-jeere-logo-img])').forEach(function (el) {
+    $$('.logo__mark:not([data-jeere-logo-img]), a.logo:not(:has(.logo__mark)):not([data-jeere-logo-img]), .brand:not([data-jeere-logo-img]), [data-jeere-logo]:not([data-jeere-logo-img])').forEach(function (el) {
       var box = el.previousElementSibling && el.previousElementSibling.hasAttribute('data-jeere-logo-img') ? el.previousElementSibling : null;
       if (!logo) {
         if (box) box.parentNode.removeChild(box);
@@ -1043,6 +1104,8 @@
   }
   function brand(fiche) {
     var name = isObj(fiche.store) ? str(fiche.store.name).trim() : '', model = MODEL_NAMES[slug];
+    // a designer's model (the kit): her shop's name goes where the model wrote [data-jeere-shop-name]
+    if (name) $$('[data-jeere-shop-name]').forEach(function (el) { if (el.textContent !== name) el.textContent = name; });
     if (!name || !model) return;
     $$('.concept, .concept-bar').forEach(function (n) { n.remove(); });
     var re = new RegExp('(^|[^\\wÀ-ÿ])' + model + '(?![\\wÀ-ÿ])', 'g');
@@ -1569,6 +1632,22 @@
           select(hit);
           return;
         }
+        // the model's sheet (jehre.json), read here on the model's own address (no permission needed from its host)
+        if (isObj(e.data) && typeof e.data.jeereManifest === 'number') {
+          var src = e.source, org = e.origin, n1 = e.data.jeereManifest, mu = null;
+          try { mu = new URL(String(e.data.url || ''), location.href); } catch (er) { mu = null; }
+          var answer = function (o) { try { src.postMessage(Object.assign({ jeereManifest: n1 }, o), org); } catch (er) { /* the test page went away */ } };
+          if (!mu || mu.origin !== location.origin || !/\/jehre\.json$/.test(mu.pathname)) { answer({ error: 'adresse' }); return; }
+          fetch(mu.href, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.text(); })
+            .then(function (t) { var j = null; try { j = JSON.parse(t); } catch (er) { answer({ error: 'json' }); return; } answer({ manifest: j }); })
+            .catch(function (er) { answer({ error: 'absent', detail: String(er && er.message || er) }); });
+          return;
+        }
+        if (isObj(e.data) && typeof e.data.jeereAudit === 'number') {
+          var rep1 = null; try { rep1 = e.data.cart ? auditCart() : audit(); } catch (er) { rep1 = { error: String(er && er.message || er) }; }
+          try { e.source.postMessage({ jeereAudit: e.data.jeereAudit, report: rep1 }, e.origin); } catch (er) { /* the test page went away */ }
+          return;
+        }
         if (isObj(e.data) && typeof e.data.jeereFocus === 'string') {
           var f = keyed().filter(function (k) { return k.key === e.data.jeereFocus; })[0];
           if (f) { try { f.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (er) { f.el.scrollIntoView(); } f.el.classList.add('jeere-hl'); setTimeout(function () { f.el.classList.remove('jeere-hl'); }, 1600); }
@@ -1621,6 +1700,7 @@
     store: slug,
     ready: ready,
     formatPrice: null,
+    price: function (n) { return fmt(n); },
     status: function () { return S.status; },
     products: list,
     product: function (id) { var p = product(String(id || '')); return p ? { id: p.id, name: p.name, price: p.price, description: p.description, image: p.image, available: sellable(p.id) } : null; },
