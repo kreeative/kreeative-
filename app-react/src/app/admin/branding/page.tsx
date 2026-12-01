@@ -10,7 +10,7 @@ import { FontPicker, useSiteFonts } from '@/components/ui/FontPicker';
 import { MODEL_FONTS } from '@/lib/fonts';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
-import { brandOf, editorSite, MODEL_COLORS, withBrand, type Brand } from '@/lib/models';
+import { brandOf, editorSite, METALS, metalGradient, MODEL_COLORS, MODEL_METAL, withBrand, type Brand } from '@/lib/models';
 import { ColorPalette } from '@/components/ui/ColorField';
 import type { Fiche } from '@/lib/stores';
 import { ColorField, PhotoField } from '../editeur/Extras';
@@ -52,6 +52,8 @@ export default function BrandingPage() {
   const setLogo = (v: string | null) => { clear(); setDraft((d) => { if (!d) return d; const st = { ...(d.store ?? {}) } as Record<string, unknown>; if (v) st.logo = v; else delete st.logo; return { ...d, store: st }; }); };
   const dirty = !same(draft, store.fiche);
   const radius = SHAPES.find(([v]) => v === b.shape)?.[2] || '12px';
+  // a model drawn with a metallic effect: its metal can be changed, the effect stays
+  const metal0 = MODEL_METAL[modelSlug || site?.key || ''] ?? '';
   const sample = { borderRadius: radius, background: b.btnStyle === 'outline' ? 'transparent' : b.btnBg || '#111111', color: b.btnStyle === 'outline' ? b.btnBg || '#111111' : b.btnText || '#FFFFFF', border: `1.5px solid ${b.btnBg || '#111111'}` };
 
   return (
@@ -77,6 +79,22 @@ export default function BrandingPage() {
             <ColorField key={`mu${store.id}`} label="Textes secondaires" value={b.muted ?? ''} onChange={(v) => set({ muted: v })} />
             <ColorField key={`ac${store.id}`} label="Accent (liens)" value={b.accent ?? ''} onChange={(v) => set({ accent: v })} />
           </section></ColorPalette>
+
+          {metal0 ? (
+            <section className={styles.card} aria-label="Effet métal">
+              <h2><Icon name="sparkle" size={18} />Effet métal</h2>
+              <p className={styles.hint}>Le reflet des boutons, des filets et du bandeau. Choisissez son métal : l’effet reste partout.</p>
+              <div className={styles.metals} role="group" aria-label="Métal">
+                {METALS.map(([hex, name]) => (
+                  <button key={hex} type="button" aria-pressed={(b.metal ?? metal0).toUpperCase() === hex.toUpperCase()} onClick={() => set({ metal: hex.toUpperCase() === metal0.toUpperCase() ? undefined : hex })}>
+                    <span style={{ background: metalGradient(hex) }} aria-hidden="true" />{name}
+                  </button>
+                ))}
+              </div>
+              <ColorField key={`me${store.id}`} label="Autre métal" value={b.metal && !METALS.some(([h]) => h.toUpperCase() === b.metal!.toUpperCase()) ? b.metal : ''} onChange={(v) => set({ metal: v || undefined })} />
+              <div className={styles.sample}><span style={{ ...sample, background: metalGradient(b.metal ?? metal0), color: '#0A0A0A', border: 0 }}>Prendre rendez-vous</span></div>
+            </section>
+          ) : null}
 
           <section className={styles.card} aria-label="Polices">
             <h2><Icon name="edit" size={18} />Polices</h2>
