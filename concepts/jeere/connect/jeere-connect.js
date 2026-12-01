@@ -1457,6 +1457,12 @@
     if (!st) { st = document.createElement('style'); st.id = 'jeere-brand'; document.head.appendChild(st); }
     var c = function (v) { return hexColor(v) ? v : ''; }, css = '';
     var BTN = '.btn,.pill,.button,[class*="btn--"],[data-jeere-add],[data-jeere-checkout],[data-jeere-book],button[type="submit"]';
+    // her metal (a model with a metallic effect, MINUIT): the model's shine (--champ) made from her colour, everywhere
+    if (c(b.metal)) {
+      var mn = parseInt(b.metal.slice(1), 16), mc = [(mn >> 16) & 255, (mn >> 8) & 255, mn & 255];
+      var mix = function (to, t) { return '#' + mc.map(function (v) { var x = Math.round(v + (to - v) * t).toString(16); return x.length < 2 ? '0' + x : x; }).join(''); };
+      css += ':root{--champ:linear-gradient(90deg, ' + mix(0, 0.28) + ', ' + mix(255, 0.62) + ' 50%, ' + mix(0, 0.28) + ')!important}';
+    }
     if (c(b.bg)) css += 'html,body{background:' + b.bg + '!important}';
     if (c(b.text)) css += 'body,h1,h2,h3,h4,h5,h6{color:' + b.text + '!important}';
     if (c(b.muted)) css += 'p,small,figcaption,li,dd{color:' + b.muted + '!important}';
