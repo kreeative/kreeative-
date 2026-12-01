@@ -256,6 +256,20 @@ async function modelPage(model, rest, row, cfg, canonical) {
   if (!client && !/jeere-connect\.js/.test(html)) html = html.replace('</head>', '<script src="https://jehre.com/connect/jeere-connect.js" data-store="' + row.slug + '" defer></script>\n</head>');
   // her store, not the model's
   html = html.replace(/data-store="[a-z0-9-]+"/g, 'data-store="' + row.slug + '"');
+  // the model's checkout script names the model's demo store (var SLUG = '<model>'): her orders must reach HER
+  // store, so the script is read here and given her name (served inline as a data: script, still deferred)
+  const ck = MODEL_ORIGIN + model + '/commande/commande.js';
+  if (!client && html.includes(ck)) {
+    try {
+      const j = await fetch(ck, { signal: AbortSignal.timeout(3000) });
+      let js = j.ok ? await j.text() : '';
+      const named = new RegExp("var SLUG = '" + escRe(model) + "';");
+      if (named.test(js)) {
+        js = js.replace(named, "var SLUG = '" + row.slug + "';").replace(new RegExp("'" + escRe(model) + ":derniere-commande'", 'g'), "'" + row.slug + ":derniere-commande'");
+        html = html.split('src="' + ck + '"').join('src="data:text/javascript;base64,' + Buffer.from(js, 'utf8').toString('base64') + '"');
+      }
+    } catch (e) { /* the page keeps the model's script */ }
+  }
   // the demo band and the demo words
   html = html.replace(/<p class="concept">[\s\S]*?<\/p>/g, '').replace(/<div class="concept-bar"[\s\S]*?<\/div>/g, '');
   html = html.replace(/\s*(?:—|-)\s*(?:boutique|site) de démonstration\.?/gi, '').replace(/<p class="avis__note-exemple">[\s\S]*?<\/p>/g, '');
