@@ -49,7 +49,7 @@ export interface MobileEditorProps {
   children?: ReactNode;
 }
 
-type Tool = '' | 'sections' | 'pages' | 'style' | 'theme' | 'add' | 'edit' | 'font' | 'size' | 'color' | 'align' | 'link' | 'frame' | 'bg' | 'space' | 'product' | 'band' | 'bandLook' | 'imgLink' | 'source';
+type Tool = '' | 'sections' | 'pages' | 'style' | 'theme' | 'add' | 'edit' | 'font' | 'size' | 'color' | 'align' | 'link' | 'frame' | 'bg' | 'space' | 'product' | 'band' | 'bandLook' | 'imgLink' | 'source' | 'button';
 const FONTS: [TextLook['font'] | undefined, string][] = [[undefined, 'Modèle'], ['serif', 'Classique'], ['sans', 'Moderne'], ['mono', 'Machine']];
 const ALIGN: ['left' | 'center' | 'right' | undefined, string][] = [[undefined, 'Modèle'], ['left', 'Gauche'], ['center', 'Centre'], ['right', 'Droite']];
 const SPOTS = [0, 50, 100];
@@ -113,6 +113,9 @@ export function MobileEditor(p: MobileEditorProps) {
     tools.push({ id: 'edit', label: mode === 'button' ? 'Texte' : 'Modifier le texte', icon: 'edit', open: 'edit' });
     if (item.tag === 'a' && kind === 't') tools.push({ id: 'link', label: 'Lier à…', icon: 'link', open: 'link' });
     if (mode === 'text') tools.push({ id: 'font', label: 'Police', icon: 'text', open: 'font' }, { id: 'size', label: 'Taille', icon: 'textSize', open: 'size' });
+    // a button: the same choices as on a computer (size, bold, filled or outlined, rounded or square, its colours)
+    if (mode === 'button') tools.push({ id: 'button', label: 'Bouton', icon: 'brush', open: 'button' }, { id: 'size', label: 'Taille', icon: 'textSize', open: 'size' },
+      { id: 'bold', label: 'Gras', icon: 'bold', on: look.bold === true, act: () => set({ bold: look.bold ? undefined : true }, 'bold') });
     tools.push({ id: 'color', label: 'Couleur', icon: 'drop', open: 'color' });
     if (mode === 'text') tools.push({ id: 'bold', label: 'Gras', icon: 'bold', on: look.bold === true, act: () => set({ bold: look.bold ? undefined : true }, 'bold') }, { id: 'align', label: 'Alignement', icon: 'alignText', open: 'align' });
     tools.push({ id: 'hide', label: look.hide ? 'Afficher' : 'Masquer', icon: look.hide ? 'eye' : 'eyeOff', on: look.hide === true, act: () => { set({ hide: look.hide ? undefined : true }, 'hide'); if (!look.hide) done(); } });
@@ -255,6 +258,20 @@ export function MobileEditor(p: MobileEditorProps) {
         <button type="button" className={styles.step} disabled={now >= 160} onClick={() => set(Math.min(160, now + 2))} aria-label="Plus grand"><span aria-hidden="true">+</span></button>
       </div>
       {look.size !== undefined ? <button type="button" className={styles.reset} onClick={() => set(undefined)}>Remettre la taille du modèle</button> : null}
+    </> };
+  } else if (item && tool === 'button') {
+    const look = textLook(draft, item.key), btn = look.btn ?? (item.fill ? 'fill' : 'outline');
+    const set = (patch: TextLook, tag: string) => change((d) => withTextLook(d, item.key, patch), `x:${item.key}:${tag}`);
+    drawer = { title: 'Bouton', body: <>
+      <span className={styles.caption} id="m-btn-style">Style</span>
+      <div className={styles.segments} role="group" aria-labelledby="m-btn-style">
+        {([['fill', 'Plein'], ['outline', 'Contour']] as const).map(([v, l]) => <button key={l} type="button" aria-pressed={btn === v} onClick={() => set({ btn: v }, 'btn')}>{l}</button>)}
+      </div>
+      <span className={styles.caption} id="m-btn-shape">Forme</span>
+      <div className={styles.segments} role="group" aria-labelledby="m-btn-shape">
+        {([[true, 'Arrondi'], [false, 'Carré']] as const).map(([v, l]) => <button key={l} type="button" aria-pressed={(look.round ?? !!item.round) === v} onClick={() => set({ round: v }, 'round')}>{l}</button>)}
+      </div>
+      {btn === 'fill' ? <ColorField label="Couleur du bouton" value={look.fill ?? ''} onChange={(v) => set({ fill: v, btn: 'fill' }, 'fill')} /> : null}
     </> };
   } else if (item && tool === 'color') {
     const look = textLook(draft, item.key);

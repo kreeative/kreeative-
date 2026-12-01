@@ -1209,6 +1209,38 @@ await test('booking pages (MINUIT): « Réserver » and « Mon rendez-vous » ar
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('editor on a phone, a button: size, bold, filled or outlined, rounded or square, its colours — as on a computer', async () => {
+  const w = withModel(world(), 'minuit'); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/editeur/`);
+  const site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  const btn = site.locator('a.hero__btn');
+  await btn.click();
+  const tools = page.getByRole('navigation', { name: 'Outils : Bouton' });
+  assert.deepEqual(await tools.getByRole('button').allInnerTexts().then((l) => l.map((x) => x.trim()).filter(Boolean)), ['Texte', 'Lier à…', 'Bouton', 'Taille', 'Gras', 'Couleur', 'Masquer']);
+  const before = Math.round(await btn.evaluate((n) => parseFloat(getComputedStyle(n).fontSize)));
+  await tools.getByRole('button', { name: 'Taille', exact: true }).click();
+  await page.getByRole('button', { name: 'Plus grand' }).click();
+  await page.getByRole('button', { name: 'Plus grand' }).click();
+  await page.waitForTimeout(300);
+  assert.equal(await btn.evaluate((n) => parseFloat(getComputedStyle(n).fontSize)), before + 4);
+  await page.keyboard.press('Escape');
+  await tools.getByRole('button', { name: 'Gras', exact: true }).click();
+  await tools.getByRole('button', { name: 'Bouton', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Bouton' });
+  await sheet.getByRole('button', { name: 'Arrondi' }).click();
+  await sheet.getByRole('button', { name: 'Plein' }).click();
+  await sheet.getByText('Couleur du bouton').waitFor();
+  await page.waitForTimeout(400);
+  assert.ok(parseFloat(await btn.evaluate((n) => getComputedStyle(n).borderTopLeftRadius)) >= 14, 'rounded on her site');
+  await page.screenshot({ path: `${SHOTS}225-bouton-telephone.png` });
+  await page.keyboard.press('Escape');
+  await publishAll(page);
+  const x = Object.values(w.stores[0].fiche.store.site.x ?? {})[0];
+  assert.deepEqual({ size: x.size, bold: x.bold, round: x.round, btn: x.btn }, { size: before + 4, bold: true, round: true, btn: 'fill' });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('editor, the scrolling band (MICHOU): one stable block, ONE text written once that loops without a seam, its colours and speed', async () => {
   const w = withModel(world(), 'michou'); const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/admin/editeur/`);
