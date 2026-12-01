@@ -1138,6 +1138,77 @@ await test('editor, MINUIT: hiding a line of the checklist removes its ticked bo
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+// « Publier », and « Publier quand même » when the page still has an example contact
+async function publishAll(page) {
+  await page.getByRole('button', { name: 'Publier' }).click();
+  const live = page.getByRole('status').filter({ hasText: 'Votre site est en ligne' }), anyway = page.getByRole('button', { name: 'Publier quand même' });
+  await live.or(anyway).first().waitFor({ timeout: 20000 });
+  if (await anyway.isVisible()) { await anyway.click(); await live.waitFor({ timeout: 20000 }); }
+}
+await test('booking pages (MINUIT): « Réserver » and « Mon rendez-vous » are edited like the home page (a line changed, a line hidden); her site shows them, the home page keeps its own changes', async () => {
+  const BOOKING = (await import('node:fs')).readFileSync(new URL('../../concepts/jeere/connect/jeere-booking.js', import.meta.url), 'utf8');
+  const w = withModel(world(), 'minuit');
+  w.stores[0].fiche.store.site = { t: { '/|t|1': 'Salé' } };                              // a change of her home page, kept
+  let { page, ctx, errors } = await open(browser, DESK, w);
+  await ctx.route('**/connect/jeere-booking.js', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: BOOKING }));
+  await page.goto(`${BASE}/admin/editeur/`);
+  let site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  await page.getByRole('button', { name: 'Page : Accueil' }).click();
+  assert.deepEqual(await page.getByRole('listbox', { name: 'Page' }).getByRole('option').allInnerTexts(), ['Accueil', 'Réserver', 'Mon rendez-vous']);
+  await page.getByRole('listbox', { name: 'Page' }).getByRole('option', { name: 'Réserver' }).click();
+  await page.waitForFunction(() => document.querySelector('iframe[title="Votre site"]').getAttribute('src') === 'https://kreeative.xyz/concepts/minuit/reserver/');
+  await site.locator('p.eyebrow[data-jeere-pickable]').waitFor({ timeout: 60000 });
+  assert.equal(await site.locator('[data-jeere-booking] [data-jeere-pickable]').count(), 0, 'the booking steps are not texts to edit (they come from Rendez-vous)');
+  // the line of the model's trades: her own words
+  await site.locator('p.eyebrow').click();
+  const right = page.locator('aside[aria-label^="Contenu"]');
+  await right.getByRole('textbox').first().fill('Coiffure · Perruques · Cils');
+  await site.getByText('Coiffure · Perruques · Cils').waitFor({ timeout: 15000 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}223-reserver-modifiable.png` });
+  await publishAll(page);
+  let fiche = w.stores[0].fiche, t = fiche.store.site.t ?? {};
+  const key = Object.keys(t).find((k) => k.startsWith('/reserver/|t|'));
+  assert.ok(key && t[key] === 'Coiffure · Perruques · Cils', JSON.stringify(t));
+  assert.equal(t['/|t|1'], 'Salé', 'her home page keeps its change');
+  await ctx.close();
+  // on a phone: « Mon rendez-vous », its line hidden
+  ({ page, ctx, errors } = await open(browser, PHONE, w));
+  await ctx.route('**/connect/jeere-booking.js', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: BOOKING }));
+  await page.goto(`${BASE}/admin/editeur/`);
+  site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  await page.getByRole('button', { name: 'Page : Accueil' }).click();
+  await page.getByRole('listbox', { name: 'Page' }).getByRole('option', { name: 'Mon rendez-vous' }).click();
+  await page.waitForFunction(() => document.querySelector('iframe[title="Votre site"]').getAttribute('src') === 'https://kreeative.xyz/concepts/minuit/rendez-vous/');
+  await site.locator('p.eyebrow[data-jeere-pickable]').waitFor({ timeout: 60000 });
+  await site.locator('p.eyebrow').click();
+  await page.getByRole('navigation', { name: /^Outils : / }).getByRole('button', { name: 'Masquer', exact: true }).click();
+  await page.waitForTimeout(400);
+  assert.equal(await site.locator('p.eyebrow').evaluate((n) => getComputedStyle(n).display), 'none');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}224-rendez-vous-ligne-masquee.png` });
+  await publishAll(page);
+  fiche = w.stores[0].fiche;
+  // her site: the booking page with her words, « Mon rendez-vous » without the line, the home page as she made it
+  const SHOP = 'https://boutique-test.store.jehre.com/';
+  await page.route(`${SHOP}**`, async (route) => {
+    const rest = new URL(route.request().url()).pathname.replace(/^\//, '');
+    let html = await (await route.fetch({ url: `https://kreeative.xyz/concepts/minuit/${rest}` })).text();
+    html = html.replace(/data-store="[a-z0-9-]+"/g, 'data-store="boutique-test"').replace('<head>', `<head><base href="https://kreeative.xyz/concepts/minuit/${rest}"><script>window.__JEHRE_STORE__=${JSON.stringify({ slug: 'boutique-test', fiche })}</script>`);
+    return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+  });
+  await page.goto(`${SHOP}reserver/`);
+  await page.getByText('Coiffure · Perruques · Cils').waitFor({ timeout: 30000 });
+  await page.goto(`${SHOP}rendez-vous/`);
+  await page.waitForFunction(() => !!window.JeereConnect, null, { timeout: 30000 }); await page.waitForTimeout(800);
+  assert.equal(await page.locator('p.eyebrow').evaluate((n) => getComputedStyle(n).display), 'none');
+  await page.goto(SHOP);
+  await page.waitForFunction(() => [...document.querySelectorAll('.strip span')].some((s) => s.textContent === 'Salé'), null, { timeout: 30000 });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('editor, the scrolling band (MICHOU): one stable block, ONE text written once that loops without a seam, its colours and speed', async () => {
   const w = withModel(world(), 'michou'); const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/admin/editeur/`);
@@ -1309,12 +1380,14 @@ await test('editor on a phone: a thin bar, her site on the whole screen, one bar
   assert.deepEqual(await box(bar), [10, 776, 370, 58], 'the bar is still fixed to the bottom');
   assert.deepEqual(errors, []); await ctx.close();
 
-  // a one-page booking model: no page menu, the same tools
+  // a booking model: its booking pages in the page menu, the same tools
   const w2 = withModel(world(), 'regard'); const o = await open(browser, PHONE, w2);
   await o.page.goto(`${BASE}/admin/editeur/`);
   await o.page.getByRole('navigation', { name: 'Outils du site' }).waitFor({ timeout: 30000 });
   await o.page.frameLocator('iframe[title="Votre site"]').locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
-  assert.equal(await o.page.getByRole('button', { name: /^Page :/ }).count(), 0, 'a one-page model has no page menu');
+  await o.page.getByRole('button', { name: 'Page : Accueil' }).click();
+  assert.deepEqual(await o.page.getByRole('listbox', { name: 'Page' }).getByRole('option').allInnerTexts(), ['Accueil', 'Réserver', 'Mon rendez-vous'], 'its booking pages are edited too');
+  await o.page.keyboard.press('Escape');
   w2.conflict = true;
   await o.page.getByRole('navigation', { name: 'Outils du site' }).getByRole('button', { name: 'Style', exact: true }).click();
   await o.page.getByRole('dialog').getByRole('button', { name: 'Classique' }).click();

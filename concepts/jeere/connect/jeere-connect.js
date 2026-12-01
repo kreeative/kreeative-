@@ -716,6 +716,9 @@
   /* ---------------------------------------------------------------- the store */
 
   function fetchStore() {
+    // her site (her address): the page came with her published store in it, so her changes are drawn at once
+    var pre = window.__JEHRE_STORE__;
+    if (isObj(pre) && pre.slug === slug && isObj(pre.fiche)) return Promise.resolve({ ok: true, fiche: pre.fiche });
     if (!slugOk || typeof fetch !== 'function') return Promise.resolve({ ok: false, code: 'notfound' });
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, TIMEOUT) : 0;
@@ -740,7 +743,7 @@
   var INLINE = { B: 1, I: 1, EM: 1, STRONG: 1, BR: 1, SMALL: 1, U: 1, SPAN: 1 };
   var original = {}, editing = false, parentOrigin = '';
   function pagePath() { var p = location.pathname.replace(/^\/concepts\/[a-z0-9-]+/, '').replace(/index\.html$/, ''); return p ? (p.charAt(p.length - 1) === '/' ? p : p + '/') : '/'; }
-  function skip(el) { return !!(el.closest && el.closest('[data-jeere-added], [data-jeere-note], [data-jeere-gallery], label.paiement, [data-pay], .concept, .concept-bar, .avis__note-exemple, script, style, noscript, [data-jeere-lines], [data-jeere-price], [data-jeere-name], [data-jeere-count], [data-jeere-total], [data-jeere-services], [data-jeere-social], [data-jeere-shop-name], .jb, [hidden]')); }
+  function skip(el) { return !!(el.closest && el.closest('[data-jeere-added], [data-jeere-note], [data-jeere-gallery], label.paiement, [data-pay], .concept, .concept-bar, .avis__note-exemple, script, style, noscript, [data-jeere-lines], [data-jeere-price], [data-jeere-name], [data-jeere-count], [data-jeere-total], [data-jeere-services], [data-jeere-social], [data-jeere-shop-name], [data-jeere-booking], [data-jeere-appointment], .jb, [hidden]')); }
   function editTexts() {
     return $$(TEXT_SEL).filter(function (el) {
       if (skip(el)) return false;
@@ -1597,6 +1600,8 @@
     return $$('[data-jeere-product]').map(function (c) { return fromPage(c.getAttribute('data-jeere-product')); }).filter(Boolean);
   }
 
+  // her site waits, hidden, until her texts and photos are in it (never the model's for a moment); at most 1,5 s
+  function reveal() { try { document.documentElement.classList.remove('jeere-wait'); } catch (e) { /* shown anyway */ } }
   function init() {
     // Shown inside Jehre (the model viewer, the editor): the demo band « Boutique de démonstration » is not shown.
     // The page keeps it for whoever reads its source and its legal page; a direct visit is sent to Jehre anyway.
@@ -1692,6 +1697,7 @@
       emit('jeere:ready', info);
       emit('jeere:cart', cartDetail());
       resolveReady(info);
+      reveal();
     });
   }
 
