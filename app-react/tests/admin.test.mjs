@@ -1297,6 +1297,39 @@ await test('« Supprimer » everywhere: a text, a button and a photo on a comput
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('the booking page of her site: each service shows only its own options (and those for every service); a change of service drops the options that do not go with it', async () => {
+  const BOOKING = (await import('node:fs')).readFileSync(new URL('../../concepts/jeere/connect/jeere-booking.js', import.meta.url), 'utf8');
+  const w = withModel(world(), 'minuit'); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await ctx.route('**/connect/jeere-booking.js', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', headers: { 'access-control-allow-origin': '*' }, body: BOOKING }));
+  const cfg = { ok: true, enabled: true, store: { slug: 'boutique-test', name: 'Boutique Test', currency: 'MAD' }, timezone: 'Africa/Casablanca', step: 30, horizon: 30, autoConfirm: true, cancelWindow: 24,
+    deposit: { mode: 'none', value: 0 }, intro: '', address: '', mapUrl: '', hours: [], policies: {}, payments: ['Sur place'], staff: [], today: '2026-12-01', until: '2026-12-31', special: [],
+    services: [{ id: 's1', name: 'Ponytail', category: 'Coiffure', duration: 90, price: 150, from: false, deposit: null, desc: '', photo: '', staff: [] }, { id: 's2', name: 'Pose perruque', category: 'Coiffure', duration: 90, price: 170, from: false, deposit: null, desc: '', photo: '', staff: [] }],
+    addons: [{ id: 'a1', name: 'Mèches en plus', duration: 15, price: 30, services: ['s1'] }, { id: 'a2', name: 'Customisation', duration: 30, price: 50, services: ['s2'] }, { id: 'a3', name: 'Shampoing', duration: 10, price: 20, services: [] }] };
+  await page.route('https://aezchxfvzfoqlvzchqyk.supabase.co/functions/v1/bookings', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+    const b = JSON.parse(route.request().postData() || '{}');
+    return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(b.action === 'config' ? cfg : { ok: true, days: {} }) });
+  });
+  const SHOP = 'https://boutique-test.store.jehre.com/';
+  await page.route(`${SHOP}**`, async (route) => {
+    let html = await (await route.fetch({ url: 'https://kreeative.xyz/concepts/minuit/reserver/' })).text();
+    html = html.replace(/data-store="[a-z0-9-]+"/g, 'data-store="boutique-test"').replace('<head>', '<head><base href="https://kreeative.xyz/concepts/minuit/reserver/">');
+    return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+  });
+  await page.goto(`${SHOP}reserver/`);
+  const opts = () => page.locator('[data-jb="addon"] .jb-option__name').allTextContents();
+  await page.locator('[data-jb="service"][data-id="s1"]').click();
+  await page.locator('[data-jb="addon"]').first().waitFor();
+  assert.deepEqual(await opts(), ['Mèches en plus', 'Shampoing'], 'the ponytail: its own option and the one for every service');
+  await page.locator('[data-jb="addon"][data-id="a1"]').click();
+  await page.screenshot({ path: `${SHOTS}230-reservation-options-ponytail.png` });
+  await page.locator('[data-jb="service"][data-id="s2"]').click();
+  await page.locator('[data-jb="addon"][data-id="a2"]').waitFor();
+  assert.deepEqual(await opts(), ['Customisation', 'Shampoing'], 'another service: its own options only');
+  assert.equal(await page.locator('[data-jb="addon"][aria-checked="true"]').count(), 0, 'the ponytail’s option is not carried to another service');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('editor, the scrolling band (MICHOU): one stable block, ONE text written once that loops without a seam, its colours and speed', async () => {
   const w = withModel(world(), 'michou'); const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/admin/editeur/`);
@@ -2032,6 +2065,18 @@ await test('services: add, edit and delete write only the services; her other bo
   await page.getByRole('region', { name: 'Options' }).getByText(/\+ 2.000.FCFA/).waitFor();
   assert.deepEqual(S().addons.map((x) => [x.name, x.duration, x.price, x.active]), [['Dépose', 15, 2000, true]]);
   assert.equal(S().services.length, 1, 'adding an option leaves the services as they were');
+  assert.deepEqual(S().addons[0].services, [], 'an option is for every service unless she says so');
+  await page.getByRole('region', { name: 'Options' }).getByText('Toutes les prestations').waitFor();
+  // for one service only: « Pour quelles prestations ? »
+  await page.getByRole('button', { name: 'Modifier l’option Dépose' }).click();
+  const forWhich = sheet.getByRole('group', { name: 'Pour quelles prestations ?' });
+  assert.equal(await forWhich.getByRole('button', { name: 'Toutes' }).getAttribute('aria-pressed'), 'true');
+  await forWhich.getByRole('button', { name: 'Pose gel' }).click();
+  assert.equal(await forWhich.getByRole('button', { name: 'Toutes' }).getAttribute('aria-pressed'), 'false');
+  await page.screenshot({ path: `${SHOTS}229-option-pour-prestation.png` });
+  await sheet.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByRole('region', { name: 'Options' }).getByText('Pour : Pose gel').waitFor();
+  assert.deepEqual(S().addons[0].services, [S().services[0].id]);
   await page.getByRole('button', { name: 'Modifier l’option Dépose' }).click();
   await sheet.getByRole('button', { name: 'Supprimer cette option' }).click();
   await page.waitForFunction(() => !document.querySelector('main').innerText.includes('Dépose'));

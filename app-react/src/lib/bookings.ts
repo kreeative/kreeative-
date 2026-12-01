@@ -38,7 +38,8 @@ export interface BookingSettings {
 export interface BookingHome { settings: BookingSettings; configured: boolean; bookingUrl: string; currency: string; payments: string[] }
 export interface Block { id: string; starts_at: string; ends_at: string; reason: string }
 export interface Agenda { appointments: Appointment[]; pending: Appointment[]; blocks: Block[]; timezone: string; today: string }
-export interface Addon { id: string; name: string; duration: number; price: number; active: boolean }
+/** services: the services it goes with (their ids); none or empty = every service */
+export interface Addon { id: string; name: string; duration: number; price: number; active: boolean; services?: string[] }
 export interface Staff { id: string; name: string; role: string; photo: string; active: boolean; hours: DayHours[] | null }
 export interface SpecialDay { date: string; open: boolean; from: string; to: string }
 /** The cities offered for the store's clock: francophone Africa first (by time zone, west to east), then Europe
