@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BREAKPOINTS, type Breakpoint, type SiteDoc } from '@/lib/studio/doc';
 import { BOOKING_SRC, blocksOf, CONNECT_SRC, scriptsFor, studioFiche, type StoreData } from '@/lib/studio/jehre';
-import { render } from '@/lib/studio/render';
+import { FX_JS, render } from '@/lib/studio/render';
 import { frameDoc } from '@/lib/studio/frame';
 import type { Tool } from './Editor';
 import e from './editor.module.css';
@@ -33,11 +33,15 @@ interface Props {
   fitRef: React.MutableRefObject<() => void>; onBackground: () => void; children?: ReactNode;
   /** her store: the Jehre blocks show her real products and services (null: none linked, or not read yet) */
   data: StoreData | null;
+  /** « Lire les effets »: the frames play the effects (else: their final state) */
+  play?: boolean;
+  /** the nodes shown in their « Survol » look (a component's « Survol » variant) */
+  hold?: string[];
 }
 
 /** The grey canvas: the three sizes side by side (Ordinateur 1200, Tablette 810, Téléphone 390), each in its own
  *  sandboxed iframe, panned and zoomed together. */
-export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data }: Props) {
+export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const frames = useRef<Partial<Record<Breakpoint, HTMLIFrameElement | null>>>({});
   const ready = useRef<Set<Breakpoint>>(new Set());
@@ -50,7 +54,8 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   const fiche = useMemo(() => studioFiche(data?.fiche), [data]);
   const live = useMemo(() => (data?.slug && need.connect ? { slug: data.slug, fiche, connect: need.connect, booking: need.booking, connectSrc: CONNECT_SRC, bookingSrc: BOOKING_SRC } : null), [data, fiche, need]);
   const liveKey = useMemo(() => pageId + '|' + (need.booking ? `${data?.slug ?? ''}:${blocksOf(doc, pageId).filter((n) => ['booking', 'appointment', 'services', 'hours'].includes(n.block!.kind)).map((n) => n.id).join(',')}:${fiche ? 1 : 0}` : 'x'), [doc, need, data, fiche, pageId]);
-  const page = useMemo(() => ({ ...render(doc, { editor: true, data, pageId }), live }), [doc, data, live, pageId]);
+  const holdKey = (hold ?? []).join(',');
+  const page = useMemo(() => ({ ...render(doc, { editor: true, data, pageId, fx: play ? 'play' : 'final', hold: holdKey ? holdKey.split(',') : [] }), live, fx: play, fxJs: play ? FX_JS : '' }), [doc, data, live, pageId, play, holdKey]);
   useEffect(() => { ready.current.clear(); }, [liveKey]);
 
   const send = (b: Breakpoint, m: object) => frames.current[b]?.contentWindow?.postMessage(m, '*');
@@ -79,11 +84,15 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
     if (ctrl) zoomAt(Math.exp(-dy / 300), cx, cy);
     else setPan((p) => ({ x: p.x - dx, y: p.y - dy }));
   }, [zoomAt, setPan]);
+  /* « Tout voir »: the frames between the floating panels (their width is read: --pl, --pr of the shell) */
   const fit = useCallback(() => {
-    const r = area.current?.getBoundingClientRect(); if (!r) return;
-    const z = Math.min(1, (r.width - 80) / TOTAL_W);
+    const el = area.current; const r = el?.getBoundingClientRect(); if (!el || !r) return;
+    const cs = getComputedStyle(el);
+    const L = parseFloat(cs.getPropertyValue('--pl')) || 0, R = parseFloat(cs.getPropertyValue('--pr')) || 0, T = parseFloat(cs.getPropertyValue('--pt')) || 0;
+    const avail = r.width - L - R;
+    const z = Math.max(0.05, Math.min(1, (avail - 60) / TOTAL_W));
     setZoom(Math.round(z * 1000) / 1000);
-    setPan({ x: (r.width - TOTAL_W * z) / 2, y: 64 });
+    setPan({ x: L + (avail - TOTAL_W * z) / 2, y: T + 56 });
   }, [setZoom, setPan]);
   fitRef.current = fit;
   useEffect(() => { fit(); }, [fit]);

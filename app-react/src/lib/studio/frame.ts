@@ -2,7 +2,10 @@
    page, its storage or its session) holding the page drawn by render.ts, and this small bridge. The editor and the
    bridge talk by postMessage only; the document itself never carries a script.
 
-   editor → frame   { t: 'render', html, css, fonts, live }      the page, drawn again (the frame is not reloaded).
+   editor → frame   { t: 'render', html, css, fonts, live, fx, fxJs }   the page, drawn again (the frame is not reloaded).
+                                                                `fx`: « Lire les effets »: the effects' script
+                                                                (render.ts FX_JS) runs once, <html> gets fx-on and the
+                                                                page is looked at again at each render; else fx-on goes.
                                                                 `live` { slug, fiche, connect, booking }: the page has
                                                                 Jehre blocks; the store's connector (and the booking
                                                                 script) are loaded ONCE, after the first such render,
@@ -135,11 +138,23 @@ addEventListener('message', function(e){
     document.body.innerHTML = m.html;
     putLive(kept);
     loadLive(m.live);
+    playFx(m.fx, m.fxJs);
     size();
   } else if (m.t === 'select') { sel = m.ids || []; scope = m.scope || []; active = !!m.active; tool = m.tool || 'select'; zoom = m.zoom || 1; document.documentElement.style.cursor = tool === 'select' ? '' : 'crosshair'; draw(); }
   else if (m.t === 'hover') { extHover = m.id || null; draw(); }
   else if (m.t === 'edit') startEdit(m.id);
 });
+
+/* « Lire les effets »: the effects' script, once; then the page is looked at again after each render */
+var fxLoaded = false;
+function playFx(on, js){
+  var h = document.documentElement;
+  if (!on) { h.classList.remove('fx-on'); return; }
+  if (!fxLoaded && js) { fxLoaded = true; window.__jehreFxStill = true; var s = document.createElement('script'); s.textContent = js; document.head.appendChild(s); }
+  h.classList.add('fx-on');
+  try { window.__jehreFx && window.__jehreFx.scan(); } catch (x) { /* the page as drawn */ }
+  setTimeout(draw, 700); setTimeout(draw, 1400);
+}
 
 /* writing in a text, in place: Entrée or a click elsewhere keeps it, Échap too, Maj+Entrée goes to the line */
 function startEdit(id){

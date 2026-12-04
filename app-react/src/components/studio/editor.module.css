@@ -2,10 +2,13 @@
    the middle, the style panel on the right, the floating tool bar at the bottom. Light only, black and white; the
    only blue is on the canvas (selection, handles, guides: drawn inside the frames, see lib/studio/frame.ts). */
 
-.shell { position: fixed; inset: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr) 288px; grid-template-rows: 48px minmax(0, 1fr); background: var(--st-chrome); overflow: hidden; }
+/* the panels float over the canvas (as in Framer): the grey canvas runs under them, from edge to edge */
+.shell { --pl: 284px; --pr: 308px; --pt: 62px; position: fixed; inset: 0; display: grid; grid-template-columns: var(--pl) minmax(0, 1fr) var(--pr); grid-template-rows: var(--pt) minmax(0, 1fr); background: var(--st-canvas); overflow: hidden; }
 
 /* ------------------------------------------------------------ the top bar */
-.bar { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 0 10px 0 12px; background: var(--st-chrome); box-shadow: inset 0 calc(-1 * var(--jk-hair)) 0 var(--st-edge); z-index: 5; }
+/* the top bar floats too: detached from the edges, rounded */
+.bar { grid-column: 1 / -1; grid-row: 1; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; height: 52px; margin: 10px 10px 0; padding: 0 10px 0 10px; border-radius: 14px; background: var(--st-chrome);
+  box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 10px 30px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .05); z-index: 5; }
 .barLeft, .barMid, .barRight { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .barRight { justify-content: flex-end; }
 .home { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--jk-r); }
@@ -19,11 +22,12 @@
 .publish { min-height: 32px !important; height: 32px; padding: 0 16px !important; font-size: 13px !important; border-radius: 9px !important; }
 
 /* ------------------------------------------------------------ left: pages and layers */
-.left, .right { min-height: 0; overflow-y: auto; background: var(--st-chrome); scrollbar-width: thin; }
-.left { box-shadow: inset calc(-1 * var(--jk-hair)) 0 0 var(--st-edge); }
-.right { box-shadow: inset var(--jk-hair) 0 0 var(--st-edge); padding-bottom: 40px; }
-.tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 2px; padding: 10px 10px 6px; background: var(--st-chrome); }
-.tabs button { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--jk-ink-2); font: 500 var(--jk-fs)/1 var(--st-font); cursor: pointer; }
+.left, .right { grid-row: 2; position: relative; z-index: 3; min-height: 0; margin: 10px; overflow-y: auto; border-radius: 14px; background: var(--st-chrome); scrollbar-width: none;
+  box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 10px 30px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .05); }
+.left { grid-column: 1; overflow-x: hidden; }
+.right { grid-column: 3; padding-bottom: 40px; }
+.tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 0; padding: 10px 8px 6px; background: var(--st-chrome); }
+.tabs button { flex: none; height: 26px; padding: 0 7px; border: 0; border-radius: 6px; background: none; color: var(--jk-ink-2); font: 500 var(--jk-fs)/1 var(--st-font); cursor: pointer; }
 .tabs button:hover { color: var(--jk-ink); }
 .tabs button[aria-selected="true"] { background: var(--jk-bg); color: var(--jk-ink); }
 .pagesPanel { display: grid; gap: 2px; padding-bottom: 24px; }
@@ -106,7 +110,7 @@
 .iconGrid button:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: -1px; }
 
 /* ------------------------------------------------------------ the canvas */
-.canvas { position: relative; min-width: 0; min-height: 0; overflow: hidden; background-color: var(--st-canvas); background-image: radial-gradient(var(--st-dot) 1px, transparent 1px); background-size: 20px 20px; touch-action: none; }
+.canvas { grid-column: 1 / -1; grid-row: 1 / -1; position: relative; min-width: 0; min-height: 0; overflow: hidden; background-color: var(--st-canvas); background-image: radial-gradient(var(--st-dot) 1px, transparent 1px); background-size: 20px 20px; touch-action: none; }
 .canvas[data-tool="frame"], .canvas[data-tool="stack"], .canvas[data-tool="grid"], .canvas[data-tool="text"], .canvas[data-tool="image"], .canvas[data-tool="rect"] { cursor: crosshair; }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .board { position: absolute; top: 0; }
@@ -116,10 +120,10 @@
 .frame { display: block; border: 0; background: #FFFFFF; box-shadow: 0 0 0 1px rgba(0, 0, 0, .06), 0 2px 10px rgba(0, 0, 0, .05); }
 .grab { position: absolute; inset: 0; z-index: 3; cursor: grab; }
 .grab[data-grabbing] { cursor: grabbing; }
-.conflict { position: absolute; left: 50%; top: 16px; z-index: 6; width: min(460px, calc(100% - 32px)); transform: translateX(-50%); box-shadow: var(--st-bar-shadow); border-radius: var(--r); background: #FFFFFF; }
+.conflict { position: absolute; left: calc(var(--pl) + (100% - var(--pl) - var(--pr)) / 2); top: calc(var(--pt) + 16px); z-index: 6; width: min(460px, calc(100% - 32px)); transform: translateX(-50%); box-shadow: var(--st-bar-shadow); border-radius: var(--r); background: #FFFFFF; }
 
 /* the floating tool bar */
-.toolbar { position: absolute; left: 50%; bottom: 18px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 14px; background: #FFFFFF; box-shadow: var(--st-bar-shadow); transform: translateX(-50%); }
+.toolbar { position: absolute; left: calc(var(--pl) + (100% - var(--pl) - var(--pr)) / 2); bottom: 18px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 14px; background: #FFFFFF; box-shadow: var(--st-bar-shadow); transform: translateX(-50%); }
 .tool { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--jk-ink-2); cursor: pointer; transition: background-color var(--jk-dur) var(--jk-ease), color var(--jk-dur) var(--jk-ease); }
 .tool:hover { background: var(--jk-bg); color: var(--jk-ink); }
 .tool[aria-pressed="true"] { background: var(--jk-ink); color: #FFFFFF; }
@@ -164,3 +168,52 @@
 .keys > div + div { border-top: var(--jk-hair) solid var(--jk-line); }
 .keys dt { font: 400 13px/1.3 var(--st-font); color: var(--jk-ink); }
 .keys dd { margin: 0; }
+
+/* ------------------------------------------------------------ left: « Ressources » (components, text styles, colours) */
+.res { display: grid; gap: 2px; padding: 0 6px 32px; }
+.resSec { display: grid; gap: 2px; padding-top: 6px; }
+.resSec + .resSec { margin-top: 6px; box-shadow: inset 0 var(--jk-hair) 0 var(--jk-line); padding-top: 10px; }
+.resHead { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 0 0 10px; }
+.resHead h3 { margin: 0; color: var(--jk-ink); font: 600 var(--jk-fs-title)/1 var(--st-font); }
+.resNote { margin: 0; padding: 2px 10px 6px; color: var(--jk-ink-3); font: 400 var(--jk-fs-label)/1.45 var(--st-font); }
+.resList { display: grid; gap: 1px; margin: 0; padding: 0; }
+.resItem { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 2px 0 10px; border-radius: 7px; color: var(--jk-ink-2); list-style: none; }
+.resItem:hover { background: var(--jk-bg); color: var(--jk-ink); }
+.resItem[data-on] { background: var(--st-sel-row-h); color: var(--jk-ink); }
+.resItem > svg { flex: none; color: var(--jk-ink-3); }
+.resName { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 4px 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.resName b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--jk-fs)/1.2 var(--st-font); color: var(--jk-ink); }
+.resName small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--jk-ink-3); font: 400 var(--jk-fs-label)/1.2 var(--st-font); font-variant-numeric: tabular-nums; }
+.resName:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 2px; border-radius: 4px; }
+.aa { flex: none; width: 22px; color: var(--jk-ink); font-size: 14px; line-height: 1; text-align: center; }
+.swatch { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .14); }
+.tsPreview { margin: 0; padding: 14px 12px; border-radius: var(--jk-r-lg); background: var(--jk-bg); color: var(--jk-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a colour field with the site's colours; a token: its name and « Détacher » */
+.tokenRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tokenRow > .color, .tokenRow > button:first-child { flex: 1; min-width: 0; }
+.token { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--jk-h); padding: 0 8px 0 5px; border-radius: var(--jk-r); background: var(--jk-bg); }
+.token i { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .14); }
+.token b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--jk-fs)/1 var(--st-font); }
+/* the overrides of an instance */
+.overList { display: grid; gap: 2px; margin: 0; padding: 0; }
+.overList li { display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none; font: 400 var(--jk-fs-label)/1.3 var(--st-font); color: var(--jk-ink-3); }
+.overList button { padding: 2px 0; border: 0; background: none; color: var(--jk-ink); font: 500 var(--jk-fs)/1.2 var(--st-font); cursor: pointer; text-align: left; }
+/* the component being edited: a bar at the top of the canvas */
+.compBar { position: absolute; left: calc(var(--pl) + (100% - var(--pl) - var(--pr)) / 2); top: 14px; z-index: 4; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 12px; background: #FFFFFF; box-shadow: var(--st-bar-shadow); transform: translateX(-50%); white-space: nowrap; top: calc(var(--pt) + 14px); }
+.compBar b { font: 600 var(--jk-fs-title)/1 var(--st-font); }
+.compBar > svg { color: var(--jk-ink-2); }
+.compBar [role="group"] { width: 240px; }
+/* « Code » */
+.codeSheet { display: grid; gap: 16px; }
+.codeSheet section { display: grid; gap: 8px; }
+.codeHead { display: flex; align-items: center; justify-content: space-between; }
+.codeHead h3 { margin: 0; font: 600 var(--jk-fs-title)/1 var(--st-font); }
+.code { width: 100%; min-height: 160px; padding: 10px 12px; border: 0; border-radius: var(--jk-r-lg); background: var(--jk-bg); color: var(--jk-ink); resize: vertical; outline: 0;
+  font: 400 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; overflow: auto; tab-size: 2; }
+.code:focus { box-shadow: inset 0 0 0 1.5px var(--jk-focus); }
+.codeSite { display: grid; gap: 10px; padding-top: 14px; box-shadow: inset 0 var(--jk-hair) 0 var(--jk-line); }
+.codeSite h3 { margin: 0; font: 600 var(--jk-fs-title)/1 var(--st-font); color: var(--jk-ink); }
+
+/* no visible scroll bars (the panels, the lists, the code still scroll) */
+.left::-webkit-scrollbar, .right::-webkit-scrollbar, .code::-webkit-scrollbar { display: none; }
+.code { scrollbar-width: none; }

@@ -16,11 +16,17 @@
    connector brings it up to date in the visitor's browser. A page with blocks carries `data-jeere-note` on its root:
    the connector's own work on a MODEL site (her texts and photos of the model, its sections, its plain photo frames)
    skips what is inside such an element, so it never touches a Studio page; its product, cart and network work does
-   not look at it. */
+   not look at it.
+
+   Version 4 (doc.ts): the effects (fx.ts: pure CSS, and one tiny inline script when a page has an appear or a
+   scroll effect), the text styles (.ts-<id> before the nodes' rules), the colour tokens (:root --c-<id>), the
+   site's extra CSS (made safe again here) and the three known tracking snippets (Google Analytics 4, Meta Pixel,
+   TikTok Pixel), written from an ID checked by its pattern: never any other script. */
 
 import {
-  blockOf, BREAKPOINTS, EMBED_LABEL, homePage, isContainer, MAX_PAGES, pageLink, pageOf, productTemplate, resolveStyle, type Breakpoint, type SiteDoc, type SitePage, type Style, type StudioNode,
+  blockOf, BREAKPOINTS, EMBED_LABEL, homePage, isContainer, MAX_PAGES, pageLink, pageOf, productTemplate, resolveStyle, subtree, type Breakpoint, type SiteDoc, type SitePage, type Style, type StudioNode, type TextStyle,
 } from './doc';
+import { FX_JS, fxAttrs, fxCss, needsFxScript, type FxMode, type FxNode } from './fx';
 import { embedSrc, youtubeThumb } from './embed';
 import {
   blockProducts, BOOKING_SRC, cartUrl, CONNECT_SRC, currencyOf, fillPromo, formatPrice, isCatalog, productsOf, promoFor, scriptsFor, socialLinks, SOCIAL_CSS, storeAddress,
@@ -41,7 +47,14 @@ export function fontFamily(id: string | undefined): string | undefined {
 export const cls = (id: string): string => `n${id}`;
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const HEX = /^#[0-9a-fA-F]{3,8}$/;
-const color = (v: string | undefined): string | undefined => (v && (HEX.test(v) || /^rgba?\([\d\s.,%]+\)$/.test(v)) ? v : undefined);
+/** a colour field: #hex, rgb(a), or a token of « Ressources › Couleurs » ('token:<id>' → var(--c-<id>)) */
+const color = (v: string | undefined): string | undefined => {
+  if (!v) return undefined;
+  const t = /^token:([a-z0-9]{6})$/.exec(v);
+  if (t) return `var(--c-${t[1]})`;
+  return HEX.test(v) || /^rgba?\([\d\s.,%]+\)$/.test(v) ? v : undefined;
+};
+export { color as cssColor };
 /** A link or a picture's address: the web, a mail, a phone, a place on the page, a path. Never a script. */
 export function safeUrl(v: string | undefined, kind: 'link' | 'image' = 'link'): string | undefined {
   const s = (v ?? '').trim(); if (!s) return undefined;
@@ -150,12 +163,47 @@ const rule = (sel: string, d: Record<string, string>): string => {
   return body ? `${sel}{${body}}` : '';
 };
 
-/** Every visible node of a page, parents first, with its parent. */
-function walk(doc: SiteDoc, id: string, parent: StudioNode | undefined, out: { n: StudioNode; p: StudioNode | undefined }[]): void {
+/** Every visible node of a page, parents first, with its parent and its place among its visible siblings. */
+function walk(doc: SiteDoc, id: string, parent: StudioNode | undefined, out: FxNode[], index = 0): void {
   const n = doc.nodes[id];
   if (!n || n.hidden) return;
-  out.push({ n, p: parent });
-  (n.children ?? []).forEach((c) => walk(doc, c, n, out));
+  out.push({ n, p: parent, index });
+  let i = 0;
+  (n.children ?? []).forEach((c) => { if (doc.nodes[c] && !doc.nodes[c]!.hidden) walk(doc, c, n, out, i++); });
+}
+/** the text styles' classes: .ts-<id>, then what changes on a tablet, on a phone (before the nodes' own rules) */
+function textStyleCss(list: TextStyle[], used: Set<string>): Record<Breakpoint, string[]> {
+  const at: Record<Breakpoint, string[]> = { base: [], tablet: [], phone: [] };
+  for (const t of list) {
+    if (!used.has(t.id) || !/^[a-z0-9]{6}$/.test(t.id)) continue;
+    const d: Record<string, string> = {};
+    const f = fontFamily(t.font); if (f) d['font-family'] = f;
+    if (t.weight) d['font-weight'] = String(t.weight);
+    if (t.size) d['font-size'] = px(t.size)!;
+    if (t.line !== undefined) d['line-height'] = String(t.line);
+    if (t.letter !== undefined) d['letter-spacing'] = px(t.letter)!;
+    const c = color(t.color); if (c) d.color = c;
+    at.base.push(rule(`.ts-${t.id}`, d));
+    for (const b of ['tablet', 'phone'] as const) {
+      const z = t[b]; if (!z) continue;
+      const e: Record<string, string> = {};
+      if (z.size) e['font-size'] = px(z.size)!;
+      if (z.line !== undefined) e['line-height'] = String(z.line);
+      if (z.letter !== undefined) e['letter-spacing'] = px(z.letter)!;
+      const r = rule(`.ts-${t.id}`, e); if (r) at[b].push(r);
+    }
+  }
+  return at;
+}
+/** the site's extra CSS, made safe again (doc.ts › Code); its https @import first (CSS wants them before any rule) */
+export function customCss(doc: SiteDoc): { imports: string; rules: string } {
+  const raw = doc.code?.css; if (!raw) return { imports: '', rules: '' };
+  const safe = String(raw).slice(0, 20000).replace(/<\/?\s*style/gi, '').replace(/<!--|-->/g, '').replace(/</g, '')
+    .replace(/@import\s+(?!(?:url\(\s*)?['"]?\s*https:\/\/)[^;]*;?/gi, '').replace(/expression\s*\(/gi, '(')
+    .replace(/(java|vb)script\s*:/gi, '').replace(/(-moz-binding|behavior)\s*:[^;}]*;?/gi, '');
+  const imports: string[] = [];
+  const rules = safe.replace(/@import\s+[^;]*;?/gi, (m) => { imports.push(m.trim().replace(/;?$/, ';')); return ''; });
+  return { imports: imports.join(''), rules: rules.trim() };
 }
 
 export const BASE_CSS = '*,*::before,*::after{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-behavior:smooth}body{margin:0;-webkit-font-smoothing:antialiased}'
@@ -165,11 +213,19 @@ export const BASE_CSS = '*,*::before,*::after{box-sizing:border-box}html{-webkit
 /** her product's other photos (the same look as the connector's own row, which takes its place once it runs) */
 export const GALLERY_CSS = '.jeere-thumb{flex:none;display:block;width:64px;height:64px;border-radius:10px;overflow:hidden;opacity:.6}.jeere-thumb:first-child{opacity:1;outline:1.5px solid currentColor;outline-offset:2px}.jeere-thumb img{width:100%;height:100%;object-fit:cover}';
 
-export function css(doc: SiteDoc, pageId?: string): string {
-  const page = doc.pages.find((p) => p.id === pageId) ?? doc.pages[0]!;
-  const list: { n: StudioNode; p: StudioNode | undefined }[] = [];
-  walk(doc, page.root, undefined, list);
-  const at: Record<Breakpoint, string[]> = { base: [], tablet: [], phone: [] };
+export interface CssOpts {
+  /** the effects: 'publish' (a page), 'play' (the canvas, « Lire les effets »), 'final' (the canvas) */
+  fx?: FxMode;
+  /** only these nodes (the « Code » panel) */
+  only?: Set<string>;
+}
+export function css(doc: SiteDoc, pageId?: string, o: CssOpts = {}): string {
+  const page = pageOf(doc, pageId);
+  const all: FxNode[] = [];
+  walk(doc, page.root, undefined, all);
+  const list = o.only ? all.filter((x) => o.only!.has(x.n.id)) : all;
+  const tsUsed = new Set(list.map((x) => x.n.textStyle).filter((x): x is string => !!x));
+  const at = textStyleCss(doc.textStyles ?? [], tsUsed);
   for (const { n, p } of list) {
     let prev: Record<string, string> = {};
     for (const bp of BREAKPOINTS) {
@@ -183,14 +239,25 @@ export function css(doc: SiteDoc, pageId?: string): string {
       prev = d;
     }
   }
-  let out = BASE_CSS + (list.some(({ n }) => n.block?.kind === 'social') ? SOCIAL_CSS : '') + (list.some(({ n }) => n.role === 'gallery') ? GALLERY_CSS : '') + at.base.join('');
+  const tokens = (doc.colors ?? []).filter((c) => /^[a-z0-9]{6}$/.test(c.id) && HEX.test(c.value)).map((c) => `--c-${c.id}:${c.value}`);
+  const extra = o.only ? { imports: '', rules: '' } : customCss(doc);
+  let out = extra.imports + (o.only ? '' : BASE_CSS) + (tokens.length && !o.only ? `:root{${tokens.join(';')}}` : '')
+    + (list.some(({ n }) => n.block?.kind === 'social') && !o.only ? SOCIAL_CSS : '') + (list.some(({ n }) => n.role === 'gallery') && !o.only ? GALLERY_CSS : '') + at.base.join('');
   for (const bp of BREAKPOINTS) if (bp.id !== 'base' && at[bp.id].length) out += `@media ${bp.query}{${at[bp.id].join('')}}`;
+  out += fxCss(list, o.fx ?? 'publish', color);
+  out += extra.rules;
   return out;
 }
 
 /* ------------------------------------------------------------------ the markup */
 interface Ctx {
   editor: boolean;
+  fx: FxMode;
+  /** the nodes that show their « Survol » look (a component's « Survol » variant in the canvas) */
+  hold: Set<string>;
+  /** a node's place among its visible siblings (a staggered appear) */
+  index: number;
+  parent?: StudioNode;
   data: StoreData | null;
   /** the product of the card being drawn (a Jehre block) */
   product?: FicheProduct;
@@ -283,7 +350,13 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   }
 
   const anchor = n.anchor && /^[a-z0-9-]{1,60}$/.test(n.anchor) ? ` id="${n.anchor}"` : '';
-  const attrs = (extra = '') => `class="${cls(n.id)}"${anchor}${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${extra}`;
+  const ts = n.textStyle && /^[a-z0-9]{6}$/.test(n.textStyle) && doc.textStyles?.some((t) => t.id === n.textStyle) ? ` ts-${n.textStyle}` : '';
+  const hold = n.instance?.variant === 'hover' || ctx.hold.has(n.id) ? ' fx-hold' : '';
+  const fxa = fxAttrs(n, ctx.parent, ctx.index, ctx.fx);
+  const attrs = (extra = '') => `class="${cls(n.id)}${ts}${hold}"${anchor}${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${fxa}${extra}`;
+  const inner = (c: string, i: number, x: Ctx = ctx) => nodeHtml(doc, c, { ...x, parent: n, index: i });
+  let vi = 0;
+  const kidsOf = (ids: string[], x: Ctx = ctx) => ids.map((c) => (doc.nodes[c] && !doc.nodes[c]!.hidden ? inner(c, vi++, x) : '')).join('');
   let href = linkHref(doc, n.href);
   // a card's photo and name lead to her product's page (the connector keeps them on the product it shows)
   const p0 = ctx.product;
@@ -340,9 +413,10 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
     const list = blockProducts(n.block, f);
     kids = (n.children ?? []).map((c) => {
       const child = doc.nodes[c];
-      if (child?.role !== 'card') return nodeHtml(doc, c, ctx);
-      if (!list.length) return editor ? nodeHtml(doc, c, { ...ctx, product: undefined, sample: true }) : '';
-      return list.map((prod) => nodeHtml(doc, c, { ...ctx, product: prod, sample: false })).join('');
+      if (!child || child.hidden) return '';
+      if (child?.role !== 'card') return inner(c, vi++);
+      if (!list.length) return editor ? inner(c, vi++, { ...ctx, product: undefined, sample: true }) : '';
+      return list.map((prod) => inner(c, vi++, { ...ctx, product: prod, sample: false })).join('');
     }).join('');
   } else if (n.block?.kind === 'social') {
     kids = socialLinks(f).map((s) => `<a class="jeere-social" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${s.svg}</svg></a>`).join('');
@@ -351,7 +425,12 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
     // her product's photos, small (the connector puts its own, clickable, in their place); none under two
     const imgs = p ? (p.images.length > 1 ? p.images : []) : editor ? ['', '', ''] : [];
     kids = imgs.map((src) => (src ? `<span class="jeere-thumb"><img src="${esc(src)}" alt="" loading="lazy"></span>` : '<span class="jeere-thumb" style="background:#EBEBEB"></span>')).join('');
-  } else kids = (n.children ?? []).map((c) => nodeHtml(doc, c, ctx)).join('');
+  } else if (resolveStyle(n, 'base').loop?.kind === 'ticker' && ctx.fx !== 'final' && n.children?.length) {
+    // « Boucle › Défilant »: its children twice in a track that slides (the second set is not read out, not selected)
+    const set = kidsOf(n.children);
+    const copy = set.replace(/ data-sid="[^"]*"/g, '').replace(/ data-type="[^"]*"/g, '').replace(/ id="[^"]*"/g, '');
+    kids = `<div class="fx-track"><div class="fx-set">${set}</div><div class="fx-set" aria-hidden="true">${copy}</div></div>`;
+  } else kids = kidsOf(n.children ?? []);
 
   const isButton = (n.role === 'add' || n.role === 'dec' || n.role === 'inc') && !!p;
   let tag = n.type === 'page' ? 'div' : href && !editor ? 'a' : /^(div|header|section|footer|nav|main)$/.test(n.tag ?? '') ? n.tag! : 'div';
@@ -376,6 +455,10 @@ export interface Rendered { html: string; css: string; fonts: string }
 export interface RenderOpts {
   /** every element carries data-sid (the canvas finds it by it), embeds are pictures, links are not followed */
   editor?: boolean;
+  /** the effects (an editor's default: 'final'; a page: 'publish') */
+  fx?: FxMode;
+  /** nodes shown in their « Survol » look */
+  hold?: string[];
   pageId?: string;
   /** her store (the Jehre blocks): what shows before the connector runs, and in the canvas */
   data?: StoreData | null;
@@ -392,8 +475,70 @@ export function pageProductOf(page: SitePage, data: StoreData | null, want?: str
 export function render(doc: SiteDoc, opts: RenderOpts = {}): Rendered {
   const page = pageOf(doc, opts.pageId);
   const data = opts.data ?? null;
-  const ctx: Ctx = { editor: !!opts.editor, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data) };
-  return { html: nodeHtml(doc, page.root, ctx), css: css(doc, page.id), fonts: fontsLink(doc) };
+  const fx = opts.fx ?? (opts.editor ? 'final' : 'publish');
+  const ctx: Ctx = { editor: !!opts.editor, fx, hold: new Set(opts.hold ?? []), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data) };
+  return { html: nodeHtml(doc, page.root, ctx), css: css(doc, page.id, { fx }), fonts: fontsLink(doc) };
+}
+
+/** does the page need the effects' script? */
+export function hasFxScript(doc: SiteDoc, pageId?: string): boolean {
+  const list: FxNode[] = [];
+  walk(doc, pageOf(doc, pageId).root, undefined, list);
+  return needsFxScript(list);
+}
+export { FX_JS };
+
+/** the three known snippets, from their checked IDs (doc.ts › Code); never anything else */
+export function trackingScripts(doc: SiteDoc): string {
+  const c = doc.code ?? {};
+  let out = '';
+  if (c.ga4 && /^G-[A-Z0-9]{4,12}$/.test(c.ga4)) {
+    out += `<script async src="https://www.googletagmanager.com/gtag/js?id=${c.ga4}"></script>`
+      + `<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${c.ga4}');</script>`;
+  }
+  if (c.metaPixel && /^\d{8,20}$/.test(c.metaPixel)) {
+    out += '<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version=\'2.0\';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,\'script\',\'https://connect.facebook.net/en_US/fbevents.js\');'
+      + `fbq('init','${c.metaPixel}');fbq('track','PageView');</script>`;
+  }
+  if (c.tiktokPixel && /^[A-Z0-9]{12,30}$/.test(c.tiktokPixel)) {
+    out += '<script>!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"];ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.load=function(e){var s=d.createElement("script");s.type="text/javascript";s.async=!0;s.src="https://analytics.tiktok.com/i18n/pixel/events.js?sdkid="+e+"&lib="+t;var x=d.getElementsByTagName("script")[0];x.parentNode.insertBefore(s,x)};'
+      + `ttq.load('${c.tiktokPixel}');ttq.page()}(window,document,'ttq');</script>`;
+  }
+  return out;
+}
+
+/** « Code »: the HTML and the CSS a node gives (read only, as published), laid out to be read. */
+export function nodeCode(doc: SiteDoc, id: string, o: { pageId?: string; data?: StoreData | null } = {}): { html: string; css: string } {
+  const page = pageOf(doc, o.pageId);
+  const data = o.data ?? null;
+  const n = doc.nodes[id];
+  if (!n) return { html: '', css: '' };
+  const ctx: Ctx = { editor: false, fx: 'publish', hold: new Set(), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data), productUrl: productUrlFor(doc, data) };
+  const html = nodeHtml(doc, id, ctx);
+  const sheet = css(doc, page.id, { only: new Set(subtree(doc, id)) });
+  return { html: prettyHtml(html), css: prettyCss(sheet) };
+}
+export function prettyCss(s: string): string {
+  let out = '', depth = 0, buf = '';
+  const pad = () => '  '.repeat(depth);
+  for (const ch of s) {
+    if (ch === '{') { out += pad() + buf.trim() + ' {\n'; buf = ''; depth++; }
+    else if (ch === ';') { out += pad() + buf.trim().replace(/:/, ': ') + ';\n'; buf = ''; }
+    else if (ch === '}') { if (buf.trim()) out += pad() + buf.trim().replace(/:/, ': ') + ';\n'; buf = ''; depth = Math.max(0, depth - 1); out += pad() + '}\n'; }
+    else buf += ch;
+  }
+  return out.trim();
+}
+export function prettyHtml(s: string): string {
+  const VOID = /^<(img|br|meta|link|input)\b/i;
+  let depth = 0;
+  return s.replace(/>\s*</g, '>\n<').split('\n').map((line) => {
+    const close = /^<\//.test(line);
+    if (close) depth = Math.max(0, depth - 1);
+    const out = '  '.repeat(depth) + line;
+    if (!close && /^<[a-z]/i.test(line) && !VOID.test(line) && !/<\/[a-z0-9]+>$/i.test(line)) depth++;
+    return out;
+  }).join('\n');
 }
 
 /** The scripts of a published page that has Jehre blocks: the store's connector (and the booking one), with her
@@ -424,6 +569,8 @@ export interface PageOpts {
   /** the page's own path (a product's page: /produits/<id>/); else the page's */
   path?: string;
   noindex?: boolean;
+  /** the tracking snippets (Google, Meta, TikTok): published pages only, never the preview */
+  tracking?: boolean;
 }
 /** The <head> a page carries: its title, description, canonical address, social cards (og:*, twitter:*), the site's
  *  icon and colour, and what search engines read (JSON-LD: her store, and her product on a product's page). */
@@ -494,10 +641,12 @@ export function renderPage(doc: SiteDoc, o: PageOpts): string {
   const scripts = jehreScripts(doc, data?.slug, page.id);
   // « Aperçu »: the store read by the editor comes with the page, as her address's server does it
   const store = withStore && data?.fiche && scripts ? `<script>window.__JEHRE_STORE__=${json({ slug: data.slug, fiche: studioFiche(data.fiche) })};</script>` : '';
+  const fx = hasFxScript(doc, page.id) ? `<script>${FX_JS}</script>` : '';
+  const track = o.tracking === false ? '' : trackingScripts(doc);
   return `<!doctype html><html lang="${h.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + h.head
     + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    + `<link rel="stylesheet" href="${esc(r.fonts)}"><style>${r.css}</style>${store}${scripts}</head><body>${r.html}</body></html>`;
+    + `<link rel="stylesheet" href="${esc(r.fonts)}"><style>${r.css}</style>${fx}${store}${scripts}${track}</head><body>${r.html}</body></html>`;
 }
 
 /** « Publier »: every page at once, { path: html } (what studio_publish takes, at most 40). Her product template is
@@ -522,7 +671,8 @@ export function renderSite(doc: SiteDoc, o: { title: string; data?: StoreData | 
 }
 
 /** « Aperçu »: the page of an address of the site (a link followed in the preview); null: none. */
-export function pageAt(doc: SiteDoc, address: string, o: { title: string; data?: StoreData | null; withStore?: boolean }): string | null {
+export function pageAt(doc: SiteDoc, address: string, o0: { title: string; data?: StoreData | null; withStore?: boolean }): string | null {
+  const o = { ...o0, tracking: false };
   let u: URL;
   try { u = new URL(address, 'https://site.invalid'); } catch { return null; }
   const path = u.pathname.endsWith('/') ? u.pathname : u.pathname + '/';

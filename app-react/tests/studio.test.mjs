@@ -189,7 +189,7 @@ await test('list: her sites (store, online or draft, last change); « Nouveau si
   await page.goto(`${BASE}/studio/`);
   await page.getByRole('heading', { name: 'Sites' }).waitFor();
   const rows = page.getByRole('navigation', { name: 'Sites' }).getByRole('link');
-  assert.equal(await rows.count(), 2);
+  await until(async () => (await rows.count()) === 2, 'her two sites listed');   // the list may come just after the title (a cold server)
   assert.match(await rows.nth(0).innerText(), /Awa Beauté[\s\S]*awa-beaute\.store\.jehre\.com[\s\S]*En ligne[\s\S]*Modifié/);
   assert.match(await rows.nth(1).innerText(), /Maison Ébène[\s\S]*Brouillon/);
   assert.equal(await rows.nth(0).getAttribute('href'), `/studio/${SITE}/`);
@@ -209,7 +209,7 @@ await test('list: her sites (store, online or draft, last change); « Nouveau si
   await sheet.getByRole('button', { name: 'Créer le site' }).click();
   await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
   const c = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body;
-  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 3);
+  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 4);
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'header'), 'the start has a header');
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'h1' && n.text === 'Fanta Wax'));
   await frame(page, 'base').getByRole('heading', { name: 'Fanta Wax', level: 1 }).waitFor();
@@ -913,7 +913,7 @@ await test('« Pages »: add, rename, a checked address, a section on every page
   // saved: the pages, their addresses, the shared header, the link by the page's id
   await page.waitForTimeout(1200);
   const doc = saves(w).at(-1).body.p_doc;
-  assert.equal(doc.version, 3);
+  assert.equal(doc.version, 4);
   assert.deepEqual(doc.pages.map((p) => p.path), ['/', '/notre-histoire/', '/reservation/', '/produits/']);
   const header = Object.values(doc.nodes).find((n) => n.tag === 'header');
   assert.deepEqual(doc.shared, { top: [header.id], bottom: [] });
@@ -1007,6 +1007,317 @@ await test('her products\' page: one design, her real product in the canvas (pho
   await until(async () => (await pv().locator('[data-jeere-page] [data-jeere-count]').innerText()) === '1', 'one in the cart');
   await pop.waitForTimeout(400);
   await pop.screenshot({ path: `${C3}c3-05-apercu-navigation.png` });
+  await pop.close();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* ------------------------------------------------------------------ chantier 4: effects, components, styles, code */
+const C4 = process.env.SHOTS_C4 ?? SHOTS;
+mkdirSync(C4, { recursive: true });
+const left4 = (page) => page.locator('aside[aria-label="Pages et calques"]');
+/** a click in the desktop frame: the first picks the section, the second what is inside */
+const pick4 = async (page, loc, times = 1) => { for (let i = 0; i < times; i++) { await loc.click(); await page.waitForTimeout(120); } };
+const opt4 = async (page, button, option) => { await page.getByRole('button', { name: button }).click(); await page.getByRole('option', { name: option, exact: true }).click(); };
+const num4 = async (page, label, v) => { const i = style(page).getByLabel(label, { exact: true }); await i.fill(String(v)); await i.press('Enter'); };
+
+await test('floating panels: the canvas runs under them, edge to edge; « Tout voir » keeps the frames between them; the canvas pans in the gaps', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const box = (sel) => page.locator(sel).evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, radius: getComputedStyle(el).borderTopLeftRadius }; });
+  const L = await box('aside[aria-label="Pages et calques"]'), R = await box('aside[aria-label="Style"]'), C = await box('[data-tool]');
+  assert.equal(L.x, 10); assert.equal(L.radius, '14px'); assert.equal(R.right, 1430); assert.equal(R.radius, '14px');
+  assert.equal(C.x, 0); assert.equal(C.y, 0); assert.equal(C.w, 1440, 'the canvas under the panels and the bar');
+  const B = await box('header');
+  assert.equal(B.y, 10); assert.equal(B.x, 10); assert.equal(B.radius, '14px', 'the top bar floats too');
+  assert.equal(await page.locator('aside[aria-label="Style"]').evaluate((el) => getComputedStyle(el).scrollbarWidth), 'none', 'no visible scroll bar');
+  await until(async () => (await box('iframe[data-bp="base"]')).x >= L.right, 'the desktop frame right of the left panel');
+  assert.ok((await box('iframe[data-bp="phone"]')).right <= R.x, 'the phone frame left of the right panel');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C4}c4-00-panneaux-flottants.png` });
+  // the wheel in a gap (between the frames, at the bottom) pans the canvas
+  const before = (await box('iframe[data-bp="base"]')).y;
+  await page.mouse.move(720, 700); await page.mouse.wheel(0, 200);
+  await until(async () => (await box('iframe[data-bp="base"]')).y < before - 50, 'the canvas panned');
+  // 1024 px: nothing cut in the panels (labels, values), the effects open
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await frame(page, 'base').locator('h1').click();
+  await page.locator('aside[aria-label="Style"]').getByText('Bannière').waitFor();
+  await page.locator('aside[aria-label="Style"]').getByRole('button', { name: 'Effets', exact: true }).click();
+  await page.locator('aside[aria-label="Style"]').getByRole('switch', { name: 'Survol' }).click();
+  await page.waitForTimeout(300);
+  const cut = await page.locator('aside[aria-label="Style"] label, aside[aria-label="Pages et calques"] [role="tab"], header button').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
+  assert.deepEqual(cut, [], 'nothing cut off at 1024 px');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('effects: appear, hover, press, loop, scroll in « Effets »; the canvas shows the final state until « Lire les effets »; published as CSS and one tiny script, never hiding content', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  await pick4(page, base.locator('h1'));                                   // the hero
+  await style(page).getByText('Bannière').waitFor();
+  await style(page).getByRole('button', { name: 'Effets', exact: true }).click();
+  await opt4(page, 'Apparition : Aucune', 'Vers le haut');
+  await num4(page, 'Durée de l’apparition', 700);
+  await num4(page, 'Décaler les enfants', 120);
+  await style(page).getByRole('switch', { name: 'Survol' }).click();
+  await num4(page, 'Échelle au survol', 105);
+  await num4(page, 'Ombre au survol', 30);
+  await style(page).getByRole('switch', { name: 'Appui' }).click();
+  await num4(page, 'Vitesse de parallaxe', 20);
+  await opt4(page, 'Effet lié au défilement : Aucun', 'Fondu');
+  // the phone: no appear (a dot: changed for this size)
+  await style(page).getByRole('button', { name: 'Téléphone' }).click();
+  await opt4(page, 'Apparition : Vers le haut', 'Aucune');
+  assert.ok(await style(page).locator('label[title="Apparition : changé pour cette taille"]').count() >= 1, 'a dot on the phone');
+  await style(page).getByRole('button', { name: 'Ordinateur' }).click();
+  // the final state: nothing hidden, nothing marked
+  assert.equal(await base.locator('[data-fx]').count(), 0);
+  assert.equal(await base.locator('html').evaluate((h) => h.classList.contains('fx-on')), false);
+  await style(page).getByRole('button', { name: 'Effets', exact: true }).evaluate((b) => b.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${C4}c4-01-effets.png` });
+  // « Lire les effets »: the frames play them; a hover shows its look
+  await page.getByRole('button', { name: 'Lire les effets' }).click();
+  await until(async () => base.locator('html').evaluate((h) => h.classList.contains('fx-on')), 'fx-on in the frame');
+  await until(async () => (await base.locator('[data-fx~="a"].fx-in').count()) >= 2, 'the children came in');
+  const hero = base.locator('section').first();
+  await page.keyboard.press('Control+0');                                   // 100 %: the hover is seen
+  await page.waitForTimeout(900);
+  await hero.hover();
+  await until(async () => /matrix\(1\.05, 0, 0, 1\.05/.test(await hero.evaluate((el) => getComputedStyle(el).transform)), 'the hover look', 3000);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C4}c4-02-survol.png` });
+  await page.mouse.move(5, 5);
+  await page.keyboard.press('Shift+1');
+  await page.getByRole('button', { name: 'Lire les effets' }).click();
+  await until(async () => !(await base.locator('html').evaluate((h) => h.classList.contains('fx-on'))), 'back to the final state');
+  // a loop on the title (the same at every size)
+  await pick4(page, base.locator('h1'));
+  await style(page).getByText('Titre', { exact: true }).waitFor();
+  await style(page).getByRole('button', { name: 'Effets', exact: true }).click();
+  await opt4(page, 'Boucle : Aucune', 'Flotter');
+  await page.waitForTimeout(1200);
+  const doc = saves(w).at(-1).body.p_doc;
+  assert.equal(doc.version, 4);
+  const heroN = Object.values(doc.nodes).find((n) => n.name === 'Bannière'), title = Object.values(doc.nodes).find((n) => n.tag === 'h1');
+  assert.deepEqual(heroN.style.base.appear, { kind: 'up', dur: 700 });
+  assert.equal(heroN.style.base.stagger, 120);
+  assert.deepEqual(heroN.style.base.hover, { scale: 105, shadow: 30 });
+  assert.deepEqual(heroN.style.base.press, { scale: 97 });
+  assert.deepEqual(heroN.style.base.scroll, { parallax: 20, kind: 'fade' });
+  assert.equal(heroN.style.phone.appear.kind, 'none');
+  assert.deepEqual(title.style.base.loop, { kind: 'float' });
+  // published: pure CSS and the tiny script
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Publier' }).getByRole('button', { name: 'Publier maintenant' }).click();
+  await page.getByText('Site publié.').waitFor();
+  const html = w.calls.find((c) => c.path === '/rest/v1/rpc/studio_publish').body.p_pages['/'];
+  assert.match(html, /<script>\(function\(\)\{var w=window/);
+  assert.match(html, /@media \(prefers-reduced-motion: no-preference\)/);
+  assert.match(html, /animation:fx-float/);
+  assert.doesNotMatch(html, /data-sid/);
+  // the page itself, in a real browser: no JS, reduced motion, and the normal case (an element below the fold)
+  const show = async (opts, h = 300) => {
+    const c = await browser.newContext({ viewport: { width: 1200, height: h }, ...opts });
+    await c.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+    const p = await c.newPage(); await p.setContent(html, { waitUntil: 'load' });
+    return { c, p };
+  };
+  const op = (p, sel) => p.locator(sel).evaluate((el) => getComputedStyle(el).opacity);
+  let v = await show({ javaScriptEnabled: false });
+  assert.equal(await v.p.locator('html').evaluate((h) => h.className), '');
+  assert.equal(await op(v.p, 'h1'), '1', 'no JS: shown'); await v.c.close();
+  v = await show({ reducedMotion: 'reduce' });
+  assert.equal(await op(v.p, 'h1'), '1', 'reduced motion: shown at once');
+  assert.equal(await v.p.locator('h1').evaluate((el) => getComputedStyle(el).animationName), 'none', 'reduced motion: no loop'); await v.c.close();
+  v = await show({ reducedMotion: 'no-preference' }, 900);
+  await until(async () => (await op(v.p, 'h1')) === '1' && (await v.p.locator('h1').evaluate((el) => el.classList.contains('fx-done'))), 'the title came in', 4000);
+  assert.equal(await v.p.locator('h1').evaluate((el) => getComputedStyle(el).animationName), 'fx-float');
+  await v.c.close();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('components: « Créer un composant » (Ctrl Alt K), instances from « Ressources », an override, the primary edited (every instance follows), « Détacher »', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  await pick4(page, base.getByRole('heading', { name: 'À propos' }));       // the section
+  await style(page).getByText('Section', { exact: true }).waitFor();
+  await page.keyboard.press('Control+Alt+k');
+  const res = left4(page).getByRole('region', { name: 'Composants' });
+  await res.getByText('1 instance').waitFor();
+  await style(page).getByText('Instance', { exact: true }).waitFor();
+  assert.equal(await style(page).getByRole('region', { name: 'Mise en page' }).count(), 0, 'its style comes from the component');
+  // a second instance
+  await res.getByRole('button', { name: 'Insérer Section' }).click();
+  await res.getByText('2 instances').waitFor();
+  await until(async () => (await base.getByRole('heading', { name: 'À propos' }).count()) === 2, 'two instances on the page');
+  // its own text (an override)
+  const second = base.getByRole('heading', { name: 'À propos' }).nth(1);
+  await pick4(page, second, 2);
+  await style(page).getByText('Partie du composant. Texte, image, lien et visibilité : propres à cette instance.').waitFor();
+  const t = style(page).getByLabel('Texte de cette instance');
+  await t.fill('Nos soins'); await t.press('Tab');
+  await base.getByRole('heading', { name: 'Nos soins' }).waitFor();
+  // the primary: its title bigger; every instance follows, the override stays
+  await style(page).getByRole('button', { name: 'Modifier', exact: true }).click();
+  const bar = page.getByRole('region', { name: 'Composant en cours' });
+  await bar.getByText('Section').waitFor();
+  await until(async () => (await base.locator('h2').count()) === 1, 'the primary alone in the canvas');
+  await pick4(page, base.locator('h2'));
+  await style(page).getByLabel('Taille du texte', { exact: true }).waitFor();
+  await num4(page, 'Taille du texte', 44);
+  await bar.getByRole('button', { name: 'Survol' }).click();
+  await style(page).getByRole('button', { name: 'Effets', exact: true }).click();
+  await style(page).getByRole('switch', { name: 'Survol' }).click();
+  await until(async () => /matrix\(1\.03/.test(await base.locator('section').first().evaluate((el) => getComputedStyle(el).transform)), 'the « Survol » variant shown');
+  await bar.getByRole('button', { name: 'Terminer' }).click();
+  await until(async () => (await base.locator('h2').count()) === 2, 'back to the page');
+  for (const i of [0, 1]) assert.equal(await base.locator('h2').nth(i).evaluate((h) => getComputedStyle(h).fontSize), '44px');
+  assert.equal(await base.locator('h2').nth(0).innerText(), 'À propos');
+  assert.equal(await base.locator('h2').nth(1).innerText(), 'Nos soins');
+  // the instance selected, « Ressources » open
+  await pick4(page, base.locator('h2').nth(1));
+  await style(page).getByRole('region', { name: 'Composant' }).waitFor();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C4}c4-03-composants.png` });
+  await page.waitForTimeout(1200);
+  let doc = saves(w).at(-1).body.p_doc;
+  const comp = Object.values(doc.components)[0];
+  assert.equal(comp.name, 'Section');
+  const insts = Object.values(doc.nodes).filter((n) => n.instance?.of === comp.id);
+  assert.equal(insts.length, 2);
+  assert.ok(Object.values(doc.nodes).some((n) => n.over?.text === 'Nos soins'));
+  // « Détacher »
+  await style(page).getByRole('button', { name: 'Détacher', exact: true }).click();
+  await res.getByText('1 instance').waitFor();
+  await style(page).getByRole('button', { name: 'Mise en page', exact: true }).waitFor();
+  await page.waitForTimeout(1200);
+  doc = saves(w).at(-1).body.p_doc;
+  assert.equal(Object.values(doc.nodes).filter((n) => n.instance).length, 1);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('text styles and colours: a style made from a text, a colour token used by it and by a text; changed in « Ressources », changed everywhere; « Détacher le style »', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  await left4(page).getByRole('tab', { name: 'Ressources' }).click();
+  // a colour
+  await left4(page).getByRole('button', { name: 'Nouvelle couleur' }).click();
+  let sheet = page.getByRole('dialog', { name: 'Couleur' });
+  const nm = sheet.getByLabel('Nom de la couleur'); await nm.fill('Cacao'); await nm.press('Enter');
+  await sheet.getByRole('button', { name: /^Valeur de la couleur : / }).click();
+  await sheet.getByRole('button', { name: 'Personnaliser' }).click();
+  await sheet.getByLabel('Code couleur').fill('7A4B2A'); await sheet.getByLabel('Code couleur').press('Enter');
+  await left4(page).getByText('#7A4B2A').waitFor();
+  await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
+  // the title: a style made from it, and the colour
+  await pick4(page, base.locator('h1'), 2);
+  await style(page).getByText('Titre', { exact: true }).waitFor();
+  await opt4(page, 'Style de texte : Aucun', 'Nouveau style depuis ce texte');
+  await left4(page).getByText('Titre 1').waitFor();
+  await until(async () => /ts-[a-z0-9]{6}/.test(await base.locator('h1').getAttribute('class')), 'the style\'s class');
+  await style(page).getByRole('button', { name: 'Couleurs du site : Couleur du texte' }).click();
+  await page.getByRole('menuitem', { name: 'Cacao' }).click();
+  await style(page).getByLabel('Couleur du texte : Cacao').waitFor();
+  await until(async () => (await base.locator('h1').evaluate((h) => getComputedStyle(h).color)) === 'rgb(122, 75, 42)', 'the token\'s colour');
+  // the style changed: every size
+  await left4(page).getByRole('button', { name: /Titre 1/ }).click();
+  sheet = page.getByRole('dialog', { name: 'Style de texte' });
+  const sz = sheet.getByLabel('Taille du style : Ordinateur'); await sz.fill('72'); await sz.press('Enter');
+  await until(async () => (await base.locator('h1').evaluate((h) => getComputedStyle(h).fontSize)) === '72px', 'the style\'s new size');
+  assert.equal(await frame(page, 'phone').locator('h1').evaluate((h) => getComputedStyle(h).fontSize), '38px', 'the phone keeps its size');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C4}c4-04-styles-couleurs.png` });
+  await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
+  // the colour changed: everywhere
+  await left4(page).getByRole('button', { name: /Cacao/ }).click();
+  sheet = page.getByRole('dialog', { name: 'Couleur' });
+  await sheet.getByRole('button', { name: /^Valeur de la couleur : / }).click();
+  await sheet.getByRole('button', { name: 'Personnaliser' }).click();
+  await sheet.getByLabel('Code couleur').fill('2A5B7A'); await sheet.getByLabel('Code couleur').press('Enter');
+  await until(async () => (await base.locator('h1').evaluate((h) => getComputedStyle(h).color)) === 'rgb(42, 91, 122)', 'the token changed everywhere');
+  await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
+  await page.waitForTimeout(1200);
+  let doc = saves(w).at(-1).body.p_doc;
+  const tok = doc.colors[0], ts = doc.textStyles[0];
+  assert.deepEqual([tok.name, tok.value], ['Cacao', '#2A5B7A']);
+  const h1 = Object.values(doc.nodes).find((n) => n.tag === 'h1');
+  assert.equal(h1.textStyle, ts.id); assert.equal(h1.style.base.color, `token:${tok.id}`); assert.equal(ts.size, 72);
+  // « Détacher le style »: its values are the text's own
+  await style(page).getByRole('button', { name: 'Détacher le style' }).click();
+  await until(async () => !/ts-/.test(await base.locator('h1').getAttribute('class')), 'no class of the style');
+  assert.equal(await base.locator('h1').evaluate((h) => getComputedStyle(h).fontSize), '72px');
+  await page.waitForTimeout(1200);
+  doc = saves(w).at(-1).body.p_doc;
+  assert.equal(Object.values(doc.nodes).find((n) => n.tag === 'h1').style.base.size, 72);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('code: an element\'s HTML and CSS (read only); « Code personnalisé »: CSS made safe, tracking IDs checked, no JavaScript; the published preview', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  await pick4(page, base.locator('h1'));
+  await style(page).getByText('Bannière').waitFor();
+  await style(page).getByRole('button', { name: 'Code', exact: true }).click();
+  await style(page).getByRole('button', { name: 'Voir le code' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Code' });
+  const html = sheet.getByLabel('HTML généré'), css = sheet.getByLabel('CSS généré');
+  assert.match(await html.inputValue(), /^<section class="n[a-z0-9]{6}">\n  <h1 class="n[a-z0-9]{6}">Awa Beauté<\/h1>/);
+  assert.match(await css.inputValue(), /^\.n[a-z0-9]{6} \{\n  display: flex;/);
+  assert.equal(await html.getAttribute('readonly'), '');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C4}c4-05-code.png` });
+  await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
+  // « Réglages du site › Code personnalisé »
+  await left4(page).getByRole('tab', { name: 'Pages' }).click();
+  await left4(page).getByRole('button', { name: 'Réglages du site' }).click();
+  const site = page.getByRole('dialog', { name: 'Réglages du site' });
+  const box = site.getByLabel('CSS personnalisé');
+  await box.fill('.fx-test{color:red}</style><script>alert(1)</script>@import url("http://evil.test/a.css");');
+  await site.getByLabel('Identifiant Google Analytics 4').click();
+  await site.getByText('Retiré : <script>, </style>, @import.').waitFor();
+  const ga = site.getByLabel('Identifiant Google Analytics 4');
+  await ga.fill('UA-1234'); await ga.press('Enter');
+  await site.getByText('Format attendu : G-XXXXXXXXXX.').waitFor();
+  await ga.fill('g-ab12cd34ef'); await ga.press('Enter');
+  const meta = site.getByLabel('Identifiant Meta Pixel'); await meta.fill('123456789012345'); await meta.press('Enter');
+  await until(async () => (await site.getByLabel('Identifiant Google Analytics 4').inputValue()) === 'G-AB12CD34EF', 'the ID kept');
+  await site.getByRole('button', { name: 'Fermer' }).click(); await site.waitFor({ state: 'detached' });
+  await page.waitForTimeout(1200);
+  const doc = saves(w).at(-1).body.p_doc;
+  assert.equal(doc.code.ga4, 'G-AB12CD34EF'); assert.equal(doc.code.metaPixel, '123456789012345');
+  assert.doesNotMatch(doc.code.css, /<|script|evil/); assert.match(doc.code.css, /\.fx-test\{color:red\}/);
+  // published: the snippets from the IDs, the safe CSS; never in the preview
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Publier' }).getByRole('button', { name: 'Publier maintenant' }).click();
+  await page.getByText('Site publié.').waitFor();
+  const pub = w.calls.find((c) => c.path === '/rest/v1/rpc/studio_publish').body.p_pages['/'];
+  assert.match(pub, /googletagmanager\.com\/gtag\/js\?id=G-AB12CD34EF/);
+  assert.match(pub, /fbq\('init','123456789012345'\)/);
+  assert.doesNotMatch(pub, /alert\(1\)|evil\.test/);
+  await page.getByRole('button', { name: 'Fermer' }).click();
+  // the preview: the page as published (with its effects), without the tracking
+  await pick4(page, base.locator('h1'));
+  await page.keyboard.press('Escape');
+  await style(page).getByText('Bannière').waitFor();
+  await style(page).getByRole('button', { name: 'Effets', exact: true }).click();
+  await opt4(page, 'Apparition : Aucune', 'Fondu');
+  await num4(page, 'Décaler les enfants', 150);
+  await style(page).getByRole('switch', { name: 'Survol' }).click();
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  await pop.waitForLoadState();
+  await pop.setViewportSize({ width: 1440, height: 900 });
+  const pv = pop.frameLocator('iframe[title="Aperçu"]');
+  await pv.locator('h1').waitFor();
+  assert.equal(await pv.locator('html').evaluate((h) => h.classList.contains('fx-on')), true);
+  assert.equal(await pv.locator('script[src*="googletagmanager"]').count(), 0, 'no tracking in the preview');
+  await until(async () => (await pv.locator('h1').evaluate((el) => getComputedStyle(el).opacity)) === '1', 'the title came in');
+  await pop.waitForTimeout(900);
+  await pop.screenshot({ path: `${C4}c4-06-apercu.png` });
   await pop.close();
   assert.deepEqual(errors, []); await ctx.close();
 });
