@@ -6,7 +6,7 @@
 
    SiteDoc
      {
-       version: 5,                     // the format; readDoc() upgrades an older one (1 → 2 → 3 → 4 → 5)
+       version: 6,                     // the format; readDoc() upgrades an older one (1 → 2 → 3 → 4 → 5 → 6)
        name?: string,                  // not used: the site's name lives in studio_sites.name
        pages: SitePage[],              // in the order of « Pages »; exactly one has the path '/' (the home page)
        nodes: { [id]: StudioNode },    // every node of every page, flat, by id
@@ -40,6 +40,8 @@
      Version 5 adds the vectors (type 'vector'), the rich text (`rich`), `aria`, `newTab`, `overlay`, `media`, the
      containers' tags article / button / a, and new style keys (below, « version 5 »): a version 4 document is a
      version 5 one without them (its `fill`, `bgImage`, `border*`, `shadow*`, `radius`, `clip` keep working).
+     Version 6 adds the interactive blocks (`widget` on their root, `part` on their parts: widgets.ts) and two embeds
+     (Calendly, an iframe of a known host): a version 5 document is a version 6 one without them.
      A Jehre block is not kept apart from the page: it is a subtree of ordinary nodes (`block` and `role`).
 
    StudioNode
@@ -82,6 +84,9 @@
                                        // iframe's address (https, known hosts only) or into nothing
        icon?: string,                  // an icon (type 'icon'): a name of components/ui/icons.ts (Iconly)
        block?: JehreBlock,             // the root of a Jehre block (a container): what it shows of her store
+       widget?: Widget,                // the root of an interactive block (version 6, widgets.ts): a form, tabs, an
+                                       // accordion, a carousel, a counter (a text), social links
+       part?: WidgetPart,              // a part of an interactive block (its tabs, panels, slides, questions…)
        role?: JehreRole,               // a part of a Jehre block: which data-jeere-* it carries
        textStyle?: string,             // a text style of « Ressources » (its id): class ts-<id>; her own values win
        instance?: { of, variant? },    // the root of an instance of a component (`of`: its id); variant 'hover':
@@ -195,7 +200,37 @@ export interface Stroke { color?: string; width?: number; align?: 'inside' | 'ce
 export interface Shadow { x?: number; y?: number; blur?: number; spread?: number; color?: string; inset?: boolean; off?: boolean }
 export interface Overlay { trigger: 'click' | 'hover'; target: string; kind?: 'modal' | 'panel' | 'menu'; anim?: 'fade' | 'slide' | 'scale'; dim?: boolean; outside?: boolean }
 export interface MediaAsset { id: string; url: string; kind: 'image' | 'video' | 'file'; name: string; size?: number }
-export type EmbedKind = 'youtube' | 'vimeo' | 'maps' | 'instagram' | 'tiktok' | 'spotify';
+export type EmbedKind = 'youtube' | 'vimeo' | 'maps' | 'instagram' | 'tiktok' | 'spotify' | 'calendly' | 'iframe';
+/* ------------------------------------------------------------------ the interactive blocks (version 6, widgets.ts)
+   Widget { kind, … } sits on the root of the block; its parts carry `part`. Every part is an ordinary node, styled
+   like any other; only what the visitor uses (the fields of a form, the dots of a carousel) is drawn by widgets.ts.
+     'form'       a container (drawn as <form>): its part 'fields' (a stack) holds the fields of `fields`, its part
+                  'submit' (a container) is the <button type="submit">. `name`, `success`, `error`, `mail` (« Recevoir
+                  par e-mail »), `wa` (« Ouvrir WhatsApp », `waText` its first words)
+     'tabs'       a container: part 'tabs' (its labels: texts with part 'tab'), part 'panels' (its panels: containers
+                  with part 'panel'); the i-th label opens the i-th panel. `open`: the one open first
+     'accordion'  a container of items (part 'item': a question, part 'question', then an answer, part 'answer'),
+                  drawn as <details> / <summary>. `open`: the one open first (-1: none), `single`: one open at a time
+     'carousel'   a container: part 'track' (its slides: containers with part 'slide'), part 'prev', 'next' (buttons),
+                  'dots'. `auto`: seconds between slides (0: none), `perView`: slides seen at once on a computer
+     'counter'    a text: it counts from `from` to `to` when it comes into view (`dur` ms, `prefix`, `suffix`)
+     'links'      a container: her networks, `links` [{ kind, url }] (a handle or an address, made safe)  */
+export type WidgetKind = 'form' | 'tabs' | 'accordion' | 'carousel' | 'counter' | 'links';
+export type WidgetPart = 'fields' | 'submit' | 'tabs' | 'tab' | 'panels' | 'panel' | 'item' | 'question' | 'answer' | 'track' | 'slide' | 'prev' | 'next' | 'dots';
+export type FieldKind = 'text' | 'email' | 'tel' | 'textarea' | 'select' | 'checkbox' | 'radio' | 'date' | 'file';
+export interface FormField { id: string; kind: FieldKind; label: string; placeholder?: string; required?: boolean; options?: string[] }
+export type SocialKind = 'instagram' | 'tiktok' | 'whatsapp' | 'facebook' | 'snapchat' | 'youtube' | 'x';
+export interface Widget {
+  kind: WidgetKind;
+  // form
+  name?: string; fields?: FormField[]; success?: string; error?: string; mail?: boolean; wa?: boolean; waText?: string;
+  // tabs, accordion, carousel
+  open?: number; single?: boolean; auto?: number; perView?: number;
+  // counter
+  from?: number; to?: number; dur?: number; prefix?: string; suffix?: string;
+  // links
+  links?: { kind: SocialKind; url: string }[];
+}
 export type JehreKind = 'products' | 'product' | 'cart' | 'booking' | 'appointment' | 'services' | 'hours' | 'promo' | 'reviews' | 'social' | 'whatsapp';
 export type JehreRole = 'card' | 'photo' | 'name' | 'price' | 'desc' | 'add' | 'count' | 'hours' | 'address' | 'promo' | 'gallery' | 'dec' | 'inc';
 export interface JehreBlock {
@@ -292,6 +327,8 @@ export interface StudioNode {
   aria?: string;
   newTab?: boolean;
   overlay?: Overlay;
+  widget?: Widget;
+  part?: WidgetPart;
 }
 /** what an instance may change of its primary */
 export const OVERRIDABLE = ['text', 'src', 'alt', 'href', 'hidden', 'rich'] as const;
@@ -306,9 +343,9 @@ export interface PageMeta { title?: string; description?: string; image?: string
 export interface SitePage { id: string; path: string; title: string; root: string; kind?: 'product'; preview?: string; meta?: PageMeta }
 export interface SiteSettings { favicon?: string; themeColor?: string; lang?: Lang }
 export interface Shared { top: string[]; bottom: string[] }
-export const DOC_VERSION = 5;
+export const DOC_VERSION = 6;
 export interface SiteDoc {
-  version: 5;
+  version: 6;
   pages: SitePage[];
   nodes: Record<string, StudioNode>;
   shared?: Shared;
@@ -324,10 +361,11 @@ export const CONTAINERS: NodeType[] = ['page', 'frame', 'stack', 'grid'];
 export const isContainer = (n: StudioNode | undefined): boolean => !!n && CONTAINERS.includes(n.type);
 export const TYPE_LABEL: Record<NodeType, string> = { page: 'Page', frame: 'Cadre', stack: 'Stack', grid: 'Grille', text: 'Texte', image: 'Image', rect: 'Rectangle', video: 'Vidéo', embed: 'Intégration', icon: 'Icône', vector: 'Forme' };
 export const VECTOR_LABEL: Record<VectorKind, string> = { oval: 'Ovale', polygon: 'Polygone', star: 'Étoile', path: 'Tracé' };
-export const EMBED_LABEL: Record<EmbedKind, string> = { youtube: 'YouTube', vimeo: 'Vimeo', maps: 'Google Maps', instagram: 'Instagram', tiktok: 'TikTok', spotify: 'Spotify' };
+export const EMBED_LABEL: Record<EmbedKind, string> = { youtube: 'YouTube', vimeo: 'Vimeo', maps: 'Google Maps', instagram: 'Instagram', tiktok: 'TikTok', spotify: 'Spotify', calendly: 'Calendly', iframe: 'Intégration' };
+export const WIDGET_LABEL: Record<WidgetKind, string> = { form: 'Formulaire', tabs: 'Onglets', accordion: 'Accordéon', carousel: 'Carrousel', counter: 'Compteur', links: 'Réseaux sociaux' };
 export const JEHRE_LABEL: Record<JehreKind, string> = {
   products: 'Grille de produits', product: 'Produit', cart: 'Panier', booking: 'Réservation', appointment: 'Mon rendez-vous', services: 'Prestations',
-  hours: 'Horaires et adresse', promo: 'Code promo', reviews: 'Avis', social: 'Réseaux sociaux', whatsapp: 'Bouton WhatsApp',
+  hours: 'Horaires et adresse', promo: 'Code promo', reviews: 'Avis', social: 'Réseaux de la boutique', whatsapp: 'Bouton WhatsApp',
 };
 /** The block a node belongs to (itself or its nearest ancestor with `block`). */
 export function blockOf(doc: SiteDoc, id: string): StudioNode | undefined {
@@ -659,7 +697,7 @@ export function makeNode(type: NodeType, taken: Record<string, unknown> = {}, ov
 /* ------------------------------------------------------------------ new documents */
 export function blankDoc(): SiteDoc {
   const page = makeNode('page');
-  return { version: 5, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
+  return { version: 6, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
 }
 
 /** « Départ »: a small, clean beginning: the store's name in a header, a hero, a section, a footer. */
@@ -698,17 +736,17 @@ export function startDoc(storeName: string): SiteDoc {
   return doc;
 }
 
-/** A document read from the base: anything that is not a Studio document becomes an empty page. Versions 1 to 4
- *  are upgraded: their nodes are the same (1 also loses its empty `blocks`); 3 adds `shared` and `site`, 4 the
+/** A document read from the base: anything that is not a Studio document becomes an empty page. Versions 1 to 5
+ *  are upgraded (6 adds the interactive blocks: an older document simply has none): their nodes are the same (1 also loses its empty `blocks`); 3 adds `shared` and `site`, 4 the
  *  components, styles, colours and code (and the effects, in the styles: an older document simply has none), 5 the
  *  vectors, the rich text, the overlays and the media (an older document has none; its old style keys still draw). */
 export function readDoc(v: unknown): SiteDoc {
   const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings; components?: unknown; textStyles?: unknown; colors?: unknown; code?: unknown; media?: unknown } | null;
   if (!d || !Array.isArray(d.pages) || !d.pages.length || !d.nodes || !d.nodes[d.pages[0]!.root]) return blankDoc();
-  if (d.version !== 1 && d.version !== 2 && d.version !== 3 && d.version !== 4 && d.version !== DOC_VERSION) return blankDoc();
+  if (d.version !== 1 && d.version !== 2 && d.version !== 3 && d.version !== 4 && d.version !== 5 && d.version !== DOC_VERSION) return blankDoc();
   let pages = d.pages.filter((p) => p && d.nodes![p.root]);
   if (!pages.some((p) => p.path === '/')) pages = [{ ...pages[0]!, path: '/' }, ...pages.slice(1)];
-  const out: SiteDoc = { version: 5, pages, nodes: d.nodes };
+  const out: SiteDoc = { version: 6, pages, nodes: d.nodes };
   if (d.version! >= 3) {
     if (d.shared && Array.isArray(d.shared.top) && Array.isArray(d.shared.bottom)) out.shared = d.shared;
     if (d.site && typeof d.site === 'object') out.site = d.site;
@@ -723,7 +761,7 @@ export function readDoc(v: unknown): SiteDoc {
     if (Array.isArray(d.colors)) { const l = (d.colors as ColorToken[]).filter((t) => obj(t) && typeof t.id === 'string' && typeof t.name === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.value)); if (l.length) out.colors = l; }
     if (obj(d.code)) out.code = d.code as SiteCode;
   }
-  if (d.version === 5 && Array.isArray(d.media)) {
+  if (d.version! >= 5 && Array.isArray(d.media)) {
     const l = (d.media as MediaAsset[]).filter((m) => m && typeof m === 'object' && typeof m.id === 'string' && typeof m.url === 'string' && /^https:\/\//.test(m.url) && ['image', 'video', 'file'].includes(m.kind) && typeof m.name === 'string');
     if (l.length) out.media = l.slice(0, 500);
   }

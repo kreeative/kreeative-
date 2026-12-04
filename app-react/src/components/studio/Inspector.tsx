@@ -5,7 +5,7 @@ import { Icon } from '@/components/ui/Icon';
 import { fontById } from '@/lib/fonts';
 import {
   anchorsOf, blockOf, BREAKPOINTS, EMBED_LABEL, isContainer, isInside, isOverride, isShared, JEHRE_LABEL, pageLink, pageOf, pageRoot, parentOf, resetStyle, resolveStyle, setShared, setStyle, slugify,
-  subtree, TYPE_LABEL, updateNode, VECTOR_LABEL,
+  subtree, TYPE_LABEL, updateNode, VECTOR_LABEL, WIDGET_LABEL,
   type Breakpoint, type Fill, type JehreBlock, type JehreRole, type Overlay, type Pin, type Shadow, type SiteDoc, type Stroke, type Style, type StyleKey, type StudioNode, type VectorData,
 } from '@/lib/studio/doc';
 import { EMBED_HINT, embedSrc } from '@/lib/studio/embed';
@@ -22,6 +22,7 @@ import { leave, useHeight, useLatched } from '@/lib/motion';
 import { ColorPick } from './Resources';
 import { FillPop, fillLabel, fillPreview } from './Paint';
 import { EffectsGroup } from './Effects';
+import { WidgetGroup, type Shown } from './Widgets';
 import type { Rect } from './Canvas';
 import e from './editor.module.css';
 import pp from './paint.module.css';
@@ -42,7 +43,7 @@ const clean = <T extends object>(o: T): T | undefined => { const x = Object.from
  *  (a dot before its label); « Réinitialiser » brings back the bigger size's values. The groups keep one order: Lien,
  *  Position, Taille, Mise en page, Texte, Remplissage, Contour, Effets, Superpositions, Curseur, Transformations,
  *  Section, Accessibilité, Code (what an element IS — an image, a video, a block, a shape — comes first). */
-export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, onPageSettings, onCode, onEditComp, upload, selBox, reveal, onAlign, onEditPath }: {
+export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, onPageSettings, onCode, onEditComp, upload, selBox, reveal, onAlign, onEditPath, show, setShow, onEntries }: {
   doc: SiteDoc; sel: string[]; bp: Breakpoint; setBp: (b: Breakpoint) => void; change: (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void;
   data: StoreData | null; select: (ids: string[]) => void; pageId: string; onPageSettings: () => void;
   /** « Code »: the selected element's HTML and CSS */
@@ -57,6 +58,10 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
   onAlign: (how: AlignHow) => void;
   /** « Modifier les points » of a vector */
   onEditPath: () => void;
+  /** the canvas: the tab, question or slide each interactive block shows */
+  show: Shown; setShow: (id: string, i: number) => void;
+  /** « Entrées »: what the site's forms received */
+  onEntries: () => void;
 }) {
   const nodes = sel.map((i) => doc.nodes[i]).filter((n): n is StudioNode => !!n);
   const n = nodes[0];
@@ -110,12 +115,13 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
     <div key={ids.join(',')}>
       {head}
       <div className={e.selName}>
-        <b>{nodes.length > 1 ? `${nodes.length} éléments` : n.name}</b><span>{inst ? 'Instance' : n.block ? 'Bloc Jehre' : n.embed ? EMBED_LABEL[n.embed.kind] : n.vector ? VECTOR_LABEL[n.vector.kind] : TYPE_LABEL[n.type]}</span>
+        <b>{nodes.length > 1 ? `${nodes.length} éléments` : n.name}</b><span>{inst ? 'Instance' : n.block ? 'Bloc Jehre' : n.widget ? WIDGET_LABEL[n.widget.kind] : n.embed ? EMBED_LABEL[n.embed.kind] : n.vector ? VECTOR_LABEL[n.vector.kind] : TYPE_LABEL[n.type]}</span>
       </div>
       {one && (inst || part) ? <ComponentGroup doc={doc} n={n} change={change} onEditComp={onEditComp} select={select} /> : null}
 
       {isPage ? pageBtn : null}
       {one ? <JehreGroup doc={doc} n={n} bp={bp} change={change} data={data} select={select} /> : null}
+      {one && !fixedStyle ? <WidgetGroup doc={doc} n={n} change={change} data={data} show={show} setShow={setShow} onEntries={onEntries} select={select} /> : null}
       {n.type === 'video' && one ? <VideoGroup n={n} change={change} upload={upload} /> : null}
       {n.type === 'embed' && one ? <EmbedGroup n={n} change={change} /> : null}
       {n.type === 'icon' && one && !fixedStyle ? <IconGroup doc={doc} n={n} s={s} set={set} over={over} change={change} /> : null}
@@ -130,7 +136,7 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
         </Group>
       ) : null}
 
-      {!isPage && !n.block && !n.role && one ? <LinkGroup doc={doc} n={n} pageId={pageId} change={change} upload={upload} reveal={rv('Lien')} /> : null}
+      {!isPage && !n.block && !n.role && !n.part && n.widget?.kind !== 'form' && one ? <LinkGroup doc={doc} n={n} pageId={pageId} change={change} upload={upload} reveal={rv('Lien')} /> : null}
 
       {!isPage ? (
         <Group title="Position">

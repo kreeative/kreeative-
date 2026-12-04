@@ -12,17 +12,18 @@ import {
   BREAKPOINTS, cloneTree, COMP_PAGE, duplicateNodes, editingRoot, homePage, insertNodes, isContainer, makeNode, moveNode, pageOf, parentOf, pathTo, readDoc, removeNodes,
   reorder, resolveStyle, setStyle, subtree, toEdge, updateNode, wrapInStack, type Breakpoint, type Fill, type SiteDoc, type Style, type StudioNode,
 } from '@/lib/studio/doc';
-import { build, type InsertId } from '@/lib/studio/blocks';
+import { build, SECTION_ITEMS, type InsertId } from '@/lib/studio/blocks';
+import { entriesCsv, entryTitle, type FormEntry } from '@/lib/studio/widgets';
 import { type StoreData } from '@/lib/studio/jehre';
 import { canRedo, canUndo, createHistory, push, redo, reset, undo, type History } from '@/lib/studio/history';
-import { nodeCode, pageAt, renderSite } from '@/lib/studio/render';
+import { nodeCode, pageAt, renderSite, widgetPlace } from '@/lib/studio/render';
 import { createComponent, detachInstance, instanceOf, isCompPage, makeInstance, primaryRoot, syncComponents } from '@/lib/studio/assets';
 import { cleanRich, isRich, richText } from '@/lib/studio/rich';
 import { toPathPoints } from '@/lib/studio/vector';
 import { addMedia, kindOf, replaceMedia, type MediaItem } from '@/lib/studio/library';
 import { FILE_ERROR, UPLOAD_ERROR, uploadFile, uploadPhoto, uploadVideo, VIDEO_ERROR } from '@/lib/media';
 import {
-  fetchStoreData, getSite, getVersion, listVersions, myUserId, publishSite, saveSite, saveSiteOnLeave, saveVersion, siteAddress, since, unpublishSite, type StudioVersion,
+  deleteEntries, fetchStoreData, getSite, getVersion, listEntries, listVersions, myUserId, publishSite, saveSite, saveSiteOnLeave, saveVersion, siteAddress, since, unpublishSite, type StudioVersion,
 } from '@/lib/studio/api';
 import { AccessGate, Gate, SmallScreen, useStudioAccess, useWide } from './Gate';
 import { Canvas, X, type FrameApi, type FrameMsg, type Rect } from './Canvas';
@@ -30,10 +31,11 @@ import { Layers } from './Layers';
 import { Inspector, type AlignHow } from './Inspector';
 import { Resources } from './Resources';
 import { Insert } from './Insert';
-import { ActionMenu, ContextMenu, IconBtn, Seg, kit, type MenuItem } from './Kit';
+import { ActionMenu, ContextMenu, IconBtn, Pick, Seg, kit, type MenuItem } from './Kit';
 import { Pages } from './Pages';
 import { PageSettings, SiteSettings } from './PageSettings';
 import { Tooltips } from './Tooltips';
+import type { Shown } from './Widgets';
 import e from './editor.module.css';
 
 export type Tool = 'select' | 'hand' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'oval' | 'polygon' | 'star' | 'pen';
@@ -54,9 +56,11 @@ export const TOOLS: { id: Tool; label: string; icon: IconName; key: string }[] =
 const INSERT: Tool[] = ['frame', 'stack', 'grid', 'text', 'image', 'rect', 'oval', 'polygon', 'star'];
 /** a text whose words come from her store (or a promo's {code}): written in the panel, not in place */
 const LIVE_ROLES = ['name', 'price', 'desc', 'count', 'promo'];
-export const editableInPlace = (n: StudioNode | undefined): boolean => n?.type === 'text' && !LIVE_ROLES.includes(n.role ?? '');
-/** what is put straight on the page goes into a section of its own (the page's margins), except these */
-const NO_SECTION: InsertId[] = ['promo', 'frame', 'stack', 'grid', 'divider'];
+export const editableInPlace = (n: StudioNode | undefined): boolean => n?.type === 'text' && !LIVE_ROLES.includes(n.role ?? '') && n.widget?.kind !== 'counter';
+/** what is put straight on the page goes into a section of its own (the page's margins), except these (and the
+ *  ready-made sections) */
+const NO_SECTION: InsertId[] = ['promo', 'frame', 'stack', 'grid', 'divider', 'spacer', ...SECTION_ITEMS.map((x) => x.id)];
+const isSection = (id: InsertId) => SECTION_ITEMS.some((x) => x.id === id);
 
 export const SHORTCUTS: [string, string][] = [
   ['V', 'Sélection'], ['H · Espace', 'Main'], ['F', 'Cadre'], ['S', 'Stack'], ['Maj G', 'Grille'], ['T', 'Texte'], ['Maj I', 'Image'], ['R', 'Rectangle'], ['O', 'Ovale'], ['Maj P', 'Polygone'], ['Maj S', 'Étoile'], ['P', 'Plume'],
@@ -137,7 +141,10 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const [pan, setPan] = useState({ x: 40, y: 72 });
   const [editReq, setEditReq] = useState<{ id: string; bp: Breakpoint; n: number } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site' | 'code'>('');
+  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site' | 'code' | 'entries'>('');
+  /* the canvas: which tab, question or slide each interactive block shows (never saved); a part selected shows its own */
+  const [shown, setShown] = useState<Shown>({});
+  const showAt = useCallback((wid: string, i: number) => setShown((m) => ({ ...m, [wid]: i })), []);
   const [settingsOf, setSettingsOf] = useState<string>('');
   const [save, setSave] = useState<SaveState>('saved');
   const [space, setSpace] = useState(false);
@@ -233,6 +240,13 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     if (!made.length) return;
     const top = made[0]!;
     if (o.icon) top.icon = o.icon;
+    // a ready-made section: its links lead to this site's pages when it has them (Boutique, Contact)
+    if (isSection(id)) {
+      const pg = (w: RegExp) => doc.pages.find((x) => x.kind !== 'product' && w.test(x.path))?.id;
+      const shop = pg(/^\/(boutique|produits?|shop)\//), contact = pg(/^\/contact\//);
+      const fix = (h?: string) => (h === '#produits' && shop ? `page:${shop}` : h === '#contact' && contact ? `page:${contact}#contact` : h);
+      made.forEach((m) => { if (m.href) m.href = fix(m.href); });
+    }
     const cs = resolveStyle(c, 'base');
     const free = (cs.layout ?? 'none') === 'none' && c.type !== 'page';
     const b = top.style.base;
@@ -256,7 +270,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     // a new element fades in (its exact size at once: a box just drawn is measured as drawn)
     setAppearing({ ids: [nodes[0]!.id], how: 'fade', n: Date.now() });
     setSel([top.id]); setTool('select');
-    if (top.type === 'text') setEditReq({ id: top.id, bp, n: Date.now() });
+    if (top.type === 'text' && !top.widget) setEditReq({ id: top.id, bp, n: Date.now() });
   }, [doc, change, bp, data]);
   /** where « Insérer » puts a new element: into the selected container, just after the selected element, else at the
    *  end of the page */
@@ -304,7 +318,16 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     setSel(pr ? [pr.id] : []);
   }, [doc, editingComp, pageId]);
   const leaveComponent = useCallback(() => { setPageWanted(backTo.current); setSel([]); setVariant('default'); }, []);
-  const insertFromPanel = useCallback((id: InsertId, icon?: string) => { const t = insertTarget(); insertItem(id, t.container, { index: t.index, icon }); }, [insertTarget, insertItem]);
+  const insertFromPanel = useCallback((id: InsertId, icon?: string) => {
+    // a section goes on the page (or the component), just after the section that holds the selection
+    if (isSection(id)) {
+      const home = editingComp ? primaryRoot(doc, editingComp)?.id ?? root.id : root.id;
+      const top = sel.length ? pathTo(doc, sel[0]!).find((x) => doc.nodes[home]?.children?.includes(x)) : undefined;
+      insertItem(id, home, { index: top ? doc.nodes[home]!.children!.indexOf(top) + 1 : undefined });
+      return;
+    }
+    const t = insertTarget(); insertItem(id, t.container, { index: t.index, icon });
+  }, [insertTarget, insertItem, editingComp, doc, root.id, sel]);
   /** with an insertion tool, a click on the grey canvas: into the selected container, else the page */
   const insertHere = useCallback(() => {
     if (!INSERT.includes(tool)) return false;
@@ -691,14 +714,19 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     const el = rightRef.current; if (!el || reduced()) return;
     [...el.children].forEach((c) => c.animate([{ opacity: .35, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 140, easing: 'cubic-bezier(.22, 1, .36, 1)' }));
   }, [selKey]);
-
+  /* a tab, a question or a slide selected (here or in « Calques »): the canvas shows it */
+  useEffect(() => {
+    if (sel.length !== 1) return;
+    const pl = widgetPlace(doc, sel[0]!);
+    if (pl && pl.index >= 0 && pl.root.widget?.kind !== 'form' && shown[pl.root.id] !== pl.index) showAt(pl.root.id, pl.index);
+  }, [selKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   /* ------------------------------------------------------------ the bar */
   /* « Aperçu »: a new tab showing the page being edited; its links between pages work (each page is drawn when it
      is asked, in a fresh frame, as her address would serve it), an address of the web opens in another tab */
   const preview = () => {
     const w = window.open('', '_blank');
     if (!w) return;
-    const o = { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, withStore: true };
+    const o = { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, withStore: true, site: id };
     const d0 = doc;
     w.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aperçu</title>'
       + '<style>html,body{margin:0;height:100%;background:#fff}iframe{display:block;width:100%;height:100%;border:0}'
@@ -716,8 +744,12 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       const fr = w.document.createElement('iframe');
       fr.title = 'Aperçu';
       fr.srcdoc = html;
-      fr.addEventListener('load', () => {
-        const cd = fr.contentDocument; if (!cd) return;
+      // its links are followed here as soon as the page is read (not at its load: a map or a video may take long)
+      let bound: Document | null = null;
+      const bind = () => {
+        const cd = fr.contentDocument;
+        if (!cd || cd === bound || cd.readyState === 'loading' || cd.URL !== 'about:srcdoc') return;
+        bound = cd;
         if (u.hash) cd.getElementById(u.hash.slice(1))?.scrollIntoView();
         cd.addEventListener('click', (ev) => {
           const a = (ev.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
@@ -730,7 +762,10 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           if (to.pathname === path && !to.search && to.hash) { cd.getElementById(to.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }); return; }
           show(href, path);
         });
-      });
+      };
+      fr.addEventListener('load', bind);
+      const poll = w.setInterval(() => { bind(); if (bound || !fr.isConnected) w.clearInterval(poll); }, 40);
+      w.setTimeout(() => w.clearInterval(poll), 15000);
       w.document.body.appendChild(fr);
       old?.remove();
     };
@@ -788,6 +823,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           <IconBtn icon="redo" label="Rétablir" kbd="Ctrl Maj Z" disabled={!canRedo(hist)} onClick={() => step(false)} />
         </div>
         <div className={e.barRight}>
+          <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => setSheet('entries')}><Icon name="mail" size={14} />Entrées</button>
           <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => setSheet('versions')}><Icon name="refresh" size={14} />Versions</button>
           <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={preview}><Icon name="eye" size={14} />Aperçu</button>
           <Button className={e.publish} onClick={() => setSheet('publish')}>Publier</Button>
@@ -815,7 +851,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
 
       <Canvas doc={doc} pageId={pageId} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
         onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { setMenu(null); if (!insertHere()) setSel([]); }} data={data}
-        play={play} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []} rulers={rulers} siteId={id} alt={alt} apiRef={apiRef} selBox={selBox}>
+        play={play} show={shown} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []} rulers={rulers} siteId={id} alt={alt} apiRef={apiRef} selBox={selBox}>
         {editingComp ? (
           <div className={e.compBar} role="region" aria-label="Composant en cours">
             <Icon name="template" size={16} />
@@ -903,13 +939,15 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       <aside ref={rightRef} className={e.right} aria-label="Style">
         <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} pageId={pageId} onPageSettings={() => { setSettingsOf(pageId); setSheet('page'); }}
           onCode={() => { if (sel.length === 1) { setCodeOf(sel[0]!); setSheet('code'); } }} onEditComp={editComponent}
-          upload={upload} selBox={selBox} reveal={reveal} onAlign={(how) => void align(how)} onEditPath={editPath} />
+          upload={upload} selBox={selBox} reveal={reveal} onAlign={(how) => void align(how)} onEditPath={editPath}
+          show={shown} setShow={showAt} onEntries={() => setSheet('entries')} />
       </aside>
 
       {sheet === 'publish' ? <PublishSheet id={id} doc={doc} meta={meta} data={data} onPublished={(at) => setMeta((m) => ({ ...m, publishedAt: at }))} onClose={() => setSheet('')} /> : null}
       {sheet === 'page' ? <PageSettings doc={doc} pageId={settingsOf || pageId} change={change} data={data} siteName={meta.name} address={siteAddress(meta)} onClose={() => setSheet('')} /> : null}
       {sheet === 'site' ? <SiteSettings doc={doc} change={change} onClose={() => setSheet('')} /> : null}
       {sheet === 'code' && codeOf && doc.nodes[codeOf] ? <CodeSheet doc={doc} id={codeOf} pageId={pageId} data={data} onClose={() => setSheet('')} /> : null}
+      {sheet === 'entries' ? <EntriesSheet id={id} doc={doc} onClose={() => setSheet('')} /> : null}
       {sheet === 'versions' ? <VersionsSheet id={id} doc={doc} onRestore={(d) => { setHist((h) => (h ? reset(h, d) : h)); setSel([]); }} onClose={() => setSheet('')} /> : null}
       {sheet === 'help' ? (
         <Sheet title="Raccourcis" onClose={() => setSheet('')}>
@@ -943,7 +981,7 @@ function CodeSheet({ doc, id, pageId, data, onClose }: { doc: SiteDoc; id: strin
 function PublishSheet({ id, doc, meta, data, onPublished, onClose }: { id: string; doc: SiteDoc; meta: Meta; data: StoreData | null; onPublished: (at: string | null) => void; onClose: () => void }) {
   const [state, setState] = useState<'ask' | 'busy' | 'ok' | 'done' | 'error'>('ask');
   const address = siteAddress(meta);
-  const site = useMemo(() => renderSite(doc, { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, origin: `https://${address}` }), [doc, meta.name, meta.slug, data, address]);
+  const site = useMemo(() => renderSite(doc, { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, origin: `https://${address}`, site: id }), [doc, meta.name, meta.slug, data, address, id]);
   const count = Object.keys(site.pages).length;
   const products = Object.keys(site.pages).filter((p) => p.startsWith('/produits/') && p !== '/produits/').length;
   async function go() {
@@ -977,6 +1015,79 @@ function PublishSheet({ id, doc, meta, data, onPublished, onClose }: { id: strin
             {meta.publishedAt ? <Button variant="quiet" onClick={() => void off()}>Retirer la publication</Button> : null}
           </>
         )}
+      </div>
+    </Sheet>
+  );
+}
+
+/** « Entrées »: what the site's forms received (the newest first): one opened, deleted, all exported. */
+function EntriesSheet({ id, doc, onClose }: { id: string; doc: SiteDoc; onClose: () => void }) {
+  const [list, setList] = useState<FormEntry[] | null | 'error'>(null);
+  const [form, setForm] = useState('');
+  const [open, setOpen] = useState<FormEntry | null>(null);
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const load = useCallback(() => { void listEntries(id).then((l) => setList(l ?? 'error')); }, [id]);
+  useEffect(load, [load]);
+  const all = Array.isArray(list) ? list : [];
+  const forms = [...new Map(all.map((x) => [x.form, x.name || 'Formulaire'])).entries()];
+  // the forms of the site that have none yet are offered too (by their name)
+  for (const n of Object.values(doc.nodes)) if (n.widget?.kind === 'form' && !forms.some(([f]) => f === n.id)) forms.push([n.id, n.widget.name || n.name]);
+  const shown = all.filter((x) => !form || x.form === form);
+  const when = (v: string) => new Date(v).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const pageTitle = (path: string) => doc.pages.find((x) => x.path === path)?.title ?? path;
+  function exportCsv() {
+    const blob = new Blob([entriesCsv(shown)], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `entrees-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  async function remove(x: FormEntry) {
+    setBusy(true);
+    const ok = await deleteEntries([x.id]);
+    setBusy(false); setAsk(false);
+    if (!ok) { setMsg('L’entrée n’a pas pu être supprimée.'); return; }
+    setOpen(null); setMsg('Entrée supprimée.');
+    setList((l) => (Array.isArray(l) ? l.filter((y) => y.id !== x.id) : l));
+  }
+  return (
+    <Sheet title="Entrées" sub={open ? entryTitle(open) : undefined} onClose={onClose} expandable>
+      <div className={`${kit.root} ${e.entries}`}>
+        {list === null ? <CloudLoader /> : list === 'error' ? <Notice tone="error" action={<Button variant="ink" icon="refresh" onClick={() => { setList(null); load(); }}>Réessayer</Button>}>Les entrées n’ont pas pu être chargées.</Notice> : open ? (
+          <div key={open.id} className={e.entry}>
+            <div className={e.entriesBar}>
+              <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => { setOpen(null); setAsk(false); }}><Icon name="back" size={14} />Toutes</button>
+              {ask ? (
+                <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} disabled={busy} aria-busy={busy || undefined} onClick={() => void remove(open)}><span>Confirmer</span></button>
+              ) : <button type="button" className={`${kit.btn} ${kit.btnDanger}`} onClick={() => setAsk(true)}><Icon name="trash" size={14} />Supprimer</button>}
+            </div>
+            <p className={e.muted}>{open.name || 'Formulaire'} · {pageTitle(open.page)} · {when(open.createdAt)}</p>
+            <dl>
+              {Object.entries(open.data ?? {}).map(([k, v]) => <div key={k}><dt>{k.trim()}</dt><dd>{v}</dd></div>)}
+              {(open.files ?? []).map((f) => (
+                <div key={f.name}><dt>{f.label || 'Fichier'}</dt><dd>{f.data && /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/.test(f.data) ? <a href={f.data} download={f.name}>{f.name}</a> : f.name}</dd></div>
+              ))}
+            </dl>
+          </div>
+        ) : (
+          <>
+            <div className={e.entriesBar}>
+              {forms.length > 1 ? <Pick label="Formulaire" value={form} onChange={setForm} options={[{ value: '', label: 'Tous les formulaires' }, ...forms.map(([f, n]) => ({ value: f, label: n }))]} /> : <span className={e.muted}>{shown.length} entrée{shown.length > 1 ? 's' : ''}</span>}
+              <button type="button" className={kit.btn} disabled={!shown.length} onClick={exportCsv}><Icon name="upload" size={14} />Exporter</button>
+            </div>
+            {!shown.length ? <p className={e.muted}>Aucune entrée pour l’instant.</p> : (
+              <ul className={e.entryList} aria-label="Entrées">
+                {shown.map((x) => (
+                  <li key={x.id}><button type="button" onClick={() => { setOpen(x); setMsg(''); }}><b>{entryTitle(x)}</b><small>{x.name || 'Formulaire'} · {pageTitle(x.page)}</small><time dateTime={x.createdAt}>{when(x.createdAt)}</time></button></li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+        {msg ? <p className={e.muted} role="status">{msg}</p> : null}
       </div>
     </Sheet>
   );

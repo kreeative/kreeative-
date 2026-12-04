@@ -2,12 +2,32 @@
    ordinary nodes (doc.ts), ready to be styled like anything else. `build` returns the nodes, the root first. */
 
 import type { IconName } from '../../components/ui/icons';
-import { makeNode, type EmbedKind, type JehreKind, type NodeType, type Style, type StudioNode } from './doc';
-import { activePromos, blockProducts, reviewsOf, storeAddress, type StoreData } from './jehre';
+import { makeNode, type EmbedKind, type FormField, type JehreKind, type NodeType, type SocialKind, type Style, type StudioNode, type WidgetKind } from './doc';
+import { activePromos, blockProducts, productsOf, reviewsOf, storeAddress, whatsappNumber, type StoreData } from './jehre';
+import { makeField } from './widgets';
+import { buildSection } from './sections';
 
-export type InsertId = 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'oval' | 'polygon' | 'star' | 'button' | 'divider' | 'icon' | 'video' | EmbedKind | JehreKind;
-export type InsertSection = 'Éléments' | 'Médias' | 'Jehre';
+export type InsertId = 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'oval' | 'polygon' | 'star' | 'button' | 'divider' | 'icon' | 'video' | 'spacer' | EmbedKind | JehreKind | WidgetKind | SectionId;
+export type InsertSection = 'Sections' | 'Éléments' | 'Interactifs' | 'Médias' | 'Jehre';
 export interface InsertItem { id: InsertId; label: string; icon: IconName; section: InsertSection; words: string }
+/** « Insérer › Sections »: whole sections, ready to fill (sections.ts) */
+export type SectionId = 'heroCenter' | 'heroSplit' | 'heroImage' | 'featured' | 'prestations' | 'testimonials' | 'faq' | 'gallery' | 'contact' | 'newsletter' | 'footer' | 'promoBand' | 'about' | 'numbers';
+export const SECTION_ITEMS: InsertItem[] = [
+  { id: 'heroCenter', label: 'Héros centré', icon: 'frame', section: 'Sections', words: 'bannière accueil titre haut' },
+  { id: 'heroSplit', label: 'Héros et photo', icon: 'image', section: 'Sections', words: 'bannière accueil titre image deux colonnes' },
+  { id: 'heroImage', label: 'Héros plein écran', icon: 'expand', section: 'Sections', words: 'bannière accueil grande photo fond' },
+  { id: 'featured', label: 'Produits en vedette', icon: 'store', section: 'Sections', words: 'boutique sélection nouveautés' },
+  { id: 'prestations', label: 'Nos prestations', icon: 'layers', section: 'Sections', words: 'services réservation rendez-vous tarifs' },
+  { id: 'testimonials', label: 'Témoignages', icon: 'quote', section: 'Sections', words: 'avis clientes' },
+  { id: 'faq', label: 'FAQ', icon: 'help', section: 'Sections', words: 'questions fréquentes accordéon' },
+  { id: 'gallery', label: 'Galerie', icon: 'gridCells', section: 'Sections', words: 'photos images grille' },
+  { id: 'contact', label: 'Contact', icon: 'mail', section: 'Sections', words: 'formulaire carte whatsapp adresse' },
+  { id: 'newsletter', label: 'Newsletter', icon: 'mail', section: 'Sections', words: 'inscription e-mail lettre' },
+  { id: 'footer', label: 'Pied de page', icon: 'alignBottom', section: 'Sections', words: 'bas footer liens' },
+  { id: 'promoBand', label: 'Bandeau promo', icon: 'tag', section: 'Sections', words: 'code promo réduction soldes' },
+  { id: 'about', label: 'À propos', icon: 'user', section: 'Sections', words: 'histoire présentation' },
+  { id: 'numbers', label: 'Chiffres', icon: 'chart', section: 'Sections', words: 'compteurs statistiques nombres' },
+];
 export const INSERT_ITEMS: InsertItem[] = [
   { id: 'frame', label: 'Cadre', icon: 'frame', section: 'Éléments', words: 'frame boite libre' },
   { id: 'stack', label: 'Stack', icon: 'stackRows', section: 'Éléments', words: 'pile colonne ligne flex' },
@@ -21,6 +41,13 @@ export const INSERT_ITEMS: InsertItem[] = [
   { id: 'button', label: 'Bouton', icon: 'cursor', section: 'Éléments', words: 'lien action' },
   { id: 'divider', label: 'Séparateur', icon: 'minus', section: 'Éléments', words: 'ligne trait' },
   { id: 'icon', label: 'Icône', icon: 'sparkle', section: 'Éléments', words: 'pictogramme symbole' },
+  { id: 'spacer', label: 'Espace', icon: 'distV', section: 'Éléments', words: 'vide marge blanc hauteur' },
+  { id: 'form', label: 'Formulaire', icon: 'edit', section: 'Interactifs', words: 'contact champs message demande inscription' },
+  { id: 'tabs', label: 'Onglets', icon: 'pages', section: 'Interactifs', words: 'tabs volets' },
+  { id: 'accordion', label: 'Accordéon', icon: 'menu', section: 'Interactifs', words: 'faq questions dérouler' },
+  { id: 'carousel', label: 'Carrousel', icon: 'image', section: 'Interactifs', words: 'diaporama slider défilant photos galerie' },
+  { id: 'counter', label: 'Compteur', icon: 'chart', section: 'Interactifs', words: 'chiffre nombre statistique' },
+  { id: 'links', label: 'Réseaux sociaux', icon: 'globe', section: 'Interactifs', words: 'instagram tiktok whatsapp facebook snapchat youtube x liens' },
   { id: 'image', label: 'Image', icon: 'image', section: 'Médias', words: 'photo' },
   { id: 'video', label: 'Vidéo', icon: 'desktop', section: 'Médias', words: 'mp4 film' },
   { id: 'youtube', label: 'YouTube', icon: 'desktop', section: 'Médias', words: 'vidéo' },
@@ -29,6 +56,8 @@ export const INSERT_ITEMS: InsertItem[] = [
   { id: 'instagram', label: 'Instagram', icon: 'image', section: 'Médias', words: 'publication réseau' },
   { id: 'tiktok', label: 'TikTok', icon: 'phone', section: 'Médias', words: 'vidéo réseau' },
   { id: 'spotify', label: 'Spotify', icon: 'globe', section: 'Médias', words: 'musique podcast son' },
+  { id: 'calendly', label: 'Calendly', icon: 'check', section: 'Médias', words: 'agenda rendez-vous réserver' },
+  { id: 'iframe', label: 'Intégration', icon: 'external', section: 'Médias', words: 'iframe page google forms tally typeform canva' },
   { id: 'products', label: 'Grille de produits', icon: 'store', section: 'Jehre', words: 'boutique catalogue articles' },
   { id: 'product', label: 'Produit', icon: 'tag', section: 'Jehre', words: 'article fiche' },
   { id: 'cart', label: 'Panier', icon: 'bag', section: 'Jehre', words: 'commande achat' },
@@ -38,8 +67,9 @@ export const INSERT_ITEMS: InsertItem[] = [
   { id: 'hours', label: 'Horaires et adresse', icon: 'pin', section: 'Jehre', words: 'ouverture adresse lieu' },
   { id: 'promo', label: 'Code promo', icon: 'sparkle', section: 'Jehre', words: 'réduction remise soldes' },
   { id: 'reviews', label: 'Avis', icon: 'users', section: 'Jehre', words: 'témoignages clientes' },
-  { id: 'social', label: 'Réseaux sociaux', icon: 'globe', section: 'Jehre', words: 'instagram tiktok facebook' },
+  { id: 'social', label: 'Réseaux de la boutique', icon: 'globe', section: 'Jehre', words: 'réseaux sociaux instagram tiktok facebook' },
   { id: 'whatsapp', label: 'Bouton WhatsApp', icon: 'call', section: 'Jehre', words: 'message contact téléphone' },
+  ...SECTION_ITEMS,
 ];
 /** The tools of the tool bar are the first six elements: they keep their own way (click, or draw a box). */
 export const TOOL_TYPES: NodeType[] = ['frame', 'stack', 'grid', 'text', 'image', 'rect'];
@@ -72,6 +102,7 @@ const button = (t: Tree, label: string, style: Style = {}, parent?: StudioNode, 
 const EMBED_SIZE: Record<EmbedKind, Style> = {
   youtube: { width: 560, height: 315 }, vimeo: { width: 560, height: 315 }, maps: { width: 560, height: 360 },
   instagram: { width: 400, height: 560 }, tiktok: { width: 325, height: 580 }, spotify: { width: 400, height: 152 },
+  calendly: { widthMode: 'fill', height: 700 }, iframe: { widthMode: 'fill', height: 480 },
 };
 
 /** A product card: its photo, name, price and « Ajouter » (the parts the connector fills). */
@@ -83,6 +114,83 @@ function productCard(t: Tree, parent: StudioNode | undefined, over: Partial<Stud
   button(t, 'Ajouter', { widthMode: 'fill', padT: 10, padB: 10, padL: 16, padR: 16, radius: 999 }, card, { name: 'Ajouter', role: 'add' });
   return card;
 }
+
+/* ------------------------------------------------------------------ the interactive blocks (widgets.ts) */
+/** a form: its fields (`fields`), its button, what it says once sent; it is kept as entries (« Entrées ») */
+export function formBlock(t: Tree, parent?: StudioNode, o: { name?: string; fields?: FormField[]; submit?: string; wa?: boolean; style?: Style } = {}): StudioNode {
+  const fields = o.fields ?? (() => { const l: FormField[] = []; l.push(makeField('text', l, { required: true })); l.push(makeField('email', l, { required: true })); l.push(makeField('tel', l)); l.push(makeField('textarea', l, { required: true })); return l; })();
+  const f = t.add('stack', { name: 'Formulaire', widget: { kind: 'form', name: o.name ?? 'Contact', fields, success: 'Merci ! Votre message est bien arrivé.', error: 'Envoi impossible. Réessayez.', mail: true, wa: !!o.wa, waText: 'Bonjour !' } },
+    { gap: 18, align: 'stretch', widthMode: 'fill', maxW: 560, padT: 0, padR: 0, padB: 0, padL: 0, ...o.style }, parent);
+  t.add('stack', { name: 'Champs', part: 'fields' }, { gap: 14, align: 'stretch', widthMode: 'fill', padT: 0, padR: 0, padB: 0, padL: 0 }, f);
+  button(t, o.submit ?? 'Envoyer', { radius: 999, padT: 14, padB: 14, padL: 28, padR: 28 }, f, { name: 'Bouton', part: 'submit' });
+  return f;
+}
+export function tabsBlock(t: Tree, parent?: StudioNode, items: [string, string][] = [['Onglet 1', 'Le contenu du premier onglet.'], ['Onglet 2', 'Le contenu du deuxième onglet.'], ['Onglet 3', 'Le contenu du troisième onglet.']]): StudioNode {
+  const r = t.add('stack', { name: 'Onglets', widget: { kind: 'tabs', open: 0 } }, { gap: 24, align: 'stretch', widthMode: 'fill', padT: 0, padR: 0, padB: 0, padL: 0 }, parent);
+  const bar = t.add('stack', { name: 'Libellés', part: 'tabs' }, { direction: 'row', gap: 8, wrap: true, widthMode: 'fill', padT: 0, padR: 0, padB: 0, padL: 0 }, r);
+  const panels = t.add('stack', { name: 'Panneaux', part: 'panels' }, { widthMode: 'fill', align: 'stretch', padT: 0, padR: 0, padB: 0, padL: 0 }, r);
+  items.forEach(([label, body], i) => {
+    t.add('text', { name: `Onglet ${i + 1}`, part: 'tab', text: label }, { size: 15, weight: 500, padT: 9, padB: 9, padL: 18, padR: 18, radius: 999 }, bar);
+    const p = t.add('stack', { name: `Panneau ${i + 1}`, part: 'panel' }, { gap: 12, widthMode: 'fill', padT: 0, padR: 0, padB: 0, padL: 0 }, panels);
+    t.add('text', { name: 'Texte', text: body }, { size: 16, line: 1.6, color: '#3D3D3D', widthMode: 'fill', maxW: 680 }, p);
+  });
+  return r;
+}
+export const FAQ: [string, string][] = [
+  ['Comment passer commande ?', 'Choisissez vos articles, ajoutez-les au panier, puis payez en quelques secondes.'],
+  ['Quels sont les délais de livraison ?', 'Indiquez ici vos délais et les villes livrées.'],
+  ['Quels moyens de paiement acceptez-vous ?', 'Indiquez ici les moyens de paiement acceptés.'],
+  ['Puis-je échanger un article ?', 'Expliquez ici vos conditions d’échange.'],
+];
+export function accordionBlock(t: Tree, parent?: StudioNode, items: [string, string][] = FAQ): StudioNode {
+  const r = t.add('stack', { name: 'Accordéon', widget: { kind: 'accordion', open: 0, single: true } }, { gap: 0, align: 'stretch', widthMode: 'fill', maxW: 760, padT: 0, padR: 0, padB: 0, padL: 0 }, parent);
+  items.forEach(([q, a], i) => {
+    const it = t.add('stack', { name: `Question ${i + 1}`, part: 'item' }, { gap: 10, align: 'stretch', widthMode: 'fill', padT: 20, padB: 20, padL: 0, padR: 0, stroke: { color: '#E3E3E3', sides: [0, 0, 1, 0] } }, r);
+    t.add('text', { name: 'Question', part: 'question', text: q }, { size: 17, weight: 500, widthMode: 'fill' }, it);
+    const ans = t.add('stack', { name: 'Réponse', part: 'answer' }, { widthMode: 'fill', padT: 0, padR: 0, padB: 0, padL: 0 }, it);
+    t.add('text', { name: 'Réponse', text: a }, { size: 15, line: 1.6, color: '#5E5E5E', widthMode: 'fill' }, ans);
+  });
+  return r;
+}
+const iconButton = (t: Tree, parent: StudioNode, part: 'prev' | 'next'): StudioNode => {
+  const b = t.add('stack', { name: part === 'prev' ? 'Précédent' : 'Suivant', part }, { direction: 'row', distribute: 'center', align: 'center', widthMode: 'fixed', width: 44, heightMode: 'fixed', height: 44, padT: 0, padR: 0, padB: 0, padL: 0, radius: 999, stroke: { width: 1, color: '#D9D9D9' } }, parent);
+  t.add('icon', { icon: part === 'prev' ? 'back' : 'arrowRight' }, { width: 18, height: 18, color: undefined }, b);
+  return b;
+};
+export function carouselBlock(t: Tree, parent: StudioNode | undefined, data: StoreData | null, o: { perView?: number; captions?: boolean; aspect?: number } = {}): StudioNode {
+  const prods = productsOf(data?.fiche ?? null).filter((p) => p.image);
+  const r = t.add('stack', { name: 'Carrousel', widget: { kind: 'carousel', auto: 0, perView: o.perView ?? 1, open: 0 } }, { gap: 16, align: 'stretch', widthMode: 'fill', padT: 0, padR: 0, padB: 0, padL: 0 }, parent);
+  const track = t.add('stack', { name: 'Diapositives', part: 'track' }, { direction: 'row', gap: 16, align: 'stretch', widthMode: 'fill', padT: 0, padR: 0, padB: 0, padL: 0 }, r);
+  const n = Math.max(3, Math.min(6, prods.length || 3));
+  for (let i = 0; i < n; i++) {
+    const p = prods[i % Math.max(1, prods.length)];
+    const sl = t.add('stack', { name: `Diapositive ${i + 1}`, part: 'slide' }, { gap: 10, align: 'stretch', padT: 0, padR: 0, padB: 0, padL: 0 }, track);
+    t.add('image', { name: 'Photo', src: p?.image ?? '', alt: p?.name ?? '' }, { widthMode: 'fill', heightMode: 'fit', aspect: o.aspect ?? (o.perView && o.perView > 1 ? 0.8 : 1.7778), radius: 16, fit: 'cover', fill: '#EFEFEC' }, sl);
+    if (o.captions !== false) t.add('text', { name: 'Légende', text: p?.name ?? `Légende ${i + 1}` }, { size: 15, weight: 500 }, sl);
+  }
+  const bar = t.add('stack', { name: 'Commandes', }, { direction: 'row', distribute: 'between', align: 'center', widthMode: 'fill', padT: 0, padR: 0, padB: 0, padL: 0 }, r);
+  iconButton(t, bar, 'prev');
+  t.add('stack', { name: 'Points', part: 'dots' }, { direction: 'row', align: 'center', gap: 2, widthMode: 'fit', padT: 0, padR: 0, padB: 0, padL: 0 }, bar);
+  iconButton(t, bar, 'next');
+  return r;
+}
+export function counterBlock(t: Tree, parent?: StudioNode, o: { to?: number; suffix?: string; prefix?: string } = {}, style: Style = {}): StudioNode {
+  return t.add('text', { name: 'Compteur', text: '', widget: { kind: 'counter', from: 0, to: o.to ?? 100, suffix: o.suffix ?? '+', prefix: o.prefix, dur: 1600 } }, { size: 48, weight: 600, line: 1.1, letter: -1, ...style }, parent);
+}
+/** her networks: those of her store first (Paramètres › Boutique, her WhatsApp), else three to fill in */
+export function storeLinks(data: StoreData | null): { kind: SocialKind; url: string }[] {
+  const st = (data?.fiche?.store ?? {}) as Record<string, unknown>;
+  const soc = (st.social && typeof st.social === 'object' ? st.social : {}) as Record<string, unknown>;
+  const out: { kind: SocialKind; url: string }[] = [];
+  for (const k of ['instagram', 'tiktok', 'facebook'] as const) if (typeof soc[k] === 'string' && soc[k]) out.push({ kind: k, url: soc[k] as string });
+  const wa = whatsappNumber(data?.fiche ?? null);
+  if (wa.length >= 8) out.push({ kind: 'whatsapp', url: wa });
+  return out.length ? out : [{ kind: 'instagram', url: '' }, { kind: 'tiktok', url: '' }, { kind: 'whatsapp', url: '' }];
+}
+export function linksBlock(t: Tree, parent: StudioNode | undefined, data: StoreData | null): StudioNode {
+  return t.add('stack', { name: 'Réseaux sociaux', widget: { kind: 'links', links: storeLinks(data) } }, { direction: 'row', gap: 10, align: 'center', widthMode: 'fit', padT: 0, padR: 0, padB: 0, padL: 0 }, parent);
+}
+export { Tree, button, productCard };
 
 /* ------------------------------------------------------------------ pages made ready (« Pages › + ») */
 const section = (t: Tree, page: StudioNode, name: string, style: Style = {}): StudioNode => {
@@ -150,7 +258,14 @@ export function build(id: InsertId, taken: Record<string, unknown>, data: StoreD
     case 'divider': t.add('rect', { name: 'Séparateur' }, { widthMode: 'fill', heightMode: 'fixed', height: 1, width: undefined, fill: '#E3E3E3' }); break;
     case 'icon': t.add('icon', { icon: 'sparkle' }); break;
     case 'video': t.add('video', { src: '', video: { controls: true } }); break;
-    case 'youtube': case 'vimeo': case 'maps': case 'instagram': case 'tiktok': case 'spotify':
+    case 'spacer': t.add('rect', { name: 'Espace' }, { widthMode: 'fill', width: undefined, heightMode: 'fixed', height: 64, fill: undefined }); break;
+    case 'form': formBlock(t); break;
+    case 'tabs': tabsBlock(t); break;
+    case 'accordion': accordionBlock(t); break;
+    case 'carousel': carouselBlock(t, undefined, data); break;
+    case 'counter': counterBlock(t); break;
+    case 'links': linksBlock(t, undefined, data); break;
+    case 'youtube': case 'vimeo': case 'maps': case 'instagram': case 'tiktok': case 'spotify': case 'calendly': case 'iframe':
       t.add('embed', { name: INSERT_ITEMS.find((x) => x.id === id)!.label, embed: { kind: id, url: '' } }, { widthMode: 'fixed', heightMode: 'fixed', ...EMBED_SIZE[id] }); break;
     case 'products': {
       const g = t.add('grid', { name: 'Grille de produits', block: { kind: 'products', source: 'all' } }, { columns: 4, gap: 24, align: 'start', padT: 0, padR: 0, padB: 0, padL: 0 });
@@ -220,6 +335,7 @@ export function build(id: InsertId, taken: Record<string, unknown>, data: StoreD
       b.children = [icon.id, ...(b.children ?? [])];
       break;
     }
+    default: if (SECTION_ITEMS.some((x) => x.id === id)) return buildSection(id as SectionId, taken, data);
   }
   return t.out;
 }

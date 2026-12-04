@@ -16,8 +16,13 @@ mkdirSync(SHOTS, { recursive: true });
 
 // the Studio's own document functions (src/lib/studio/doc.ts), to start the sites of this test as the Studio does
 const dir = mkdtempSync(join(tmpdir(), 'studio-e2e-'));
-for (const f of ['studio/doc.ts', 'fonts.ts']) writeFileSync(join(dir, f.split('/').pop()), readFileSync(new URL(`../src/lib/${f}`, import.meta.url), 'utf8'));
+// (and its renderer, its blocks and sections: the published pages of the chantier 6 tests)
+for (const f of ['studio/doc.ts', 'fonts.ts', 'studio/render.ts', 'studio/jehre.ts', 'studio/embed.ts', 'studio/blocks.ts', 'studio/iconNames.ts', 'studio/fx.ts', 'studio/vector.ts', 'studio/rich.ts', 'studio/widgets.ts', 'studio/sections.ts', '../components/ui/icons.ts'])
+  writeFileSync(join(dir, f.split('/').pop()), readFileSync(new URL(`../src/lib/${f}`, import.meta.url), 'utf8')
+    .replace(/from '\.\/(doc|render|jehre|embed|blocks|iconNames|fx|vector|rich|widgets|sections)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'").replace(/from '\.\.\/\.\.\/components\/ui\/icons'/g, "from './icons.ts'"));
 const D = await import(join(dir, 'doc.ts'));
+const R = await import(join(dir, 'render.ts'));
+const B = await import(join(dir, 'blocks.ts'));
 
 const USER = { id: '11111111-2222-4333-8444-555555555555', aud: 'authenticated', role: 'authenticated', email: 'kelly@jehre.com', created_at: '2026-11-01T10:00:00Z', email_confirmed_at: '2026-11-01T10:00:00Z', user_metadata: { first_name: 'Kelly', has_password: true }, app_metadata: {} };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -96,6 +101,7 @@ async function open(browser, viewport, w, { logged = true } = {}) {
   // the product photos of the simulated fiche, a YouTube picture and player (nothing leaves for the real ones)
   await ctx.route('https://img.exemple.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: productSvg(new URL(route.request().url()).pathname) }));
   await ctx.route('https://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B2A22"/><stop offset="1" stop-color="#C98B5E"/></linearGradient></defs><rect width="480" height="360" fill="url(#g)"/><circle cx="330" cy="150" r="70" fill="#F2D2B4" opacity=".55"/></svg>' }));
+  await ctx.route('https://www.google.com/maps**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<body style="margin:0;background:#E8EAE6"></body>' }));
   await ctx.route('https://www.youtube-nocookie.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<body style="margin:0;background:#111;display:grid;place-items:center;height:100vh;color:#fff;font:500 16px system-ui"><div style="width:68px;height:48px;border-radius:12px;background:#FF0033"></div></body>' }));
   await ctx.route('https://aezchxfvzfoqlvzchqyk.supabase.co/**', async (route) => {
     const req = route.request(), url = new URL(req.url()), method = req.method();
@@ -139,6 +145,10 @@ async function open(browser, viewport, w, { logged = true } = {}) {
     if (fn === 'studio_versions_list') return json(route, 200, w.versions.map(({ id, label, createdAt }) => ({ id, label, createdAt })));
     if (fn === 'studio_version_save') { w.versions.unshift({ id: 'v' + (w.versions.length + 1), label: body.p_label, createdAt: new Date().toISOString(), doc: body.p_doc }); return json(route, 200, 'v' + w.versions.length); }
     if (fn === 'studio_version_get') return json(route, 200, w.versions.find((v) => v.id === body.p_version)?.doc ?? null);
+    // the forms (chantier 6): what a page sends, the entries the team reads and deletes
+    if (fn === 'studio_form_submit') { (w.sent ??= []).push({ body, headers: req.headers() }); return json(route, 200, { ok: true, id: '99999999-1111-4222-8333-444444444444' }); }
+    if (fn === 'studio_form_entries') return json(route, 200, w.entries ?? []);
+    if (fn === 'studio_form_entries_delete') { w.entries = (w.entries ?? []).filter((x) => !body.p_ids.includes(x.id)); return json(route, 200, { ok: true, deleted: body.p_ids.length }); }
     return json(route, 404, { message: 'not mocked' });
   });
   return { ctx, page, errors };
@@ -213,7 +223,7 @@ await test('list: her sites (store, online or draft, last change); « Nouveau si
   await sheet.getByRole('button', { name: 'Créer le site' }).click();
   await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
   const c = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body;
-  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 5);
+  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 6);
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'header'), 'the start has a header');
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'h1' && n.text === 'Fanta Wax'));
   await frame(page, 'base').getByRole('heading', { name: 'Fanta Wax', level: 1 }).waitFor();
@@ -920,7 +930,7 @@ await test('« Pages »: add, rename, a checked address, a section on every page
   // saved: the pages, their addresses, the shared header, the link by the page's id
   await page.waitForTimeout(1200);
   const doc = saves(w).at(-1).body.p_doc;
-  assert.equal(doc.version, 5);
+  assert.equal(doc.version, 6);
   assert.deepEqual(doc.pages.map((p) => p.path), ['/', '/notre-histoire/', '/reservation/', '/produits/']);
   const header = Object.values(doc.nodes).find((n) => n.tag === 'header');
   assert.deepEqual(doc.shared, { top: [header.id], bottom: [] });
@@ -1106,7 +1116,7 @@ await test('effects: appear, hover, press, loop, scroll in « Effets »; the can
   await opt4(page, 'Boucle : Aucune', 'Flotter');
   await page.waitForTimeout(1200);
   const doc = saves(w).at(-1).body.p_doc;
-  assert.equal(doc.version, 5);
+  assert.equal(doc.version, 6);
   const heroN = Object.values(doc.nodes).find((n) => n.name === 'Bannière'), title = Object.values(doc.nodes).find((n) => n.tag === 'h1');
   assert.deepEqual(heroN.style.base.appear, { kind: 'up', dur: 700 });
   assert.equal(heroN.style.base.stagger, 120);
@@ -1741,6 +1751,330 @@ await test('accessibility warnings live (low contrast, an image without its word
   const doc = await lastDoc(page, w);
   assert.equal(doc.media, undefined);
   assert.equal(Object.values(doc.nodes).filter((n) => n.type === 'image' && n.src === src).length, 0);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* ------------------------------------------------------------------ chantier 6: insert complete */
+const C6 = process.env.SHOTS_C6 ?? SHOTS;
+mkdirSync(C6, { recursive: true });
+const STORE_DATA = { slug: 'awa-beaute', fiche: FICHE, promos: [{ code: 'BIENVENUE10', kind: 'percent', value: 10, endsAt: null }], serviceCats: ['Cils', 'Ongles'] };
+/** a site with the interactive blocks, made as « Insérer » makes them (a form with WhatsApp, tabs, an accordion, a carousel, a counter) */
+function widgetDoc() {
+  let doc = D.startDoc('Awa Beauté');
+  const sec = Object.values(doc.nodes).find((n) => n.name === 'Section');
+  const put = (id) => { const made = B.build(id, doc.nodes, STORE_DATA); doc = D.insertNodes(doc, sec.id, made); return made[0]; };
+  const form = put('form');
+  doc = D.updateNode(doc, form.id, { widget: { ...doc.nodes[form.id].widget, wa: true, waText: 'Bonjour Awa !' } });
+  const tabs = put('tabs'), acc = put('accordion'), car = put('carousel'), cnt = put('counter');
+  doc = D.updateNode(doc, car.id, { widget: { ...doc.nodes[car.id].widget, auto: 2 } });
+  doc = D.setStyle(doc, [car.id], 'base', { maxW: 720 });
+  return { doc, ids: { form: form.id, tabs: tabs.id, acc: acc.id, car: car.id, cnt: cnt.id } };
+}
+const rpcCalls = (w, fn) => w.calls.filter((c) => c.path === `/rest/v1/rpc/${fn}`);
+
+await test('« Insérer »: the sections (drawn small), the interactive blocks; a section after the selected one; a form and its settings (a field added, « Envoyé », WhatsApp)', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  await insertTab(page).click();
+  for (const h of ['Éléments', 'Interactifs', 'Médias', 'Sections', 'Jehre']) await panel(page).getByRole('heading', { name: h }).waitFor();
+  for (const t of ['Formulaire', 'Onglets', 'Accordéon', 'Carrousel', 'Compteur', 'Réseaux sociaux', 'Espace', 'Calendly', 'Intégration', 'Héros centré', 'Produits en vedette', 'Nos prestations', 'Témoignages', 'FAQ', 'Galerie', 'Contact', 'Newsletter', 'Pied de page', 'Bandeau promo', 'À propos', 'Chiffres'])
+    await panel(page).getByRole('button', { name: t, exact: true }).first().waitFor();
+  await panel(page).locator('section[aria-label="Sections"]').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C6}c6-01-inserer-sections.png` });
+  // « FAQ »: after the selected section (the hero), on the page
+  const base = frame(page, 'base');
+  await base.getByRole('heading', { name: 'Awa Beauté', level: 1 }).click();
+  await panel(page).getByRole('button', { name: 'FAQ', exact: true }).click();
+  await base.getByText('Questions fréquentes').waitFor();
+  await base.getByText('Comment passer commande ?').waitFor();
+  assert.equal(await base.getByText('Choisissez vos articles, ajoutez-les au panier, puis payez en quelques secondes.').isVisible(), true, 'the first answer is open');
+  assert.equal(await base.getByText('Indiquez ici vos délais et les villes livrées.').isVisible(), false, 'the others closed');
+  // a question selected: the canvas opens it
+  await bringTo(page, 0, (await rectIn(page, '[data-wa]')).y - 120);
+  await pick4(page, base.getByText('Quels sont les délais de livraison ?'), 4);
+  await until(() => base.getByText('Indiquez ici vos délais et les villes livrées.').isVisible(), 'the selected question opens in the canvas');
+  let saved = await savedDoc(w, 1);
+  const root = saved.nodes[saved.pages[0].root];
+  const faq = Object.values(saved.nodes).find((n) => n.tag === 'section' && n.name === 'FAQ');
+  assert.equal(root.children.indexOf(faq.id), root.children.indexOf(Object.values(saved.nodes).find((n) => n.name === 'Bannière').id) + 1, 'just after the hero');
+  // a form, into « À propos » (the canvas seen whole again: nothing under the panels)
+  await fitAll(page); await page.waitForTimeout(300);
+  await base.getByRole('heading', { name: 'À propos' }).click();
+  await panel(page).getByRole('button', { name: 'Formulaire', exact: true }).click();
+  await base.locator('[data-wf] label', { hasText: 'E-mail' }).waitFor();
+  const insp = style(page);
+  await insp.locator('b').getByText('Formulaire', { exact: true }).waitFor();
+  const champs = insp.locator('section[aria-label="Champs"]');
+  for (const f of ['Nom *', 'E-mail *', 'Téléphone', 'Message *']) await champs.getByRole('button', { name: new RegExp(`^${f.replace('*', '\\*')}`) }).waitFor();
+  await champs.getByRole('button', { name: 'Ajouter un champ' }).click();
+  await page.getByRole('menu', { name: 'Ajouter un champ' }).getByRole('menuitem', { name: 'Liste' }).click();
+  await champs.getByLabel('Libellé du champ').waitFor();
+  await champs.getByRole('switch', { name: 'Champ obligatoire' }).click();
+  await base.locator('[data-wf] select').waitFor();
+  await base.locator('[data-wf] label', { hasText: 'Sujet' }).getByText('*').waitFor();
+  await insp.getByRole('switch', { name: 'Ouvrir WhatsApp' }).click();
+  await insp.getByText('Vers +2250707070707, avec les réponses.').waitFor();
+  await insp.getByRole('group', { name: 'Aperçu du formulaire' }).getByRole('button', { name: 'Envoyé' }).click();
+  await base.getByText('Merci ! Votre message est bien arrivé.').waitFor();
+  assert.equal(await base.locator('[data-wf] [data-fields]').isVisible(), false, '« Envoyé »: the fields give way to the message');
+  await insp.getByRole('group', { name: 'Aperçu du formulaire' }).getByRole('button', { name: 'Champs' }).click();
+  await base.locator('[data-wf] [data-fields]').waitFor();
+  await bringTo(page, (await rectIn(page, '[data-wf]')).x - 420, (await rectIn(page, '[data-wf]')).y - 160);
+  await insp.locator('section[aria-label="Champs"]').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C6}c6-02-formulaire-reglages.png` });
+  // saved as data: its fields, its sending
+  await until(async () => { const d = saves(w).at(-1)?.body.p_doc; return d && Object.values(d.nodes).some((n) => n.widget?.kind === 'form' && n.widget.wa && n.widget.fields.length === 5); }, 'the form saved', 6000);
+  const f = Object.values(saves(w).at(-1).body.p_doc.nodes).find((n) => n.widget?.kind === 'form').widget;
+  assert.deepEqual(f.fields.map((x) => [x.kind, !!x.required]), [['text', true], ['email', true], ['tel', false], ['textarea', true], ['select', true]]);
+  assert.equal(f.mail, true);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('the published page: tabs (click, ← → Début), the accordion (one open, Entrée), the carousel (arrows, dots, ← →, autoplay), the counter; the form checked, sent (its call), WhatsApp opened, the honeypot', async () => {
+  const { doc, ids } = widgetDoc();
+  const w = world();
+  w.sites[SITE].doc = doc;
+  const { page, ctx, errors } = await openEditor(w);
+  // the form's address (simulated, world): what the page sends is kept in w.sent
+  w.sent = [];
+  const sent = w.sent;
+  await ctx.route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>WhatsApp</p>' }));
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  await pop.waitForLoadState();
+  await pop.setViewportSize({ width: 1440, height: 900 });
+  const pv = pop.frameLocator('iframe[title="Aperçu"]');
+  // tabs
+  const tabs = pv.getByRole('tab');
+  await tabs.first().waitFor();
+  assert.equal(await tabs.count(), 3);
+  assert.equal(await pv.getByText('Le contenu du deuxième onglet.').isVisible(), false, 'one panel at a time');
+  await tabs.nth(1).click();
+  await pv.getByText('Le contenu du deuxième onglet.').waitFor();
+  assert.equal(await pv.getByText('Le contenu du premier onglet.').isVisible(), false);
+  assert.equal(await tabs.nth(1).getAttribute('aria-selected'), 'true');
+  await pop.keyboard.press('ArrowRight');
+  await until(async () => (await tabs.nth(2).getAttribute('aria-selected')) === 'true', '→: the next tab');
+  assert.equal(await tabs.nth(2).evaluate((el) => el === document.activeElement), true, 'the focus follows');
+  await pv.getByText('Le contenu du troisième onglet.').waitFor();
+  await pop.keyboard.press('Home');
+  await until(async () => (await tabs.nth(0).getAttribute('aria-selected')) === 'true', 'Début: the first tab');
+  // the accordion: native, one open at a time, by the keyboard too
+  const q = (t) => pv.locator('summary', { hasText: t });
+  await q('Quels sont les délais de livraison ?').click();
+  await pv.getByText('Indiquez ici vos délais et les villes livrées.').waitFor();
+  await until(async () => !(await pv.getByText('Choisissez vos articles, ajoutez-les au panier, puis payez en quelques secondes.').isVisible()), 'the first one closes');
+  await q('Quels moyens de paiement acceptez-vous ?').focus();
+  await pop.keyboard.press('Enter');
+  await pv.getByText('Indiquez ici les moyens de paiement acceptés.').waitFor();
+  // the carousel: arrows, dots, the keyboard; it moves by itself (2 s) unless hovered
+  const car = pv.locator('[data-wc]');
+  const track = car.locator('[data-track]');
+  const dots = car.locator('[data-dots] button');
+  assert.equal(await dots.count(), 4, 'one dot per slide');
+  await car.scrollIntoViewIfNeeded();
+  await car.hover();
+  await car.getByRole('button', { name: 'Suivant' }).click();
+  await until(async () => (await dots.nth(1).getAttribute('aria-current')) === 'true', 'Suivant: the second slide');
+  await dots.nth(3).click();
+  await until(async () => (await dots.nth(3).getAttribute('aria-current')) === 'true', 'a dot: its slide');
+  await track.focus();
+  await pop.keyboard.press('ArrowLeft');
+  await until(async () => (await dots.nth(2).getAttribute('aria-current')) === 'true', '←: the slide before');
+  await car.getByRole('button', { name: 'Précédent' }).click();
+  await until(async () => (await dots.nth(1).getAttribute('aria-current')) === 'true', 'Précédent');
+  await pop.mouse.move(5, 5);
+  await track.evaluate(() => document.activeElement?.blur());
+  await until(async () => (await dots.nth(2).getAttribute('aria-current')) === 'true', 'autoplay: on by itself, 2 s later', 5000);
+  // the counter counts up to its number
+  const cnt = pv.locator('[data-count]');
+  await cnt.scrollIntoViewIfNeeded();
+  await until(async () => (await cnt.innerText()) === '100+', 'the counter ends on its number', 4000);
+  await tabs.first().scrollIntoViewIfNeeded();
+  await pop.waitForTimeout(500);
+  await pop.screenshot({ path: `${C6}c6-04a-apercu-onglets-accordeon.png` });
+  await car.scrollIntoViewIfNeeded();
+  await pop.mouse.wheel(0, -120);
+  await pop.waitForTimeout(400);
+  await pop.screenshot({ path: `${C6}c6-04b-apercu-carrousel.png` });
+  // the form: checked first (nothing sent), then sent
+  const form = pv.locator('form[data-wf]');
+  await form.scrollIntoViewIfNeeded();
+  await form.getByRole('button', { name: 'Envoyer' }).click();
+  await form.getByText('À remplir.').first().waitFor();
+  assert.equal(await form.getByLabel(/^Nom/).evaluate((el) => el === document.activeElement), true, 'the first field to fill gets the focus');
+  assert.equal(await form.getByLabel(/^Nom/).getAttribute('aria-invalid'), 'true');
+  await form.getByLabel(/^E-mail/).fill('pas-une-adresse');
+  await form.getByRole('button', { name: 'Envoyer' }).click();
+  await form.getByText('E-mail invalide.').waitFor();
+  await pop.waitForTimeout(400);
+  await pop.screenshot({ path: `${C6}c6-04c-apercu-formulaire-erreurs.png` });
+  assert.equal(sent.length, 0, 'nothing sent while a field is wrong');
+  await form.getByLabel(/^Nom/).fill('Fatou');
+  await form.getByLabel(/^E-mail/).fill('fatou@exemple.com');
+  await form.getByLabel(/^Message/).fill('Bonjour, avez-vous du karité ?');
+  const [wa] = await Promise.all([ctx.waitForEvent('page'), form.getByRole('button', { name: 'Envoyer' }).click()]);
+  await form.getByText('Merci ! Votre message est bien arrivé.').waitFor();
+  assert.equal(await form.locator('[data-fields]').isVisible(), false);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(Object.keys(sent[0].body).sort(), ['p_data', 'p_files', 'p_form', 'p_hp', 'p_name', 'p_page', 'p_site']);
+  assert.equal(sent[0].body.p_site, SITE); assert.equal(sent[0].body.p_form, ids.form); assert.equal(sent[0].body.p_name, 'Contact'); assert.equal(sent[0].body.p_page, '/');
+  assert.deepEqual(sent[0].body.p_data, { Nom: 'Fatou', 'E-mail': 'fatou@exemple.com', Message: 'Bonjour, avez-vous du karité ?' });
+  assert.deepEqual(sent[0].body.p_files, []); assert.equal(sent[0].body.p_hp, '');
+  assert.match(sent[0].headers.apikey, /^sb_publishable_/);
+  await wa.waitForLoadState();
+  assert.equal(wa.url(), 'https://wa.me/2250707070707?text=' + encodeURIComponent('Bonjour Awa !\nNom : Fatou\nE-mail : fatou@exemple.com\nMessage : Bonjour, avez-vous du karité ?'));
+  await wa.close();
+  assert.equal(w.calls.filter((c) => c.path.startsWith('/functions/v1/studio-forms')).length, 0, 'no e-mail asked while it is off');
+  await pop.close();
+  // the honeypot: a robot fills it; the page says « Merci » and sends nothing
+  const html = R.renderPage(doc, { title: 'Awa', data: { ...STORE_DATA, fiche: { ...FICHE, store: { ...FICHE.store, whatsapp: '' } } }, site: SITE });
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await c.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  const bot = [];
+  await c.route('https://aezchxfvzfoqlvzchqyk.supabase.co/**', (r) => { bot.push(r.request().url()); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); });
+  await c.route('https://img.exemple.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: productSvg(new URL(route.request().url()).pathname) }));
+  const p = await c.newPage();
+  await p.setContent(html, { waitUntil: 'load' });
+  await p.getByLabel(/^Nom/).fill('Robot'); await p.getByLabel(/^E-mail/).fill('robot@spam.com'); await p.getByLabel(/^Message/).fill('Achetez');
+  await p.locator('.wf-hp').evaluate((el) => { el.value = 'http://spam.example'; });
+  await p.getByRole('button', { name: 'Envoyer' }).click();
+  await p.getByText('Merci ! Votre message est bien arrivé.').waitFor();
+  await p.waitForTimeout(300);
+  assert.equal(bot.filter((u) => u.includes('studio_form_submit')).length, 0, 'the honeypot: nothing sent');
+  await c.close();
+  // with reduced motion: the carousel never moves by itself, the counter shows its number at once
+  const r = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  await r.route('https://fonts.googleapis.com/**', (x) => x.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await r.route('https://img.exemple.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: productSvg(new URL(route.request().url()).pathname) }));
+  const rp = await r.newPage();
+  await rp.setContent(html, { waitUntil: 'load' });
+  await rp.locator('[data-wc]').scrollIntoViewIfNeeded();
+  await rp.mouse.move(2, 2);
+  await rp.waitForTimeout(2600);
+  assert.equal(await rp.locator('[data-track]').evaluate((el) => el.scrollLeft), 0, 'no autoplay with reduced motion');
+  assert.equal(await rp.locator('[data-count]').innerText(), '100+');
+  await r.close();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('« Entrées »: what the forms received (newest first), one opened, deleted, exported; a phone view of the published form', async () => {
+  const w = world();
+  const { doc } = widgetDoc();
+  w.sites[SITE].doc = doc;
+  const fid = Object.values(doc.nodes).find((n) => n.widget?.kind === 'form').id;
+  w.entries = [
+    { id: 'e2', form: fid, name: 'Contact', page: '/', data: { Nom: 'Fatou', 'E-mail': 'fatou@exemple.com', Message: 'Bonjour, avez-vous du karité ?' }, files: [], createdAt: ago(1) },
+    { id: 'e1', form: 'news01', name: 'Newsletter', page: '/', data: { 'E-mail': 'aicha@exemple.com' }, files: [], createdAt: ago(30) },
+  ];
+  const { page, ctx, errors } = await openEditor(w);
+  await page.getByRole('button', { name: 'Entrées' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Entrées' });
+  const list = sheet.getByRole('list', { name: 'Entrées' });
+  await list.getByText('Fatou').waitFor();
+  assert.equal(rpcCalls(w, 'studio_form_entries').at(-1).body.p_site, SITE);
+  assert.equal(await list.getByRole('listitem').count(), 2);
+  assert.match(await list.getByRole('listitem').first().innerText(), /Fatou[\s\S]*Contact · Accueil/);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C6}c6-03a-entrees.png` });
+  // the forms, one by one
+  await pick(sheet, 'Formulaire', 'Newsletter');
+  await until(async () => (await list.getByRole('listitem').count()) === 1, 'one form');
+  await pick(sheet, 'Formulaire', 'Tous les formulaires');
+  // exported
+  const [dl] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Exporter' }).click()]);
+  const csv = readFileSync(await dl.path(), 'utf8');
+  assert.match(dl.suggestedFilename(), /^entrees-\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.match(csv, /^﻿Date;Formulaire;Page;Nom;E-mail;Message;Fichiers\r\n/);
+  assert.match(csv, /;Contact;\/;Fatou;fatou@exemple\.com;Bonjour, avez-vous du karité \?;/);
+  // opened, then deleted
+  await list.getByText('Fatou').click();
+  await sheet.getByText('Bonjour, avez-vous du karité ?').waitFor();
+  await sheet.getByText('fatou@exemple.com').waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C6}c6-03b-entree-ouverte.png` });
+  await sheet.getByRole('button', { name: 'Supprimer' }).click();
+  await sheet.getByRole('button', { name: 'Confirmer' }).click();
+  await sheet.getByText('Entrée supprimée.').waitFor();
+  assert.deepEqual(rpcCalls(w, 'studio_form_entries_delete').at(-1).body.p_ids, ['e2']);
+  assert.equal(await list.getByRole('listitem').count(), 1);
+  // from the form's own settings too
+  await sheet.getByRole('button', { name: 'Fermer' }).first().click();
+  await pick4(page, frame(page, 'base').locator('[data-wf] [data-fields]'), 2);
+  await style(page).getByRole('button', { name: 'Voir les entrées' }).click();
+  await page.getByRole('dialog', { name: 'Entrées' }).getByText('aicha@exemple.com').waitFor();
+  await page.keyboard.press('Escape');
+  // the published form on a phone
+  const html = R.renderPage(doc, { title: 'Awa', data: STORE_DATA, site: SITE });
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await c.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await c.route('https://img.exemple.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: productSvg(new URL(route.request().url()).pathname) }));
+  const p = await c.newPage();
+  await p.setContent(html, { waitUntil: 'load' });
+  await p.locator('form[data-wf]').scrollIntoViewIfNeeded();
+  const fw = await p.locator('form[data-wf] input[type="email"]').boundingBox();
+  assert.ok(fw.x >= 16 && fw.x + fw.width <= 390 - 16, `the fields fit the phone (${JSON.stringify(fw)})`);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= 390), true, 'no sideways scroll');
+  assert.equal(await p.locator('form[data-wf] input[type="email"]').evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16), true, '16 px: no zoom on a phone');
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: `${C6}c6-06a-telephone-formulaire.png` });
+  // a swipe on the carousel
+  const track = p.locator('[data-track]');
+  await track.scrollIntoViewIfNeeded();
+  await track.evaluate((el) => el.scrollTo({ left: el.clientWidth, behavior: 'instant' }));
+  await until(async () => (await p.locator('[data-dots] button').nth(1).getAttribute('aria-current')) === 'true', 'a swipe: the dots follow');
+  await p.screenshot({ path: `${C6}c6-06b-telephone-carrousel.png` });
+  await c.close();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('« Exemple de site »: three pages bound to her store (her products, her code, her services, her networks), a header and a footer on each; its links lead to its pages', async () => {
+  const w = world();
+  w.stores[0].hasSite = false;
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/studio/`);
+  await page.getByRole('button', { name: 'Nouveau site' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Nouveau site' });
+  await sheet.getByRole('button', { name: /Awa Beauté/ }).click();
+  await sheet.getByRole('button', { name: 'Exemple de site' }).click();
+  assert.equal(await sheet.getByRole('button', { name: 'Exemple de site' }).getAttribute('aria-pressed'), 'true');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C6}c6-05a-exemple-de-site.png` });
+  await sheet.getByRole('button', { name: 'Créer le site' }).click();
+  await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
+  const doc = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body.p_doc;
+  assert.equal(doc.version, 6);
+  assert.deepEqual(doc.pages.map((p) => p.title), ['Accueil', 'Boutique', 'Contact']);
+  const all = Object.values(doc.nodes);
+  assert.ok(all.some((n) => n.block?.kind === 'promo' && n.block.promo === 'BIENVENUE10'), 'her code');
+  assert.ok(all.some((n) => n.block?.kind === 'services') && all.some((n) => n.block?.kind === 'booking'), 'her services');
+  assert.ok(all.some((n) => n.widget?.kind === 'links' && n.widget.links.some((l) => l.kind === 'instagram' && l.url === 'awa.beaute')), 'her networks');
+  assert.ok(all.some((n) => n.src === 'https://img.exemple.com/karite.svg'), 'her photos');
+  const base = frame(page, 'base');
+  await base.locator('[data-jeere-product="p1"]').first().waitFor();
+  await base.getByText('Questions fréquentes').waitFor();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${C6}c6-05b-exemple-accueil.png` });
+  await page.getByRole('tab', { name: 'Pages' }).click();
+  await panel(page).getByText('Contact', { exact: true }).first().click();
+  await base.getByText('Nous contacter').waitFor();
+  await base.locator('[data-wf]').waitFor();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${C6}c6-05c-exemple-contact.png` });
+  // its links: Boutique, then Contact, in the preview
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  await pop.waitForLoadState();
+  await pop.setViewportSize({ width: 390, height: 844 });
+  const pv = pop.frameLocator('iframe[title="Aperçu"]');
+  await pv.locator('form[data-wf]').first().waitFor();
+  await pv.locator('header a[href="/boutique/"]').click();
+  await until(async () => /Boutique/.test(await pop.title()), 'Boutique opens', 8000);
+  await pv.getByRole('heading', { name: 'La boutique', level: 1 }).waitFor();
+  await pv.locator('[data-jeere-product="p4"]').waitFor();
+  await pop.waitForTimeout(500);
+  await pop.screenshot({ path: `${C6}c6-06c-telephone-boutique.png` });
+  await pop.close();
   assert.deepEqual(errors, []); await ctx.close();
 });
 
