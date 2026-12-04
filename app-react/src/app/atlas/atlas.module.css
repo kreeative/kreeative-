@@ -91,3 +91,7 @@
 /* a payment received by Interac, written by hand */
 .interac { display: grid; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--r); background: var(--white); box-shadow: inset 0 0 0 1px var(--line); }
 .interacRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--sp-3); align-items: end; }
+
+/* Parrainages: two e-mails side by side, then « Ajouter » */
+.addRow.pair { grid-template-columns: 1fr 1fr auto; }
+@media (max-width: 640px) { .addRow.pair { grid-template-columns: 1fr; } }
