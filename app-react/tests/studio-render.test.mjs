@@ -11,10 +11,11 @@ const SRC = new URL('../src/lib/', import.meta.url).pathname;
 // Node runs TypeScript by stripping its types; it only needs the files' extensions in their imports
 const COPY = [['lib/studio/doc.ts', 'doc.ts'], ['lib/studio/history.ts', 'history.ts'], ['lib/studio/render.ts', 'render.ts'], ['lib/studio/jehre.ts', 'jehre.ts'],
   ['lib/studio/embed.ts', 'embed.ts'], ['lib/studio/blocks.ts', 'blocks.ts'], ['lib/studio/iconNames.ts', 'iconNames.ts'], ['lib/fonts.ts', 'fonts.ts'], ['components/ui/icons.ts', 'icons.ts'],
-  ['lib/studio/fx.ts', 'fx.ts'], ['lib/studio/assets.ts', 'assets.ts']];
+  ['lib/studio/fx.ts', 'fx.ts'], ['lib/studio/assets.ts', 'assets.ts'], ['lib/studio/vector.ts', 'vector.ts'], ['lib/studio/rich.ts', 'rich.ts'], ['lib/studio/a11y.ts', 'a11y.ts'],
+  ['lib/studio/library.ts', 'library.ts']];
 for (const [from, to] of COPY) {
   writeFileSync(join(dir, to), readFileSync(SRC + '../' + from, 'utf8')
-    .replace(/from '\.\/(doc|history|render|jehre|embed|blocks|iconNames|fx|assets)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'")
+    .replace(/from '\.\/(doc|history|render|jehre|embed|blocks|iconNames|fx|assets|vector|rich|a11y|library)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'")
     .replace(/from '\.\.\/\.\.\/components\/ui\/icons'/g, "from './icons.ts'"));
 }
 const D = await import(join(dir, 'doc.ts'));
@@ -25,6 +26,10 @@ const E = await import(join(dir, 'embed.ts'));
 const B = await import(join(dir, 'blocks.ts'));
 const A = await import(join(dir, 'assets.ts'));
 const F = await import(join(dir, 'fx.ts'));
+const V = await import(join(dir, 'vector.ts'));
+const RT = await import(join(dir, 'rich.ts'));
+const AY = await import(join(dir, 'a11y.ts'));
+const L = await import(join(dir, 'library.ts'));
 
 const results = [];
 function test(name, fn) {
@@ -191,14 +196,14 @@ function withBlocks(...ids) {
   return { doc, roots };
 }
 
-test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 4', () => {
+test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 5', () => {
   const v1 = JSON.parse(JSON.stringify(D.startDoc('Awa')));
   v1.version = 1; v1.blocks = {};
   const d = D.readDoc(v1);
-  assert.equal(d.version, 4);
+  assert.equal(d.version, 5);
   assert.equal('blocks' in d, false);
   assert.deepEqual(d.nodes, v1.nodes);
-  assert.equal(D.blankDoc().version, 4);
+  assert.equal(D.blankDoc().version, 5);
   assert.equal(D.readDoc({ version: 9, pages: v1.pages, nodes: v1.nodes }).pages[0].root !== v1.pages[0].root, true, 'an unknown format: an empty page');
   for (let i = 0; i < 3000; i++) assert.doesNotMatch('n' + D.newId(), /tag|meta|promo|badge/, 'no class name the connector reads');
 });
@@ -397,7 +402,7 @@ test('addresses: typed as she likes, checked (format, unique, reserved, the home
 test('format 3: a version 2 document opens unchanged (its home page kept); a version 3 one keeps its shared parts and settings', () => {
   const v2 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v2.version = 2;
   const d = D.readDoc(v2);
-  assert.equal(d.version, 4); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
+  assert.equal(d.version, 5); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
   assert.equal(d.shared, undefined); assert.equal(d.site, undefined);
   let doc = D.addPage(D.startDoc('Awa'), { title: 'Contact' }).doc;
   const header = doc.nodes[doc.pages[0].root].children[0];
@@ -836,7 +841,7 @@ test('code: the « Code » panel gives a node\'s HTML and CSS; custom CSS is mad
 test('format 4: a version 3 document opens unchanged (no effects, no resources); a version 4 one keeps its resources', () => {
   const v3 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v3.version = 3;
   const d = D.readDoc(v3);
-  assert.equal(d.version, 4); assert.deepEqual(d.nodes, v3.nodes);
+  assert.equal(d.version, 5); assert.deepEqual(d.nodes, v3.nodes);
   assert.equal(d.components, undefined); assert.equal(d.textStyles, undefined); assert.equal(d.colors, undefined); assert.equal(d.code, undefined);
   let doc = D.startDoc('Awa');
   doc = A.createComponent(doc, [nodeOf(doc, 'Section').id], 'Bloc').doc;
@@ -846,6 +851,243 @@ test('format 4: a version 3 document opens unchanged (no effects, no resources);
   const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
   assert.deepEqual(back.components, doc.components); assert.deepEqual(back.colors, doc.colors); assert.deepEqual(back.textStyles, doc.textStyles); assert.deepEqual(back.code, doc.code);
   assert.equal(D.readDoc({ ...JSON.parse(JSON.stringify(doc)), colors: [{ id: 'abcdef', name: 'x', value: 'red;}' }] }).colors, undefined, 'a broken colour is dropped');
+});
+
+/* ------------------------------------------------------------------ chantier 5 */
+const pageWith = (made, style = {}) => {
+  const doc = D.blankDoc();
+  const root = doc.pages[0].root;
+  const n = { ...made, style: { base: { ...made.style?.base, ...style } } };
+  doc.nodes[n.id] = n;
+  doc.nodes[root] = { ...doc.nodes[root], children: [n.id] };
+  return { doc, n };
+};
+const ruleOf = (css, id, extra = '') => { const m = new RegExp(`\\.n${id}${extra.replace(/[>]/g, '\\>')}\\{([^}]*)\\}`).exec(css); return m ? m[1] : ''; };
+const balanced = (css) => { let d = 0; for (const ch of css) { if (ch === '{') d++; if (ch === '}') d--; if (d < 0) return false; } return d === 0; };
+const cleanCss = (css) => balanced(css) && !/undefined|NaN|\[object|;;|:;/.test(css);
+
+test('vectors: an oval, a polygon, a star and a pen path are ONE inline SVG path (0–100 box, stretched, outline kept); fill and stroke on the path', () => {
+  const v = (vector, style = {}) => pageWith(D.makeNode('vector', {}, { vector }), style);
+  assert.equal(V.vectorPath({ kind: 'oval' }), 'M50 0A50 50 0 1 1 50 100A50 50 0 1 1 50 0Z');
+  const hex = V.vectorPath({ kind: 'polygon', sides: 6 });
+  assert.equal((hex.match(/L/g) ?? []).length, 5, 'six corners');
+  assert.match(hex, /^M50 0L/, 'the first corner at the top');
+  const star = V.vectorPath({ kind: 'star', points: 5, depth: 40 });
+  assert.equal((star.match(/L/g) ?? []).length, 9, 'ten corners: five points, five hollows');
+  assert.match(star, /Z$/);
+  const pts = [{ x: 0, y: 100 }, { x: 50, y: 0, ix: 20, iy: 0, ox: 80, oy: 0 }, { x: 100, y: 100 }];
+  assert.equal(V.pointsPath(pts, false), 'M0 100C0 100 20 0 50 0C80 0 100 100 100 100');
+  assert.equal(V.pointsPath(pts, true), 'M0 100C0 100 20 0 50 0C80 0 100 100 100 100L0 100Z');
+  assert.equal(V.vectorPath({ kind: 'path', pts: [{ x: 'a', y: 1 }, { x: 1, y: 2 }, null] }), 'M1 2', 'points that are not figures are dropped');
+  const f = V.fitPoints([{ x: 100, y: 50 }, { x: 300, y: 250, ix: 200, iy: 300 }]);
+  assert.deepEqual([f.left, f.top, f.w, f.h], [100, 50, 200, 250]);
+  assert.deepEqual(f.pts[1], { x: 100, y: 80, ix: 50, iy: 100 });
+  const { doc, n } = v({ kind: 'star', points: 5 }, { fills: [{ kind: 'solid', color: '#E8467C' }], stroke: { width: 2, color: '#111111', style: 'dashed' } });
+  const r = R.render(doc);
+  assert.match(r.html, new RegExp(`<span class="n${n.id}"><svg class="vx" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M50 0L[^"]+Z" vector-effect="non-scaling-stroke"/></svg></span>`));
+  const path = ruleOf(r.css, n.id, '>svg>path');
+  assert.match(path, /fill:#E8467C/); assert.match(path, /stroke:#111111/); assert.match(path, /stroke-width:2px/); assert.match(path, /stroke-dasharray:6px 4px/);
+  assert.doesNotMatch(ruleOf(r.css, n.id), /background-color|border/, 'a vector\'s colours are its path\'s, not a box');
+  const ed = R.render(D.readDoc(JSON.parse(JSON.stringify(v({ kind: 'path', pts, closed: true }).doc))), { editor: true });
+  assert.match(ed.html, /data-pts="\[\{&quot;x&quot;:0/, 'the canvas knows a path\'s points (to edit them)');
+  assert.match(ed.html, /data-closed="1"/);
+  assert.ok(cleanCss(r.css));
+});
+
+test('fills: several layers (the first on top), a linear and a radial gradient, an image (fit, tile, focal point), a video behind the content; a hidden layer is not drawn; an old document keeps its colour', () => {
+  const box = D.makeNode('stack', {});
+  const { doc } = pageWith(box, { fills: [
+    { kind: 'linear', angle: 90, stops: [{ c: '#FF000080', p: 0 }, { c: '#0000FF', p: 100 }] },
+    { kind: 'image', src: 'https://img.exemple.com/a.jpg', fit: 'tile', fx: 20, fy: 80 },
+    { kind: 'radial', stops: [{ c: '#FFFFFF', p: 0 }], fx: 30, fy: 40, off: true },
+    { kind: 'video', src: 'https://cdn.exemple.com/fond.mp4' },
+    { kind: 'solid', color: '#F5F5F3' },
+  ] });
+  const r = R.render(doc);
+  const d = ruleOf(r.css, box.id);
+  assert.match(d, /background-color:#F5F5F3/, 'the bottom plain colour is the background colour (a hover colour still changes it)');
+  assert.match(d, /background-image:linear-gradient\(90deg,#FF000080 0%,#0000FF 100%\),url\("https:\/\/img\.exemple\.com\/a\.jpg"\)/);
+  assert.match(d, /background-size:auto,auto/); assert.match(d, /background-position:0 0,20% 80%/); assert.match(d, /background-repeat:repeat,repeat/);
+  assert.doesNotMatch(d, /radial/, 'a hidden layer is not drawn');
+  assert.match(d, /isolation:isolate/);
+  assert.match(r.html, /<video class="fv" src="https:\/\/cdn\.exemple\.com\/fond\.mp4" autoplay muted loop playsinline preload="metadata" aria-hidden="true"><\/video>/);
+  const { doc: d2 } = pageWith(D.makeNode('stack', {}), { fills: [{ kind: 'radial', stops: [{ c: '#111111', p: 0 }, { c: '#F5F5F3', p: 100 }], fx: 30, fy: 70 }, { kind: 'image', src: 'javascript:alert(1)' }] });
+  const c2 = R.render(d2).css;
+  assert.match(c2, /radial-gradient\(circle at 30% 70%,#111111 0%,#F5F5F3 100%\)/);
+  assert.doesNotMatch(c2, /javascript/);
+  const old = D.startDoc('Awa');
+  const hero = Object.values(old.nodes).find((x) => x.name === 'Bannière');
+  assert.match(ruleOf(R.render(old).css, hero.id), /background-color:#F5F5F3/, 'a version 4 fill still draws');
+  assert.ok(cleanCss(r.css) && cleanCss(c2));
+});
+
+test('stroke: inside (a border), centre and outside (an outline that never moves the content), dashed or dotted, per side; shadows (inner, outer, on a text), blur, backdrop blur, corners one by one', () => {
+  const css = (style, type = 'frame') => { const n = D.makeNode(type, {}); return ruleOf(R.render(pageWith(n, style).doc).css, n.id); };
+  assert.match(css({ stroke: { width: 2, color: '#111111' } }), /border:2px solid #111111/);
+  const c = css({ stroke: { width: 4, color: '#3657FF', align: 'center', style: 'dotted' } });
+  assert.match(c, /outline:4px dotted #3657FF/); assert.match(c, /outline-offset:-2px/);
+  assert.match(css({ stroke: { width: 3, align: 'outside', style: 'dashed' } }), /outline:3px dashed #111111;outline-offset:0px/);
+  const sides = css({ stroke: { sides: [0, 2, 4, 0], color: '#E3E3E3' } });
+  assert.match(sides, /border-style:solid;border-color:#E3E3E3;border-width:0px 2px 4px 0px/);
+  const fx = css({ shadows: [{ x: 0, y: 8, blur: 24, color: '#0000002E' }, { x: 0, y: 0, blur: 0, spread: 1, color: '#FFFFFF', inset: true }, { x: 9, off: true }], blur: 4, backdrop: 12, radii: [16, 16, 0, 0] });
+  assert.match(fx, /box-shadow:0px 8px 24px 0px #0000002E,inset 0px 0px 0px 1px #FFFFFF/);
+  assert.doesNotMatch(fx, /9px/, 'a hidden shadow is not drawn');
+  assert.match(fx, /filter:blur\(4px\)/); assert.match(fx, /backdrop-filter:blur\(12px\)/); assert.match(fx, /-webkit-backdrop-filter:blur\(12px\)/);
+  assert.match(fx, /border-radius:16px 16px 0px 0px/);
+  assert.match(css({ shadows: [{ x: 1, y: 2, blur: 3, color: '#000000' }, { inset: true, blur: 9 }] }, 'text'), /text-shadow:1px 2px 3px #000000[;}]?/, 'a text: text-shadow, no inner shadow');
+  assert.match(css({ borderWidth: 1, borderColor: '#111111' }), /border:1px solid #111111/, 'an old border still draws');
+});
+
+test('position, size, text, cursor, transforms: pins (right, bottom, centre), vw / vh, overflow, underline, small caps, balance, max lines, a custom cursor, rotate / scale / flip / skew / perspective / origin', () => {
+  const css = (style, type = 'frame') => { const n = D.makeNode(type, {}); return ruleOf(R.render(pageWith(n, style).doc).css, n.id); };
+  const br = css({ position: 'absolute', pin: 'br', right: 24, bottom: 16 });
+  assert.match(br, /right:24px/); assert.match(br, /bottom:16px/); assert.doesNotMatch(br, /left:|top:/);
+  const mc = css({ position: 'fixed', pin: 'mc', left: 10, top: 0 });
+  assert.match(mc, /left:calc\(50% \+ 10px\)/); assert.match(mc, /top:calc\(50% \+ 0px\)/); assert.match(mc, /translate:-50% -50%/);
+  const vw = css({ widthMode: 'vw', width: 50, heightMode: 'vh', height: 100 });
+  assert.match(vw, /width:50vw/); assert.match(vw, /height:100vh/);
+  assert.match(css({ overflow: 'scroll' }), /overflow:auto/);
+  assert.match(css({ overflow: 'hidden' }), /overflow:hidden/);
+  const t = css({ italic: true, deco: 'underline', caps: 'small', balance: true, maxLines: 2 }, 'text');
+  assert.match(t, /display:-webkit-box/); assert.match(t, /font-style:italic/); assert.match(t, /text-decoration-line:underline/); assert.match(t, /font-variant-caps:small-caps/);
+  assert.match(t, /text-wrap:balance/); assert.match(t, /-webkit-line-clamp:2/); assert.match(t, /-webkit-box-orient:vertical/);
+  assert.match(css({ caps: 'upper', deco: 'line-through' }, 'text'), /text-decoration-line:line-through;text-transform:uppercase|text-transform:uppercase/);
+  assert.match(css({ cursor: 'custom', cursorImg: 'https://img.exemple.com/c.png' }), /cursor:url\("https:\/\/img\.exemple\.com\/c\.png"\) 8 8, auto/);
+  assert.doesNotMatch(css({ cursor: 'custom', cursorImg: 'javascript:x' }), /cursor/);
+  assert.match(css({ cursor: 'pointer' }), /cursor:pointer/);
+  const tr = css({ rotate: 15, scaleX: 120, flipH: true, skewX: 10, persp: 800, origin: 'tl' });
+  assert.match(tr, /rotate:15deg/); assert.match(tr, /scale:-1\.2 1/); assert.match(tr, /transform:perspective\(800px\) skew\(10deg, 0deg\)/); assert.match(tr, /transform-origin:left top/);
+  assert.match(css({ flipV: true }), /scale:1 -1/);
+});
+
+test('rich text: bold, italic, underline, strike, a link on part of a text, lists, a quote — kept as data, drawn escaped, links made safe, junk dropped', () => {
+  const rich = RT.cleanRich([
+    { k: 'p', s: [{ t: 'Du ' }, { t: 'karité', b: true }, { t: ' <b>pur</b>', i: true }, { t: ' ici', href: 'https://awa.com/karite' }, { t: ' et là', href: 'javascript:alert(1)' }] },
+    { k: 'li', list: 'ul', s: [{ t: 'Un', u: true }] }, { k: 'li', list: 'ul', s: [{ t: 'Deux', s: true }] },
+    { k: 'li', list: 'ol', s: [{ t: 'Premier' }] },
+    { k: 'quote', s: [{ t: '« Le meilleur »' }] },
+    { k: 'script', s: [{ t: 'x' }] }, { k: 'p', s: [{ t: 3 }, null, { t: '', b: true }] }, 'junk',
+  ]);
+  assert.equal(rich.length, 5, 'unknown blocks go, and an empty last line');
+  const text = D.makeNode('text', {}, { text: RT.richText(rich), rich, tag: 'h2' });
+  const { doc } = pageWith(text);
+  const html = R.render(doc).html;
+  assert.match(html, new RegExp(`<div class="n${text.id} rt"><p>Du <strong>karité</strong><em> &lt;b&gt;pur&lt;/b&gt;</em><a href="https://awa.com/karite"> ici</a> et là</p>`), 'escaped, the unsafe link is gone (its words stay)');
+  assert.match(html, /<ul><li><u>Un<\/u><\/li><li><s>Deux<\/s><\/li><\/ul><ol><li>Premier<\/li><\/ol><blockquote>« Le meilleur »<\/blockquote>/);
+  assert.doesNotMatch(html, /javascript|<b>|<script/);
+  // inline only: the text keeps its own tag
+  const inline = D.makeNode('text', {}, { text: 'Bonjour Awa', tag: 'h1', rich: [{ k: 'p', s: [{ t: 'Bonjour ' }, { t: 'Awa', b: true }] }] });
+  assert.match(R.render(pageWith(inline).doc).html, new RegExp(`<h1 class="n${inline.id} rt">Bonjour <strong>Awa</strong></h1>`));
+  assert.equal(RT.isRich([{ k: 'p', s: [{ t: 'plain' }] }]), false);
+  assert.equal(RT.richText(rich).split('\n')[0], 'Du karité <b>pur</b> ici et là');
+  assert.match(R.BASE_CSS, /\.rt a\{text-decoration:underline/);
+});
+
+test('overlays: a trigger opens its panel (the browser\'s popover: hidden until opened, Échap, a click outside), dimmed, its way in; one tiny known script; nothing in a page without one', () => {
+  const doc = D.startDoc('Awa');
+  const header = Object.values(doc.nodes).find((x) => x.tag === 'header');
+  const sec = Object.values(doc.nodes).find((x) => x.name === 'Section');
+  const contact = Object.values(doc.nodes).find((x) => x.name === 'Contact' && x.href);
+  let d = D.updateNode(doc, contact.id, { href: undefined, overlay: { trigger: 'click', target: sec.id, kind: 'panel', anim: 'slide', dim: true } });
+  const html = R.renderPage(d, { title: 'Awa' });
+  assert.match(html, new RegExp(`<section class="n${sec.id} ov ov-panel ov-slide ov-dim" id="ov-${sec.id}" popover="auto" role="dialog">`));
+  assert.match(html, new RegExp(`<p class="n${contact.id}" data-ov="ov-${sec.id}" data-ov-on="click" aria-haspopup="dialog" aria-controls="ov-${sec.id}" role="button" tabindex="0">Contact</p>`));
+  assert.match(html, /\.ov:not\(:popover-open\)\{display:none!important\}/);
+  assert.match(html, /\.ov-dim::backdrop\{background:rgba\(0,0,0,\.45\)\}/);
+  assert.ok(html.includes(`<script>${R.OV_JS}</script>`), 'the one known script');
+  assert.equal((html.match(/<script/g) ?? []).length, 1);
+  d = D.updateNode(d, contact.id, { overlay: { trigger: 'hover', target: sec.id, outside: false } });
+  assert.match(R.renderPage(d, { title: 'Awa' }), /popover="manual"/);
+  assert.match(R.renderPage(d, { title: 'Awa' }), /data-ov-on="hover"/);
+  // the canvas: shown in its place, marked; no popover
+  const ed = R.render(d, { editor: true }).html;
+  assert.doesNotMatch(ed, /popover=/); assert.match(ed, /data-ov-target=""/);
+  // a target that is the trigger's own ancestor, the page, or gone: nothing
+  const bad = D.updateNode(doc, contact.id, { overlay: { trigger: 'click', target: header.id } });
+  assert.doesNotMatch(R.renderPage(bad, { title: 'Awa' }), /popover=|<script/, 'its own ancestor is never an overlay');
+  assert.doesNotMatch(R.renderPage(doc, { title: 'Awa' }), /popover|OV_|data-ov/, 'nothing in a page without an overlay');
+});
+
+test('accessibility: semantic tags (article, button, a with a link), aria-label, a new tab; warnings: low contrast, a small click target, an image without its words', () => {
+  const doc = D.startDoc('Awa');
+  const sec = Object.values(doc.nodes).find((x) => x.name === 'Section');
+  let d = D.updateNode(doc, sec.id, { tag: 'article', aria: 'À propos de <nous>' });
+  const t = Object.values(d.nodes).find((x) => x.text === 'À propos');
+  d = D.updateNode(d, t.id, { href: 'mailto:awa@exemple.com', newTab: true });
+  let html = R.render(d).html;
+  assert.match(html, new RegExp(`<article class="n${sec.id}" aria-label="À propos de &lt;nous&gt;">`));
+  assert.match(html, /<a href="mailto:awa@exemple\.com" target="_blank" rel="noopener">À propos<\/a>/);
+  const btn = D.makeNode('stack', {}, { tag: 'button' });
+  html = R.render(pageWith(btn).doc).html;
+  assert.match(html, new RegExp(`<button class="n${btn.id}" type="button">`));
+  const a = D.makeNode('stack', {}, { tag: 'a' });
+  assert.match(R.render(pageWith(a).doc).html, new RegExp(`<div class="n${a.id}">`), 'a without a link stays a block');
+  // warnings
+  const grey = D.updateNode(doc, t.id, {});
+  const low = D.setStyle(grey, [t.id], 'base', { color: '#BBBBBB' });
+  const w = AY.a11yWarnings(low, t.id, 'base');
+  assert.equal(w.length, 1); assert.equal(w[0].kind, 'contrast'); assert.match(w[0].text, /Contraste faible : 1,9:1/);
+  assert.equal(AY.a11yWarnings(doc, t.id, 'base').length, 0, 'black on white: fine');
+  const big = D.setStyle(low, [t.id], 'base', { color: '#8A8A8A', size: 36 });
+  assert.equal(AY.a11yWarnings(big, t.id, 'base').length, 0, 'a big text: 3:1 is enough');
+  const foot = Object.values(doc.nodes).find((x) => x.name === 'Copyright');
+  assert.equal(AY.a11yWarnings(D.setStyle(doc, [foot.id], 'base', { color: '#3D3D3D' }), foot.id, 'base')[0]?.kind, 'contrast', 'its parent\'s dark background counts');
+  const link = D.updateNode(doc, t.id, { href: '#x' });
+  assert.equal(AY.a11yWarnings(link, t.id, 'base', { w: 80, h: 24 })[0].kind, 'target');
+  assert.match(AY.a11yWarnings(link, t.id, 'base', { w: 80, h: 24 })[0].text, /80 × 24/);
+  const img = D.makeNode('image', {}, { src: 'https://img.exemple.com/a.jpg', alt: '' });
+  const pi = pageWith(img).doc;
+  assert.equal(AY.a11yWarnings(pi, img.id, 'base')[0].kind, 'alt');
+  assert.equal(AY.a11yWarnings(D.updateNode(pi, img.id, { alt: 'Un pot' }), img.id, 'base').length, 0);
+  assert.ok(Math.abs(AY.contrast([0, 0, 0], [255, 255, 255]) - 21) < 0.01);
+});
+
+test('media: the site\'s images, videos and files (sent here, or used), where each is used, replaced everywhere, removed (its uses emptied); version 5 keeps them, version 4 opens as 5', () => {
+  let doc = D.startDoc('Awa');
+  const hero = Object.values(doc.nodes).find((x) => x.name === 'Bannière');
+  const img = D.makeNode('image', {}, { src: 'https://cdn.exemple.com/a.webp', alt: 'A' });
+  doc = D.insertNodes(doc, hero.id, [img]);
+  doc = D.setStyle(doc, [hero.id], 'base', { fills: [{ kind: 'image', src: 'https://cdn.exemple.com/a.webp' }, { kind: 'solid', color: '#FFFFFF' }] });
+  doc = D.setPageMeta(doc, doc.pages[0].id, { image: 'https://cdn.exemple.com/a.webp' });
+  doc = L.addMedia(doc, { url: 'https://cdn.exemple.com/a.webp', kind: 'image', name: 'karite.jpg', size: 245760 });
+  doc = L.addMedia(doc, { url: 'https://cdn.exemple.com/b.mp4', kind: 'video', name: 'fond.mp4', size: 3 * 1024 * 1024 });
+  doc = L.addMedia(doc, { url: 'https://cdn.exemple.com/a.webp', kind: 'image', name: 'twice' });
+  const list = L.mediaOf(doc);
+  assert.deepEqual(list.map((m) => [m.name, m.uses]), [['fond.mp4', 0], ['karite.jpg', 3]]);
+  assert.equal(L.weight(245760), '240 Ko'); assert.equal(L.weight(3 * 1024 * 1024), '3,0 Mo');
+  const swapped = L.replaceMedia(doc, 'https://cdn.exemple.com/a.webp', { url: 'https://cdn.exemple.com/c.webp', kind: 'image', name: 'neuf.jpg', size: 1000 });
+  assert.equal(swapped.nodes[img.id].src, 'https://cdn.exemple.com/c.webp');
+  assert.equal(swapped.nodes[hero.id].style.base.fills[0].src, 'https://cdn.exemple.com/c.webp');
+  assert.equal(swapped.pages[0].meta.image, 'https://cdn.exemple.com/c.webp');
+  assert.deepEqual(swapped.media.map((m) => m.name), ['fond.mp4', 'neuf.jpg']);
+  const gone = L.removeMedia(swapped, 'https://cdn.exemple.com/c.webp');
+  assert.equal(gone.nodes[img.id].src, ''); assert.equal(gone.nodes[hero.id].style.base.fills.length, 1); assert.equal(gone.pages[0].meta, undefined);
+  assert.equal(L.usesOf(gone, 'https://cdn.exemple.com/c.webp'), 0);
+  // the format
+  const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
+  assert.equal(back.version, 5); assert.deepEqual(back.media, doc.media);
+  assert.equal(D.readDoc({ ...JSON.parse(JSON.stringify(doc)), media: [{ id: 'x', url: 'javascript:1', kind: 'image', name: 'x' }] }).media, undefined, 'a broken media is dropped');
+  const v4 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v4.version = 4;
+  const up = D.readDoc(v4);
+  assert.equal(up.version, 5); assert.deepEqual(up.nodes, v4.nodes);
+  assert.equal(D.readDoc({ ...v4, version: 6 }).pages.length, 1, 'an unknown version: an empty page');
+});
+
+test('the published CSS stays clean and valid with every chantier 5 key at every size', () => {
+  let doc = D.startDoc('Awa');
+  const hero = Object.values(doc.nodes).find((x) => x.name === 'Bannière');
+  const title = Object.values(doc.nodes).find((x) => x.tag === 'h1');
+  const vec = D.makeNode('vector', {}, { vector: { kind: 'polygon', sides: 6 } });
+  doc = D.insertNodes(doc, hero.id, [vec]);
+  doc = D.setStyle(doc, [hero.id], 'base', { fills: [{ kind: 'linear', stops: [{ c: '#111111', p: 0 }, { c: 'token:zzzzzz', p: 100 }] }], shadows: [{ y: 4, blur: 10 }], radii: [1, 2, 3, 4], stroke: { sides: [1, 0, 1, 0] }, overflow: 'scroll' });
+  doc = D.setStyle(doc, [hero.id], 'phone', { fills: [], shadows: [], stroke: { width: 0 }, radii: undefined, radius: 8 });
+  doc = D.setStyle(doc, [title.id], 'tablet', { rotate: -4, scaleX: 90, caps: 'upper', maxLines: 3, cursor: 'text' });
+  doc = D.setStyle(doc, [vec.id], 'phone', { fills: [{ kind: 'solid', color: '#E8467C80' }], stroke: { width: 1, style: 'dotted' }, position: 'absolute', pin: 'bc' });
+  const site = R.renderSite(doc, { title: 'Awa' });
+  const css = /<style>(.*?)<\/style>/s.exec(site.pages['/'])[1];
+  assert.ok(cleanCss(css), 'balanced, nothing undefined');
+  assert.match(css, /@media \(max-width: 809px\)\{[^@]*\.n\w+>svg>path\{fill:#E8467C80/);
+  assert.doesNotMatch(css, /token:/);
 });
 
 const failed = results.filter((r) => r[0] !== 'ok').length;

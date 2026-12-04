@@ -1,0 +1,86 @@
+/* Jehre Studio — the house colour card and the fills (Paint.tsx). Kit sizes: 28 px controls, hairlines, black and
+   white chrome; the colours shown are hers. */
+
+.card { position: fixed; z-index: 2147482000; width: 264px; max-height: calc(100vh - 16px); overflow-y: auto; scrollbar-width: none; display: grid; gap: 10px; padding: 10px 12px 12px; border-radius: 14px; background: #FFFFFF;
+  box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 14px 40px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .06); animation: in 120ms var(--jk-ease); }
+.card::-webkit-scrollbar { display: none; }
+@keyframes in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+.cardHead { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+.cardHead b { font: 600 var(--jk-fs-title)/1.2 var(--st-font); color: var(--jk-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.body { display: grid; gap: 10px; }
+.sv { position: relative; height: 150px; border-radius: var(--jk-r-lg); cursor: crosshair; touch-action: none; }
+.sv::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(to right, #fff, rgba(255, 255, 255, 0)); }
+.sv::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(to top, #000, rgba(0, 0, 0, 0)); box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .1); }
+.svThumb { position: absolute; z-index: 1; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; box-shadow: 0 0 0 2px #FFFFFF, 0 1px 4px rgba(0, 0, 0, .35); outline: 0; }
+.hue, .alpha { position: relative; height: 12px; border-radius: 999px; cursor: pointer; touch-action: none; box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .1); }
+.hue { background: linear-gradient(90deg, #F00, #FF0 17%, #0F0 33%, #0FF 50%, #00F 67%, #F0F 83%, #F00); }
+.alpha { background: linear-gradient(90deg, transparent, var(--c)), conic-gradient(#DADADA 25%, #FFFFFF 0 50%, #DADADA 0 75%, #FFFFFF 0) 0 0 / 8px 8px; }
+.thumb { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 0 2px #FFFFFF, 0 1px 4px rgba(0, 0, 0, .35); outline: 0; }
+.svThumb:focus-visible, .thumb:focus-visible { box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 3.5px var(--jk-ink); }
+.codeRow { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.fmt { flex: none; width: 66px; }
+.hexIn { flex: 1; min-width: 0; }
+.triple { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+.triple input { padding: 0 4px !important; text-align: center; }
+.alphaIn { flex: none; width: 58px; }
+.sec { display: grid; gap: 6px; }
+.cap { color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1 var(--st-font); }
+.tokens { display: grid; gap: 1px; }
+.tokenBtn { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; color: var(--jk-ink); font: 400 var(--jk-fs)/1 var(--st-font); cursor: pointer; text-align: left; }
+.tokenBtn:hover { background: var(--jk-bg); }
+.tokenBtn i { flex: none; width: 16px; height: 16px; border-radius: 5px; box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .14); }
+.tokenBtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent { display: flex; flex-wrap: nowrap; gap: 6px; overflow: hidden; }
+.recent button { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; cursor: pointer;
+  background: conic-gradient(#DADADA 25%, #FFFFFF 0 50%, #DADADA 0 75%, #FFFFFF 0) 0 0 / 8px 8px; }
+.recent i { width: 100%; height: 100%; border-radius: 6px; box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .14); }
+.tokenBtn:focus-visible, .recent button:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 1px; }
+
+/* the field in the panel: its swatch, its code */
+.fieldRow { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--jk-h); padding: 0 8px 0 5px; border: 0; border-radius: var(--jk-r); background: var(--jk-bg); color: var(--jk-ink); cursor: pointer; text-align: left;
+  font: 400 var(--jk-fs)/1 var(--st-font); font-variant-numeric: tabular-nums; transition: background-color var(--jk-dur) var(--jk-ease); }
+.field:hover { background: var(--jk-bg-h); }
+.field[aria-expanded="true"] { background: var(--jk-bg-on); box-shadow: inset 0 0 0 1.5px var(--jk-focus); }
+.field:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 1px; }
+.field b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.field span { flex: none; color: var(--jk-ink-3); }
+.sw { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .14);
+  background: linear-gradient(var(--c, transparent), var(--c, transparent)), conic-gradient(#DADADA 25%, #FFFFFF 0 50%, #DADADA 0 75%, #FFFFFF 0) 0 0 / 6px 6px; }
+.sw[data-none] { background: linear-gradient(135deg, transparent calc(50% - .75px), var(--jk-danger) calc(50% - .75px) calc(50% + .75px), transparent calc(50% + .75px)), #FFFFFF; }
+
+/* a gradient's bar, its stops */
+.gbar { position: relative; height: 26px; margin: 4px 7px 6px; border-radius: 7px; cursor: copy; touch-action: none;
+  background: var(--g), conic-gradient(#DADADA 25%, #FFFFFF 0 50%, #DADADA 0 75%, #FFFFFF 0) 0 0 / 8px 8px; box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .12); }
+.stop { position: absolute; top: 50%; width: 16px; height: 30px; margin: -15px 0 0 -8px; border-radius: 6px; cursor: ew-resize; outline: 0;
+  background: linear-gradient(var(--c), var(--c)) 3px 3px / 10px 24px no-repeat, #FFFFFF; box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .2), 0 1px 4px rgba(0, 0, 0, .22); }
+.stop[data-on] { box-shadow: 0 0 0 2px var(--jk-ink), 0 1px 4px rgba(0, 0, 0, .22); }
+.gRow { display: grid; gap: 6px; }
+
+/* an image or a video fill */
+.media { display: grid; gap: 8px; }
+.focal { position: relative; height: 120px; border-radius: var(--jk-r-lg); background: var(--jk-bg) center / cover no-repeat; display: grid; place-items: center; cursor: crosshair; touch-action: none; overflow: hidden; }
+.focalDot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; border: 2px solid #FFFFFF; box-shadow: 0 0 0 1px rgba(0, 0, 0, .3), 0 1px 4px rgba(0, 0, 0, .35); }
+.thumbs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.thumbs button { display: grid; place-items: center; aspect-ratio: 1; padding: 0; border: 0; border-radius: 6px; background: var(--jk-bg); overflow: hidden; cursor: pointer; color: var(--jk-ink-2); }
+.thumbs button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--jk-ink); }
+.thumbs img { width: 100%; height: 100%; object-fit: cover; }
+
+/* a list of layers (fills, shadows): its eye, its preview, its order, its bin */
+.layers { display: grid; gap: 2px; }
+.layer { display: flex; align-items: center; gap: 2px; min-width: 0; height: var(--jk-h); }
+.layer[data-off] .preview, .layer[data-off] .what { opacity: .4; }
+.preview { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 8px 0 5px; border: 0; border-radius: var(--jk-r); background: var(--jk-bg); color: var(--jk-ink); cursor: pointer; text-align: left;
+  font: 400 var(--jk-fs)/1 var(--st-font); font-variant-numeric: tabular-nums; }
+.preview:hover { background: var(--jk-bg-h); }
+.preview[aria-expanded="true"] { background: var(--jk-bg-on); box-shadow: inset 0 0 0 1.5px var(--jk-focus); }
+.preview:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 1px; }
+.preview b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.what { display: contents; }
+.mini { flex: none; display: grid; place-items: center; width: 22px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--jk-ink-3); cursor: pointer; }
+.mini:hover { background: var(--jk-bg); color: var(--jk-ink); }
+.mini:disabled { opacity: .35; cursor: default; background: none; }
+.mini:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: -1px; }
+.mini svg { width: 13px; height: 13px; }

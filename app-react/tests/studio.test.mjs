@@ -102,7 +102,10 @@ async function open(browser, viewport, w, { logged = true } = {}) {
     if (method === 'OPTIONS') return json(route, 204);
     const body = (() => { try { return JSON.parse(req.postData() ?? '{}'); } catch { return {}; } })();
     const p = url.pathname;
-    w.calls.push({ method, path: p, body });
+    w.calls.push({ method, path: p, body, type: req.headers()['content-type'] });
+    // her storage folder (simulated): a file sent is kept by its path; a public address gives a picture back
+    if (p.startsWith('/storage/v1/object/public/store-media/')) return route.fulfill({ status: 200, contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="#C9A27E"/><rect x="150" y="110" width="180" height="140" rx="20" fill="#5C3A24"/></svg>' });
+    if (p.startsWith('/storage/v1/object/store-media/') && method === 'POST') return json(route, 200, { Key: p.slice('/storage/v1/object/'.length) });
     if (p === '/auth/v1/user') return json(route, 200, USER);
     if (p === '/auth/v1/token') return json(route, 200, session());
     const fn = p.startsWith('/rest/v1/rpc/') ? p.slice('/rest/v1/rpc/'.length) : '';
@@ -187,9 +190,10 @@ await test('list: her sites (store, online or draft, last change); « Nouveau si
   const w = world();
   const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/studio/`);
-  await page.getByRole('heading', { name: 'Sites' }).waitFor();
+  await page.getByRole('heading', { name: 'Sites' }).waitFor({ timeout: 30000 });
   const rows = page.getByRole('navigation', { name: 'Sites' }).getByRole('link');
-  await until(async () => (await rows.count()) === 2, 'her two sites listed');   // the list may come just after the title (a cold server)
+  // the list may come well after the title (a cold server: the page, then the access check, then the list)
+  await until(async () => (await rows.count()) === 2 && /Brouillon/.test(await rows.nth(1).innerText()), 'her two sites listed', 20000);
   assert.match(await rows.nth(0).innerText(), /Awa Beauté[\s\S]*awa-beaute\.store\.jehre\.com[\s\S]*En ligne[\s\S]*Modifié/);
   assert.match(await rows.nth(1).innerText(), /Maison Ébène[\s\S]*Brouillon/);
   assert.equal(await rows.nth(0).getAttribute('href'), `/studio/${SITE}/`);
@@ -209,7 +213,7 @@ await test('list: her sites (store, online or draft, last change); « Nouveau si
   await sheet.getByRole('button', { name: 'Créer le site' }).click();
   await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
   const c = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body;
-  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 4);
+  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 5);
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'header'), 'the start has a header');
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'h1' && n.text === 'Fanta Wax'));
   await frame(page, 'base').getByRole('heading', { name: 'Fanta Wax', level: 1 }).waitFor();
@@ -240,7 +244,7 @@ await test('editor: three sizes side by side; a text selected on Desktop shows t
   await page.locator('aside[aria-label="Style"]').getByText('Titre', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Police : Celle du parent' }).waitFor();
   assert.equal(await page.getByLabel('Taille du texte').inputValue(), '64');
-  await until(async () => (await frame(page, 'base').locator('#__studio [data-handle]').count()) === 8, 'the eight handles');
+  await until(async () => (await frame(page, 'base').locator('#__studio [data-handle]:not([data-handle="rot"])').count()) === 8, 'the eight handles');
   assert.equal(await frame(page, 'phone').locator('#__studio [data-handle]').count(), 0, 'handles only on the size being edited');
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}studio-03-editeur-texte.png` });
@@ -323,7 +327,7 @@ await test('editor: a size is changed for the phone only (a dot), then « Réini
   assert.equal(await h1('base'), '64px', 'the desktop does not change');
   assert.equal(await h1('phone'), '38px', 'the phone keeps its own size');
   await page.locator('aside[aria-label="Style"] [aria-label="changé pour cette taille"]').first().waitFor();
-  await until(async () => (await frame(page, 'tablet').locator('#__studio [data-handle]').count()) === 8, 'handles on the tablet');
+  await until(async () => (await frame(page, 'tablet').locator('#__studio [data-handle]:not([data-handle="rot"])').count()) === 8, 'handles on the tablet');
   await page.waitForTimeout(250);
   await page.screenshot({ path: `${SHOTS}studio-05-tablette.png` });
   const doc = await savedDoc(w, 1);
@@ -489,8 +493,9 @@ async function frameMap(page, bp = 'base') {
 }
 const rectIn = (page, sel, bp = 'base') => frame(page, bp).locator(sel).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
 /** the canvas at 100 %, this frame point near the top left of the canvas */
+async function fitAll(page) { await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Zoom', exact: true }).click(); await page.getByRole('menuitem', { name: /^Tout voir/ }).click(); }
 async function bringTo(page, x, y) {
-  await page.getByRole('button', { name: 'Tout voir' }).click();     // a known start
+  await fitAll(page);     // a known start
   await page.keyboard.press('Control+0');
   await page.waitForTimeout(150);
   const m = await frameMap(page);
@@ -531,7 +536,7 @@ await test('« Insérer »: three sections and a search; a product grid shows he
   await search.fill('');
   // the grid, into the section « À propos » (selected)
   await frame(page, 'base').getByRole('heading', { name: 'À propos' }).click();
-  await style(page).getByText('Section', { exact: true }).waitFor();
+  await style(page).locator('b').getByText('Section', { exact: true }).waitFor();
   await panel(page).getByRole('button', { name: 'Grille de produits' }).click();
   const base = frame(page, 'base');
   await base.locator('[data-jeere-product="p1"]').getByText('Beurre de karité').waitFor();
@@ -784,7 +789,7 @@ await test('canvas: equal gaps between siblings are offered while moving', async
   // A ends at 160, C starts at 700: B (120 wide) is centred at 370 + gaps of 210; it is let go 6 px off, at 364
   const p0 = m.at(B.x + 60, B.y + 60);
   await page.getByRole('tree', { name: 'Calques' }).getByText('B', { exact: true }).click();
-  await until(async () => (await base.locator('#__studio [data-handle]').count()) === 8, 'B selected');
+  await until(async () => (await base.locator('#__studio [data-handle]:not([data-handle="rot"])').count()) === 8, 'B selected');
   await page.mouse.move(p0.x, p0.y); await page.mouse.down();
   const p1 = m.at(B.x + 60 - 36 + 10, B.y + 60 + 40);
   await page.mouse.move(p1.x, p1.y, { steps: 6 });
@@ -853,7 +858,7 @@ await test('« Pages »: add, rename, a checked address, a section on every page
   await page.keyboard.press('Enter');
   await page.getByRole('tab', { name: 'Calques' }).click();
   await layer(page, 'Section').click();
-  await style(page).getByRole('button', { name: 'Ancre', exact: true }).click();
+  await style(page).getByRole('button', { name: 'Section', exact: true }).click();
   await style(page).getByLabel('Ancre de la section').fill('Contact');
   await style(page).getByLabel('Ancre de la section').press('Enter');
   await until(async () => (await frame(page, 'base').locator('#contact').count()) === 1, 'the anchor');
@@ -863,7 +868,7 @@ await test('« Pages »: add, rename, a checked address, a section on every page
   await frame(page, 'base').locator('h1').waitFor();
   await page.getByRole('tab', { name: 'Calques' }).click();
   await layer(page, 'En-tête').click();
-  await style(page).getByRole('button', { name: 'Ancre', exact: true }).click();
+  await style(page).getByRole('button', { name: 'Section', exact: true }).click();
   await style(page).getByRole('switch', { name: 'Sur toutes les pages' }).click();
   await style(page).getByText('Sur toutes les pages : modifié ici, modifié partout.').waitFor();
   await page.getByRole('tree', { name: 'Calques' }).getByLabel('Sur toutes les pages').waitFor();
@@ -883,7 +888,8 @@ await test('« Pages »: add, rename, a checked address, a section on every page
   await page.getByRole('tab', { name: 'Calques' }).click();
   await layer(page, 'Contact').click();
   const lien = style(page).locator('section[aria-label="Lien"]');
-  await lien.getByRole('group', { name: 'Type de lien' }).getByRole('button', { name: 'Page' }).click();
+  await lien.getByRole('button', { name: /^Type de lien : / }).click();
+  await page.getByRole('option', { name: 'Une page' }).click();
   await pick(lien, 'Page du lien', 'À propos');
   await lien.getByRole('button', { name: /^Section du lien :/ }).click();
   await page.getByRole('listbox', { name: 'Section du lien' }).getByRole('option', { name: 'Section · #contact' }).waitFor();
@@ -913,7 +919,7 @@ await test('« Pages »: add, rename, a checked address, a section on every page
   // saved: the pages, their addresses, the shared header, the link by the page's id
   await page.waitForTimeout(1200);
   const doc = saves(w).at(-1).body.p_doc;
-  assert.equal(doc.version, 4);
+  assert.equal(doc.version, 5);
   assert.deepEqual(doc.pages.map((p) => p.path), ['/', '/notre-histoire/', '/reservation/', '/produits/']);
   const header = Object.values(doc.nodes).find((n) => n.tag === 'header');
   assert.deepEqual(doc.shared, { top: [header.id], bottom: [] });
@@ -1099,7 +1105,7 @@ await test('effects: appear, hover, press, loop, scroll in « Effets »; the can
   await opt4(page, 'Boucle : Aucune', 'Flotter');
   await page.waitForTimeout(1200);
   const doc = saves(w).at(-1).body.p_doc;
-  assert.equal(doc.version, 4);
+  assert.equal(doc.version, 5);
   const heroN = Object.values(doc.nodes).find((n) => n.name === 'Bannière'), title = Object.values(doc.nodes).find((n) => n.tag === 'h1');
   assert.deepEqual(heroN.style.base.appear, { kind: 'up', dur: 700 });
   assert.equal(heroN.style.base.stagger, 120);
@@ -1143,7 +1149,7 @@ await test('components: « Créer un composant » (Ctrl Alt K), instances from �
   const { page, ctx, errors } = await openEditor(w);
   const base = frame(page, 'base');
   await pick4(page, base.getByRole('heading', { name: 'À propos' }));       // the section
-  await style(page).getByText('Section', { exact: true }).waitFor();
+  await style(page).locator('b').getByText('Section', { exact: true }).waitFor();
   await page.keyboard.press('Control+Alt+k');
   const res = left4(page).getByRole('region', { name: 'Composants' });
   await res.getByText('1 instance').waitFor();
@@ -1208,9 +1214,7 @@ await test('text styles and colours: a style made from a text, a colour token us
   await left4(page).getByRole('button', { name: 'Nouvelle couleur' }).click();
   let sheet = page.getByRole('dialog', { name: 'Couleur' });
   const nm = sheet.getByLabel('Nom de la couleur'); await nm.fill('Cacao'); await nm.press('Enter');
-  await sheet.getByRole('button', { name: /^Valeur de la couleur : / }).click();
-  await sheet.getByRole('button', { name: 'Personnaliser' }).click();
-  await sheet.getByLabel('Code couleur').fill('7A4B2A'); await sheet.getByLabel('Code couleur').press('Enter');
+  await sheet.getByLabel('Valeur de la couleur : code').fill('7A4B2A'); await sheet.getByLabel('Valeur de la couleur : code').press('Enter');
   await left4(page).getByText('#7A4B2A').waitFor();
   await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
   // the title: a style made from it, and the colour
@@ -1219,8 +1223,8 @@ await test('text styles and colours: a style made from a text, a colour token us
   await opt4(page, 'Style de texte : Aucun', 'Nouveau style depuis ce texte');
   await left4(page).getByText('Titre 1').waitFor();
   await until(async () => /ts-[a-z0-9]{6}/.test(await base.locator('h1').getAttribute('class')), 'the style\'s class');
-  await style(page).getByRole('button', { name: 'Couleurs du site : Couleur du texte' }).click();
-  await page.getByRole('menuitem', { name: 'Cacao' }).click();
+  await style(page).getByRole('button', { name: /^Couleur du texte : / }).click();
+  await page.getByRole('dialog', { name: 'Couleur du texte' }).getByRole('button', { name: 'Couleur du texte : Cacao' }).click();
   await style(page).getByLabel('Couleur du texte : Cacao').waitFor();
   await until(async () => (await base.locator('h1').evaluate((h) => getComputedStyle(h).color)) === 'rgb(122, 75, 42)', 'the token\'s colour');
   // the style changed: every size
@@ -1235,9 +1239,7 @@ await test('text styles and colours: a style made from a text, a colour token us
   // the colour changed: everywhere
   await left4(page).getByRole('button', { name: /Cacao/ }).click();
   sheet = page.getByRole('dialog', { name: 'Couleur' });
-  await sheet.getByRole('button', { name: /^Valeur de la couleur : / }).click();
-  await sheet.getByRole('button', { name: 'Personnaliser' }).click();
-  await sheet.getByLabel('Code couleur').fill('2A5B7A'); await sheet.getByLabel('Code couleur').press('Enter');
+  await sheet.getByLabel('Valeur de la couleur : code').fill('2A5B7A'); await sheet.getByLabel('Valeur de la couleur : code').press('Enter');
   await until(async () => (await base.locator('h1').evaluate((h) => getComputedStyle(h).color)) === 'rgb(42, 91, 122)', 'the token changed everywhere');
   await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
   await page.waitForTimeout(1200);
@@ -1319,6 +1321,425 @@ await test('code: an element\'s HTML and CSS (read only); « Code personnalisé 
   await pop.waitForTimeout(900);
   await pop.screenshot({ path: `${C4}c4-06-apercu.png` });
   await pop.close();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* ------------------------------------------------------------------ chantier 5: the canvas and the style panel complete */
+const C5 = process.env.SHOTS_C5 ?? SHOTS;
+mkdirSync(C5, { recursive: true });
+const zoomMenu = async (page, item) => { await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Zoom', exact: true }).click(); await page.getByRole('menuitem', { name: item }).click(); };
+/** a point of an element of the desktop frame, on the screen */
+async function onScreen(page, loc, fx = 0.5, fy = 0.5, bp = 'base') {
+  const r = await loc.evaluate((el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; });
+  const m = await frameMap(page, bp);
+  return m.at(r.x + r.w * fx, r.y + r.h * fy);
+}
+async function dragScreen(page, from, to, steps = 12) { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps }); await page.mouse.up(); }
+const lastDoc = async (page, w) => { await page.waitForTimeout(1200); return saves(w).at(-1).body.p_doc; };
+/** a real picture, drawn in the frame and dropped there as a file from the computer (a DataTransfer, as a drop gives) */
+const dropPicture = (loc, name = 'karite.png') => loc.evaluate(async (el, nm) => {
+  const c = document.createElement('canvas'); c.width = 48; c.height = 36;
+  const g = c.getContext('2d'); g.fillStyle = '#C9A27E'; g.fillRect(0, 0, 48, 36); g.fillStyle = '#5C3A24'; g.fillRect(12, 10, 24, 18);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  const dt = new DataTransfer(); dt.items.add(new File([blob], nm, { type: 'image/png' }));
+  const b = el.getBoundingClientRect(), at = { clientX: b.left + 30, clientY: b.top + 30, bubbles: true, cancelable: true, dataTransfer: dt };
+  el.dispatchEvent(new DragEvent('dragover', at)); el.dispatchEvent(new DragEvent('drop', at));
+}, name);
+
+await test('canvas: rulers (on and off), guides dragged out of them and back, the distances with Alt, the rotation handle, Alt and Maj on a handle', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  await zoomMenu(page, /Afficher les règles/);
+  const rx = page.locator('[data-ruler="x"]'), ry = page.locator('[data-ruler="y"]');
+  await rx.waitFor(); await ry.waitFor();
+  // a guide out of each ruler; one taken back into its ruler is gone
+  const bx = await rx.boundingBox(), by = await ry.boundingBox();
+  await dragScreen(page, { x: bx.x + 300, y: bx.y + 10 }, { x: bx.x + 300, y: bx.y + 260 });
+  await dragScreen(page, { x: by.x + 10, y: by.y + 200 }, { x: by.x + 340, y: by.y + 200 });
+  await until(async () => (await page.locator('[data-guide-y]').count()) === 1 && (await page.locator('[data-guide-x]').count()) === 1, 'two guides');
+  await dragScreen(page, { x: by.x + 10, y: by.y + 200 }, { x: by.x + 520, y: by.y + 200 });
+  assert.equal(await page.locator('[data-guide-x]').count(), 2);
+  const g2 = await page.locator('[data-guide-x]').nth(1).boundingBox();
+  await dragScreen(page, { x: g2.x + 3, y: g2.y + 300 }, { x: by.x + 10, y: g2.y + 300 });
+  await until(async () => (await page.locator('[data-guide-x]').count()) === 1, 'the guide dragged back is gone');
+  // kept for this site (this computer)
+  assert.equal(JSON.parse(await page.evaluate((k) => localStorage.getItem(k), `jehre-studio-guides:${SITE}`)).y.length, 1);
+  // the title, and the distances to its parent with Alt
+  await pick4(page, base.locator('h1'), 2);
+  await style(page).getByText('Titre', { exact: true }).waitFor();
+  await page.keyboard.down('Alt');
+  await until(async () => (await base.locator('#__studio [data-dist]').count()) >= 3, 'the distances to its parent');
+  const dists = await base.locator('#__studio [data-dist]').evaluateAll((els) => els.map((x) => Number(x.getAttribute('data-dist'))));
+  assert.ok(dists.every((d) => d > 0));
+  // pointing another element: the distance to it
+  await base.getByText('Une phrase qui dit ce que vous faites.').hover();
+  await until(async () => (await base.locator('#__studio [data-dist]').count()) === 1, 'the distance to the element pointed');
+  assert.equal(await base.locator('#__studio [data-dist]').getAttribute('data-dist'), String(Math.round(await base.locator('h1 + p').evaluate((p) => p.getBoundingClientRect().top - p.previousElementSibling.getBoundingClientRect().bottom))));
+  await base.locator('h1').hover();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C5}c5-01-regles-reperes-distances.png` });
+  await page.keyboard.up('Alt');
+  await until(async () => (await base.locator('#__studio [data-dist]').count()) === 0, 'no distances without Alt');
+  // the rotation handle, above the title: a quarter turn, by 15° with Maj
+  const rot = base.locator('#__studio [data-handle="rot"]');
+  await rot.waitFor({ state: 'attached' });
+  const from = await onScreen(page, rot), center = await onScreen(page, base.locator('h1'));
+  await page.mouse.move(from.x, from.y); await page.mouse.down();
+  await page.keyboard.down('Shift');
+  await page.mouse.move(center.x + 300, center.y, { steps: 10 });
+  await page.keyboard.up('Shift');
+  await page.mouse.up();
+  await page.waitForTimeout(600);
+  assert.equal(await base.locator('h1').evaluate((h) => getComputedStyle(h).rotate), '90deg', 'turned a quarter (Maj: by 15°)');
+  let doc = await lastDoc(page, w);
+  assert.equal(Object.values(doc.nodes).find((n) => n.tag === 'h1').style.base.rotate, 90);
+  await page.keyboard.press('Control+z');
+  await until(async () => (await base.locator('h1').evaluate((h) => getComputedStyle(h).rotate)) === 'none', 'undone');
+  // a free rectangle: Maj keeps its proportions, Alt grows it from its centre
+  await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Cadre', exact: true }).click();
+  await base.locator('footer').click({ position: { x: 600, y: 20 } });
+  await until(async () => (await base.locator('[data-type="frame"]').count()) === 1, 'a frame');
+  await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Rectangle', exact: true }).click();
+  await base.locator('[data-type="frame"]').click({ position: { x: 60, y: 40 } });
+  const rect = base.locator('[data-type="rect"]');
+  await rect.waitFor();
+  const r0 = await rect.evaluate((el) => { const b = el.getBoundingClientRect(); return { l: b.left, t: b.top, w: b.width, h: b.height }; });
+  const se = await onScreen(page, base.locator('#__studio [data-handle="se"]'));
+  await page.mouse.move(se.x, se.y); await page.mouse.down(); await page.keyboard.down('Alt');
+  const m = await frameMap(page);
+  await page.mouse.move(se.x + 20 * m.k, se.y + 10 * m.k, { steps: 6 });
+  await page.keyboard.up('Alt'); await page.mouse.up();
+  const box1 = () => rect.evaluate((el) => { const b = el.getBoundingClientRect(); return { l: b.left, t: b.top, w: b.width, h: b.height }; });
+  // Alt: from its centre (twice the move), its centre stays (once the page is drawn again from the document)
+  await until(async () => { const b = await box1(); return Math.round(b.w) === Math.round(r0.w + 40) && Math.abs(b.l + b.w / 2 - (r0.l + r0.w / 2)) <= 1; }, 'Alt: from its centre, its centre kept');
+  await page.waitForTimeout(400);
+  const r1 = await box1();
+  assert.ok(Math.abs(r1.l + r1.w / 2 - (r0.l + r0.w / 2)) <= 1, 'its centre stayed');
+  const e2 = await onScreen(page, base.locator('#__studio [data-handle="e"]'));
+  await page.mouse.move(e2.x, e2.y); await page.mouse.down(); await page.keyboard.down('Shift');
+  await page.mouse.move(e2.x + 40 * m.k, e2.y, { steps: 6 });
+  await page.keyboard.up('Shift'); await page.mouse.up();
+  await until(async () => { const b = await rect.evaluate((el) => el.getBoundingClientRect()); return Math.abs(b.width / b.height - r1.w / r1.h) < 0.02 && b.width > r1.w + 30; }, 'Maj: its proportions kept');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('canvas: the right-click menu (Dupliquer, Renommer, Arrière-plan, Couper, Coller, Créer un composant), the bar above the selection, a rectangle drawn on the grey canvas selects, Maj 2 zooms to it', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  const sections = () => base.locator('section').count();
+  const n0 = await sections();
+  await base.getByRole('heading', { name: 'À propos' }).click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Menu de l’élément' });
+  await menu.waitFor();
+  for (const item of ['Couper', 'Copier', 'Coller', 'Dupliquer', 'Supprimer', 'Grouper dans une stack', 'Créer un composant', 'Premier plan', 'Arrière-plan', 'Ajouter un lien', 'Renommer']) await menu.getByRole('menuitem', { name: item }).waitFor();
+  await style(page).locator('b').getByText('Section', { exact: true }).waitFor();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${C5}c5-02-menu-contextuel.png` });
+  await menu.getByRole('menuitem', { name: 'Dupliquer' }).click();
+  await until(async () => (await sections()) === n0 + 1, 'a copy');
+  // « Renommer »: its layer, ready to be written
+  await page.mouse.click(5, 450);
+  await base.getByRole('heading', { name: 'À propos' }).first().click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Renommer' }).click();
+  const nm = page.getByLabel('Nom du calque');
+  await nm.waitFor(); await nm.fill('Notre histoire'); await nm.press('Enter');
+  await page.getByRole('tree', { name: 'Calques' }).getByText('Notre histoire').waitFor();
+  // « Arrière-plan »: first of the page
+  await page.mouse.click(5, 450);
+  await base.getByRole('heading', { name: 'À propos' }).first().click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Arrière-plan' }).click();
+  let doc = await lastDoc(page, w);
+  const root = doc.nodes[doc.pages[0].root];
+  assert.equal(doc.nodes[root.children[0]].name, 'Notre histoire');
+  // « Couper » then Ctrl V (pasted at the end)
+  await page.mouse.click(5, 450);
+  await base.getByRole('heading', { name: 'À propos' }).first().click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Couper' }).click();
+  await until(async () => (await sections()) === n0, 'cut');
+  await base.locator('footer').click({ button: 'right' });
+  await menu.getByRole('menuitem', { name: 'Coller' }).click();
+  await until(async () => (await sections()) === n0 + 1, 'pasted');
+  // the bar above the selection: by type
+  await pick4(page, base.locator('h1'), 2);
+  const bar = page.getByRole('toolbar', { name: 'Actions rapides' });
+  await bar.getByRole('button', { name: 'Modifier le texte' }).waitFor();
+  await bar.getByRole('button', { name: 'Ajouter un lien' }).click();
+  await style(page).locator('section[aria-label="Lien"]').getByRole('button', { name: /^Type de lien : / }).waitFor();
+  await bar.getByRole('button', { name: 'Créer un composant' }).click();
+  await left4(page).getByRole('tab', { name: 'Ressources', selected: true }).waitFor();
+  // a rectangle drawn on the grey canvas, over the header's two texts
+  await page.keyboard.press('Escape');
+  await page.mouse.click(5, 450);   // nothing selected
+  const m = await frameMap(page);
+  await dragScreen(page, m.at(-40, 12), m.at(1240, 64));
+  await style(page).getByText('2 éléments').waitFor();
+  const names = await style(page).locator('b').first().innerText();
+  assert.equal(names, '2 éléments');
+  // Maj 2: zoom to the selection
+  await page.keyboard.press('Shift+2');
+  await until(async () => (await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Zoom', exact: true }).innerText()) !== `${Math.round(m.k * 100)} %`, 'zoomed to the selection');
+  const z = parseInt(await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Zoom', exact: true }).innerText(), 10);
+  assert.ok(z > Math.round(m.k * 100), 'closer');
+  await zoomMenu(page, /^Zoom 100 %/);
+  await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Zoom', exact: true }).getByText('100 %').waitFor();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('vectors: an oval and a star drawn with their tools, a path with the pen (corners, a curve, closed), then its points edited (moved, one added, a corner made a curve); inline SVG published', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  const tools = page.getByRole('toolbar', { name: 'Outils' });
+  // an oval drawn in the hero (a box), a star clicked in the section
+  await tools.getByRole('button', { name: 'Ovale', exact: true }).click();
+  const hero = base.locator('section').first();
+  await dragScreen(page, await onScreen(page, hero, 0.06, 0.2), await onScreen(page, hero, 0.16, 0.6));
+  await until(async () => (await base.locator('[data-type="vector"] svg.vx path').count()) === 1, 'an oval');
+  assert.match(await base.locator('[data-type="vector"] path').getAttribute('d'), /^M50 0A50 50/);
+  await tools.getByRole('button', { name: 'Étoile', exact: true }).click();
+  await base.getByRole('heading', { name: 'À propos' }).click();
+  await until(async () => (await base.locator('[data-type="vector"]').count()) === 2, 'a star');
+  await style(page).getByRole('button', { name: /^Forme : Étoile/ }).waitFor();
+  await num4(page, 'Nombre de branches', 7);
+  await until(async () => ((await base.locator('[data-type="vector"]').nth(1).locator('path').getAttribute('d')).match(/L/g) ?? []).length === 13, 'seven points');
+  // the pen: three points (the second dragged: a curve), back on the first: closed
+  await page.keyboard.press('Escape');
+  await tools.getByRole('button', { name: 'Plume', exact: true }).click();
+  const p1 = await onScreen(page, hero, 0.6, 0.25), p2 = await onScreen(page, hero, 0.75, 0.75), p3 = await onScreen(page, hero, 0.9, 0.25);
+  await page.mouse.click(p1.x, p1.y);
+  await page.mouse.move(p2.x, p2.y); await page.mouse.down(); await page.mouse.move(p2.x + 40, p2.y, { steps: 5 }); await page.mouse.up();
+  await page.mouse.click(p3.x, p3.y);
+  await until(async () => (await base.locator('#__studio [data-pen]').getAttribute('data-pen')) === '3', 'three points drawn');
+  await page.mouse.click(p1.x, p1.y);
+  await until(async () => (await base.locator('[data-type="vector"]').count()) === 3, 'the path');
+  let doc = await lastDoc(page, w);
+  const path = Object.values(doc.nodes).find((n) => n.vector?.kind === 'path');
+  assert.equal(path.vector.closed, true); assert.equal(path.vector.pts.length, 3);
+  assert.ok(path.vector.pts[1].ox !== undefined && path.vector.pts[1].ix !== undefined, 'the dragged point is a curve');
+  assert.ok(path.vector.pts[0].ox === undefined, 'a click: a corner');
+  assert.equal(path.style.base.position, 'absolute');
+  const pv = base.locator(`[data-sid="${path.id}"] path`);
+  assert.match(await pv.getAttribute('d'), /^M[\d. ]+L?C[\d. ]+.*Z$/);
+  // its points: double click; one moved, one added on a segment, a corner made a curve (Alt), Entrée
+  await page.keyboard.press('Control+0');
+  await page.waitForTimeout(300);
+  await base.locator(`[data-sid="${path.id}"]`).dblclick();
+  await until(async () => (await base.locator('#__studio [data-anchor]').count()) === 3, 'its anchors');
+  const a0 = await onScreen(page, base.locator('#__studio [data-anchor="0"]'));
+  await dragScreen(page, a0, { x: a0.x - 30, y: a0.y - 20 }, 6);
+  const a2 = await onScreen(page, base.locator('#__studio [data-anchor="2"]'));
+  const a0b = await onScreen(page, base.locator('#__studio [data-anchor="0"]'));
+  await page.mouse.click((a0b.x + a2.x) / 2, (a0b.y + a2.y) / 2);   // on the top segment (a straight line)
+  await until(async () => (await base.locator('#__studio [data-anchor]').count()) === 4, 'a point added');
+  await page.keyboard.down('Alt');
+  await base.locator('#__studio [data-anchor="0"]').click({ force: true });
+  await page.keyboard.up('Alt');
+  await until(async () => (await base.locator('#__studio [data-ctl]').count()) >= 3, 'a corner made a curve (its handles)');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C5}c5-03-plume-points.png` });
+  await page.keyboard.press('Enter');
+  await until(async () => (await base.locator('#__studio [data-anchor]').count()) === 0, 'done');
+  doc = await lastDoc(page, w);
+  const p2d = doc.nodes[path.id];
+  assert.equal(p2d.vector.pts.length, 4); assert.ok(p2d.vector.pts[0].ox !== undefined);
+  assert.ok(p2d.vector.pts.every((p) => p.x >= -0.01 && p.x <= 100.01 && p.y >= -0.01 && p.y <= 100.01), 'its box follows its points');
+  // published: inline SVG, no editor attribute
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Publier' }).getByRole('button', { name: 'Publier maintenant' }).click();
+  await page.getByText('Site publié.').waitFor();
+  const html = w.calls.find((c) => c.path === '/rest/v1/rpc/studio_publish').body.p_pages['/'];
+  assert.equal((html.match(/<svg class="vx" viewBox="0 0 100 100" preserveAspectRatio="none"/g) ?? []).length, 3);
+  assert.doesNotMatch(html, /data-pts|data-sid/);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('style panel: a linear gradient (stops dragged, one added), two fills stacked, a stroke per side, an inner and an outer shadow; rich text in place (bold, a list); Lien e-mail in a new tab', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  await pick4(page, base.locator('h1'));                                   // the hero
+  await style(page).getByText('Bannière').waitFor();
+  const fills = style(page).locator('section[aria-label="Remplissage"]');
+  await fills.getByRole('button', { name: /^Remplissage 1 : #F5F5F3/ }).click();
+  const pop = page.getByRole('dialog', { name: 'Remplissage' });
+  await pop.getByRole('group', { name: 'Type de remplissage' }).getByRole('button', { name: 'Linéaire' }).click();
+  const bar = pop.getByRole('group', { name: 'Arrêts du dégradé' });
+  await bar.waitFor();
+  const bb = await bar.boundingBox();
+  const s1 = await pop.getByRole('slider', { name: 'Arrêt 2', exact: true }).boundingBox();
+  await dragScreen(page, { x: s1.x + s1.width / 2, y: s1.y + s1.height / 2 }, { x: bb.x + bb.width * 0.7, y: s1.y + s1.height / 2 }, 6);
+  await page.mouse.click(bb.x + bb.width * 0.35, bb.y + bb.height / 2);       // a new stop
+  await pop.getByRole('slider', { name: 'Arrêt 3', exact: true }).waitFor();
+  const code = pop.getByLabel('Arrêt 3 : code');
+  await code.fill('E8467C'); await code.press('Enter');
+  const ang = pop.getByLabel('Angle du dégradé'); await ang.fill('135'); await ang.press('Enter');
+  await until(async () => /linear-gradient\(135deg/.test(await base.locator('section').first().evaluate((el) => getComputedStyle(el).backgroundImage)), 'the gradient on the page');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C5}c5-04-degrade.png` });
+  await page.keyboard.press('Escape');
+  await pop.waitFor({ state: 'detached' });
+  await fills.getByRole('button', { name: 'Ajouter un remplissage' }).click();
+  await page.getByRole('dialog', { name: 'Remplissage' }).waitFor();
+  await page.keyboard.press('Escape');
+  await fills.getByRole('button', { name: 'Descendre le remplissage 1' }).click();
+  // the stroke: per side
+  const st = style(page).locator('section[aria-label="Contour"]');
+  await st.getByRole('button', { name: 'Contour', exact: true }).click();
+  await st.getByRole('switch', { name: 'Épaisseur par côté' }).click();
+  const bot = st.getByLabel('Contour bas'); await bot.fill('4'); await bot.press('Enter');
+  // two shadows: an outer, an inner one
+  const fx = style(page).locator('section[aria-label="Effets"]');
+  await fx.getByRole('button', { name: 'Effets', exact: true }).click();
+  await fx.getByRole('button', { name: 'Ajouter une ombre' }).click();
+  await fx.getByRole('button', { name: 'Ajouter une ombre' }).click();
+  await fx.getByRole('group', { name: 'Type de l’ombre 2' }).getByRole('button', { name: 'Intérieure' }).click();
+  await until(async () => /inset/.test(await base.locator('section').first().evaluate((el) => getComputedStyle(el).boxShadow)), 'the inner shadow');
+  assert.equal(await base.locator('section').first().evaluate((el) => getComputedStyle(el).borderBottomWidth), '4px');
+  let doc = await lastDoc(page, w);
+  const heroN = Object.values(doc.nodes).find((n) => n.name === 'Bannière');
+  const f0 = heroN.style.base.fills;
+  assert.equal(f0.length, 2); assert.equal(f0[0].kind, 'linear'); assert.equal(f0[1].kind, 'solid', 'the new fill moved under the gradient'); assert.equal(f0[0].angle, 135);
+  assert.equal(f0[0].stops.length, 3); assert.ok(f0[0].stops.some((s) => s.c === '#E8467C'));
+  assert.ok(f0[0].stops.some((s) => s.p >= 65 && s.p <= 75), 'the stop dragged');
+  assert.equal(heroN.style.base.fill, undefined, 'the old colour gave way to the fills');
+  assert.deepEqual(heroN.style.base.stroke.sides, [1, 1, 4, 1]);
+  assert.equal(heroN.style.base.shadows.length, 2); assert.equal(heroN.style.base.shadows[1].inset, true);
+  // rich text in place: a part in bold, then a list
+  const para = base.getByText('Racontez votre histoire en quelques lignes.');
+  await para.dblclick();
+  await until(async () => base.locator('[contenteditable]').count().then((n) => n === 1), 'writing');
+  await page.keyboard.press('End'); await page.keyboard.press('ArrowLeft');
+  await page.keyboard.down('Shift'); for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowLeft'); await page.keyboard.up('Shift');
+  const tb = page.getByRole('toolbar', { name: 'Actions rapides' });
+  await tb.getByRole('button', { name: 'Gras' }).click();
+  await until(async () => (await base.locator('[contenteditable] b, [contenteditable] strong').count()) === 1, 'bold');
+  await tb.getByRole('button', { name: 'Terminer' }).click();
+  await until(async () => (await base.locator('[contenteditable]').count()) === 0, 'done writing');
+  doc = await lastDoc(page, w);
+  const t = Object.values(doc.nodes).find((n) => n.text === 'Racontez votre histoire en quelques lignes.');
+  assert.deepEqual(t.rich, [{ k: 'p', s: [{ t: 'Racontez votre histoire en quelques ' }, { t: 'lignes', b: true }, { t: '.' }] }]);
+  await base.locator('p.rt strong').waitFor();
+  // Lien: an e-mail, in a new tab
+  await pick4(page, base.getByRole('heading', { name: 'À propos' }), 2);
+  const lien = style(page).locator('section[aria-label="Lien"]');
+  await lien.getByRole('button', { name: 'Lien', exact: true }).click();
+  await lien.getByRole('button', { name: /^Type de lien : / }).click();
+  await page.getByRole('option', { name: 'Un e-mail' }).click();
+  const em = lien.getByLabel('Adresse e-mail du lien'); await em.fill('bonjour@awa.com'); await em.press('Enter');
+  await lien.getByRole('switch', { name: 'Nouvel onglet' }).click();
+  doc = await lastDoc(page, w);
+  const h2 = Object.values(doc.nodes).find((n) => n.text === 'À propos');
+  assert.equal(h2.href, 'mailto:bonjour@awa.com'); assert.equal(h2.newTab, true);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('overlays: « Contact » opens the « À propos » section as a panel (slide, dim); in the published page it opens, Échap closes it, a click outside too', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  await pick4(page, base.locator('header').getByText('Contact'), 2);
+  await style(page).getByText('Contact', { exact: true }).first().waitFor();
+  const ov = style(page).locator('section[aria-label="Superpositions"]');
+  await ov.getByRole('button', { name: 'Superpositions', exact: true }).click();
+  await ov.getByRole('button', { name: /^Superposition à ouvrir :/ }).click();
+  await page.getByRole('option', { name: 'Section', exact: true }).click();
+  await ov.getByRole('group', { name: 'Type de superposition' }).getByRole('button', { name: 'Panneau' }).click();
+  await ov.getByRole('group', { name: 'Animation de la superposition' }).getByRole('button', { name: 'Glissé' }).click();
+  await until(async () => (await base.locator('[data-ov-target]').count()) === 1, 'the overlay marked in the canvas');
+  await ov.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C5}c5-05a-superposition-panneau.png` });
+  // the link the header had: a page section, gone (an overlay instead)
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Publier' }).getByRole('button', { name: 'Publier maintenant' }).click();
+  await page.getByText('Site publié.').waitFor();
+  const html = w.calls.find((c) => c.path === '/rest/v1/rpc/studio_publish').body.p_pages['/'];
+  assert.match(html, /popover="auto" role="dialog"/);
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await c.route('https://fonts.googleapis.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  const p = await c.newPage();
+  await p.setContent(html, { waitUntil: 'load' });
+  const panelEl = p.locator('section[popover]');
+  const open = () => panelEl.evaluate((el) => el.matches(':popover-open'));
+  assert.equal(await open(), false); assert.equal(await panelEl.isVisible(), false, 'hidden until opened');
+  await p.getByText('Contact', { exact: true }).click();
+  await until(open, 'opened by a click');
+  await panelEl.getByText('Racontez votre histoire en quelques lignes.').waitFor();
+  await p.waitForTimeout(600);                          // its way in (a slide) is over
+  const box = await panelEl.boundingBox();
+  const vw = await p.evaluate(() => document.documentElement.clientWidth);
+  assert.ok(Math.abs(box.x + box.width - vw) <= 1, `a panel on the right (${JSON.stringify(box)}, ${vw})`);
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: `${C5}c5-05b-superposition-ouverte.png` });
+  await p.keyboard.press('Escape');
+  await until(async () => !(await open()), 'Échap closes it');
+  await p.getByText('Contact', { exact: true }).focus();
+  await p.keyboard.press('Enter');
+  await until(open, 'the keyboard opens it too');
+  await p.mouse.click(40, 400);
+  await until(async () => !(await open()), 'a click outside closes it');
+  await c.close();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('accessibility warnings live (low contrast, an image without its words); a picture dropped from the computer (its upload, an image where dropped), « Médias » (used, dragged onto the canvas, deleted with its warning)', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  const para = base.getByText('Racontez votre histoire en quelques lignes.');
+  await pick4(page, para, 2);
+  await style(page).getByText('Texte', { exact: true }).first().waitFor();
+  await style(page).getByRole('button', { name: /^Couleur du texte : / }).click();
+  const code = page.getByLabel('Couleur du texte : code'); await code.fill('C8C8C8'); await code.press('Enter');
+  await page.keyboard.press('Escape');
+  const a11y = style(page).locator('section[aria-label="Accessibilité"]');
+  await a11y.getByRole('button', { name: 'Accessibilité', exact: true }).click();
+  await a11y.getByText(/^Contraste faible : 1,7:1/).waitFor();
+  // a picture from the computer, dropped on the hero: sent to her folder, an image there
+  const before = await base.locator('img').count();
+  await dropPicture(base.locator('section').first());
+  await until(async () => (await base.locator('img').count()) === before + 1, 'the dropped picture', 8000);
+  const up = w.calls.filter((x) => x.path.startsWith('/storage/v1/object/store-media/'));
+  assert.equal(up.length, 1);
+  assert.match(up[0].path, new RegExp(`^/storage/v1/object/store-media/${USER.id}/[0-9a-f]{20}-48\\.webp$`));
+  assert.equal(up[0].method, 'POST');
+  assert.match(up[0].type, /^(image\/webp|multipart\/form-data)/);
+  const src = await base.locator('img').last().getAttribute('src');
+  assert.match(src, /^https:\/\/aezchxfvzfoqlvzchqyk\.supabase\.co\/storage\/v1\/object\/public\/store-media\//);
+  await style(page).getByText('Image', { exact: true }).first().waitFor();
+  const a11y2 = style(page).locator('section[aria-label="Accessibilité"]');
+  await a11y2.getByText('Image sans texte alternatif.').waitFor();
+  await a11y2.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C5}c5-06-accessibilite.png` });
+  await a11y2.getByLabel('Texte alternatif').fill('Un pot de karité'); await a11y2.getByLabel('Texte alternatif').press('Enter');
+  await a11y2.getByText('Rien à signaler.').waitFor();
+  // « Médias »: the picture, its weight, where used; dragged onto the footer (the canvas makes an image there)
+  await left4(page).getByRole('tab', { name: 'Ressources' }).click();
+  const media = left4(page).locator('section[aria-label="Médias"]');
+  await media.getByText('karite.png').waitFor();
+  await media.getByText(/utilisé 1 fois/).waitFor();
+  await base.locator('footer').evaluate((el, u) => {
+    const dt = new DataTransfer(); dt.setData('application/x-jehre-media', u);
+    const b = el.getBoundingClientRect(), at = { clientX: b.left + 300, clientY: b.top + 20, bubbles: true, cancelable: true, dataTransfer: dt };
+    el.dispatchEvent(new DragEvent('dragover', at)); el.dispatchEvent(new DragEvent('drop', at));
+  }, src);
+  await until(async () => (await base.locator('footer img').count()) === 1, 'the media placed in the footer');
+  await media.getByText(/utilisé 2 fois/).waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C5}c5-07-medias.png` });
+  // deleted: « utilisé ailleurs » first
+  await media.getByRole('button', { name: 'Menu du média karite.png' }).click();
+  await page.getByRole('menuitem', { name: 'Supprimer' }).click();
+  const ask = media.getByRole('alertdialog', { name: 'Utilisé ailleurs' });
+  await ask.getByText('Utilisé ailleurs (2 fois). Il disparaîtra de ces endroits.').waitFor();
+  await ask.getByRole('button', { name: 'Supprimer' }).click();
+  await media.getByText('Glissez des images ou des vidéos ici.').waitFor();
+  const doc = await lastDoc(page, w);
+  assert.equal(doc.media, undefined);
+  assert.equal(Object.values(doc.nodes).filter((n) => n.type === 'image' && n.src === src).length, 0);
   assert.deepEqual(errors, []); await ctx.close();
 });
 

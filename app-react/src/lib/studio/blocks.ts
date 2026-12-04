@@ -5,7 +5,7 @@ import type { IconName } from '../../components/ui/icons';
 import { makeNode, type EmbedKind, type JehreKind, type NodeType, type Style, type StudioNode } from './doc';
 import { activePromos, blockProducts, reviewsOf, storeAddress, type StoreData } from './jehre';
 
-export type InsertId = 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'button' | 'divider' | 'icon' | 'video' | EmbedKind | JehreKind;
+export type InsertId = 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'oval' | 'polygon' | 'star' | 'button' | 'divider' | 'icon' | 'video' | EmbedKind | JehreKind;
 export type InsertSection = 'Éléments' | 'Médias' | 'Jehre';
 export interface InsertItem { id: InsertId; label: string; icon: IconName; section: InsertSection; words: string }
 export const INSERT_ITEMS: InsertItem[] = [
@@ -15,6 +15,9 @@ export const INSERT_ITEMS: InsertItem[] = [
   { id: 'text', label: 'Texte', icon: 'type', section: 'Éléments', words: 'titre paragraphe' },
   { id: 'image', label: 'Image', icon: 'image', section: 'Éléments', words: 'photo' },
   { id: 'rect', label: 'Rectangle', icon: 'square', section: 'Éléments', words: 'forme' },
+  { id: 'oval', label: 'Ovale', icon: 'oval', section: 'Éléments', words: 'cercle rond forme vecteur' },
+  { id: 'polygon', label: 'Polygone', icon: 'polygon', section: 'Éléments', words: 'hexagone triangle forme vecteur' },
+  { id: 'star', label: 'Étoile', icon: 'star', section: 'Éléments', words: 'forme vecteur' },
   { id: 'button', label: 'Bouton', icon: 'cursor', section: 'Éléments', words: 'lien action' },
   { id: 'divider', label: 'Séparateur', icon: 'minus', section: 'Éléments', words: 'ligne trait' },
   { id: 'icon', label: 'Icône', icon: 'sparkle', section: 'Éléments', words: 'pictogramme symbole' },
@@ -140,6 +143,9 @@ export function build(id: InsertId, taken: Record<string, unknown>, data: StoreD
   const f = data?.fiche ?? null;
   switch (id) {
     case 'frame': case 'stack': case 'grid': case 'text': case 'image': case 'rect': t.add(id); break;
+    case 'oval': t.add('vector', { vector: { kind: 'oval' } }); break;
+    case 'polygon': t.add('vector', { vector: { kind: 'polygon', sides: 6 } }); break;
+    case 'star': t.add('vector', { vector: { kind: 'star', points: 5, depth: 45 } }); break;
     case 'button': button(t, 'Bouton', {}, undefined, { href: '#' }); break;
     case 'divider': t.add('rect', { name: 'Séparateur' }, { widthMode: 'fill', heightMode: 'fixed', height: 1, width: undefined, fill: '#E3E3E3' }); break;
     case 'icon': t.add('icon', { icon: 'sparkle' }); break;

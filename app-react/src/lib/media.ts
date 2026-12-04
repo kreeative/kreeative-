@@ -82,3 +82,26 @@ export async function uploadPhoto(file: File, userId: string): Promise<UploadRes
     return { ok: true, url: store.getPublicUrl(`${userId}/${name}-${widths[widths.length - 1]}.webp`).data.publicUrl };
   } catch { return { ok: false, error: 'upload' }; }
 }
+
+/* A file for a Studio link (« Lien › Fichier »: a PDF, 20 MB at most), as it is, in the same bucket and folder:
+   store-media/<her user id>/<sha-256 of the file, 20 hex>.pdf */
+export const MAX_DOC = 20 * 1024 * 1024;
+export const FILE_ERROR: Record<UploadError, string> = {
+  type: 'Choisissez un fichier PDF.',
+  size: 'Ce fichier est trop lourd (20 Mo au plus).',
+  read: 'Ce fichier n’a pas pu être lu.',
+  upload: 'Le fichier n’a pas pu être envoyé. Vérifiez votre connexion, puis réessayez.',
+};
+export async function uploadFile(file: File, userId: string): Promise<UploadResult> {
+  if (file.type !== 'application/pdf') return { ok: false, error: 'type' };
+  if (file.size > MAX_DOC) return { ok: false, error: 'size' };
+  if (!userId) return { ok: false, error: 'upload' };
+  try {
+    const name = await hash20(file);
+    const store = supabase().storage.from(BUCKET);
+    const path = `${userId}/${name}.pdf`;
+    const { error } = await store.upload(path, file, { upsert: true, contentType: 'application/pdf', cacheControl: '31536000' });
+    if (error) return { ok: false, error: 'upload' };
+    return { ok: true, url: store.getPublicUrl(path).data.publicUrl };
+  } catch { return { ok: false, error: 'upload' }; }
+}

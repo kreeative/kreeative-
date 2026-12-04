@@ -1,30 +1,52 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BREAKPOINTS, type Breakpoint, type SiteDoc } from '@/lib/studio/doc';
+import { BREAKPOINTS, type Breakpoint, type PathPoint, type SiteDoc } from '@/lib/studio/doc';
 import { BOOKING_SRC, blocksOf, CONNECT_SRC, scriptsFor, studioFiche, type StoreData } from '@/lib/studio/jehre';
 import { FX_JS, render } from '@/lib/studio/render';
 import { frameDoc } from '@/lib/studio/frame';
+import type { RichBlock } from '@/lib/studio/doc';
 import type { Tool } from './Editor';
 import e from './editor.module.css';
 
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Measured { x: number; y: number; w: number; h: number; px: number; py: number; pw: number; ph: number }
 export type FrameMsg =
   | { t: 'ready' } | { t: 'size'; h: number }
   | { t: 'down'; id: string; deep: string; path: string[]; offs: [number, number][]; shift: boolean }
   | { t: 'dbl'; id: string; deep: string }
-  | { t: 'editing'; id: string } | { t: 'text'; id: string; text: string }
+  | { t: 'editing'; id: string } | { t: 'text'; id: string; text: string; rich?: RichBlock[] }
+  | { t: 'marks'; b: boolean; i: boolean; u: boolean; s: boolean; ul: boolean; ol: boolean; q: boolean }
   | { t: 'resize'; id: string; w: number; h: number; left: number | null; top: number | null; axis: string }
+  | { t: 'rotate'; id: string; deg: number }
   | { t: 'move'; id: string; left: number; top: number }
   | { t: 'reorder'; id: string; index: number }
   | { t: 'reparent'; id: string; parent: string; index: number; left: number; top: number; free: boolean }
   | { t: 'draw'; parent: string; index: number; x: number; y: number; w: number; h: number; path: string[] }
   | { t: 'wheel'; dx: number; dy: number; ctrl: boolean; x: number; y: number }
-  | { t: 'key'; key: string; code: string; ctrl: boolean; shift: boolean; alt: boolean };
+  | { t: 'key'; key: string; code: string; ctrl: boolean; shift: boolean; alt: boolean }
+  | { t: 'menu'; id: string; x: number; y: number }
+  | { t: 'picked'; ids: string[]; add: boolean }
+  | { t: 'rects'; req: number; rects: Record<string, Measured> }
+  | { t: 'drop'; files: File[]; url: string; path: string[]; offs: [number, number][] }
+  | { t: 'pen'; parent: string; left: number; top: number; w: number; h: number; pts: PathPoint[]; closed: boolean }
+  | { t: 'path'; id: string; left: number; top: number; w: number; h: number; pts: PathPoint[]; closed: boolean; abs: boolean }
+  | { t: 'selrect'; r: Rect | null } | { t: 'busy'; on: boolean } | { t: 'pathing'; id: string | null };
 
-const GAP = 120;
+export const GAP = 120;
 const MIN_H: Record<Breakpoint, number> = { base: 800, tablet: 1080, phone: 844 };
-const X: Record<Breakpoint, number> = { base: 0, tablet: 1200 + GAP, phone: 1200 + GAP + 810 + GAP };
+/** where each size sits on the canvas (its left edge, in canvas pixels at 100 %) */
+export const X: Record<Breakpoint, number> = { base: 0, tablet: 1200 + GAP, phone: 1200 + GAP + 810 + GAP };
 const TOTAL_W = 1200 + GAP + 810 + GAP + 390;
+const RULER = 20;
+
+export interface Guides { x: number[]; y: number[] }
+/** what the editor asks the frames */
+export interface FrameApi {
+  send: (b: Breakpoint, m: object) => void;
+  /** the boxes of some elements in a frame (its pixels): align, distribute */
+  measure: (b: Breakpoint, ids: string[]) => Promise<Record<string, Measured>>;
+}
 
 interface Props {
   doc: SiteDoc; pageId: string; sel: string[]; scope: string[]; bp: Breakpoint; setBp: (b: Breakpoint) => void; tool: Tool;
@@ -37,11 +59,18 @@ interface Props {
   play?: boolean;
   /** the nodes shown in their « Survol » look (a component's « Survol » variant) */
   hold?: string[];
+  /** the rulers (Maj R) and their guides (kept for this site on this computer) */
+  rulers: boolean; siteId: string;
+  /** Alt is held: the distances show */
+  alt: boolean;
+  apiRef: React.MutableRefObject<FrameApi | null>;
+  /** the selection's box in the frame being edited (the rulers show it) */
+  selBox: Rect | null;
 }
 
 /** The grey canvas: the three sizes side by side (Ordinateur 1200, Tablette 810, Téléphone 390), each in its own
- *  sandboxed iframe, panned and zoomed together. */
-export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold }: Props) {
+ *  sandboxed iframe, panned and zoomed together; its rulers and guides; a rectangle drawn on it selects. */
+export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, rulers, siteId, alt, apiRef, selBox }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const frames = useRef<Partial<Record<Breakpoint, HTMLIFrameElement | null>>>({});
   const ready = useRef<Set<Breakpoint>>(new Set());
@@ -58,20 +87,41 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   const page = useMemo(() => ({ ...render(doc, { editor: true, data, pageId, fx: play ? 'play' : 'final', hold: holdKey ? holdKey.split(',') : [] }), live, fx: play, fxJs: play ? FX_JS : '' }), [doc, data, live, pageId, play, holdKey]);
   useEffect(() => { ready.current.clear(); }, [liveKey]);
 
+  /* the guides (in canvas pixels: x from the desktop's left edge, y from the top) */
+  const gKey = `jehre-studio-guides:${siteId}`;
+  const [guides, setGuides] = useState<Guides>({ x: [], y: [] });
+  useEffect(() => { try { const v = JSON.parse(window.localStorage.getItem(gKey) ?? 'null'); if (v && Array.isArray(v.x) && Array.isArray(v.y)) setGuides({ x: v.x.filter(Number.isFinite), y: v.y.filter(Number.isFinite) }); } catch { /* none */ } }, [gKey]);
+  const keepGuides = (g: Guides) => { setGuides(g); try { window.localStorage.setItem(gKey, JSON.stringify(g)); } catch { /* this visit only */ } };
+  const guidesFor = useCallback((b: Breakpoint, g: Guides) => ({ x: g.x.map((x) => x - X[b]), y: g.y }), []);
+
   const send = (b: Breakpoint, m: object) => frames.current[b]?.contentWindow?.postMessage(m, '*');
-  const latest = useRef({ page, sel, scope, bp, tool, onFrame, zoom, pan, hover });
-  latest.current = { page, sel, scope, bp, tool, onFrame, zoom, pan, hover };
+  const latest = useRef({ page, sel, scope, bp, tool, onFrame, zoom, pan, hover, guides, alt });
+  latest.current = { page, sel, scope, bp, tool, onFrame, zoom, pan, hover, guides, alt };
+  const selectMsg = (b: Breakpoint) => { const L = latest.current; return { t: 'select', ids: L.sel, scope: L.scope, active: L.bp === b, tool: L.tool, zoom: L.zoom, guides: guidesFor(b, L.guides), alt: L.alt }; };
   const sendAll = useCallback((b: Breakpoint) => {
     const L = latest.current;
     if (editing.current !== b) send(b, { t: 'render', ...L.page });
-    send(b, { t: 'select', ids: L.sel, scope: L.scope, active: L.bp === b, tool: L.tool, zoom: L.zoom });
+    send(b, selectMsg(b));
     send(b, { t: 'hover', id: L.hover });
-  }, []);
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { ready.current.forEach((b) => { if (editing.current !== b) send(b, { t: 'render', ...page }); }); }, [page]);
-  useEffect(() => { ready.current.forEach((b) => send(b, { t: 'select', ids: sel, scope, active: bp === b, tool, zoom })); }, [sel, scope, bp, tool, zoom]);
+  useEffect(() => { ready.current.forEach((b) => send(b, selectMsg(b))); }, [sel, scope, bp, tool, zoom, guides, alt]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { ready.current.forEach((b) => send(b, { t: 'hover', id: hover })); }, [hover]);
   useEffect(() => { if (editReq) send(editReq.bp, { t: 'edit', id: editReq.id }); }, [editReq]);
+
+  /* the editor's requests to the frames: a message, the boxes of some elements */
+  const waiting = useRef(new Map<number, (r: Record<string, Measured>) => void>());
+  const reqN = useRef(0);
+  apiRef.current = {
+    send,
+    measure: (b, ids) => new Promise((resolve) => {
+      const req = ++reqN.current;
+      waiting.current.set(req, resolve);
+      send(b, { t: 'measure', ids, req });
+      window.setTimeout(() => { if (waiting.current.delete(req)) resolve({}); }, 1500);
+    }),
+  };
 
   /* zoom around a point of the screen (the pointer), the grey canvas follows */
   const zoomAt = useCallback((k: number, cx: number, cy: number) => {
@@ -97,6 +147,16 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   fitRef.current = fit;
   useEffect(() => { fit(); }, [fit]);
 
+  /* the room between the floating panels (the rulers sit there) */
+  const [room, setRoom] = useState({ l: 284, r: 308, t: 62, w: 1440, h: 900 });
+  useEffect(() => {
+    const el = area.current; if (!el) return;
+    const read = () => { const cs = getComputedStyle(el), r = el.getBoundingClientRect(); setRoom({ l: parseFloat(cs.getPropertyValue('--pl')) || 0, r: parseFloat(cs.getPropertyValue('--pr')) || 0, t: parseFloat(cs.getPropertyValue('--pt')) || 0, w: r.width, h: r.height }); };
+    read();
+    const ro = new ResizeObserver(read); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   useEffect(() => {
     const onMsg = (ev: MessageEvent) => {
       const m = ev.data as FrameMsg & { jehreStudio?: number };
@@ -105,8 +165,10 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
       if (!b) return;
       if (m.t === 'ready') { ready.current.add(b); sendAll(b); return; }
       if (m.t === 'size') { setHeights((h) => (h[b] === Math.max(MIN_H[b], m.h) ? h : { ...h, [b]: Math.max(MIN_H[b], m.h) })); return; }
-      if (m.t === 'editing') { editing.current = b; return; }
+      if (m.t === 'editing') editing.current = b;
       if (m.t === 'text') editing.current = null;
+      if (m.t === 'rects') { const f = waiting.current.get(m.req); if (f) { waiting.current.delete(m.req); f(m.rects); } return; }
+      if (m.t === 'selrect' && b !== latest.current.bp) return;
       if (m.t === 'wheel') {
         const fr = frames.current[b]!.getBoundingClientRect(), ar = area.current!.getBoundingClientRect();
         const z = latest.current.zoom;
@@ -119,13 +181,17 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
     return () => window.removeEventListener('message', onMsg);
   }, [sendAll, wheel]);
 
-  // the wheel on the grey canvas: pan; with Ctrl (or a pinch), zoom
+  // the wheel on the grey canvas: pan; with Ctrl (or a pinch of the trackpad), zoom; Safari's own pinch too
   useEffect(() => {
     const el = area.current; if (!el) return;
     const on = (ev: WheelEvent) => { ev.preventDefault(); const r = el.getBoundingClientRect(); wheel(ev.deltaX, ev.deltaY, ev.ctrlKey || ev.metaKey, ev.clientX - r.left, ev.clientY - r.top); };
+    let last = 1;
+    const gs = (ev: Event) => { ev.preventDefault(); last = 1; };
+    const gc = (ev: Event) => { ev.preventDefault(); const g = ev as unknown as { scale: number; clientX: number; clientY: number }; const r = el.getBoundingClientRect(); zoomAt(g.scale / last, g.clientX - r.left, g.clientY - r.top); last = g.scale; };
     el.addEventListener('wheel', on, { passive: false });
-    return () => el.removeEventListener('wheel', on);
-  }, [wheel]);
+    el.addEventListener('gesturestart', gs as EventListener); el.addEventListener('gesturechange', gc as EventListener);
+    return () => { el.removeEventListener('wheel', on); el.removeEventListener('gesturestart', gs as EventListener); el.removeEventListener('gesturechange', gc as EventListener); };
+  }, [wheel, zoomAt]);
 
   // the hand: drag to move the canvas
   const grab = (ev: React.PointerEvent<HTMLDivElement>) => {
@@ -136,9 +202,83 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
   };
 
+  /* a rectangle drawn on the grey canvas: the elements inside it (in the size it covers most); a click: nothing */
+  const [marq, setMarq] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const background = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (ev.target !== ev.currentTarget || tool === 'hand' || ev.button !== 0) return;
+    if (tool !== 'select') { onBackground(); return; }
+    ev.preventDefault();   // no text of the frames selected by the drag
+    const ar = area.current!.getBoundingClientRect();
+    const x0 = ev.clientX - ar.left, y0 = ev.clientY - ar.top, add = ev.shiftKey;
+    let cur = { x0, y0, x1: x0, y1: y0 };
+    const el = area.current!;
+    el.setPointerCapture(ev.pointerId);
+    const move = (m: PointerEvent) => { cur = { x0, y0, x1: m.clientX - ar.left, y1: m.clientY - ar.top }; if (Math.abs(cur.x1 - x0) + Math.abs(cur.y1 - y0) > 4) setMarq(cur); };
+    const up = () => {
+      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up);
+      setMarq(null);
+      if (Math.abs(cur.x1 - x0) + Math.abs(cur.y1 - y0) <= 4) { onBackground(); return; }
+      const { zoom: z, pan: p } = latest.current;
+      const l = Math.min(cur.x0, cur.x1), r = Math.max(cur.x0, cur.x1), t = Math.min(cur.y0, cur.y1), btm = Math.max(cur.y0, cur.y1);
+      let best: { b: Breakpoint; area: number } | null = null;
+      for (const b of BREAKPOINTS) {
+        const fl = p.x + X[b.id] * z, ft = p.y, fr = fl + b.width * z, fb = ft + heights[b.id] * z;
+        const a = Math.max(0, Math.min(r, fr) - Math.max(l, fl)) * Math.max(0, Math.min(btm, fb) - Math.max(t, ft));
+        if (a > 0 && (!best || a > best.area)) best = { b: b.id, area: a };
+      }
+      if (!best) { if (!add) onBackground(); return; }
+      const fl = p.x + X[best.b] * z, ft = p.y;
+      if (best.b !== latest.current.bp) setBp(best.b);
+      send(best.b, { t: 'marquee', add, r: { l: (l - fl) / z, t: (t - ft) / z, r: (r - fl) / z, b: (btm - ft) / z } });
+    };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+  };
+
+  /* the rulers: figures of the size being edited (from its top left corner), its selection shown; drag a guide out
+     of one, drag a guide back into it to remove it */
+  const [gDrag, setGDrag] = useState<{ axis: 'x' | 'y'; i: number; v: number; out: boolean } | null>(null);
+  const rTop = { left: room.l + 4, top: room.t + 4, width: Math.max(0, room.w - room.l - room.r - 8), height: RULER };
+  const rLeft = { left: room.l + 4, top: room.t + 4 + RULER + 2, width: RULER, height: Math.max(0, room.h - room.t - RULER - 92) };
+  const onRuler = (x: number, y: number) => (x >= rTop.left && x <= rTop.left + rTop.width && y >= rTop.top - 6 && y <= rTop.top + RULER + 6) || (x >= rLeft.left - 6 && x <= rLeft.left + RULER + 6 && y >= rLeft.top && y <= rLeft.top + rLeft.height);
+  const dragGuide = (ev: React.PointerEvent<HTMLElement>, axis: 'x' | 'y', i: number) => {
+    ev.preventDefault(); ev.stopPropagation();
+    const ar = area.current!.getBoundingClientRect();
+    const el = ev.currentTarget; el.setPointerCapture(ev.pointerId);
+    const world = (m: { clientX: number; clientY: number }) => { const { zoom: z, pan: p } = latest.current; return Math.round(axis === 'x' ? (m.clientX - ar.left - p.x) / z : (m.clientY - ar.top - p.y) / z); };
+    const g0 = latest.current.guides;
+    const list = [...g0[axis]];
+    const idx = i < 0 ? list.length : i;
+    setGDrag({ axis, i: idx, v: world(ev), out: false });
+    const move = (m: PointerEvent) => setGDrag({ axis, i: idx, v: world(m), out: !onRuler(m.clientX - ar.left, m.clientY - ar.top) });
+    const up = (m: PointerEvent) => {
+      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up);
+      setGDrag(null);
+      const next = [...latest.current.guides[axis]];
+      if (i >= 0) next.splice(i, 1);
+      if (!onRuler(m.clientX - ar.left, m.clientY - ar.top)) next.push(world(m));
+      keepGuides({ ...latest.current.guides, [axis]: next });
+    };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+  };
+  const ox = pan.x + X[bp] * zoom, oy = pan.y;   // the edited size's top left corner on the screen
+  const ticks = (len: number, origin: number, start: number) => {
+    const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
+    const step = steps.find((s) => s * zoom >= 64) ?? 5000;
+    const out: { at: number; v: number; major: boolean }[] = [];
+    const first = Math.floor((start - origin) / zoom / (step / 2)) * (step / 2);
+    for (let v = first; (origin + v * zoom) - start <= len; v += step / 2) out.push({ at: origin + v * zoom - start, v, major: Math.round(v / step) * step === v });
+    return out;
+  };
+  const shownGuides = (axis: 'x' | 'y'): { v: number; i: number }[] => {
+    const list = guides[axis].map((v, i) => ({ v, i })).filter((g) => !(gDrag && gDrag.axis === axis && gDrag.i === g.i));
+    if (gDrag && gDrag.axis === axis && gDrag.out) list.push({ v: gDrag.v, i: gDrag.i });
+    return list;
+  };
+
   return (
-    <div className={e.canvas} ref={area} onPointerDown={(ev) => { if (ev.target === ev.currentTarget && tool !== 'hand') onBackground(); }} data-tool={tool}>
-      <div className={e.world} style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }} onPointerDown={(ev) => { if (ev.target === ev.currentTarget && tool !== 'hand') onBackground(); }}>
+    <div className={e.canvas} ref={area} onPointerDown={background} data-tool={tool}
+      onDragOver={(ev) => { if (ev.dataTransfer.types.includes('Files')) ev.preventDefault(); }} onDrop={(ev) => ev.preventDefault()}>
+      <div className={e.world} style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }} onPointerDown={background}>
         {BREAKPOINTS.map((b) => (
           <section key={b.id} className={e.board} style={{ left: X[b.id], width: b.width }} data-active={bp === b.id || undefined}>
             <button type="button" className={e.boardLabel} style={{ fontSize: 12 / zoom, top: -26 / zoom, height: 22 / zoom }} onClick={() => setBp(b.id)} aria-pressed={bp === b.id}>
@@ -149,6 +289,34 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
           </section>
         ))}
       </div>
+      {marq ? <div className={e.marquee} data-marquee="" style={{ left: Math.min(marq.x0, marq.x1), top: Math.min(marq.y0, marq.y1), width: Math.abs(marq.x1 - marq.x0), height: Math.abs(marq.y1 - marq.y0) }} /> : null}
+      {rulers ? (
+        <>
+          {shownGuides('x').map((g) => (
+            <div key={`x${g.i}`} className={e.guideX} data-guide-x={g.v} style={{ left: pan.x + g.v * zoom - 3 }} onPointerDown={(ev) => dragGuide(ev, 'x', g.i)} title="Glisser sur la règle pour retirer" />
+          ))}
+          {shownGuides('y').map((g) => (
+            <div key={`y${g.i}`} className={e.guideY} data-guide-y={g.v} style={{ top: pan.y + g.v * zoom - 3 }} onPointerDown={(ev) => dragGuide(ev, 'y', g.i)} title="Glisser sur la règle pour retirer" />
+          ))}
+          {gDrag && gDrag.out ? <span className={e.guideTip} style={gDrag.axis === 'x' ? { left: pan.x + gDrag.v * zoom + 6, top: rTop.top + RULER + 8 } : { left: rLeft.left + RULER + 8, top: pan.y + gDrag.v * zoom + 6 }}>{gDrag.axis === 'x' ? gDrag.v - X[bp] : gDrag.v}</span> : null}
+          <div className={e.ruler} role="presentation" aria-label="Règle horizontale" data-ruler="x" style={rTop} onPointerDown={(ev) => dragGuide(ev, 'y', -1)}>
+            <svg width={rTop.width} height={RULER} aria-hidden="true">
+              {selBox ? <rect x={ox + selBox.x * zoom - rTop.left} y={0} width={selBox.w * zoom} height={RULER} className={e.rulerSel} /> : null}
+              {ticks(rTop.width, ox, rTop.left).map((t) => (
+                <g key={t.v}><line x1={t.at} x2={t.at} y1={t.major ? 9 : 14} y2={RULER} />{t.major ? <text x={t.at + 3} y={10}>{t.v}</text> : null}</g>
+              ))}
+            </svg>
+          </div>
+          <div className={e.ruler} role="presentation" aria-label="Règle verticale" data-ruler="y" style={rLeft} onPointerDown={(ev) => dragGuide(ev, 'x', -1)}>
+            <svg width={RULER} height={rLeft.height} aria-hidden="true">
+              {selBox ? <rect x={0} y={oy + selBox.y * zoom - rLeft.top} width={RULER} height={selBox.h * zoom} className={e.rulerSel} /> : null}
+              {ticks(rLeft.height, oy, rLeft.top).map((t) => (
+                <g key={t.v}><line y1={t.at} y2={t.at} x1={t.major ? 9 : 14} x2={RULER} />{t.major ? <text transform={`translate(10 ${t.at + 3}) rotate(-90)`} textAnchor="end">{t.v}</text> : null}</g>
+              ))}
+            </svg>
+          </div>
+        </>
+      ) : null}
       {tool === 'hand' ? <div className={e.grab} onPointerDown={grab} aria-hidden="true" /> : null}
       {children}
     </div>
