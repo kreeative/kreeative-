@@ -7,13 +7,13 @@ import { Icon, Logo, type IconName } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
 import {
-  BREAKPOINTS, cloneTree, duplicateNodes, insertNodes, isContainer, makeNode, moveNode, pageRoot, parentOf, pathTo, readDoc, removeNodes,
+  BREAKPOINTS, cloneTree, duplicateNodes, editingRoot, homePage, insertNodes, isContainer, makeNode, moveNode, pageOf, parentOf, pathTo, readDoc, removeNodes,
   reorder, resolveStyle, setStyle, subtree, updateNode, wrapInStack, type Breakpoint, type SiteDoc, type Style, type StudioNode,
 } from '@/lib/studio/doc';
 import { build, type InsertId } from '@/lib/studio/blocks';
 import { type StoreData } from '@/lib/studio/jehre';
 import { canRedo, canUndo, createHistory, push, redo, reset, undo, type History } from '@/lib/studio/history';
-import { renderPage } from '@/lib/studio/render';
+import { pageAt, renderSite } from '@/lib/studio/render';
 import {
   fetchStoreData, getSite, getVersion, listVersions, publishSite, saveSite, saveSiteOnLeave, saveVersion, siteAddress, since, unpublishSite, type StudioVersion,
 } from '@/lib/studio/api';
@@ -23,6 +23,8 @@ import { Layers } from './Layers';
 import { Inspector } from './Inspector';
 import { Insert } from './Insert';
 import { IconBtn, kit } from './Kit';
+import { Pages } from './Pages';
+import { PageSettings, SiteSettings } from './PageSettings';
 import e from './editor.module.css';
 
 export type Tool = 'select' | 'hand' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect';
@@ -92,8 +94,14 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   meta: Meta; setMeta: React.Dispatch<React.SetStateAction<Meta>>; base: React.MutableRefObject<string | null>; saved: React.MutableRefObject<{ doc: SiteDoc | null; name: string }>;
 }) {
   const doc = hist.present;
-  const root = pageRoot(doc);
+  /* the page in the canvas (« Pages »): one gone (undo, delete) gives the home page */
+  const [pageWanted, setPageWanted] = useState<string>(() => homePage(doc).id);
+  const page = pageOf(doc, pageWanted);
+  const pageId = page.id;
+  const root = doc.nodes[page.root]!;
+  editingRoot(root.id);
   const [selRaw, setSel] = useState<string[]>([]);
+  const setPage = useCallback((id: string) => { setPageWanted(id); setSel([]); }, []);
   const sel = useMemo(() => selRaw.filter((i) => doc.nodes[i]), [selRaw, doc]);
   const [bp, setBp] = useState<Breakpoint>('base');
   const [tool, setTool] = useState<Tool>('select');
@@ -105,7 +113,8 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const [pan, setPan] = useState({ x: 40, y: 72 });
   const [editReq, setEditReq] = useState<{ id: string; bp: Breakpoint; n: number } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help'>('');
+  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site'>('');
+  const [settingsOf, setSettingsOf] = useState<string>('');
   const [save, setSave] = useState<SaveState>('saved');
   const [space, setSpace] = useState(false);
   const fitRef = useRef<() => void>(() => {});
@@ -350,10 +359,45 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   }, []);
 
   /* ------------------------------------------------------------ the bar */
+  /* « Aperçu »: a new tab showing the page being edited; its links between pages work (each page is drawn when it
+     is asked, in a fresh frame, as her address would serve it), an address of the web opens in another tab */
   const preview = () => {
-    const url = URL.createObjectURL(new Blob([renderPage(doc, { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, withStore: true })], { type: 'text/html' }));
-    window.open(url, '_blank', 'noopener');
-    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const w = window.open('', '_blank');
+    if (!w) return;
+    const o = { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, withStore: true };
+    const d0 = doc;
+    w.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aperçu</title>'
+      + '<style>html,body{margin:0;height:100%;background:#fff}iframe{display:block;width:100%;height:100%;border:0}</style></head><body></body></html>');
+    w.document.close();
+    const show = (address: string, current: string) => {
+      const u = new URL(address, 'https://site.invalid' + current);
+      const html = pageAt(d0, u.pathname + u.search, o) ?? pageAt(d0, '/', o)!;
+      const path = pageAt(d0, u.pathname + u.search, o) ? u.pathname : '/';
+      const t = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '';
+      w.document.title = t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+      const old = w.document.querySelector('iframe');
+      const fr = w.document.createElement('iframe');
+      fr.title = 'Aperçu';
+      fr.srcdoc = html;
+      fr.addEventListener('load', () => {
+        const cd = fr.contentDocument; if (!cd) return;
+        if (u.hash) cd.getElementById(u.hash.slice(1))?.scrollIntoView();
+        cd.addEventListener('click', (ev) => {
+          const a = (ev.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+          if (!a || ev.defaultPrevented) return;
+          const href = a.getAttribute('href') ?? '';
+          if (href.startsWith('#')) return;
+          ev.preventDefault();
+          if (/^(https?:|mailto:|tel:)/i.test(href)) { w.open(href, '_blank', 'noopener'); return; }
+          const to = new URL(href, 'https://site.invalid' + path);
+          if (to.pathname === path && !to.search && to.hash) { cd.getElementById(to.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }); return; }
+          show(href, path);
+        });
+      });
+      w.document.body.appendChild(fr);
+      old?.remove();
+    };
+    show(page.kind === 'product' ? `/produits/${page.preview ? `?p=${encodeURIComponent(page.preview)}` : ''}` : page.path, '/');
   };
   const status = save === 'saving' ? 'Enregistrement…' : save === 'dirty' ? 'Modifications…' : save === 'error' ? 'Non enregistré' : save === 'conflict' ? 'Modifié ailleurs' : 'Enregistré';
   const scope = useMemo(() => { const s = new Set<string>([root.id]); sel.forEach((i) => pathTo(doc, i).forEach((x) => s.add(x))); return [...s]; }, [sel, doc, root.id]);
@@ -388,13 +432,12 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           <button type="button" role="tab" aria-selected={left === 'insert'} onClick={() => setLeft('insert')}>Insérer</button>
         </div>
         {left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} /> : left === 'pages' ? (
-          <ul className={e.pages}>
-            {doc.pages.map((p) => <li key={p.id}><button type="button" aria-current="page" className={e.pageRow}><Icon name="home" size={14} /><span>{p.title}</span><small>/</small></button></li>)}
-          </ul>
-        ) : <Layers doc={doc} sel={sel} setSel={setSel} change={change} onHover={setHover} />}
+          <Pages doc={doc} pageId={pageId} setPage={setPage} change={change} data={data}
+            onSettings={(pid) => { setSettingsOf(pid); setSheet('page'); }} onSite={() => setSheet('site')} />
+        ) : <Layers doc={doc} pageId={pageId} sel={sel} setSel={setSel} change={change} onHover={setHover} />}
       </aside>
 
-      <Canvas doc={doc} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
+      <Canvas doc={doc} pageId={pageId} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
         onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { if (!insertHere()) setSel([]); }} data={data}>
         <div className={e.toolbar} role="toolbar" aria-label="Outils">
           {TOOLS.map((t, i) => (
@@ -414,10 +457,12 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       </Canvas>
 
       <aside className={e.right} aria-label="Style">
-        <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} />
+        <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} pageId={pageId} onPageSettings={() => { setSettingsOf(pageId); setSheet('page'); }} />
       </aside>
 
       {sheet === 'publish' ? <PublishSheet id={id} doc={doc} meta={meta} data={data} onPublished={(at) => setMeta((m) => ({ ...m, publishedAt: at }))} onClose={() => setSheet('')} /> : null}
+      {sheet === 'page' ? <PageSettings doc={doc} pageId={settingsOf || pageId} change={change} data={data} siteName={meta.name} address={siteAddress(meta)} onClose={() => setSheet('')} /> : null}
+      {sheet === 'site' ? <SiteSettings doc={doc} change={change} onClose={() => setSheet('')} /> : null}
       {sheet === 'versions' ? <VersionsSheet id={id} doc={doc} onRestore={(d) => { setHist((h) => (h ? reset(h, d) : h)); setSel([]); }} onClose={() => setSheet('')} /> : null}
       {sheet === 'help' ? (
         <Sheet title="Raccourcis" onClose={() => setSheet('')}>
@@ -431,9 +476,12 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
 function PublishSheet({ id, doc, meta, data, onPublished, onClose }: { id: string; doc: SiteDoc; meta: Meta; data: StoreData | null; onPublished: (at: string | null) => void; onClose: () => void }) {
   const [state, setState] = useState<'ask' | 'busy' | 'done' | 'error'>('ask');
   const address = siteAddress(meta);
+  const site = useMemo(() => renderSite(doc, { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, origin: `https://${address}` }), [doc, meta.name, meta.slug, data, address]);
+  const count = Object.keys(site.pages).length;
+  const products = Object.keys(site.pages).filter((p) => p.startsWith('/produits/') && p !== '/produits/').length;
   async function go() {
     setState('busy');
-    const at = await publishSite(id, doc, { '/': renderPage(doc, { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] } }) });
+    const at = await publishSite(id, doc, site.pages);
     if (!at) { setState('error'); return; }
     onPublished(at); setState('done');
   }
@@ -453,6 +501,7 @@ function PublishSheet({ id, doc, meta, data, onPublished, onClose }: { id: strin
         ) : (
           <>
             <p>Ce site remplacera le modèle de la boutique à son adresse.</p>
+            <p className={e.muted}>{count} page{count > 1 ? 's' : ''}{products ? `, dont ${products} page${products > 1 ? 's' : ''} produit` : ''}.{site.mode === 'one' ? ' Plus de 40 : les produits partagent une page.' : ''}</p>
             {meta.publishedAt ? <p className={e.muted}>Publié {since(meta.publishedAt)}.</p> : null}
             {state === 'error' ? <Notice tone="error">La publication n’a pas pu se faire. Réessayez.</Notice> : null}
             <Button block busy={state === 'busy'} onClick={() => void go()}>Publier maintenant</Button>

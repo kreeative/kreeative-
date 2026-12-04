@@ -81,6 +81,59 @@ function productCard(t: Tree, parent: StudioNode | undefined, over: Partial<Stud
   return card;
 }
 
+/* ------------------------------------------------------------------ pages made ready (« Pages › + ») */
+const section = (t: Tree, page: StudioNode, name: string, style: Style = {}): StudioNode => {
+  const s = t.add('stack', { name, tag: 'section' }, { gap: 24, padT: 64, padB: 96, padL: 40, padR: 40, align: 'stretch', ...style }, page);
+  s.style.phone = { padL: 20, padR: 20, padT: 32, padB: 64 };
+  return s;
+};
+/** « Page produit »: her product's page, designed once with the parts the connector fills (photos, name, price,
+ *  description, one less / one more, add to the cart). Its page node first. */
+export function productPageNodes(taken: Record<string, unknown>): StudioNode[] {
+  const t = new Tree(taken);
+  const page = t.add('page', { name: 'Page produit' });
+  const sec = section(t, page, 'Produit');
+  const card = t.add('stack', { name: 'Fiche produit', role: 'card', block: { kind: 'product', current: true } }, { direction: 'row', align: 'start', gap: 56, padT: 0, padR: 0, padB: 0, padL: 0 }, sec);
+  card.style.tablet = { gap: 32 };
+  card.style.phone = { direction: 'column', align: 'stretch', gap: 20 };
+  const media = t.add('stack', { name: 'Photos' }, { gap: 12, widthMode: 'fixed', width: 520, padT: 0, padR: 0, padB: 0, padL: 0, align: 'stretch' }, card);
+  media.style.tablet = { width: 380 };
+  media.style.phone = { widthMode: 'fill' };
+  const big = t.add('stack', { name: 'Photo principale' }, { widthMode: 'fill', padT: 0, padR: 0, padB: 0, padL: 0 }, media);
+  t.add('image', { name: 'Photo', role: 'photo', alt: '' }, { widthMode: 'fill', heightMode: 'fit', aspect: 0.8, radius: 16, fit: 'cover', fill: '#EFEFEC' }, big);
+  t.add('stack', { name: 'Galerie', role: 'gallery' }, { direction: 'row', gap: 8, wrap: true, padT: 0, padR: 0, padB: 0, padL: 0 }, media);
+  const info = t.add('stack', { name: 'Infos' }, { gap: 16, widthMode: 'fill', padT: 8, padR: 0, padB: 0, padL: 0 }, card);
+  info.style.phone = { padT: 0 };
+  t.add('text', { name: 'Nom', role: 'name', text: 'Nom du produit', tag: 'h1' }, { size: 36, weight: 600, line: 1.15, letter: -0.5 }, info);
+  t.add('text', { name: 'Prix', role: 'price', text: '7 000 FCFA' }, { size: 20, weight: 500 }, info);
+  t.add('text', { name: 'Description', role: 'desc', text: 'La description du produit.' }, { size: 15, line: 1.6, color: '#5E5E5E', widthMode: 'fill', maxW: 520 }, info);
+  const qty = t.add('stack', { name: 'Quantité' }, { direction: 'row', align: 'center', gap: 10, widthMode: 'fit', padT: 8, padR: 0, padB: 0, padL: 0 }, info);
+  const step = (role: 'dec' | 'inc', label: string) => {
+    const b = t.add('stack', { name: role === 'dec' ? 'Un de moins' : 'Un de plus', role }, { direction: 'row', distribute: 'center', align: 'center', widthMode: 'fixed', width: 40, heightMode: 'fixed', height: 40, padT: 0, padR: 0, padB: 0, padL: 0, radius: 999, borderWidth: 1, borderColor: '#D9D9D9' }, qty);
+    t.add('text', { name: 'Signe', text: label }, { size: 18, weight: 500, line: 1 }, b);
+  };
+  step('dec', '−');
+  t.add('text', { name: 'Au panier', role: 'count', text: '0' }, { size: 15, weight: 600, widthMode: 'fixed', width: 28, textAlign: 'center' }, qty);
+  step('inc', '+');
+  button(t, 'Ajouter au panier', { padL: 28, padR: 28, padT: 15, padB: 15, radius: 999, widthMode: 'fill', maxW: 360 }, info, { name: 'Ajouter', role: 'add' });
+  return t.out;
+}
+/** « Page réservation »: a booking page (the booking script draws the steps; it has no page per service). */
+export function bookingPageNodes(taken: Record<string, unknown>, data: StoreData | null): StudioNode[] {
+  const t = new Tree(taken);
+  const page = t.add('page', { name: 'Réservation' });
+  const sec = section(t, page, 'Réservation', { align: 'start' });
+  t.add('text', { name: 'Titre', text: 'Réserver', tag: 'h1' }, { size: 44, weight: 600, line: 1.15, letter: -0.5 }, sec);
+  t.add('text', { name: 'Sous-titre', text: 'Choisissez une prestation, puis un moment.' }, { size: 16, color: '#5E5E5E' }, sec);
+  for (const id of ['booking', 'hours'] as const) {
+    const made = build(id, { ...taken, ...Object.fromEntries(t.out.map((x) => [x.id, 1])) }, data);
+    made[0]!.style.base = { ...made[0]!.style.base, widthMode: 'fill', padL: 0, padR: 0 };
+    sec.children = [...(sec.children ?? []), made[0]!.id];
+    t.out.push(...made);
+  }
+  return t.out;
+}
+
 /** The nodes of an insertion, its root first. `data`: her store (to start a block with her own things). */
 export function build(id: InsertId, taken: Record<string, unknown>, data: StoreData | null = null): StudioNode[] {
   const t = new Tree(taken);

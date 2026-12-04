@@ -27,7 +27,7 @@ const X: Record<Breakpoint, number> = { base: 0, tablet: 1200 + GAP, phone: 1200
 const TOTAL_W = 1200 + GAP + 810 + GAP + 390;
 
 interface Props {
-  doc: SiteDoc; sel: string[]; scope: string[]; bp: Breakpoint; setBp: (b: Breakpoint) => void; tool: Tool;
+  doc: SiteDoc; pageId: string; sel: string[]; scope: string[]; bp: Breakpoint; setBp: (b: Breakpoint) => void; tool: Tool;
   zoom: number; setZoom: React.Dispatch<React.SetStateAction<number>>; pan: { x: number; y: number }; setPan: React.Dispatch<React.SetStateAction<{ x: number; y: number }>>;
   onFrame: (bp: Breakpoint, m: FrameMsg) => void; editReq: { id: string; bp: Breakpoint; n: number } | null; hover: string | null;
   fitRef: React.MutableRefObject<() => void>; onBackground: () => void; children?: ReactNode;
@@ -37,7 +37,7 @@ interface Props {
 
 /** The grey canvas: the three sizes side by side (Ordinateur 1200, Tablette 810, Téléphone 390), each in its own
  *  sandboxed iframe, panned and zoomed together. */
-export function Canvas({ doc, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data }: Props) {
+export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const frames = useRef<Partial<Record<Breakpoint, HTMLIFrameElement | null>>>({});
   const ready = useRef<Set<Breakpoint>>(new Set());
@@ -46,11 +46,11 @@ export function Canvas({ doc, sel, scope, bp, setBp, tool, zoom, setZoom, pan, s
   const srcdoc = useMemo(() => Object.fromEntries(BREAKPOINTS.map((b) => [b.id, frameDoc(MIN_H[b.id])])) as Record<Breakpoint, string>, []);
   /* her store, live in the frames (the connector, and the booking script when a booking block is there). A new
      booking area, once that script runs, needs a fresh frame: its key changes. */
-  const need = useMemo(() => scriptsFor(doc), [doc]);
+  const need = useMemo(() => scriptsFor(doc, pageId), [doc, pageId]);
   const fiche = useMemo(() => studioFiche(data?.fiche), [data]);
   const live = useMemo(() => (data?.slug && need.connect ? { slug: data.slug, fiche, connect: need.connect, booking: need.booking, connectSrc: CONNECT_SRC, bookingSrc: BOOKING_SRC } : null), [data, fiche, need]);
-  const liveKey = useMemo(() => (need.booking ? `${data?.slug ?? ''}:${blocksOf(doc).filter((n) => ['booking', 'appointment', 'services', 'hours'].includes(n.block!.kind)).map((n) => n.id).join(',')}:${fiche ? 1 : 0}` : 'x'), [doc, need, data, fiche]);
-  const page = useMemo(() => ({ ...render(doc, { editor: true, data }), live }), [doc, data, live]);
+  const liveKey = useMemo(() => pageId + '|' + (need.booking ? `${data?.slug ?? ''}:${blocksOf(doc, pageId).filter((n) => ['booking', 'appointment', 'services', 'hours'].includes(n.block!.kind)).map((n) => n.id).join(',')}:${fiche ? 1 : 0}` : 'x'), [doc, need, data, fiche, pageId]);
+  const page = useMemo(() => ({ ...render(doc, { editor: true, data, pageId }), live }), [doc, data, live, pageId]);
   useEffect(() => { ready.current.clear(); }, [liveKey]);
 
   const send = (b: Breakpoint, m: object) => frames.current[b]?.contentWindow?.postMessage(m, '*');

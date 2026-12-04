@@ -138,6 +138,51 @@ export function Pick({ label, value, options, onChange, placeholder }: { label: 
   );
 }
 
+export interface Action { label: string; icon?: IconName; onSelect: () => void; disabled?: boolean; danger?: boolean }
+/** A small button that opens a list of actions (the house menu: arrows, Entrée, Échap). */
+export function ActionMenu({ label, icon = 'more', items, className }: { label: string; icon?: IconName; items: Action[]; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open || !btn.current) return;
+    const r = btn.current.getBoundingClientRect(), vh = window.innerHeight;
+    const up = vh - r.bottom < 240 && r.top > vh - r.bottom;
+    setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 220)), ...(up ? { bottom: vh - r.top + 4 } : { top: r.bottom + 4 }) });
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.current?.focus(); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const list = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])];
+      const at = list.indexOf(document.activeElement as HTMLButtonElement);
+      list[(at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
+    };
+    document.addEventListener('mousedown', away); document.addEventListener('keydown', key, true);
+    requestAnimationFrame(() => menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus());
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key, true); };
+  }, [open]);
+  return (
+    <>
+      <button ref={btn} type="button" className={className ?? k.iconbtn} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
+        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}><Icon name={icon} size={16} /></button>
+      {open && pos ? createPortal(
+        <div ref={menu} className={`${k.root} ${k.menu}`} role="menu" aria-label={label} style={{ ...pos, minWidth: 200 }}>
+          {items.map((it) => (
+            <button key={it.label} type="button" role="menuitem" className={k.item} disabled={it.disabled} data-danger={it.danger || undefined}
+              onClick={() => { setOpen(false); it.onSelect(); }}>
+              <span className={k.check}>{it.icon ? <Icon name={it.icon} size={14} /> : null}</span><span>{it.label}</span>
+            </button>
+          ))}
+        </div>, document.body) : null}
+    </>
+  );
+}
+
 export function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
   return <button type="button" role="switch" className={k.switch} aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
 }

@@ -6,13 +6,30 @@
 
    SiteDoc
      {
-       version: 2,                     // the format; readDoc() upgrades an older one (migrate: 1 → 2)
+       version: 3,                     // the format; readDoc() upgrades an older one (1 → 2 → 3)
        name?: string,                  // not used: the site's name lives in studio_sites.name
-       pages: [ { id, path: '/', title: 'Accueil', root: '<id of its page node>' } ],   // only « Accueil » now
+       pages: SitePage[],              // in the order of « Pages »; exactly one has the path '/' (the home page)
        nodes: { [id]: StudioNode },    // every node of every page, flat, by id
+       shared?: { top: string[], bottom: string[] },
+                                       // « Sur toutes les pages »: nodes kept ONCE (in `nodes`) and shown on every
+                                       // page: `top` before a page's own content, `bottom` after it. Every page's
+                                       // root lists them among its children, in that order (normalizeShared keeps it
+                                       // so): edited on one page, changed everywhere. Only a direct child of a page.
+       site?: { favicon?, themeColor?, lang? }       // « Réglages du site »: the tab's icon (an image's address),
+                                       // the colour of a phone's bar, the language of every page ('fr' by default)
      }
-     Version 1 also had `blocks: {}` (always empty): version 2 drops it. A Jehre block is not kept apart from the
-     page: it is a subtree of ordinary nodes (see `block` and `role` below).
+     SitePage
+       { id, path: '/' | '/a-propos/' …, title: 'Accueil', root: '<id of its page node>',
+         kind?: 'product',             // her products' page: ONE template (path '/produits/'), drawn once per product
+                                       // of her store when published (render.ts renderSite)
+         preview?: string,             // a template: the product shown in the canvas (its id in the fiche)
+         meta?: { title?, description?, image?, noindex?, lang? } }     // « Réglages de la page » (its <head>)
+       A path is lowercase letters, figures and hyphens between slashes, with a final slash (the base checks the
+       same: ^/([a-z0-9-]+/)*$), unique, never under /panier, /paiement, /confirmation, /catalogue.csv (her
+       address's cart and payment) nor /produits (her products' pages): checkPath.
+     Version 1 also had `blocks: {}` (always empty): version 2 dropped it. Version 3 adds `shared`, `site`, the
+     pages' `kind`, `preview` and `meta`, and the nodes' `anchor`: a version 2 document is a version 3 one without
+     them. A Jehre block is not kept apart from the page: it is a subtree of ordinary nodes (`block` and `role`).
 
    StudioNode
      {
@@ -29,7 +46,10 @@
        text?: string,                  // a text: plain text, line breaks kept
        tag?: 'h1'…'h6' | 'p'           // a text's tag; a container: 'div' | 'header' | 'section' | 'footer' | 'nav'
        src?: string, alt?: string,     // an image
-       href?: string,                  // a link (any node)
+       href?: string,                  // a link (any node): an address (https://…, mailto:, tel:, #ancre), or a page
+                                       // of the site by its id, 'page:<id>' or 'page:<id>#<ancre>' (it follows the
+                                       // page when its address changes; render.ts writes the path)
+       anchor?: string,                // « Ancre » ([a-z0-9-]): the element's id, where a link to a section scrolls
        hidden?: boolean,               // hidden in the editor and in the page (the eye of « Calques »)
        locked?: boolean,               // cannot be selected on the canvas (the lock of « Calques »)
        video?: { autoplay?, loop?, muted?, controls? }   // a video (type 'video', its file in `src`): its switches
@@ -50,9 +70,14 @@
        'products'     a grid; its child with role 'card' is drawn once per product (source 'all' | 'category',
                       `category`; `limit` 0 or none = all), [data-jeere-product="<id>"] on each card. Source 'all'
                       with no limit is a [data-catalog] grid: her new products come in by themselves.
-       'product'      the root is the card of ONE product (`product`: its id in the fiche)
+       'product'      the root is the card of ONE product (`product`: its id in the fiche). With `current` (only in
+                      the product template): the product of the page, [data-jeere-product][data-jeere-page] — the
+                      connector shows the product of ?p=<id> in it and its other photos
                       parts of a card: role 'photo' (an image: [data-jeere-photo]), 'name', 'price', 'desc' (texts),
-                      'add' (a container, drawn as <button data-jeere-add>)
+                      'add' (a container, drawn as <button data-jeere-add>), 'gallery' (her product's other photos,
+                      [data-jeere-gallery]: the connector puts its own, clickable, in its place), 'dec' / 'inc'
+                      (containers drawn as <button data-jeere-dec> / <button data-jeere-inc>: one less, one more in
+                      the cart). When the site has a product template, a card's photo and name link to its page.
        'cart'         [data-jeere-checkout]: a link to her Jehre cart; a text with role 'count' ([data-jeere-count])
        'booking'      [data-jeere-booking]: the booking steps      'appointment'  [data-jeere-appointment]
        'services'     [data-jeere-services] (data-category = `category` when one is chosen)
@@ -81,12 +106,14 @@
 export type NodeType = 'page' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'video' | 'embed' | 'icon';
 export type EmbedKind = 'youtube' | 'vimeo' | 'maps' | 'instagram' | 'tiktok' | 'spotify';
 export type JehreKind = 'products' | 'product' | 'cart' | 'booking' | 'appointment' | 'services' | 'hours' | 'promo' | 'reviews' | 'social' | 'whatsapp';
-export type JehreRole = 'card' | 'photo' | 'name' | 'price' | 'desc' | 'add' | 'count' | 'hours' | 'address' | 'promo';
+export type JehreRole = 'card' | 'photo' | 'name' | 'price' | 'desc' | 'add' | 'count' | 'hours' | 'address' | 'promo' | 'gallery' | 'dec' | 'inc';
 export interface JehreBlock {
   kind: JehreKind;
   source?: 'all' | 'category';
   category?: string;
   product?: string;
+  /** the product template's block: the product of the page */
+  current?: boolean;
   limit?: number;
   promo?: string;
   message?: string;
@@ -137,6 +164,7 @@ export interface StudioNode {
   src?: string;
   alt?: string;
   href?: string;
+  anchor?: string;
   hidden?: boolean;
   locked?: boolean;
   video?: VideoOptions;
@@ -145,12 +173,18 @@ export interface StudioNode {
   block?: JehreBlock;
   role?: JehreRole;
 }
-export interface SitePage { id: string; path: string; title: string; root: string }
-export const DOC_VERSION = 2;
+export type Lang = 'fr' | 'en';
+export interface PageMeta { title?: string; description?: string; image?: string; noindex?: boolean; lang?: Lang }
+export interface SitePage { id: string; path: string; title: string; root: string; kind?: 'product'; preview?: string; meta?: PageMeta }
+export interface SiteSettings { favicon?: string; themeColor?: string; lang?: Lang }
+export interface Shared { top: string[]; bottom: string[] }
+export const DOC_VERSION = 3;
 export interface SiteDoc {
-  version: 2;
+  version: 3;
   pages: SitePage[];
   nodes: Record<string, StudioNode>;
+  shared?: Shared;
+  site?: SiteSettings;
 }
 
 export const CONTAINERS: NodeType[] = ['page', 'frame', 'stack', 'grid'];
@@ -181,13 +215,21 @@ export function newId(taken: Record<string, unknown> = {}): string {
 }
 
 /* ------------------------------------------------------------------ reading */
-export const pageRoot = (doc: SiteDoc, pageId?: string): StudioNode => {
-  const p = doc.pages.find((x) => x.id === pageId) ?? doc.pages[0]!;
-  return doc.nodes[p.root]!;
-};
+export const homePage = (doc: SiteDoc): SitePage => doc.pages.find((x) => x.path === '/') ?? doc.pages[0]!;
+export const pageOf = (doc: SiteDoc, pageId?: string | null): SitePage => doc.pages.find((x) => x.id === pageId) ?? homePage(doc);
+export const pageRoot = (doc: SiteDoc, pageId?: string | null): StudioNode => doc.nodes[pageOf(doc, pageId).root]!;
+export const productTemplate = (doc: SiteDoc): SitePage | undefined => doc.pages.find((p) => p.kind === 'product');
+
+/* A node « Sur toutes les pages » has one parent per page (each page's root). That one ambiguous question, « its
+   parent? », is answered with the page being edited: the editor says which (editingRoot); else the first found. */
+let EDITING_ROOT: string | null = null;
+export function editingRoot(id: string | null): void { EDITING_ROOT = id; }
+export const isShared = (doc: SiteDoc, id: string): boolean => !!doc.shared && (doc.shared.top.includes(id) || doc.shared.bottom.includes(id));
 export function parentOf(doc: SiteDoc, id: string): StudioNode | undefined {
-  for (const n of Object.values(doc.nodes)) if (n.children?.includes(id)) return n;
-  return undefined;
+  let first: StudioNode | undefined;
+  const shared = isShared(doc, id);
+  for (const n of Object.values(doc.nodes)) if (n.children?.includes(id)) { if (!shared || n.id === EDITING_ROOT) return n; first ??= n; }
+  return first;
 }
 /** the ids from the page down to this node (the page first) */
 export function pathTo(doc: SiteDoc, id: string): string[] {
@@ -266,28 +308,91 @@ export function insertNodes(doc: SiteDoc, parent: string, made: StudioNode[], in
   const nodes = { ...doc.nodes };
   made.forEach((n) => { nodes[n.id] = n; });
   place(nodes, parent, made[0]!.id, index);
-  return withNodes(doc, nodes);
+  return tidy(withNodes(doc, nodes), parent);
 }
+/** after a change in a page's own list: what is on every page stays first and last */
+const tidy = (doc: SiteDoc, parent: string): SiteDoc => (doc.nodes[parent]?.type === 'page' && doc.shared ? normalizeShared(doc) : doc);
 
 /** Moves a node into `parent` at `index` (counted in the parent's children WITHOUT the node). A page, or a move
  *  into itself or one of its descendants, is refused. */
 export function moveNode(doc: SiteDoc, id: string, parent: string, index?: number): SiteDoc {
   const n = doc.nodes[id];
   if (!n || n.type === 'page' || !isContainer(doc.nodes[parent]) || isInside(doc, parent, id)) return doc;
+  if (isShared(doc, id)) return moveShared(doc, id, parent, index);
   const nodes = { ...doc.nodes };
   unplace(nodes, id);
   place(nodes, parent, id, index);
-  return withNodes(doc, nodes);
+  return tidy(withNodes(doc, nodes), parent);
+}
+/** A node on every page moves only among a page's children: before her own content (`top`) or after it. */
+function moveShared(doc: SiteDoc, id: string, parent: string, index?: number): SiteDoc {
+  const p = doc.nodes[parent];
+  if (!p || p.type !== 'page' || !doc.shared) return doc;
+  const others = (p.children ?? []).filter((c) => c !== id);
+  const at = index === undefined || index < 0 || index > others.length ? others.length : index;
+  const before = others.slice(0, at), after = others.slice(at);
+  const own = (c: string) => !isShared(doc, c);
+  const top = doc.shared.top.filter((x) => x !== id), bottom = doc.shared.bottom.filter((x) => x !== id);
+  const goTop = !before.some(own) && (after.some(own) || before.every((c) => top.includes(c)));
+  if (goTop) top.splice(before.filter((c) => top.includes(c)).length, 0, id);
+  else bottom.splice(before.filter((c) => bottom.includes(c)).length, 0, id);
+  return normalizeShared({ ...doc, shared: { top, bottom } });
 }
 
 export function removeNodes(doc: SiteDoc, ids: string[]): SiteDoc {
   const nodes = { ...doc.nodes };
+  let shared = doc.shared;
   for (const id of ids) {
     if (!nodes[id] || nodes[id]!.type === 'page') continue;
     unplace(nodes, id);
     for (const s of subtree({ ...doc, nodes }, id)) delete nodes[s];
+    if (shared && isShared(doc, id)) shared = { top: shared.top.filter((x) => x !== id), bottom: shared.bottom.filter((x) => x !== id) };
   }
-  return withNodes(doc, nodes);
+  return { ...withNodes(doc, nodes), ...(shared ? { shared } : {}) };
+}
+
+/** Every page's root: [what is on every page at the top, her own content, what is on every page at the bottom]. */
+export function normalizeShared(doc: SiteDoc): SiteDoc {
+  if (!doc.shared) return doc;
+  const top = doc.shared.top.filter((x) => doc.nodes[x]), bottom = doc.shared.bottom.filter((x) => doc.nodes[x] && !top.includes(x));
+  const all = new Set([...top, ...bottom]);
+  const nodes = { ...doc.nodes };
+  for (const pg of doc.pages) {
+    const r = nodes[pg.root]; if (!r) continue;
+    const kids = [...top, ...(r.children ?? []).filter((c) => !all.has(c)), ...bottom];
+    if (kids.join() !== (r.children ?? []).join()) nodes[pg.root] = { ...r, children: kids };
+  }
+  return { ...doc, nodes, shared: { top, bottom } };
+}
+
+/** « Sur toutes les pages »: a direct child of a page goes on every page (at the top when it is in the first half of
+ *  its page, else at the bottom), or comes back to this page only (the other pages keep a copy of their own). */
+export function setShared(doc: SiteDoc, id: string, on: boolean, pageId?: string | null): SiteDoc {
+  const root = pageRoot(doc, pageId);
+  const n = doc.nodes[id];
+  if (!n || n.type === 'page') return doc;
+  const sh: Shared = { top: [...(doc.shared?.top ?? [])], bottom: [...(doc.shared?.bottom ?? [])] };
+  if (on) {
+    if (isShared(doc, id) || !root.children?.includes(id)) return doc;
+    const own = root.children.filter((c) => !isShared(doc, c));
+    const i = own.indexOf(id);
+    if (i < own.length / 2) sh.top.push(id); else sh.bottom.unshift(id);
+    // it leaves this page's own list and comes back first or last, on every page
+    return normalizeShared({ ...doc, shared: sh });
+  }
+  if (!isShared(doc, id)) return doc;
+  const next: SiteDoc = { ...doc, shared: { top: sh.top.filter((x) => x !== id), bottom: sh.bottom.filter((x) => x !== id) } };
+  let d = next;
+  for (const pg of doc.pages) {
+    if (pg.root === root.id) continue;
+    const r = d.nodes[pg.root]!;
+    const copy = cloneTree(d, id);
+    const nodes = { ...d.nodes };
+    copy.forEach((c) => { nodes[c.id] = c; });
+    nodes[pg.root] = { ...r, children: r.children!.map((c) => (c === id ? copy[0]!.id : c)) };
+    d = { ...d, nodes };
+  }
+  return normalizeShared(d);
 }
 
 /** A deep copy of a node and its descendants, with new ids: `[copy of root, …descendants]`. */
@@ -313,6 +418,7 @@ export function duplicateNodes(doc: SiteDoc, ids: string[]): { doc: SiteDoc; ids
   for (const id of ids) {
     const p = parentOf(d, id); if (!p) continue;
     const copy = cloneTree(d, id);
+    copy.forEach((c) => { delete c.anchor; });     // an anchor is one place of the page
     const first = copy[0]!;
     // an element placed freely is offset a little, so the copy is seen
     const b = first.style.base;
@@ -324,7 +430,8 @@ export function duplicateNodes(doc: SiteDoc, ids: string[]): { doc: SiteDoc; ids
 }
 
 /** Ctrl G: a stack around the selection (siblings), at the place of the first one. */
-export function wrapInStack(doc: SiteDoc, ids: string[]): { doc: SiteDoc; id: string | null } {
+export function wrapInStack(doc: SiteDoc, all: string[]): { doc: SiteDoc; id: string | null } {
+  const ids = all.filter((i) => !isShared(doc, i));     // what is on every page stays a child of the pages
   const first = ids[0]; if (!first) return { doc, id: null };
   const p = parentOf(doc, first); if (!p) return { doc, id: null };
   const same = ids.filter((i) => p.children!.includes(i)).sort((a, b) => p.children!.indexOf(a) - p.children!.indexOf(b));
@@ -378,7 +485,7 @@ export function makeNode(type: NodeType, taken: Record<string, unknown> = {}, ov
 /* ------------------------------------------------------------------ new documents */
 export function blankDoc(): SiteDoc {
   const page = makeNode('page');
-  return { version: 2, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
+  return { version: 3, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
 }
 
 /** « Départ »: a small, clean beginning: the store's name in a header, a hero, a section, a footer. */
@@ -417,15 +524,161 @@ export function startDoc(storeName: string): SiteDoc {
   return doc;
 }
 
-/** A document read from the base: anything that is not a Studio document becomes an empty page. */
+/** A document read from the base: anything that is not a Studio document becomes an empty page. Versions 1 and 2
+ *  are upgraded: their nodes are the same (1 also loses its empty `blocks`); 3 only adds what they did not have. */
 export function readDoc(v: unknown): SiteDoc {
-  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode> } | null;
+  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings } | null;
   if (!d || !Array.isArray(d.pages) || !d.pages.length || !d.nodes || !d.nodes[d.pages[0]!.root]) return blankDoc();
-  if (d.version === 1) return migrate1(d as { pages: SitePage[]; nodes: Record<string, StudioNode> });
-  if (d.version === DOC_VERSION) return { version: 2, pages: d.pages, nodes: d.nodes };
-  return blankDoc();
+  if (d.version !== 1 && d.version !== 2 && d.version !== DOC_VERSION) return blankDoc();
+  let pages = d.pages.filter((p) => p && d.nodes![p.root]);
+  if (!pages.some((p) => p.path === '/')) pages = [{ ...pages[0]!, path: '/' }, ...pages.slice(1)];
+  const out: SiteDoc = { version: 3, pages, nodes: d.nodes };
+  if (d.version === DOC_VERSION) {
+    if (d.shared && Array.isArray(d.shared.top) && Array.isArray(d.shared.bottom)) out.shared = d.shared;
+    if (d.site && typeof d.site === 'object') out.site = d.site;
+  }
+  return out.shared ? normalizeShared(out) : out;
 }
-/** Version 1 → 2: the nodes are the same; the empty `blocks` goes. */
-export function migrate1(d: { pages: SitePage[]; nodes: Record<string, StudioNode> }): SiteDoc {
-  return { version: 2, pages: d.pages, nodes: d.nodes };
+
+/* ------------------------------------------------------------------ pages (« Pages », « Réglages de la page ») */
+/** The first part of a path that belongs to her address (the cart, the payment, the Meta catalogue) or to her
+ *  products' pages: never a page's. */
+export const RESERVED = ['panier', 'paiement', 'confirmation', 'catalogue.csv', 'produits'];
+export const PATH_RE = /^\/([a-z0-9-]+\/)*$/;
+/** what the base keeps for a site (studio_publish) */
+export const MAX_PAGES = 40;
+export type PathError = 'format' | 'reserved' | 'taken' | 'fixed';
+export const PATH_ERROR: Record<PathError, string> = {
+  format: 'Lettres, chiffres et tirets seulement.', reserved: 'Cette adresse est réservée.', taken: 'Une autre page a déjà cette adresse.', fixed: 'Cette adresse ne change pas.',
+};
+
+/** « À propos d’Awa » → « a-propos-d-awa » */
+export function slugify(s: string): string {
+  return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe').replace(/æ/g, 'ae')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
 }
+/** What she typed → a path: « À propos » → /a-propos/, « boutique/Soins » → /boutique/soins/, « » → / */
+export function toPath(s: string): string {
+  const parts = s.split('/').map(slugify).filter(Boolean);
+  return '/' + parts.map((p) => p + '/').join('');
+}
+export function checkPath(doc: SiteDoc, path: string, pageId?: string): PathError | null {
+  const pg = doc.pages.find((p) => p.id === pageId);
+  if (pg && (pg.path === '/' || pg.kind === 'product')) return path === pg.path ? null : 'fixed';
+  if (!PATH_RE.test(path) || path.length > 120) return 'format';
+  if (path === '/' || doc.pages.some((p) => p.id !== pageId && p.path === path)) return 'taken';
+  if (RESERVED.includes(path.split('/')[1]!)) return 'reserved';
+  return null;
+}
+/** a free path near this one: /a-propos/, else /a-propos-2/… */
+export function uniquePath(doc: SiteDoc, wanted: string, pageId?: string): string {
+  const base = wanted === '/' || !PATH_RE.test(wanted) ? '/page/' : wanted;
+  if (!checkPath(doc, base, pageId)) return base;
+  const stem = base.slice(0, -1);
+  for (let i = 2; ; i++) { const p = `${stem}-${i}/`; if (!checkPath(doc, p, pageId)) return p; }
+}
+function newPageId(doc: SiteDoc, title: string): string {
+  const base = slugify(title) || 'page';
+  if (!doc.pages.some((p) => p.id === base)) return base;
+  for (let i = 2; ; i++) if (!doc.pages.some((p) => p.id === `${base}-${i}`)) return `${base}-${i}`;
+}
+const withPages = (doc: SiteDoc, pages: SitePage[]): SiteDoc => ({ ...doc, pages });
+const ownChildren = (doc: SiteDoc, root: StudioNode): string[] => (root.children ?? []).filter((c) => !isShared(doc, c));
+
+/** « + »: a new page, empty (with the home page's look: its background, its font), or a copy of `from` (its own
+ *  content copied, what is on every page kept), or made of `root` (its page node first: a preset). It comes just
+ *  after `from`, else at the end (before the product template). */
+export function addPage(doc: SiteDoc, o: { title?: string; from?: string; root?: StudioNode[]; path?: string; kind?: 'product' } = {}): { doc: SiteDoc; id: string } {
+  const src = o.from ? doc.pages.find((p) => p.id === o.from) : undefined;
+  const nodes = { ...doc.nodes };
+  const top = doc.shared?.top ?? [], bottom = doc.shared?.bottom ?? [];
+  let root: StudioNode;
+  if (o.root?.length) {
+    o.root.forEach((n) => { nodes[n.id] = n; });
+    root = { ...o.root[0]!, style: JSON.parse(JSON.stringify(pageRoot(doc).style)), children: [...top, ...(o.root[0]!.children ?? []), ...bottom] };
+  } else if (src) {
+    const sr = doc.nodes[src.root]!;
+    const kids = ownChildren(doc, sr).map((c) => { const copy = cloneTree({ ...doc, nodes }, c, nodes); copy.forEach((x) => { nodes[x.id] = x; }); return copy[0]!.id; });
+    root = { ...JSON.parse(JSON.stringify(sr)), id: newId(nodes), children: [...top, ...kids, ...bottom] };
+  } else {
+    const home = pageRoot(doc);
+    root = { ...makeNode('page', nodes), style: JSON.parse(JSON.stringify(home.style)), children: [...top, ...bottom] };
+  }
+  nodes[root.id] = root;
+  const title = (o.title ?? (src ? `${src.title} copie` : 'Nouvelle page')).trim().slice(0, 60) || 'Page';
+  const page: SitePage = { id: newPageId(doc, title), path: o.path ?? uniquePath(doc, toPath(title)), title, root: root.id };
+  if (o.kind) page.kind = o.kind;
+  if (src?.meta) { page.meta = { ...src.meta }; delete page.meta.title; }
+  const pages = [...doc.pages];
+  const tpl = pages.findIndex((p) => p.kind === 'product');
+  const at = src ? pages.indexOf(src) + 1 : tpl >= 0 && !o.kind ? tpl : pages.length;
+  pages.splice(at, 0, page);
+  return { doc: { ...doc, nodes, pages }, id: page.id };
+}
+export function updatePage(doc: SiteDoc, id: string, patch: Partial<Pick<SitePage, 'title' | 'preview'>>): SiteDoc {
+  return withPages(doc, doc.pages.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+}
+/** a new address (typed as she likes: « À propos » gives /a-propos/): the document, or why not */
+export function setPagePath(doc: SiteDoc, id: string, typed: string): SiteDoc | PathError {
+  const path = toPath(typed);
+  const err = checkPath(doc, path, id);
+  if (err) return err;
+  return withPages(doc, doc.pages.map((p) => (p.id === id ? { ...p, path } : p)));
+}
+export function setPageMeta(doc: SiteDoc, id: string, patch: PageMeta): SiteDoc {
+  return withPages(doc, doc.pages.map((p) => {
+    if (p.id !== id) return p;
+    const meta: PageMeta = { ...p.meta, ...patch };
+    (Object.keys(meta) as (keyof PageMeta)[]).forEach((k) => { if (meta[k] === undefined || meta[k] === '' || meta[k] === false) delete meta[k]; });
+    const next: SitePage = { ...p, meta };
+    if (!Object.keys(meta).length) delete next.meta;
+    return next;
+  }));
+}
+export function setSite(doc: SiteDoc, patch: SiteSettings): SiteDoc {
+  const site: SiteSettings = { ...doc.site, ...patch };
+  (Object.keys(site) as (keyof SiteSettings)[]).forEach((k) => { if (!site[k]) delete site[k]; });
+  const next: SiteDoc = { ...doc, site };
+  if (!Object.keys(site).length) delete next.site;
+  return next;
+}
+/** Delete a page (never the home page): its own content goes, what is on every page stays. */
+export function removePage(doc: SiteDoc, id: string): SiteDoc {
+  const pg = doc.pages.find((p) => p.id === id);
+  if (!pg || pg.path === '/' || doc.pages.length < 2) return doc;
+  const nodes = { ...doc.nodes };
+  const root = doc.nodes[pg.root]!;
+  for (const c of ownChildren(doc, root)) for (const s of subtree(doc, c)) delete nodes[s];
+  delete nodes[pg.root];
+  return { ...doc, nodes, pages: doc.pages.filter((p) => p.id !== id) };
+}
+/** « Définir comme accueil »: this page takes '/', the old home page an address of its name. */
+export function setHome(doc: SiteDoc, id: string): SiteDoc {
+  const pg = doc.pages.find((p) => p.id === id), old = homePage(doc);
+  if (!pg || pg.path === '/' || pg.kind === 'product') return doc;
+  const tmp = withPages(doc, doc.pages.map((p) => (p.id === old.id ? { ...p, path: '/-/' } : p.id === id ? { ...p, path: '/' } : p)));
+  const oldPath = uniquePath(tmp, toPath(old.title === 'Accueil' ? 'ancien-accueil' : old.title), old.id);
+  return withPages(tmp, tmp.pages.map((p) => (p.id === old.id ? { ...p, path: oldPath } : p)));
+}
+/** up (-1) or down (1) in « Pages » */
+export function movePage(doc: SiteDoc, id: string, by: number): SiteDoc {
+  const i = doc.pages.findIndex((p) => p.id === id), j = Math.max(0, Math.min(doc.pages.length - 1, i + by));
+  if (i < 0 || i === j) return doc;
+  const pages = [...doc.pages];
+  const [p] = pages.splice(i, 1);
+  pages.splice(j, 0, p!);
+  return withPages(doc, pages);
+}
+/** The anchors of a page (a link « vers une section »): its elements that have one, in the page's order. */
+export function anchorsOf(doc: SiteDoc, pageId: string): { id: string; anchor: string; name: string }[] {
+  const out: { id: string; anchor: string; name: string }[] = [];
+  const walk = (id: string) => { const n = doc.nodes[id]; if (!n) return; if (n.anchor) out.push({ id, anchor: n.anchor, name: n.name }); (n.children ?? []).forEach(walk); };
+  walk(pageOf(doc, pageId).root);
+  return out;
+}
+/** 'page:<id>#ancre' → { page, anchor } (null: an address) */
+export function pageLink(href: string | undefined): { page: string; anchor: string } | null {
+  const m = /^page:([a-z0-9-]+)(?:#([a-z0-9-]+))?$/.exec(href ?? '');
+  return m ? { page: m[1]!, anchor: m[2] ?? '' } : null;
+}
+

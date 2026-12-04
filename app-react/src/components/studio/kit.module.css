@@ -84,6 +84,8 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 .item:disabled { color: var(--jk-ink-3); cursor: default; background: none; }
 .check { flex: none; display: grid; place-items: center; width: 14px; height: 14px; }
 .check svg { width: 12px; height: 12px; }
+.item[data-danger] { color: var(--jk-danger); }
+.item[data-danger]:disabled { color: var(--jk-ink-3); }
 
 /* buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--jk-h); padding: 0 12px; border: 0; border-radius: var(--jk-r); background: var(--jk-bg); color: var(--jk-ink);
