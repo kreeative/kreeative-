@@ -6,7 +6,7 @@ import { useAdmin } from '@/components/admin/AdminContext';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { SaveBar } from '@/components/admin/SaveBar';
 import { useSave } from '@/components/admin/useSave';
-import { Check, Field, Select } from '@/components/ui/Field';
+import { Field, Select } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
 import { listOrders, productsOf } from '@/lib/stores';
 import { CURRENCIES } from '@/lib/stores';
@@ -14,7 +14,7 @@ import { clip } from '@/lib/account';
 import { storeUrl } from '@/lib/stores';
 import styles from '../admin.module.css';
 
-interface Form { name: string; tagline: string; city: string; whatsapp: string; currency: string; waButton: boolean; pixel: string; ga4: string }
+interface Form { name: string; tagline: string; city: string; whatsapp: string; currency: string; pixel: string; ga4: string }
 
 /* a file she downloads: her data are hers (orders, clients, products, the whole store) */
 function download(name: string, text: string, type: string) {
@@ -34,7 +34,7 @@ export default function SettingsPageSwitch() {
 function SettingsPage() {
   const { store } = useAdmin();
   const { busy, problem, saved, write } = useSave();
-  const [form, setForm] = useState<Form>({ name: '', tagline: '', city: '', whatsapp: '', currency: 'XOF', waButton: true, pixel: '', ga4: '' });
+  const [form, setForm] = useState<Form>({ name: '', tagline: '', city: '', whatsapp: '', currency: 'XOF', pixel: '', ga4: '' });
   const [exporting, setExporting] = useState('');
   const [copied, setCopied] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -42,7 +42,7 @@ function SettingsPage() {
 
   useEffect(() => {
     const s = store?.fiche.store ?? {};
-    setForm({ name: s.name ?? '', tagline: s.tagline ?? '', city: s.city ?? '', whatsapp: s.whatsapp ?? '', currency: typeof s.currency === 'string' && CURRENCIES.some(([c]) => c === s.currency) ? s.currency : 'XOF' , waButton: (s as Record<string, unknown>).waButton !== false, pixel: String(((s as Record<string, unknown>).tracking as Record<string, unknown> | undefined)?.metaPixel ?? ''), ga4: String(((s as Record<string, unknown>).tracking as Record<string, unknown> | undefined)?.ga4 ?? '') });
+    setForm({ name: s.name ?? '', tagline: s.tagline ?? '', city: s.city ?? '', whatsapp: s.whatsapp ?? '', currency: typeof s.currency === 'string' && CURRENCIES.some(([c]) => c === s.currency) ? s.currency : 'XOF' , pixel: String(((s as Record<string, unknown>).tracking as Record<string, unknown> | undefined)?.metaPixel ?? ''), ga4: String(((s as Record<string, unknown>).tracking as Record<string, unknown> | undefined)?.ga4 ?? '') });
     setErrors({}); setDirty(false);
   }, [store]);
 
@@ -64,7 +64,6 @@ function SettingsPage() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
     const next: Record<string, unknown> = { ...(store.fiche.store ?? {}), name, tagline: clip(form.tagline, 80), city: clip(form.city, 40), whatsapp: wa, currency: form.currency };
-    if (form.waButton) delete next.waButton; else next.waButton = false;
     if (pixel || ga4) next.tracking = { ...(pixel ? { metaPixel: pixel } : {}), ...(ga4 ? { ga4 } : {}) }; else delete next.tracking;
     if (await write({ ...store.fiche, store: next })) setDirty(false);
   }
@@ -87,9 +86,8 @@ function SettingsPage() {
           <Field label="Numéro WhatsApp" optional type="tel" inputMode="tel" placeholder="+225 07 07 12 34 56" value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} error={errors.whatsapp}
             hint="Celui où vos clientes vous écrivent et où arrivent vos commandes." />
         </section>
-        <section className={styles.card} style={{ display: 'grid', gap: 'var(--sp-4)' }} aria-label="WhatsApp et publicité">
-          <div className={styles.cardHead} style={{ marginBottom: 0 }}><h2>WhatsApp et publicité</h2></div>
-          <Check checked={form.waButton} onChange={(e) => set('waButton', e.target.checked)}>Bouton WhatsApp rond en bas de votre site (avec votre numéro ci-dessus).</Check>
+        <section className={styles.card} style={{ display: 'grid', gap: 'var(--sp-4)' }} aria-label="Publicité">
+          <div className={styles.cardHead} style={{ marginBottom: 0 }}><h2>Publicité</h2></div>
           <div className={styles.fields}>
           <Field label="Pixel Meta (Facebook, Instagram)" optional inputMode="numeric" placeholder="123456789012345" value={form.pixel} onChange={(e) => set('pixel', e.target.value)} error={errors.pixel} hint="Les visites, ajouts au panier et achats arrivent dans votre Gestionnaire d’événements." />
           <Field label="Google Analytics 4" optional autoCapitalize="characters" placeholder="G-XXXXXXXXXX" value={form.ga4} onChange={(e) => set('ga4', e.target.value)} error={errors.ga4} />
