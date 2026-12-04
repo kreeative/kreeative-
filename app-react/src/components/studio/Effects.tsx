@@ -1,8 +1,10 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { isContainer, type AppearFx, type Breakpoint, type Ease, type LoopFx, type ScrollFx, type SiteDoc, type StateFx, type Style, type StyleKey, type StudioNode } from '@/lib/studio/doc';
 import { Group, Num, Pick, Row, Switch, kit } from './Kit';
 import { ColorPick } from './Resources';
+import e from './editor.module.css';
 
 const APPEAR = [{ value: 'none', label: 'Aucune' }, { value: 'fade', label: 'Fondu' }, { value: 'up', label: 'Vers le haut' }, { value: 'down', label: 'Vers le bas' },
   { value: 'left', label: 'Vers la gauche' }, { value: 'right', label: 'Vers la droite' }, { value: 'scale', label: 'Zoom' }];
@@ -11,11 +13,12 @@ const LOOPS = [{ value: 'none', label: 'Aucune' }, { value: 'float', label: 'Flo
 const SCROLLS = [{ value: 'none', label: 'Aucun' }, { value: 'fade', label: 'Fondu' }, { value: 'scale', label: 'Zoom' }];
 const clean = <T extends object>(o: T): T | undefined => { const x = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) as T; return Object.keys(x).length ? x : undefined; };
 
-/** « Effets »: Apparition and Défilement per size (a dot when changed for this size); Survol, Appui and Boucle are
- *  the same at every size. */
-export function EffectsGroup({ doc, n, s, base, bp, set, setBase, over }: {
+/** « Effets »: first how it looks (`visual`: opacity, corners, shadows, blur), then how it moves: Apparition and
+ *  Défilement per size (a dot when changed for this size); Survol, Appui and Boucle are the same at every size. */
+export function EffectsGroup({ doc, n, s, base, bp, set, setBase, over, visual, visualOn }: {
   doc: SiteDoc; n: StudioNode; s: Style; base: Style; bp: Breakpoint;
   set: (p: Style, key?: string) => void; setBase: (p: Style, key?: string) => void; over: (k: StyleKey | StyleKey[]) => boolean;
+  visual?: ReactNode; visualOn?: boolean;
 }) {
   const a = s.appear, sc = s.scroll, loop = base.loop;
   const container = isContainer(n);
@@ -24,7 +27,9 @@ export function EffectsGroup({ doc, n, s, base, bp, set, setBase, over }: {
   const setL = (p: Partial<LoopFx>, key?: string) => setBase({ loop: { kind: loop?.kind ?? 'float', ...loop, ...p } }, key);
   const on = !!(a && a.kind !== 'none') || !!base.hover || !!base.press || !!sc || !!(loop && loop.kind !== 'none');
   return (
-    <Group title="Effets" open={on}>
+    <Group title="Effets" open={on || !!visualOn}>
+      {visual}
+      {visual ? <div className={e.subHead}><span>Animations</span></div> : null}
       <Row label="Apparition" over={over('appear')}>
         <Pick label="Apparition" value={a?.kind ?? 'none'} options={APPEAR} onChange={(v) => set({ appear: v === 'none' && bp === 'base' ? undefined : { ...a, kind: v as AppearFx['kind'] } })} />
       </Row>

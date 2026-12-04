@@ -6,7 +6,7 @@
 
    SiteDoc
      {
-       version: 4,                     // the format; readDoc() upgrades an older one (1 → 2 → 3 → 4)
+       version: 5,                     // the format; readDoc() upgrades an older one (1 → 2 → 3 → 4 → 5)
        name?: string,                  // not used: the site's name lives in studio_sites.name
        pages: SitePage[],              // in the order of « Pages »; exactly one has the path '/' (the home page)
        nodes: { [id]: StudioNode },    // every node of every page, flat, by id
@@ -21,6 +21,8 @@
        textStyles?: TextStyle[],       // « Ressources › Styles de texte » (version 4)
        colors?: ColorToken[],          // « Ressources › Couleurs » (version 4)
        code?: SiteCode,                // « Réglages du site › Code personnalisé » (version 4): see Code below
+       media?: MediaAsset[],           // « Ressources › Médias » (version 5): the images, videos and files sent for
+                                       // the site { id, url, kind: 'image' | 'video' | 'file', name, size? (bytes) }
      }
      SitePage
        { id, path: '/' | '/a-propos/' …, title: 'Accueil', root: '<id of its page node>',
@@ -35,6 +37,9 @@
      pages' `kind`, `preview` and `meta`, and the nodes' `anchor`: a version 2 document is a version 3 one without
      them. Version 4 adds the effects (in the styles), `components`, `textStyles`, `colors`, `code`, and the nodes'
      `instance`, `master`, `over` and `textStyle`: a version 3 document is a version 4 one without them.
+     Version 5 adds the vectors (type 'vector'), the rich text (`rich`), `aria`, `newTab`, `overlay`, `media`, the
+     containers' tags article / button / a, and new style keys (below, « version 5 »): a version 4 document is a
+     version 5 one without them (its `fill`, `bgImage`, `border*`, `shadow*`, `radius`, `clip` keep working).
      A Jehre block is not kept apart from the page: it is a subtree of ordinary nodes (`block` and `role`).
 
    StudioNode
@@ -42,15 +47,28 @@
        id: 'n3k9x2',                   // short, stable, unique in the document; the class name is `n<id>`
                                        // (never with « tag », « meta », « promo » or « badge » in it: the store's
                                        // connector reads those words in class names)
-       type: 'page' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'video' | 'embed' | 'icon',
+       type: 'page' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'video' | 'embed' | 'icon' | 'vector',
        name: 'Titre',                  // shown in « Calques »
        children: ['…'],                // ids, in order (only containers: page, frame, stack, grid)
        style: { base: {…}, tablet?: {…}, phone?: {…} },
                                        // desktop first: `base` is the desktop (1200 px and up); `tablet`
                                        // (810–1199 px) and `phone` (under 810 px) only hold what CHANGES there.
                                        // A phone inherits the tablet's changes (as the media queries do).
-       text?: string,                  // a text: plain text, line breaks kept
-       tag?: 'h1'…'h6' | 'p'           // a text's tag; a container: 'div' | 'header' | 'section' | 'footer' | 'nav'
+       text?: string,                  // a text: plain text, line breaks kept (with `rich`: its words, for search and
+                                       // the panels)
+       rich?: RichBlock[],             // a text with marks (rich.ts): blocks { k: 'p' | 'li' | 'quote', list?: 'ul' |
+                                       // 'ol', s: spans { t, b?, i?, u?, s?, href? } }: plain data, drawn escaped
+       vector?: VectorData,            // a vector (type 'vector', vector.ts): { kind: 'oval' | 'polygon' | 'star' |
+                                       // 'path', sides?, points?, depth? (inner radius %), pts? (a path's points, in
+                                       // a 0–100 box: { x, y, ix?, iy?, ox?, oy? } — its Bézier handles), closed? }
+       aria?: string,                  // « Accessibilité »: its aria-label
+       newTab?: boolean,               // its link opens in a new tab
+       overlay?: Overlay,              // « Superpositions »: on click (or hover) it opens `target` (a node of the
+                                       // page: a panel, a menu, a modal) { trigger, target, kind?: 'modal' | 'panel' |
+                                       // 'menu', anim?: 'fade' | 'slide' | 'scale', dim?, outside? (closes on a click
+                                       // outside; Échap always) }: drawn with the browser's popover, one tiny script
+       tag?: 'h1'…'h6' | 'p'           // a text's tag; a container: 'div' | 'header' | 'section' | 'footer' | 'nav' |
+                                       // 'main' | 'article' | 'button' | 'a' (a: only with a link)
        src?: string, alt?: string,     // an image
        href?: string,                  // a link (any node): an address (https://…, mailto:, tel:, #ancre), or a page
                                        // of the site by its id, 'page:<id>' or 'page:<id>#<ancre>' (it follows the
@@ -146,9 +164,37 @@
      opacity (0–100), visible (false = not shown at this size), clip (overflow hidden)
      font (id of fonts.ts), weight, size, letter (px), line (×), textAlign, color, fit ('cover' | 'contain' | 'fill', images)
      aspect (width ÷ height: 1, 0.8…; with a height that fits, the height follows the width — a product's photo)
+   Style, version 5 (render.ts draws each one)
+     widthMode / heightMode also 'vw' / 'vh' (a share of the screen); pin: 'tl' … 'br' (which edges a placed element
+     keeps: t / m / b, l / c / r; centred: 50 % and a translate); overflow: 'visible' | 'hidden' | 'scroll'
+     fills: Fill[] (TOP layer first; when set, it wins over fill / bgImage) { kind: 'solid' | 'linear' | 'radial' |
+       'image' | 'video', color?, stops?: [{ c, p }], angle?, src?, fit?: 'fill' | 'fit' | 'tile', fx?, fy? (focal
+       point, %), off? (its eye) }
+     stroke { color?, width?, align?: 'inside' | 'center' | 'outside', style?: 'solid' | 'dashed' | 'dotted',
+       sides?: [top, right, bottom, left] }   (when set, it wins over border*)
+     shadows: [{ x?, y?, blur?, spread?, color?, inset?, off? }] (wins over shadow*), blur, backdrop (px),
+     radii: [top left, top right, bottom right, bottom left] (wins over radius)
+     deco: 'underline' | 'line-through', italic, caps: 'upper' | 'small', balance, maxLines (then « … »)
+     cursor: 'default' | 'pointer' | 'text' | 'grab' | 'not-allowed' | 'custom' (cursorImg: its picture)
+     rotate (deg), scaleX / scaleY (%), skewX / skewY (deg), persp (px), origin (a pin), flipH, flipV
+   Colours may carry their opacity: #RRGGBBAA.
 */
 
-export type NodeType = 'page' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'video' | 'embed' | 'icon';
+export type NodeType = 'page' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'video' | 'embed' | 'icon' | 'vector';
+export type VectorKind = 'oval' | 'polygon' | 'star' | 'path';
+/** a point of a path, in its 0–100 box; ix / iy, ox / oy: the handles before and after it (none: a corner) */
+export interface PathPoint { x: number; y: number; ix?: number; iy?: number; ox?: number; oy?: number }
+export interface VectorData { kind: VectorKind; sides?: number; points?: number; depth?: number; pts?: PathPoint[]; closed?: boolean }
+export interface Span { t: string; b?: boolean; i?: boolean; u?: boolean; s?: boolean; href?: string }
+export interface RichBlock { k: 'p' | 'li' | 'quote'; list?: 'ul' | 'ol'; s: Span[] }
+export type Pin = 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br';
+export const PINS: Pin[] = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
+export interface GradStop { c: string; p: number }
+export interface Fill { kind: 'solid' | 'linear' | 'radial' | 'image' | 'video'; color?: string; stops?: GradStop[]; angle?: number; src?: string; fit?: 'fill' | 'fit' | 'tile'; fx?: number; fy?: number; off?: boolean }
+export interface Stroke { color?: string; width?: number; align?: 'inside' | 'center' | 'outside'; style?: 'solid' | 'dashed' | 'dotted'; sides?: [number, number, number, number] }
+export interface Shadow { x?: number; y?: number; blur?: number; spread?: number; color?: string; inset?: boolean; off?: boolean }
+export interface Overlay { trigger: 'click' | 'hover'; target: string; kind?: 'modal' | 'panel' | 'menu'; anim?: 'fade' | 'slide' | 'scale'; dim?: boolean; outside?: boolean }
+export interface MediaAsset { id: string; url: string; kind: 'image' | 'video' | 'file'; name: string; size?: number }
 export type EmbedKind = 'youtube' | 'vimeo' | 'maps' | 'instagram' | 'tiktok' | 'spotify';
 export type JehreKind = 'products' | 'product' | 'cart' | 'booking' | 'appointment' | 'services' | 'hours' | 'promo' | 'reviews' | 'social' | 'whatsapp';
 export type JehreRole = 'card' | 'photo' | 'name' | 'price' | 'desc' | 'add' | 'count' | 'hours' | 'address' | 'promo' | 'gallery' | 'dec' | 'inc';
@@ -171,7 +217,7 @@ export const BREAKPOINTS: { id: Breakpoint; label: string; width: number; query:
   { id: 'phone', label: 'Téléphone', width: 390, query: '(max-width: 809px)' },
 ];
 
-export type SizeMode = 'fixed' | 'relative' | 'fill' | 'fit';
+export type SizeMode = 'fixed' | 'relative' | 'fill' | 'fit' | 'vw' | 'vh';
 export interface Style {
   position?: 'relative' | 'absolute' | 'fixed' | 'sticky';
   top?: number; left?: number; right?: number; bottom?: number;
@@ -195,6 +241,12 @@ export interface Style {
   // effects (version 4)
   appear?: AppearFx; stagger?: number; scroll?: ScrollFx;
   hover?: StateFx; press?: StateFx; fxDur?: number; fxEase?: Ease; loop?: LoopFx;
+  // version 5
+  pin?: Pin; overflow?: 'visible' | 'hidden' | 'scroll';
+  fills?: Fill[]; stroke?: Stroke; shadows?: Shadow[]; blur?: number; backdrop?: number; radii?: [number, number, number, number];
+  deco?: 'underline' | 'line-through'; italic?: boolean; caps?: 'upper' | 'small'; balance?: boolean; maxLines?: number;
+  cursor?: 'default' | 'pointer' | 'text' | 'grab' | 'not-allowed' | 'custom'; cursorImg?: string;
+  rotate?: number; scaleX?: number; scaleY?: number; skewX?: number; skewY?: number; persp?: number; origin?: Pin; flipH?: boolean; flipV?: boolean;
 }
 export type Ease = 'ease' | 'linear' | 'in' | 'out' | 'inOut' | 'spring';
 /** « Apparition »: how it comes in when it enters the screen (dur, delay: ms; dist: px of a slide) */
@@ -211,7 +263,7 @@ export const BASE_ONLY_FX: StyleKey[] = ['hover', 'press', 'fxDur', 'fxEase', 'l
 export interface NodeStyle { base: Style; tablet?: Style; phone?: Style }
 
 export type TextTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'p';
-export type BoxTag = 'div' | 'header' | 'section' | 'footer' | 'nav' | 'main';
+export type BoxTag = 'div' | 'header' | 'section' | 'footer' | 'nav' | 'main' | 'article' | 'button' | 'a';
 export interface StudioNode {
   id: string;
   type: NodeType;
@@ -235,10 +287,15 @@ export interface StudioNode {
   instance?: { of: string; variant?: 'hover' };
   master?: string;
   over?: Overrides;
+  rich?: RichBlock[];
+  vector?: VectorData;
+  aria?: string;
+  newTab?: boolean;
+  overlay?: Overlay;
 }
 /** what an instance may change of its primary */
-export const OVERRIDABLE = ['text', 'src', 'alt', 'href', 'hidden'] as const;
-export type Overrides = { text?: string; src?: string; alt?: string; href?: string; hidden?: boolean };
+export const OVERRIDABLE = ['text', 'src', 'alt', 'href', 'hidden', 'rich'] as const;
+export type Overrides = { text?: string; src?: string; alt?: string; href?: string; hidden?: boolean; rich?: RichBlock[] };
 export interface ComponentDef { id: string; name: string; page: string }
 export interface TextSizes { size?: number; line?: number; letter?: number }
 export interface TextStyle extends TextSizes { id: string; name: string; font?: string; weight?: number; color?: string; tablet?: TextSizes; phone?: TextSizes }
@@ -249,9 +306,9 @@ export interface PageMeta { title?: string; description?: string; image?: string
 export interface SitePage { id: string; path: string; title: string; root: string; kind?: 'product'; preview?: string; meta?: PageMeta }
 export interface SiteSettings { favicon?: string; themeColor?: string; lang?: Lang }
 export interface Shared { top: string[]; bottom: string[] }
-export const DOC_VERSION = 4;
+export const DOC_VERSION = 5;
 export interface SiteDoc {
-  version: 4;
+  version: 5;
   pages: SitePage[];
   nodes: Record<string, StudioNode>;
   shared?: Shared;
@@ -260,11 +317,13 @@ export interface SiteDoc {
   textStyles?: TextStyle[];
   colors?: ColorToken[];
   code?: SiteCode;
+  media?: MediaAsset[];
 }
 
 export const CONTAINERS: NodeType[] = ['page', 'frame', 'stack', 'grid'];
 export const isContainer = (n: StudioNode | undefined): boolean => !!n && CONTAINERS.includes(n.type);
-export const TYPE_LABEL: Record<NodeType, string> = { page: 'Page', frame: 'Cadre', stack: 'Stack', grid: 'Grille', text: 'Texte', image: 'Image', rect: 'Rectangle', video: 'Vidéo', embed: 'Intégration', icon: 'Icône' };
+export const TYPE_LABEL: Record<NodeType, string> = { page: 'Page', frame: 'Cadre', stack: 'Stack', grid: 'Grille', text: 'Texte', image: 'Image', rect: 'Rectangle', video: 'Vidéo', embed: 'Intégration', icon: 'Icône', vector: 'Forme' };
+export const VECTOR_LABEL: Record<VectorKind, string> = { oval: 'Ovale', polygon: 'Polygone', star: 'Étoile', path: 'Tracé' };
 export const EMBED_LABEL: Record<EmbedKind, string> = { youtube: 'YouTube', vimeo: 'Vimeo', maps: 'Google Maps', instagram: 'Instagram', tiktok: 'TikTok', spotify: 'Spotify' };
 export const JEHRE_LABEL: Record<JehreKind, string> = {
   products: 'Grille de produits', product: 'Produit', cart: 'Panier', booking: 'Réservation', appointment: 'Mon rendez-vous', services: 'Prestations',
@@ -558,8 +617,19 @@ export function reorder(doc: SiteDoc, id: string, by: number): SiteDoc {
   return moveNode(doc, id, p.id, j);
 }
 
+/** « Premier plan » (last among its siblings: drawn on top) or « Arrière-plan » (first). */
+export function toEdge(doc: SiteDoc, ids: string[], front: boolean): SiteDoc {
+  let d = doc;
+  for (const id of front ? ids : [...ids].reverse()) {
+    const p = parentOf(d, id); if (!p || isShared(d, id)) continue;
+    const others = p.children!.filter((c) => c !== id);
+    d = moveNode(d, id, p.id, front ? others.length : 0);
+  }
+  return d;
+}
+
 /* ------------------------------------------------------------------ new nodes */
-const NAMES: Record<NodeType, string> = { page: 'Accueil', frame: 'Cadre', stack: 'Stack', grid: 'Grille', text: 'Texte', image: 'Image', rect: 'Rectangle', video: 'Vidéo', embed: 'Intégration', icon: 'Icône' };
+const NAMES: Record<NodeType, string> = { page: 'Accueil', frame: 'Cadre', stack: 'Stack', grid: 'Grille', text: 'Texte', image: 'Image', rect: 'Rectangle', video: 'Vidéo', embed: 'Intégration', icon: 'Icône', vector: 'Forme' };
 export function makeNode(type: NodeType, taken: Record<string, unknown> = {}, over: Partial<StudioNode> = {}): StudioNode {
   const id = newId(taken);
   const base: Record<NodeType, Style> = {
@@ -573,19 +643,23 @@ export function makeNode(type: NodeType, taken: Record<string, unknown> = {}, ov
     video: { widthMode: 'fixed', width: 480, heightMode: 'fixed', height: 270, fit: 'cover', fill: '#111111' },
     embed: { widthMode: 'fixed', width: 560, heightMode: 'fixed', height: 315 },
     icon: { widthMode: 'fixed', width: 32, heightMode: 'fixed', height: 32, color: '#111111' },
+    vector: { widthMode: 'fixed', width: 120, heightMode: 'fixed', height: 120, fill: '#D9D9D9' },
   };
   const n: StudioNode = { id, type, name: NAMES[type], style: { base: base[type] } };
   if (isContainer(n)) n.children = [];
   if (type === 'text') { n.text = 'Votre texte'; n.tag = 'p'; }
   if (type === 'image') { n.src = ''; n.alt = ''; }
   if (type === 'frame' || type === 'stack' || type === 'grid') n.tag = 'div';
-  return { ...n, ...over, id };
+  if (type === 'vector') n.vector = { kind: 'oval' };
+  const out = { ...n, ...over, id };
+  if (type === 'vector' && out.vector && !over.name) out.name = VECTOR_LABEL[out.vector.kind];
+  return out;
 }
 
 /* ------------------------------------------------------------------ new documents */
 export function blankDoc(): SiteDoc {
   const page = makeNode('page');
-  return { version: 4, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
+  return { version: 5, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
 }
 
 /** « Départ »: a small, clean beginning: the store's name in a header, a hero, a section, a footer. */
@@ -624,21 +698,22 @@ export function startDoc(storeName: string): SiteDoc {
   return doc;
 }
 
-/** A document read from the base: anything that is not a Studio document becomes an empty page. Versions 1, 2 and 3
+/** A document read from the base: anything that is not a Studio document becomes an empty page. Versions 1 to 4
  *  are upgraded: their nodes are the same (1 also loses its empty `blocks`); 3 adds `shared` and `site`, 4 the
- *  components, styles, colours and code (and the effects, in the styles: an older document simply has none). */
+ *  components, styles, colours and code (and the effects, in the styles: an older document simply has none), 5 the
+ *  vectors, the rich text, the overlays and the media (an older document has none; its old style keys still draw). */
 export function readDoc(v: unknown): SiteDoc {
-  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings; components?: unknown; textStyles?: unknown; colors?: unknown; code?: unknown } | null;
+  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings; components?: unknown; textStyles?: unknown; colors?: unknown; code?: unknown; media?: unknown } | null;
   if (!d || !Array.isArray(d.pages) || !d.pages.length || !d.nodes || !d.nodes[d.pages[0]!.root]) return blankDoc();
-  if (d.version !== 1 && d.version !== 2 && d.version !== 3 && d.version !== DOC_VERSION) return blankDoc();
+  if (d.version !== 1 && d.version !== 2 && d.version !== 3 && d.version !== 4 && d.version !== DOC_VERSION) return blankDoc();
   let pages = d.pages.filter((p) => p && d.nodes![p.root]);
   if (!pages.some((p) => p.path === '/')) pages = [{ ...pages[0]!, path: '/' }, ...pages.slice(1)];
-  const out: SiteDoc = { version: 4, pages, nodes: d.nodes };
+  const out: SiteDoc = { version: 5, pages, nodes: d.nodes };
   if (d.version! >= 3) {
     if (d.shared && Array.isArray(d.shared.top) && Array.isArray(d.shared.bottom)) out.shared = d.shared;
     if (d.site && typeof d.site === 'object') out.site = d.site;
   }
-  if (d.version === 4) {
+  if (d.version! >= 4) {
     const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
     if (obj(d.components)) {
       const comps = Object.fromEntries(Object.entries(d.components as Record<string, ComponentDef>).filter(([k, c]) => obj(c) && c.id === k && typeof c.name === 'string' && d.nodes![c.page]?.type === 'page'));
@@ -647,6 +722,10 @@ export function readDoc(v: unknown): SiteDoc {
     if (Array.isArray(d.textStyles)) { const l = (d.textStyles as TextStyle[]).filter((t) => obj(t) && typeof t.id === 'string' && typeof t.name === 'string'); if (l.length) out.textStyles = l; }
     if (Array.isArray(d.colors)) { const l = (d.colors as ColorToken[]).filter((t) => obj(t) && typeof t.id === 'string' && typeof t.name === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.value)); if (l.length) out.colors = l; }
     if (obj(d.code)) out.code = d.code as SiteCode;
+  }
+  if (d.version === 5 && Array.isArray(d.media)) {
+    const l = (d.media as MediaAsset[]).filter((m) => m && typeof m === 'object' && typeof m.id === 'string' && typeof m.url === 'string' && /^https:\/\//.test(m.url) && ['image', 'video', 'file'].includes(m.kind) && typeof m.name === 'string');
+    if (l.length) out.media = l.slice(0, 500);
   }
   return out.shared ? normalizeShared(out) : out;
 }

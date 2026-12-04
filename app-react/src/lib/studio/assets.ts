@@ -233,6 +233,15 @@ function mapColors(doc: SiteDoc, fn: (v: string) => string): SiteDoc {
         if (fx.color && fn(fx.color) !== fx.color) { f2.color = fn(fx.color); c = true; }
         next[k] = f2;
       }
+      // version 5: the fills (and their gradients' stops), the stroke, the shadows
+      if (Array.isArray(s.fills)) next.fills = s.fills.map((f) => {
+        let g = f;
+        if (f.color && fn(f.color) !== f.color) { g = { ...g, color: fn(f.color) }; c = true; }
+        if (f.stops?.some((x) => fn(x.c) !== x.c)) { g = { ...g, stops: f.stops.map((x) => ({ ...x, c: fn(x.c) })) }; c = true; }
+        return g;
+      });
+      if (s.stroke?.color && fn(s.stroke.color) !== s.stroke.color) { next.stroke = { ...s.stroke, color: fn(s.stroke.color) }; c = true; }
+      if (Array.isArray(s.shadows)) next.shadows = s.shadows.map((x) => { if (x.color && fn(x.color) !== x.color) { c = true; return { ...x, color: fn(x.color) }; } return x; });
       if (c) { style = { ...style, [b.id]: next }; changed = true; }
     }
     nodes[n.id] = changed ? { ...n, style } : n;

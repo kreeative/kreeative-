@@ -8,28 +8,32 @@ import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
 import {
   BREAKPOINTS, cloneTree, COMP_PAGE, duplicateNodes, editingRoot, homePage, insertNodes, isContainer, makeNode, moveNode, pageOf, parentOf, pathTo, readDoc, removeNodes,
-  reorder, resolveStyle, setStyle, subtree, updateNode, wrapInStack, type Breakpoint, type SiteDoc, type Style, type StudioNode,
+  reorder, resolveStyle, setStyle, subtree, toEdge, updateNode, wrapInStack, type Breakpoint, type Fill, type SiteDoc, type Style, type StudioNode,
 } from '@/lib/studio/doc';
 import { build, type InsertId } from '@/lib/studio/blocks';
 import { type StoreData } from '@/lib/studio/jehre';
 import { canRedo, canUndo, createHistory, push, redo, reset, undo, type History } from '@/lib/studio/history';
 import { nodeCode, pageAt, renderSite } from '@/lib/studio/render';
-import { createComponent, isCompPage, makeInstance, primaryRoot, syncComponents } from '@/lib/studio/assets';
+import { createComponent, detachInstance, instanceOf, isCompPage, makeInstance, primaryRoot, syncComponents } from '@/lib/studio/assets';
+import { cleanRich, isRich, richText } from '@/lib/studio/rich';
+import { toPathPoints } from '@/lib/studio/vector';
+import { addMedia, kindOf, replaceMedia, type MediaItem } from '@/lib/studio/library';
+import { FILE_ERROR, UPLOAD_ERROR, uploadFile, uploadPhoto, uploadVideo, VIDEO_ERROR } from '@/lib/media';
 import {
-  fetchStoreData, getSite, getVersion, listVersions, publishSite, saveSite, saveSiteOnLeave, saveVersion, siteAddress, since, unpublishSite, type StudioVersion,
+  fetchStoreData, getSite, getVersion, listVersions, myUserId, publishSite, saveSite, saveSiteOnLeave, saveVersion, siteAddress, since, unpublishSite, type StudioVersion,
 } from '@/lib/studio/api';
 import { AccessGate, Gate, SmallScreen, useStudioAccess, useWide } from './Gate';
-import { Canvas, type FrameMsg } from './Canvas';
+import { Canvas, X, type FrameApi, type FrameMsg, type Rect } from './Canvas';
 import { Layers } from './Layers';
-import { Inspector } from './Inspector';
+import { Inspector, type AlignHow } from './Inspector';
 import { Resources } from './Resources';
 import { Insert } from './Insert';
-import { IconBtn, Seg, kit } from './Kit';
+import { ActionMenu, ContextMenu, IconBtn, Seg, kit, type MenuItem } from './Kit';
 import { Pages } from './Pages';
 import { PageSettings, SiteSettings } from './PageSettings';
 import e from './editor.module.css';
 
-export type Tool = 'select' | 'hand' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect';
+export type Tool = 'select' | 'hand' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'oval' | 'polygon' | 'star' | 'pen';
 export const TOOLS: { id: Tool; label: string; icon: IconName; key: string }[] = [
   { id: 'select', label: 'Sélection', icon: 'cursor', key: 'V' },
   { id: 'hand', label: 'Main', icon: 'hand', key: 'H' },
@@ -39,8 +43,12 @@ export const TOOLS: { id: Tool; label: string; icon: IconName; key: string }[] =
   { id: 'text', label: 'Texte', icon: 'type', key: 'T' },
   { id: 'image', label: 'Image', icon: 'image', key: 'Maj I' },
   { id: 'rect', label: 'Rectangle', icon: 'square', key: 'R' },
+  { id: 'oval', label: 'Ovale', icon: 'oval', key: 'O' },
+  { id: 'polygon', label: 'Polygone', icon: 'polygon', key: 'Maj P' },
+  { id: 'star', label: 'Étoile', icon: 'star', key: 'Maj S' },
+  { id: 'pen', label: 'Plume', icon: 'pen', key: 'P' },
 ];
-const INSERT: Tool[] = ['frame', 'stack', 'grid', 'text', 'image', 'rect'];
+const INSERT: Tool[] = ['frame', 'stack', 'grid', 'text', 'image', 'rect', 'oval', 'polygon', 'star'];
 /** a text whose words come from her store (or a promo's {code}): written in the panel, not in place */
 const LIVE_ROLES = ['name', 'price', 'desc', 'count', 'promo'];
 export const editableInPlace = (n: StudioNode | undefined): boolean => n?.type === 'text' && !LIVE_ROLES.includes(n.role ?? '');
@@ -48,16 +56,20 @@ export const editableInPlace = (n: StudioNode | undefined): boolean => n?.type =
 const NO_SECTION: InsertId[] = ['promo', 'frame', 'stack', 'grid', 'divider'];
 
 export const SHORTCUTS: [string, string][] = [
-  ['V', 'Sélection'], ['H · Espace', 'Main'], ['F', 'Cadre'], ['S', 'Stack'], ['Maj G', 'Grille'], ['T', 'Texte'], ['Maj I', 'Image'], ['R', 'Rectangle'],
-  ['Ctrl Z', 'Annuler'], ['Ctrl Maj Z', 'Rétablir'], ['Ctrl C · Ctrl V', 'Copier, coller'], ['Ctrl D', 'Dupliquer'], ['Suppr', 'Supprimer'],
-  ['Ctrl G', 'Mettre dans une stack'], [']  [', 'Avancer, reculer'], ['Flèches', 'Déplacer (Maj : 10 px)'], ['Entrée', 'Modifier le texte'],
-  ['Échap', 'Sélectionner le parent'], ['Ctrl Alt K', 'Créer un composant'], ['Ctrl +  Ctrl −', 'Zoom'], ['Maj 1', 'Tout voir'], ['Ctrl 0', 'Zoom 100 %'], ['?', 'Raccourcis'],
+  ['V', 'Sélection'], ['H · Espace', 'Main'], ['F', 'Cadre'], ['S', 'Stack'], ['Maj G', 'Grille'], ['T', 'Texte'], ['Maj I', 'Image'], ['R', 'Rectangle'], ['O', 'Ovale'], ['Maj P', 'Polygone'], ['Maj S', 'Étoile'], ['P', 'Plume'],
+  ['Ctrl Z', 'Annuler'], ['Ctrl Maj Z', 'Rétablir'], ['Ctrl X · C · V', 'Couper, copier, coller'], ['Ctrl D', 'Dupliquer'], ['Suppr', 'Supprimer'],
+  ['Ctrl G', 'Mettre dans une stack'], [']  [', 'Avancer, reculer'], ['Ctrl ]  Ctrl [', 'Premier plan, arrière-plan'], ['Flèches', 'Déplacer (Maj : 10 px)'], ['Entrée', 'Modifier le texte'],
+  ['Ctrl B · I · U', 'Gras, italique, souligné (en écrivant)'], ['Échap', 'Sélectionner le parent'], ['Ctrl Alt K', 'Créer un composant'], ['Clic droit', 'Menu de l’élément'],
+  ['Alt', 'Distances'], ['Alt + poignée', 'Depuis le centre'], ['Maj + poignée', 'Garder les proportions'],
+  ['Ctrl +  Ctrl −', 'Zoom'], ['Maj 1', 'Tout voir'], ['Maj 2', 'Zoom sur la sélection'], ['Ctrl 0', 'Zoom 100 %'], ['Maj R', 'Règles'], ['?', 'Raccourcis'],
 ];
 
 type SaveState = 'saved' | 'saving' | 'dirty' | 'conflict' | 'error';
 interface Meta { name: string; slug: string; storeId: string; customDomain: string | null; publishedAt: string | null }
 interface Clip { roots: string[]; nodes: Record<string, StudioNode> }
 const CLIP_KEY = 'jehre-studio-clipboard';
+const RULERS_KEY = 'jehre-studio-rulers';
+type Marks = { b: boolean; i: boolean; u: boolean; s: boolean; ul: boolean; ol: boolean; q: boolean };
 
 /** /studio/<id>/: the editor. */
 export function Editor({ id }: { id: string }) {
@@ -127,6 +139,24 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const [save, setSave] = useState<SaveState>('saved');
   const [space, setSpace] = useState(false);
   const fitRef = useRef<() => void>(() => {});
+  const apiRef = useRef<FrameApi | null>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  /* the canvas: rulers, Alt held, the selection's box, a drag going on, a right-click menu, a text being written */
+  const [rulers, setRulers] = useState(false);
+  useEffect(() => { try { setRulers(window.localStorage.getItem(RULERS_KEY) === '1'); } catch { /* off */ } }, []);
+  const toggleRulers = useCallback(() => setRulers((v) => { try { window.localStorage.setItem(RULERS_KEY, v ? '0' : '1'); } catch { /* this visit */ } return !v; }), []);
+  const [alt, setAlt] = useState(false);
+  const [selBox, setSelBox] = useState<Rect | null>(null);
+  const [busyCanvas, setBusyCanvas] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [writing, setWriting] = useState<string | null>(null);
+  const [marks, setMarks] = useState<Marks | null>(null);
+  const [linkAsk, setLinkAsk] = useState(false);
+  const [pathing, setPathing] = useState<string | null>(null);
+  const [reveal, setReveal] = useState<{ group: string; n: number } | null>(null);
+  const [renameReq, setRenameReq] = useState<{ id: string; n: number } | null>(null);
+  const [note, setNote] = useState('');
+  useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(''), 5000); return () => window.clearTimeout(t); }, [note]);
 
   /* every change: the instances of a changed component follow its primary */
   const change = useCallback((fn: (d: SiteDoc) => SiteDoc, key: string | null = null) => {
@@ -171,6 +201,20 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     window.addEventListener('pagehide', leave);
     return () => { document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', leave); };
   }, [flush, id, base, saved]);
+
+  /* ------------------------------------------------------------ media: sent to her storage folder, kept in « Médias » */
+  const upload = useCallback(async (f: File, kind: 'image' | 'video' | 'file'): Promise<string | null> => {
+    const uid = myUserId();
+    const r = kind === 'video' ? await uploadVideo(f, uid) : kind === 'file' ? await uploadFile(f, uid) : await uploadPhoto(f, uid);
+    if (!r.ok) { setNote((kind === 'video' ? VIDEO_ERROR : kind === 'file' ? FILE_ERROR : UPLOAD_ERROR)[r.error]); return null; }
+    change((d) => addMedia(d, { url: r.url, kind, name: f.name || 'Fichier', size: f.size || undefined }));
+    return r.url;
+  }, [change]);
+  const replaceAsset = useCallback(async (from: string, f: File) => {
+    const kind = f.type.startsWith('video/') ? 'video' : 'image';
+    const url = await upload(f, kind);
+    if (url) change((d) => replaceMedia(d, from, { url, kind, name: f.name || 'Fichier', size: f.size || undefined }));
+  }, [upload, change]);
 
   /* ------------------------------------------------------------ inserting */
   /** Puts an element (or a block) into `container`: placed freely in a free frame (at `off`), else in the flow (at
@@ -223,6 +267,13 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     const t = insertTarget();
     insertItem('stack', t.container, { index: t.index, made: makeInstance(doc, compId) });
   }, [editingComp, insertTarget, insertItem, doc]);
+  /** a media of « Ressources », where « Insérer » puts things */
+  const placeMedia = useCallback((m: MediaItem) => {
+    if (m.kind === 'file') return;
+    const t = insertTarget();
+    const n = m.kind === 'video' ? makeNode('video', doc.nodes, { src: m.url, video: { autoplay: true, loop: true, muted: true } }) : makeNode('image', doc.nodes, { src: m.url, alt: '' });
+    insertItem(m.kind === 'video' ? 'video' : 'image', t.container, { index: t.index, made: [n] });
+  }, [insertTarget, insertItem, doc]);
   /** « Créer un composant » (Ctrl Alt K) */
   const makeComponent = useCallback(() => {
     const ids = sel.filter((i) => doc.nodes[i] && doc.nodes[i]!.type !== 'page');
@@ -260,17 +311,54 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     return index < flow.length ? others.indexOf(flow[index]!) : flow.length ? others.indexOf(flow[flow.length - 1]!) + 1 : others.length;
   }, []);
 
+  /** files (or a media of « Ressources ») dropped on the canvas: on an image, it replaces it; on an image fill, it
+   *  replaces that fill; else a new image or video where it was dropped */
+  const dropMedia = useCallback(async (fbp: Breakpoint, m: Extract<FrameMsg, { t: 'drop' }>) => {
+    let items: { url: string; kind: 'image' | 'video' }[] = [];
+    if (m.url) { const k = kindOf(m.url); if (k !== 'file') items = [{ url: m.url, kind: k }]; }
+    else for (const f of m.files) { const kind = f.type.startsWith('video/') ? 'video' : 'image'; const url = await upload(f, kind); if (url) items.push({ url, kind }); }
+    if (!items.length) return;
+    const deep = m.path[m.path.length - 1]!;
+    const made: string[] = [];
+    change((d) => {
+      const t = d.nodes[deep];
+      const first = items[0]!;
+      if (t && t.type === first.kind && !t.role && !t.master) { made.push(t.id); return updateNode(d, t.id, { src: first.url }); }
+      const s = t ? resolveStyle(t, fbp) : undefined;
+      const fills = s?.fills;
+      if (t && first.kind === 'image' && !t.master && (fills?.some((f) => f.kind === 'image') || (!fills && s?.bgImage))) {
+        made.push(t.id);
+        const at = fbp;
+        return fills ? setStyle(d, [t.id], at, { fills: fills.map((f, i) => (i === fills.findIndex((x) => x.kind === 'image') ? { ...f, src: first.url } : f)) as Fill[] })
+          : setStyle(d, [t.id], at, { bgImage: first.url });
+      }
+      let ci = m.path.length - 1;
+      while (ci > 0 && (!isContainer(d.nodes[m.path[ci]!]) || d.nodes[m.path[ci]!]!.block || d.nodes[m.path[ci]!]!.master)) ci--;
+      const cont = d.nodes[m.path[ci]!]!;
+      const free = (resolveStyle(cont, 'base').layout ?? 'none') === 'none' && cont.type !== 'page';
+      let x = d;
+      items.forEach((it, k) => {
+        const n = it.kind === 'video' ? makeNode('video', x.nodes, { src: it.url, video: { autoplay: true, loop: true, muted: true } }) : makeNode('image', x.nodes, { src: it.url, alt: '' });
+        if (free) n.style.base = { ...n.style.base, position: 'absolute', left: Math.max(0, (m.offs[ci]?.[0] ?? 20) + k * 24), top: Math.max(0, (m.offs[ci]?.[1] ?? 20) + k * 24) };
+        x = insertNodes(x, cont.id, [n]);
+        made.push(n.id);
+      });
+      return x;
+    });
+    window.setTimeout(() => { if (made.length) { setSel(made.slice(0, 1)); setBp(fbp); } }, 0);
+  }, [upload, change]);
+
   /* ------------------------------------------------------------ what the canvas says */
   const onFrame = useCallback((fbp: Breakpoint, m: FrameMsg) => {
     if (m.t === 'down') {
-      setBp(fbp);
+      setBp(fbp); setMenu(null);
       if (INSERT.includes(tool)) {
         let i = m.path.length - 1;
         while (i > 0 && !isContainer(doc.nodes[m.path[i]!])) i--;
         insertItem(tool as InsertId, m.path[i]!, { off: m.offs[i] });
         return;
       }
-      if (tool === 'hand') return;
+      if (tool === 'hand' || tool === 'pen') return;
       let pick: string | undefined = m.id;
       while (pick && doc.nodes[pick]?.locked) pick = parentOf(doc, pick)?.id;
       if (!pick) return;
@@ -282,18 +370,30 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       while (deep && doc.nodes[deep]?.locked) deep = parentOf(doc, deep)?.id;
       if (!deep) return;
       setSel([deep]);
-      if (editableInPlace(doc.nodes[deep])) setEditReq({ id: deep, bp: fbp, n: Date.now() });
+      const dn = doc.nodes[deep];
+      if (editableInPlace(dn)) setEditReq({ id: deep, bp: fbp, n: Date.now() });
+      else if (dn?.type === 'vector' && !dn.master) { const pp = toPathPoints(dn.vector); apiRef.current?.send(fbp, { t: 'editPath', id: deep, pts: pp.pts, closed: pp.closed }); }
+    } else if (m.t === 'editing') {
+      setWriting(m.id);
+    } else if (m.t === 'marks') {
+      setMarks(m);
     } else if (m.t === 'text') {
-      setEditReq(null);
-      if (doc.nodes[m.id] && doc.nodes[m.id]!.text !== m.text) change((d) => updateNode(d, m.id, { text: m.text }));
+      setEditReq(null); setWriting(null); setMarks(null); setLinkAsk(false);
+      const n = doc.nodes[m.id]; if (!n) return;
+      const rich = cleanRich(m.rich);
+      const keep = isRich(rich) ? rich : undefined;
+      const text = keep ? richText(keep) : m.text;
+      if (n.text !== text || JSON.stringify(n.rich ?? null) !== JSON.stringify(keep ?? null)) change((d) => updateNode(d, m.id, { text, rich: keep }));
     } else if (m.t === 'resize') {
       const patch: Record<string, unknown> = {};
       if (m.axis.includes('w')) { patch.widthMode = 'fixed'; patch.width = m.w; }
-      if (m.axis.includes('h')) { patch.heightMode = 'fixed'; patch.height = m.h; }
-      if (m.left !== null) { patch.left = m.left; patch.top = m.top; }
+      if (m.axis.includes('h')) { patch.heightMode = 'fixed'; patch.height = m.h; if (resolveStyle(doc.nodes[m.id]!, fbp).aspect && m.axis.includes('w')) patch.aspect = undefined; }
+      if (m.left !== null) Object.assign(patch, { left: m.left, top: m.top, pin: undefined, right: undefined, bottom: undefined });
       change((d) => setStyle(d, [m.id], fbp, patch));
+    } else if (m.t === 'rotate') {
+      change((d) => setStyle(d, [m.id], fbp, { rotate: m.deg || undefined }));
     } else if (m.t === 'move') {
-      change((d) => setStyle(d, [m.id], fbp, { left: m.left, top: m.top }));
+      change((d) => setStyle(d, [m.id], fbp, { left: m.left, top: m.top, pin: undefined, right: undefined, bottom: undefined }));
     } else if (m.t === 'reorder') {
       const p = parentOf(doc, m.id); if (!p) return;
       const at = flowAt(doc, p.id, m.id, m.index, fbp);
@@ -306,7 +406,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
         const at = m.free ? undefined : flowAt(d, m.parent, m.id, m.index, fbp);
         let x = moveNode(d, m.id, m.parent, at);
         if (x === d) return d;
-        const off: Style = { position: undefined, left: undefined, top: undefined, right: undefined, bottom: undefined };
+        const off: Style = { position: undefined, left: undefined, top: undefined, right: undefined, bottom: undefined, pin: undefined };
         x = setStyle(x, [m.id], 'base', m.free ? { ...off, position: 'absolute', left: Math.max(0, m.left), top: Math.max(0, m.top) } : off);
         for (const b of ['tablet', 'phone'] as const) if (x.nodes[m.id]!.style[b]) x = setStyle(x, [m.id], b, off);
         return x;
@@ -316,8 +416,71 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       // a box drawn with an insertion tool: the element at that size, there
       if (!INSERT.includes(tool)) return;
       insertItem(tool as InsertId, m.parent, { off: [m.x, m.y], size: { w: m.w, h: m.h }, index: flowAt(doc, m.parent, null, m.index, fbp) });
+    } else if (m.t === 'pen') {
+      // a path drawn with the pen: placed where it was drawn, in the container it began in
+      const parent = doc.nodes[m.parent]; if (!parent || !isContainer(parent)) return;
+      const v = makeNode('vector', doc.nodes, { vector: { kind: 'path', pts: m.pts, closed: m.closed } });
+      v.style = { base: { position: 'absolute', left: m.left, top: m.top, widthMode: 'fixed', width: m.w, heightMode: 'fixed', height: m.h, ...(m.closed ? { fill: '#D9D9D9' } : { fills: [] }), stroke: { width: 2, color: '#111111' } } };
+      change((d) => insertNodes(d, m.parent, [v]));
+      setSel([v.id]); setBp(fbp); setTool('select');
+    } else if (m.t === 'path') {
+      const n = doc.nodes[m.id]; if (!n) return;
+      change((d) => {
+        const x = updateNode(d, m.id, { vector: { ...d.nodes[m.id]!.vector, kind: 'path', pts: m.pts, closed: m.closed } });
+        return setStyle(x, [m.id], fbp, { widthMode: 'fixed', width: m.w, heightMode: 'fixed', height: m.h, ...(m.abs ? { left: m.left, top: m.top, pin: undefined, right: undefined, bottom: undefined } : {}) });
+      });
+    } else if (m.t === 'pathing') {
+      setPathing(m.id);
+    } else if (m.t === 'menu') {
+      setBp(fbp);
+      const { pan: p, zoom: z } = view.current;
+      setMenu({ x: p.x + (X[fbp] + m.x) * z, y: p.y + m.y * z });
+    } else if (m.t === 'picked') {
+      const ids = m.ids.filter((i) => doc.nodes[i] && !doc.nodes[i]!.locked);
+      setBp(fbp);
+      setSel((s) => (m.add ? [...new Set([...s.filter((x) => doc.nodes[x]?.type !== 'page'), ...ids])] : ids));
+    } else if (m.t === 'selrect') {
+      setSelBox(m.r);
+    } else if (m.t === 'busy') {
+      setBusyCanvas(m.on);
+    } else if (m.t === 'drop') {
+      void dropMedia(fbp, m);
     } else if (m.t === 'key') keyRef.current({ key: m.key, code: m.code, ctrl: m.ctrl, shift: m.shift, alt: m.alt });
-  }, [tool, doc, insertItem, change, flowAt]);
+  }, [tool, doc, insertItem, change, flowAt, dropMedia]);
+  const view = useRef({ pan, zoom });
+  view.current = { pan, zoom };
+
+  /* ------------------------------------------------------------ align, distribute (free elements: to the parent, or to the selection) */
+  const align = useCallback(async (how: AlignHow) => {
+    const ids = sel.filter((i) => { const n = doc.nodes[i]; if (!n) return false; const p = resolveStyle(n, bp).position; return p === 'absolute' || p === 'fixed'; });
+    if (!ids.length || !apiRef.current) return;
+    const r = await apiRef.current.measure(bp, ids);
+    const list = ids.map((id) => ({ id, ...r[id]! })).filter((x) => x.w !== undefined);
+    if (!list.length) return;
+    let L: number, T: number, R: number, B: number;
+    if (sel.length === 1) { const a = list[0]!; L = a.px; T = a.py; R = a.px + a.pw; B = a.py + a.ph; }
+    else { L = Math.min(...list.map((a) => a.x)); T = Math.min(...list.map((a) => a.y)); R = Math.max(...list.map((a) => a.x + a.w)); B = Math.max(...list.map((a) => a.y + a.h)); }
+    const at: Record<string, { x?: number; y?: number }> = {};
+    if (how === 'hdist' || how === 'vdist') {
+      const h = how === 'hdist';
+      const sorted = [...list].sort((a, b) => (h ? a.x - b.x : a.y - b.y));
+      const total = sorted.reduce((k, a) => k + (h ? a.w : a.h), 0);
+      const gap = ((h ? R - L : B - T) - total) / Math.max(1, sorted.length - 1);
+      let cur = h ? L : T;
+      for (const a of sorted) { at[a.id] = h ? { x: cur } : { y: cur }; cur += (h ? a.w : a.h) + gap; }
+    } else {
+      for (const a of list) {
+        if (how === 'left') at[a.id] = { x: L }; else if (how === 'hcenter') at[a.id] = { x: (L + R) / 2 - a.w / 2 }; else if (how === 'right') at[a.id] = { x: R - a.w };
+        else if (how === 'top') at[a.id] = { y: T }; else if (how === 'vcenter') at[a.id] = { y: (T + B) / 2 - a.h / 2 }; else at[a.id] = { y: B - a.h };
+      }
+    }
+    change((d) => list.reduce((acc, a) => {
+      const t = at[a.id]!; const s = resolveStyle(acc.nodes[a.id]!, bp);
+      const patch: Style = { pin: undefined, right: undefined, bottom: undefined, left: t.x !== undefined ? Math.round(t.x - a.px) : Math.round(a.x - a.px), top: t.y !== undefined ? Math.round(t.y - a.py) : Math.round(a.y - a.py) };
+      if (s.rotate) { delete patch.left; delete patch.top; if (t.x !== undefined) patch.left = Math.round((s.left ?? 0) + t.x - a.x); if (t.y !== undefined) patch.top = Math.round((s.top ?? 0) + t.y - a.y); }
+      return setStyle(acc, [a.id], bp, patch);
+    }, d));
+  }, [sel, doc, bp, change]);
 
   /* ------------------------------------------------------------ the keyboard */
   const clip = useRef<Clip | null>(null);
@@ -328,9 +491,13 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     clip.current = { roots: ids, nodes };
     try { window.localStorage.setItem(CLIP_KEY, JSON.stringify(clip.current)); } catch { /* this tab only */ }
   };
-  const paste = () => {
+  const readClip = (): Clip | null => {
     let c = clip.current;
     try { const v = JSON.parse(window.localStorage.getItem(CLIP_KEY) ?? 'null'); if (v?.roots) c = v; } catch { /* the tab's own */ }
+    return c;
+  };
+  const paste = () => {
+    const c = readClip();
     if (!c) return;
     const one = sel.length === 1 ? doc.nodes[sel[0]!] : undefined;
     const target = one ? (isContainer(one) ? one.id : parentOf(doc, one.id)!.id) : root.id;
@@ -340,25 +507,60 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     c.roots.forEach((r, i) => { const copyNodes = cloneTree(tmp, r, d.nodes); d = insertNodes(d, target, copyNodes, at === undefined ? undefined : at + i); made.push(copyNodes[0]!.id); });
     change(() => d); setSel(made);
   };
+  const cut = () => { copy(); change((d) => removeNodes(d, sel)); setSel([]); };
+  const del = () => { const ids = sel.filter((i) => doc.nodes[i]?.type !== 'page'); if (ids.length) { change((d) => removeNodes(d, ids)); setSel([]); } };
+  const dup = () => { const r = duplicateNodes(doc, sel.filter((i) => doc.nodes[i]?.type !== 'page')); if (r.ids.length) { change(() => r.doc); setSel(r.ids); } };
+  const group = () => { const r = wrapInStack(doc, sel.filter((i) => doc.nodes[i]?.type !== 'page')); if (r.id) { change(() => r.doc); setSel([r.id]); } };
+  const edge = (front: boolean) => { const ids = sel.filter((i) => doc.nodes[i]?.type !== 'page'); if (ids.length) change((d) => toEdge(d, ids, front)); };
   const zoomBy = useCallback((k: number) => setZoom((z) => Math.min(4, Math.max(0.05, Math.round(z * k * 100) / 100))), []);
+  /* the room between the floating panels (the shell's --pl, --pr, --pt) */
+  const roomOf = () => { const el = shell.current; const cs = el ? getComputedStyle(el) : null; return { L: parseFloat(cs?.getPropertyValue('--pl') ?? '') || 284, R: parseFloat(cs?.getPropertyValue('--pr') ?? '') || 308, T: parseFloat(cs?.getPropertyValue('--pt') ?? '') || 62, W: window.innerWidth, H: window.innerHeight }; };
+  /** a zoom (50, 100, 200 %): the selection stays in the middle between the panels (else the middle stays) */
+  const zoomTo = useCallback((z: number) => {
+    const { L, R, T, W, H } = roomOf();
+    const cx = L + (W - L - R) / 2, cy = T + (H - T) / 2;
+    const b = selRef.current;
+    if (b && b.box) setPan({ x: cx - (X[b.bp] + b.box.x + b.box.w / 2) * z, y: b.box.h * z > H - T - 80 ? T + 40 - b.box.y * z : cy - (b.box.y + b.box.h / 2) * z });
+    // nothing selected: the canvas keeps its corner (as before)
+    setZoom(z);
+  }, []);
+  const selRef = useRef<{ box: Rect | null; bp: Breakpoint } | null>(null);
+  selRef.current = { box: selBox, bp };
+  const zoomToSel = useCallback(() => {
+    if (!selBox || !selBox.w) { fitRef.current(); return; }
+    const { L, R, T, W, H } = roomOf();
+    const aw = W - L - R - 120, ah = H - T - 160;
+    const z = Math.round(Math.min(4, Math.max(0.05, Math.min(aw / selBox.w, ah / Math.max(1, selBox.h)))) * 1000) / 1000;
+    setZoom(z);
+    setPan({ x: L + (W - L - R) / 2 - (X[bp] + selBox.x + selBox.w / 2) * z, y: T + (H - T) / 2 - (selBox.y + selBox.h / 2) * z });
+  }, [selBox, bp]);
+  const linkReveal = () => setReveal({ group: 'Lien', n: Date.now() });
+  const rename = () => { if (sel.length === 1) { setLeft('layers'); setRenameReq({ id: sel[0]!, n: Date.now() }); } };
+  const inst = sel.length === 1 ? instanceOf(doc, sel[0]!) : undefined;
   const keyRef = useRef<(k: { key: string; code: string; ctrl: boolean; shift: boolean; alt: boolean }) => void>(() => {});
-  keyRef.current = ({ key, code, ctrl, shift, alt }) => {
+  keyRef.current = ({ key, code, ctrl, shift, alt: altKey }) => {
     const lower = key.toLowerCase();
+    if (key === 'Alt') return;
+    if (tool === 'pen' && (key === 'Enter' || key === 'Escape')) { apiRef.current?.send(bp, { t: 'penEnd', cancel: false }); setTool('select'); return; }
+    if (pathing && (key === 'Enter' || key === 'Escape')) { apiRef.current?.send(bp, { t: 'penEnd', cancel: false }); return; }
     if (ctrl && lower === 'z') { setHist((h) => (h ? (shift ? redo(h) : undo(h)) : h)); return; }
     if (ctrl && lower === 'y') { setHist((h) => (h ? redo(h) : h)); return; }
     if (ctrl && (key === '+' || key === '=')) { zoomBy(1.25); return; }
     if (ctrl && (key === '-' || key === '_')) { zoomBy(0.8); return; }
-    if (ctrl && key === '0') { setZoom(1); return; }
+    if (ctrl && key === '0') { zoomTo(1); return; }
     if (shift && (code === 'Digit1' || key === '!')) { fitRef.current(); return; }
+    if (shift && (code === 'Digit2' || key === '@' || key === '"')) { zoomToSel(); return; }
     if (ctrl && lower === 'c') { copy(); return; }
-    if (ctrl && lower === 'x') { copy(); change((d) => removeNodes(d, sel)); setSel([]); return; }
+    if (ctrl && lower === 'x') { cut(); return; }
     if (ctrl && lower === 'v') { paste(); return; }
-    if (ctrl && lower === 'd') { const r = duplicateNodes(doc, sel.filter((i) => doc.nodes[i]?.type !== 'page')); if (r.ids.length) { change(() => r.doc); setSel(r.ids); } return; }
-    if (ctrl && lower === 'g') { const r = wrapInStack(doc, sel.filter((i) => doc.nodes[i]?.type !== 'page')); if (r.id) { change(() => r.doc); setSel([r.id]); } return; }
-    if (ctrl && alt && lower === 'k') { makeComponent(); return; }
+    if (ctrl && lower === 'd') { dup(); return; }
+    if (ctrl && lower === 'g') { group(); return; }
+    if (ctrl && altKey && lower === 'k') { makeComponent(); return; }
+    if (ctrl && (key === ']' || key === '[')) { edge(key === ']'); return; }
     if (ctrl) return;
-    if (key === 'Delete' || key === 'Backspace') { const ids = sel.filter((i) => doc.nodes[i]?.type !== 'page'); if (ids.length) { change((d) => removeNodes(d, ids)); setSel([]); } return; }
+    if (key === 'Delete' || key === 'Backspace') { del(); return; }
     if (key === 'Escape') {
+      if (menu) { setMenu(null); return; }
       if (tool !== 'select') { setTool('select'); return; }
       if (editingComp && (!sel.length || sel.includes(primaryRoot(doc, editingComp)?.id ?? ''))) { leaveComponent(); return; }
       const p = sel.length ? parentOf(doc, sel[0]!) : undefined;
@@ -376,30 +578,36 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       const step = shift ? 10 : 1;
       const dx = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0, dy = key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0;
       const free = sel.filter((i) => { const p = resolveStyle(doc.nodes[i]!, bp).position; return p === 'absolute' || p === 'fixed'; });
-      if (free.length) change((d) => free.reduce((acc, i) => { const s = resolveStyle(acc.nodes[i]!, bp); return setStyle(acc, [i], bp, { left: (s.left ?? 0) + dx, top: (s.top ?? 0) + dy }); }, d), 'nudge');
+      if (free.length) change((d) => free.reduce((acc, i) => { const s = resolveStyle(acc.nodes[i]!, bp); const h = s.pin?.[1] === 'r', v = s.pin?.[0] === 'b'; return setStyle(acc, [i], bp, h || v ? { ...(h ? { right: (s.right ?? 0) - dx } : { left: (s.left ?? 0) + dx }), ...(v ? { bottom: (s.bottom ?? 0) - dy } : { top: (s.top ?? 0) + dy }) } : { left: (s.left ?? 0) + dx, top: (s.top ?? 0) + dy }); }, d), 'nudge');
       else if (sel.length === 1 && (dx || dy)) change((d) => reorder(d, sel[0]!, dx + dy > 0 ? 1 : -1));
       return;
     }
     if (key === '?') { setSheet('help'); return; }
+    if (shift && lower === 'r') { toggleRulers(); return; }
     if (shift && lower === 'g') { setTool('grid'); return; }
     if (shift && lower === 'i') { setTool('image'); return; }
-    const t: Record<string, Tool> = { v: 'select', h: 'hand', f: 'frame', s: 'stack', t: 'text', r: 'rect' };
+    if (shift && lower === 'p') { setTool('polygon'); return; }
+    if (shift && lower === 's') { setTool('star'); return; }
+    const t: Record<string, Tool> = { v: 'select', h: 'hand', f: 'frame', s: 'stack', t: 'text', r: 'rect', o: 'oval', p: 'pen' };
     if (!shift && t[lower]) setTool(t[lower]!);
   };
   useEffect(() => {
     const typing = (el: Element | null) => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
     const down = (ev: KeyboardEvent) => {
-      if (typing(ev.target as Element) || typing(document.activeElement) || document.querySelector('[role="dialog"]')) return;
+      if (ev.key === 'Alt') { setAlt(true); ev.preventDefault(); return; }
+      if (typing(ev.target as Element) || typing(document.activeElement) || document.querySelector('[role="dialog"]') || document.querySelector('[role="menu"]')) return;
       if (ev.key === ' ' && !ev.repeat) { setSpace(true); ev.preventDefault(); return; }
-      const mine = ['Delete', 'Backspace', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ']', '[', '?'].includes(ev.key) || ev.ctrlKey || ev.metaKey || /^[a-zA-Z!]$/.test(ev.key);
+      const mine = ['Delete', 'Backspace', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ']', '[', '?'].includes(ev.key) || ev.ctrlKey || ev.metaKey || /^[a-zA-Z!@"]$/.test(ev.key);
       if (!mine) return;
       if (ev.ctrlKey || ev.metaKey || ev.key.startsWith('Arrow') || ev.key === 'Backspace') ev.preventDefault();
       keyRef.current({ key: ev.key, code: ev.code, ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey, alt: ev.altKey });
     };
-    const up = (ev: KeyboardEvent) => { if (ev.key === ' ') setSpace(false); };
-    window.addEventListener('keydown', down); window.addEventListener('keyup', up);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
+    const up = (ev: KeyboardEvent) => { if (ev.key === ' ') setSpace(false); if (ev.key === 'Alt') setAlt(false); };
+    const blur = () => setAlt(false);
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); };
   }, []);
+  useEffect(() => { setMenu(null); }, [pageId]);
 
   /* ------------------------------------------------------------ the bar */
   /* « Aperçu »: a new tab showing the page being edited; its links between pages work (each page is drawn when it
@@ -445,8 +653,38 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const status = save === 'saving' ? 'Enregistrement…' : save === 'dirty' ? 'Modifications…' : save === 'error' ? 'Non enregistré' : save === 'conflict' ? 'Modifié ailleurs' : 'Enregistré';
   const scope = useMemo(() => { const s = new Set<string>([root.id]); sel.forEach((i) => pathTo(doc, i).forEach((x) => s.add(x))); return [...s]; }, [sel, doc, root.id]);
 
+  /* ------------------------------------------------------------ the bar above the selection, the right-click menu */
+  const one = sel.length === 1 ? doc.nodes[sel[0]!] : undefined;
+  const nonPage = sel.filter((i) => doc.nodes[i]?.type !== 'page');
+  const cmd = (c: string, arg?: string) => apiRef.current?.send(bp, { t: 'cmd', cmd: c, arg });
+  const editPath = () => { if (one?.type !== 'vector') return; const pp = toPathPoints(one.vector); apiRef.current?.send(bp, { t: 'editPath', id: one.id, pts: pp.pts, closed: pp.closed }); };
+  const imgFile = useRef<HTMLInputElement>(null);
+  const showBar = !!one && one.type !== 'page' && !!selBox && !busyCanvas && !menu && tool === 'select' && (!pathing || pathing !== one.id);
+  const barPos = selBox ? (() => {
+    const x = pan.x + (X[bp] + selBox.x + selBox.w / 2) * zoom, top = pan.y + selBox.y * zoom;
+    const { T } = roomOf();
+    return { left: x, top: top - 82 < T + 8 ? pan.y + (selBox.y + selBox.h) * zoom + 14 : top - 82 };
+  })() : null;
+  const menuItems: MenuItem[] = [
+    { label: 'Couper', icon: 'cut', kbd: 'Ctrl X', onSelect: cut, disabled: !nonPage.length },
+    { label: 'Copier', icon: 'copy', kbd: 'Ctrl C', onSelect: copy, disabled: !nonPage.length },
+    { label: 'Coller', icon: 'paste', kbd: 'Ctrl V', onSelect: paste },
+    { label: 'Dupliquer', icon: 'layers', kbd: 'Ctrl D', onSelect: dup, disabled: !nonPage.length },
+    { label: 'Supprimer', icon: 'trash', kbd: 'Suppr', onSelect: del, disabled: !nonPage.length, danger: true },
+    { label: 'Grouper dans une stack', icon: 'stackRows', kbd: 'Ctrl G', onSelect: group, disabled: !nonPage.length, sep: true },
+    { label: 'Créer un composant', icon: 'component', kbd: 'Ctrl Alt K', onSelect: makeComponent, disabled: !nonPage.length || !!editingComp },
+    { label: 'Premier plan', icon: 'bringFront', kbd: 'Ctrl ]', onSelect: () => edge(true), disabled: !nonPage.length, sep: true },
+    { label: 'Arrière-plan', icon: 'sendBack', kbd: 'Ctrl [', onSelect: () => edge(false), disabled: !nonPage.length },
+    { label: 'Ajouter un lien', icon: 'link', onSelect: linkReveal, disabled: !one || one.type === 'page' || !!one.block || !!one.role, sep: true },
+    { label: 'Renommer', icon: 'edit', onSelect: rename, disabled: sel.length !== 1 },
+    ...(inst ? [
+      { label: 'Détacher l’instance', icon: 'link' as IconName, onSelect: () => { change((d) => detachInstance(d, inst.id)); setSel([inst.id]); }, sep: true },
+      { label: 'Aller au composant principal', icon: 'component' as IconName, onSelect: () => editComponent(inst.instance!.of) },
+    ] : []),
+  ];
+
   return (
-    <div className={`${kit.root} ${e.shell}`}>
+    <div ref={shell} className={`${kit.root} ${e.shell}`}>
       <header className={e.bar}>
         <div className={e.barLeft}>
           <a href="/studio/" className={e.home} aria-label="Les sites" title="Les sites"><Logo height={22} rainbow /></a>
@@ -476,16 +714,16 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           <button type="button" role="tab" aria-selected={left === 'res'} onClick={() => setLeft('res')}>Ressources</button>
         </div>
         {left === 'res' ? (
-          <Resources doc={doc} change={change} sel={sel} editing={editingComp} onInsert={insertInstance} onEdit={editComponent} onCreate={makeComponent} />
+          <Resources doc={doc} change={change} sel={sel} editing={editingComp} onInsert={insertInstance} onEdit={editComponent} onCreate={makeComponent} upload={upload} onReplace={replaceAsset} onPlace={placeMedia} />
         ) : left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} /> : left === 'pages' ? (
           <Pages doc={doc} pageId={pageId} setPage={setPage} change={change} data={data}
             onSettings={(pid) => { setSettingsOf(pid); setSheet('page'); }} onSite={() => setSheet('site')} />
-        ) : <Layers doc={doc} pageId={pageId} sel={sel} setSel={setSel} change={change} onHover={setHover} />}
+        ) : <Layers doc={doc} pageId={pageId} sel={sel} setSel={setSel} change={change} onHover={setHover} renameReq={renameReq} />}
       </aside>
 
       <Canvas doc={doc} pageId={pageId} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
-        onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { if (!insertHere()) setSel([]); }} data={data}
-        play={play} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []}>
+        onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { setMenu(null); if (!insertHere()) setSel([]); }} data={data}
+        play={play} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []} rulers={rulers} siteId={id} alt={alt} apiRef={apiRef} selBox={selBox}>
         {editingComp ? (
           <div className={e.compBar} role="region" aria-label="Composant en cours">
             <Icon name="template" size={16} />
@@ -495,10 +733,52 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
             <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={leaveComponent}>Terminer</button>
           </div>
         ) : null}
+        {showBar && barPos && one ? (
+          <div className={e.ctxBar} role="toolbar" aria-label="Actions rapides" style={barPos}
+            onPointerDown={(ev) => { if ((ev.target as HTMLElement).tagName !== 'INPUT') ev.preventDefault(); }} onMouseDown={(ev) => { if ((ev.target as HTMLElement).tagName !== 'INPUT') ev.preventDefault(); }}>
+            {writing === one.id ? (
+              linkAsk ? (
+                <form className={e.ctxLink} onSubmit={(ev) => { ev.preventDefault(); const v = String(new FormData(ev.currentTarget).get('u') ?? '').trim(); setLinkAsk(false); cmd('link', v ? (/^(https?:|mailto:|tel:|#|\/)/i.test(v) ? v : `https://${v}`) : ''); }}>
+                  <input name="u" className={kit.input} autoFocus aria-label="Adresse du lien" placeholder="https://…" onKeyDown={(ev) => { if (ev.key === 'Escape') { ev.preventDefault(); setLinkAsk(false); cmd('noop'); } }} />
+                  <button type="submit" className={`${kit.btn} ${kit.btnPrimary}`}>OK</button>
+                </form>
+              ) : (
+                <>
+                  {([['bold', 'bold', 'Gras', marks?.b], ['italic', 'italic', 'Italique', marks?.i], ['underline', 'underline', 'Souligné', marks?.u], ['strikeThrough', 'strike', 'Barré', marks?.s]] as [string, IconName, string, boolean | undefined][]).map(([c, icon, label, on]) => (
+                    <button key={c} type="button" className={e.ctxBtn} aria-label={label} title={label} aria-pressed={!!on} onClick={() => cmd(c)}><Icon name={icon} size={15} /></button>
+                  ))}
+                  <span className={e.ctxSep} />
+                  <button type="button" className={e.ctxBtn} aria-label="Lien sur le texte choisi" title="Lien" onClick={() => { apiRef.current?.send(bp, { t: 'hold' }); setLinkAsk(true); }}><Icon name="link" size={15} /></button>
+                  <button type="button" className={e.ctxBtn} aria-label="Liste à puces" title="Liste à puces" aria-pressed={!!marks?.ul} onClick={() => cmd('insertUnorderedList')}><Icon name="listBullet" size={15} /></button>
+                  <button type="button" className={e.ctxBtn} aria-label="Liste numérotée" title="Liste numérotée" aria-pressed={!!marks?.ol} onClick={() => cmd('insertOrderedList')}><Icon name="listNumber" size={15} /></button>
+                  <button type="button" className={e.ctxBtn} aria-label="Citation" title="Citation" aria-pressed={!!marks?.q} onClick={() => cmd('quote')}><Icon name="quote" size={15} /></button>
+                  <span className={e.ctxSep} />
+                  <button type="button" className={e.ctxText} onClick={() => apiRef.current?.send(bp, { t: 'endEdit' })}>Terminer</button>
+                </>
+              )
+            ) : (
+              <>
+                {editableInPlace(one) ? <button type="button" className={e.ctxText} onClick={() => setEditReq({ id: one.id, bp, n: Date.now() })}><Icon name="edit" size={14} />Modifier le texte</button> : null}
+                {one.type === 'vector' && !one.master ? <button type="button" className={e.ctxText} onClick={editPath}><Icon name="pen" size={14} />Modifier les points</button> : null}
+                {one.type === 'image' && !one.role ? (
+                  <>
+                    <button type="button" className={e.ctxText} onClick={() => imgFile.current?.click()}><Icon name="upload" size={14} />Remplacer</button>
+                    <input ref={imgFile} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Choisir la nouvelle image" onChange={async (ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return; const u = await upload(f, 'image'); if (u) change((d) => updateNode(d, one.id, { src: u })); }} />
+                  </>
+                ) : null}
+                {!one.block && !one.role ? <button type="button" className={e.ctxBtn} aria-label="Ajouter un lien" title="Ajouter un lien" aria-pressed={!!one.href} onClick={linkReveal}><Icon name="link" size={15} /></button> : null}
+                {!one.master && !editingComp ? <button type="button" className={e.ctxBtn} aria-label="Créer un composant" title="Créer un composant (Ctrl Alt K)" onClick={makeComponent}><Icon name="component" size={15} /></button> : null}
+                {inst ? <button type="button" className={e.ctxBtn} aria-label="Aller au composant principal" title="Aller au composant principal" onClick={() => editComponent(inst.instance!.of)}><Icon name="template" size={15} /></button> : null}
+                <span className={e.ctxSep} />
+                <button type="button" className={e.ctxBtn} aria-label="Plus d’actions" title="Plus d’actions" onClick={(ev) => { const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 6 }); }}><Icon name="more" size={15} /></button>
+              </>
+            )}
+          </div>
+        ) : null}
         <div className={e.toolbar} role="toolbar" aria-label="Outils">
           {TOOLS.map((t, i) => (
             <span key={t.id} style={{ display: 'contents' }}>
-              {i === 2 ? <span className={e.tsep} /> : null}
+              {i === 2 || i === 8 ? <span className={e.tsep} /> : null}
               <button type="button" className={e.tool} aria-pressed={tool === t.id} aria-label={t.label} title={`${t.label} (${t.key})`} onClick={() => setTool(t.id)}><Icon name={t.icon} size={18} /></button>
             </span>
           ))}
@@ -506,17 +786,27 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           <button type="button" className={e.tool} aria-pressed={play} aria-label="Lire les effets" title="Lire les effets" onClick={() => setPlay((v) => !v)}><Icon name="sparkle" size={18} /></button>
           <span className={e.tsep} />
           <button type="button" className={e.tool} aria-label="Zoom arrière" title="Zoom arrière (Ctrl −)" onClick={() => zoomBy(0.8)}><Icon name="minus" size={18} /></button>
-          <button type="button" className={e.zoom} aria-label="Tout voir" title="Tout voir (Maj 1)" onClick={() => fitRef.current()}>{Math.round(zoom * 100)} %</button>
+          <ActionMenu label="Zoom" className={e.zoom} text={`${Math.round(zoom * 100)} %`} items={[
+            { label: 'Zoom 50 %', onSelect: () => zoomTo(0.5) },
+            { label: 'Zoom 100 %', onSelect: () => zoomTo(1) },
+            { label: 'Zoom 200 %', onSelect: () => zoomTo(2) },
+            { label: 'Tout voir · Maj 1', icon: 'expand', onSelect: () => fitRef.current() },
+            { label: 'Sélection · Maj 2', icon: 'target', onSelect: zoomToSel, disabled: !selBox },
+            { label: rulers ? 'Masquer les règles · Maj R' : 'Afficher les règles · Maj R', icon: 'ruler', onSelect: toggleRulers },
+          ]} />
           <button type="button" className={e.tool} aria-label="Zoom avant" title="Zoom avant (Ctrl +)" onClick={() => zoomBy(1.25)}><Icon name="plus" size={18} /></button>
         </div>
         {save === 'conflict' ? (
           <div className={e.conflict}><Notice tone="warn" title="Ce site a été modifié ailleurs." action={<Button variant="ink" icon="refresh" onClick={() => window.location.reload()}>Recharger</Button>}>Vos dernières modifications ne sont pas enregistrées.</Notice></div>
         ) : null}
+        {note ? <div className={e.note} role="status">{note}</div> : null}
       </Canvas>
+      {menu ? <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} label="Menu de l’élément" /> : null}
 
       <aside className={e.right} aria-label="Style">
         <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} pageId={pageId} onPageSettings={() => { setSettingsOf(pageId); setSheet('page'); }}
-          onCode={() => { if (sel.length === 1) { setCodeOf(sel[0]!); setSheet('code'); } }} onEditComp={editComponent} />
+          onCode={() => { if (sel.length === 1) { setCodeOf(sel[0]!); setSheet('code'); } }} onEditComp={editComponent}
+          upload={upload} selBox={selBox} reveal={reveal} onAlign={(how) => void align(how)} onEditPath={editPath} />
       </aside>
 
       {sheet === 'publish' ? <PublishSheet id={id} doc={doc} meta={meta} data={data} onPublished={(at) => setMeta((m) => ({ ...m, publishedAt: at }))} onClose={() => setSheet('')} /> : null}

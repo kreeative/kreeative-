@@ -1,49 +1,39 @@
 'use client';
 
-import { useState } from 'react';
-import { ColorField } from '@/components/ui/ColorField';
+import { useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Sheet } from '@/components/ui/Sheet';
 import {
   addColor, addTextStyle, colorUses, colorValue, componentsOf, instancesOf, removeColor, removeComponent, removeTextStyle, renameComponent, textStyleOf,
-  tokenOf, tokenRef, TOKEN_RE, updateColor, updateTextStyle,
+  updateColor, updateTextStyle,
 } from '@/lib/studio/assets';
+import { mediaOf, removeMedia, weight, type MediaItem } from '@/lib/studio/library';
+import { ColorBody, ColorPop } from './Paint';
 import { BREAKPOINTS, type SiteDoc, type StudioNode, type TextSizes } from '@/lib/studio/doc';
 import { fontById } from '@/lib/fonts';
 import { fontFamily, STUDIO_FONTS } from '@/lib/studio/render';
 import { ActionMenu, Num, Pick, Row, Text, kit } from './Kit';
+import type { Upload } from './Inspector';
 import e from './editor.module.css';
 
 type Change = (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void;
 const WEIGHT_NAME: Record<number, string> = { 300: 'Léger', 400: 'Normal', 500: 'Moyen', 600: 'Demi-gras', 700: 'Gras', 800: 'Très gras', 900: 'Noir' };
 
-/** A colour field that also offers the site's colours (« Ressources › Couleurs »): a token shows its name, and
- *  « Détacher » writes its value in the field. */
-export function ColorPick({ doc, label, noneLabel, value, onChange }: { doc: SiteDoc; label: string; noneLabel: string; value: string | undefined; onChange: (v: string | undefined) => void }) {
-  const tok = tokenOf(doc, value);
-  const list = doc.colors ?? [];
-  if (tok || TOKEN_RE.test(value ?? '')) {
-    return (
-      <div className={e.tokenRow}>
-        <span className={e.token} aria-label={`${label} : ${tok?.name ?? 'couleur supprimée'}`}><i style={{ background: tok?.value ?? 'transparent' }} /><b>{tok?.name ?? '—'}</b></span>
-        <button type="button" className={kit.iconbtn} aria-label={`Détacher la couleur : ${label}`} title="Détacher la couleur" onClick={() => onChange(colorValue(doc, value))}><Icon name="link" size={14} /></button>
-      </div>
-    );
-  }
-  return (
-    <div className={e.tokenRow}>
-      <div className={e.color}><ColorField label={label} noneLabel={noneLabel} value={value ?? ''} onChange={onChange} /></div>
-      {list.length ? (
-        <ActionMenu label={`Couleurs du site : ${label}`} icon="drop" items={list.map((c) => ({ label: c.name, swatch: c.value, onSelect: () => onChange(tokenRef(c.id)) }))} />
-      ) : null}
-    </div>
-  );
+/** A colour field (the house card: its code, its opacity, the eyedropper, the site's colours, the recent ones): a token
+ *  shows its name, and « Détacher » writes its value in the field. */
+export function ColorPick({ doc, label, noneLabel, value, onChange }: { doc: SiteDoc; label: string; noneLabel: string; value: string | undefined; onChange: (v: string | undefined, key?: string) => void }) {
+  return <ColorPop doc={doc} label={label} noneLabel={noneLabel} value={value} onChange={onChange} />;
 }
 
-/** « Ressources »: the site's components, text styles and colours. */
-export function Resources({ doc, change, sel, editing, onInsert, onEdit, onCreate }: {
+/** « Ressources »: the site's components, text styles, colours and media. */
+export function Resources({ doc, change, sel, editing, onInsert, onEdit, onCreate, upload, onReplace, onPlace }: {
   doc: SiteDoc; change: Change; sel: string[]; editing: string | null;
   onInsert: (compId: string) => void; onEdit: (compId: string) => void; onCreate: () => void;
+  upload: Upload;
+  /** « Remplacer »: a new file everywhere this one was */
+  onReplace: (url: string, f: File) => Promise<void>;
+  /** a click on a media: put it on the page (where « Insérer » puts things) */
+  onPlace: (m: MediaItem) => void;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [styleOpen, setStyleOpen] = useState<string | null>(null);
@@ -119,6 +109,8 @@ export function Resources({ doc, change, sel, editing, onInsert, onEdit, onCreat
         )}
       </section>
 
+      <Media doc={doc} change={change} upload={upload} onReplace={onReplace} onPlace={onPlace} />
+
       {styleOpen && textStyleOf(doc, styleOpen) ? <TextStyleSheet doc={doc} id={styleOpen} change={change} onClose={() => setStyleOpen(null)} /> : null}
       {colorOpen && doc.colors?.some((c) => c.id === colorOpen) ? <ColorSheet doc={doc} id={colorOpen} change={change} onClose={() => setColorOpen(null)} /> : null}
     </div>
@@ -168,10 +160,66 @@ function ColorSheet({ doc, id, change, onClose }: { doc: SiteDoc; id: string; ch
     <Sheet title="Couleur" sub={`Utilisée ${uses} fois`} onClose={onClose}>
       <div className={`${kit.root} ${e.settings}`}>
         <Row label="Nom"><Text label="Nom de la couleur" value={c.name} onChange={(v) => change((d) => updateColor(d, id, { name: v }))} /></Row>
-        <Row label="Couleur"><div className={e.color}><ColorField label="Valeur de la couleur" noneLabel="Noir" value={c.value} onChange={(v) => change((d) => updateColor(d, id, { value: (v || '#111111').toUpperCase() }), `color-${id}`)} /></div></Row>
+        <ColorBody label="Valeur de la couleur" value={c.value} tokens={false} onChange={(hex, key) => change((d) => updateColor(d, id, { value: hex.slice(0, 7).toUpperCase() }), key ?? `color-${id}`)} />
         <p className={kit.hint}>Modifiée ici, modifiée partout.</p>
         <button type="button" className={`${kit.btn} ${kit.btnBlock}`} onClick={() => { change((d) => removeColor(d, id)); onClose(); }}><Icon name="trash" size={14} />Supprimer la couleur</button>
       </div>
     </Sheet>
+  );
+}
+
+/* ------------------------------------------------------------------ « Médias » */
+/** The site's images, videos and files: a click puts one on the page, a drag puts it where it is dropped (on the
+ *  canvas), « Remplacer » changes it everywhere, « Supprimer » warns when it is used. Sent by the button or dropped
+ *  here. */
+function Media({ doc, change, upload, onReplace, onPlace }: { doc: SiteDoc; change: Change; upload: Upload; onReplace: (url: string, f: File) => Promise<void>; onPlace: (m: MediaItem) => void }) {
+  const list = mediaOf(doc);
+  const file = useRef<HTMLInputElement>(null);
+  const swap = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(0);
+  const [over, setOver] = useState(false);
+  const [ask, setAsk] = useState<string | null>(null);
+  const [swapping, setSwapping] = useState<string | null>(null);
+  const send = async (files: File[]) => {
+    const ok = files.filter((f) => /^(image\/(jpeg|png|webp)|video\/(mp4|webm))$/.test(f.type));
+    if (!ok.length) return;
+    setBusy((b) => b + ok.length);
+    for (const f of ok) { await upload(f, f.type.startsWith('video/') ? 'video' : 'image'); setBusy((b) => b - 1); }
+  };
+  return (
+    <section className={e.resSec} aria-label="Médias" data-over={over || undefined}
+      onDragOver={(ev) => { if (ev.dataTransfer.types.includes('Files')) { ev.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
+      onDrop={(ev) => { ev.preventDefault(); setOver(false); void send([...ev.dataTransfer.files]); }}>
+      <div className={e.resHead}><h3>Médias</h3>
+        <button type="button" className={kit.iconbtn} aria-label="Envoyer des médias" title="Envoyer des images ou des vidéos" onClick={() => file.current?.click()}><Icon name="upload" size={16} /></button>
+        <input ref={file} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" aria-label="Choisir des médias" onChange={(ev) => { const fs = [...(ev.target.files ?? [])]; ev.target.value = ''; void send(fs); }} />
+        <input ref={swap} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" aria-label="Choisir le nouveau média" onChange={async (ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; const u = swapping; setSwapping(null); if (f && u) { setBusy((b) => b + 1); await onReplace(u, f); setBusy((b) => b - 1); } }} />
+      </div>
+      {busy ? <div className={e.rainbowBar} role="progressbar" aria-label="Envoi en cours" /> : null}
+      {!list.length ? <p className={e.resNote}>Glissez des images ou des vidéos ici.</p> : (
+        <ul className={e.mediaList} aria-label="Médias du site">
+          {list.map((m) => (
+            <li key={m.url} className={e.mediaItem} draggable onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'copy'; ev.dataTransfer.setData('application/x-jehre-media', m.url); ev.dataTransfer.setData('text/uri-list', m.url); }}>
+              <div className={e.mediaRow}>
+                <button type="button" className={e.mediaThumb} aria-label={`Placer ${m.name}`} title="Placer sur la page (ou glisser sur le canevas)" onClick={() => onPlace(m)}>
+                  {m.kind === 'image' ? <img src={m.url} alt="" loading="lazy" draggable={false} /> : <Icon name={m.kind === 'video' ? 'video' : 'file'} size={16} />}
+                </button>
+                <span className={e.resName} style={{ cursor: 'default' }}><b title={m.name}>{m.name}</b><small>{[weight(m.size), m.uses ? `utilisé ${m.uses} fois` : 'pas utilisé'].filter(Boolean).join(' · ')}</small></span>
+                <ActionMenu label={`Menu du média ${m.name}`} items={[
+                  { label: 'Remplacer', icon: 'refresh', onSelect: () => { setSwapping(m.url); swap.current?.click(); } },
+                  { label: 'Supprimer', icon: 'trash', danger: true, onSelect: () => { if (m.uses) setAsk(m.url); else change((d) => removeMedia(d, m.url)); } },
+                ]} />
+              </div>
+              {ask === m.url ? (
+                <div className={e.mediaAsk} role="alertdialog" aria-label="Utilisé ailleurs">
+                  <p><Icon name="alert" size={13} />Utilisé ailleurs ({m.uses} fois). Il disparaîtra de ces endroits.</p>
+                  <div><button type="button" className={kit.btn} onClick={() => setAsk(null)}>Annuler</button><button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={() => { change((d) => removeMedia(d, m.url)); setAsk(null); }}>Supprimer</button></div>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

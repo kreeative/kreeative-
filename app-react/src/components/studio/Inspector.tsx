@@ -3,40 +3,59 @@
 import { useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { fontById } from '@/lib/fonts';
-import { uploadPhoto, uploadVideo, UPLOAD_ERROR, VIDEO_ERROR } from '@/lib/media';
-import { myUserId } from '@/lib/studio/api';
 import {
-  anchorsOf, blockOf, BREAKPOINTS, EMBED_LABEL, isContainer, isOverride, isShared, JEHRE_LABEL, pageLink, pageOf, pageRoot, parentOf, resetStyle, resolveStyle, setShared, setStyle, slugify,
-  subtree, TYPE_LABEL, updateNode,
-  type Breakpoint, type JehreBlock, type JehreRole, type SiteDoc, type Style, type StyleKey, type StudioNode,
+  anchorsOf, blockOf, BREAKPOINTS, EMBED_LABEL, isContainer, isInside, isOverride, isShared, JEHRE_LABEL, pageLink, pageOf, pageRoot, parentOf, resetStyle, resolveStyle, setShared, setStyle, slugify,
+  subtree, TYPE_LABEL, updateNode, VECTOR_LABEL,
+  type Breakpoint, type Fill, type JehreBlock, type JehreRole, type Overlay, type Pin, type Shadow, type SiteDoc, type Stroke, type Style, type StyleKey, type StudioNode, type VectorData,
 } from '@/lib/studio/doc';
 import { EMBED_HINT, embedSrc } from '@/lib/studio/embed';
 import { iconLabel, searchIcons } from '@/lib/studio/iconNames';
 import { activePromos, categoriesOf, currencyOf, productsOf, promoAmount, socialLinks, whatsappNumber, type StoreData } from '@/lib/studio/jehre';
 import type { IconName } from '@/components/ui/icons';
 import { fontFamily, STUDIO_FONTS } from '@/lib/studio/render';
+import { a11yWarnings } from '@/lib/studio/a11y';
 import {
   addTextStyle, applyTextStyle, detachInstance, detachTextStyle, instanceOf, overridesOf, resetOverride, setVariant, textStyleAt, textStyleOf,
 } from '@/lib/studio/assets';
-import { Group, Num, Pick, Row, Seg, Switch, Text, kit } from './Kit';
+import { Group, Num, Pick, PinPicker, Row, Seg, Switch, Text, Toggles, kit } from './Kit';
 import { ColorPick } from './Resources';
+import { FillPop, fillLabel, fillPreview } from './Paint';
 import { EffectsGroup } from './Effects';
+import type { Rect } from './Canvas';
 import e from './editor.module.css';
+import pp from './paint.module.css';
 
-const SIZE_MODES = [{ value: 'fixed', label: 'Fixe' }, { value: 'relative', label: 'Relative' }, { value: 'fill', label: 'Remplir' }, { value: 'fit', label: 'Ajuster' }];
+/** sends a file to her storage folder (and the site's « Médias »): its address, or null (the editor says why) */
+export type Upload = (f: File, kind: 'image' | 'video' | 'file') => Promise<string | null>;
+export type AlignHow = 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom' | 'hdist' | 'vdist';
+
+const SIZE_MODES = [{ value: 'fixed', label: 'Fixe · px' }, { value: 'relative', label: 'Relative · %' }, { value: 'fill', label: 'Remplir' }, { value: 'fit', label: 'Ajuster · auto' }];
 const TAGS = [{ value: 'h1', label: 'Titre 1 (h1)' }, { value: 'h2', label: 'Titre 2 (h2)' }, { value: 'h3', label: 'Titre 3 (h3)' }, { value: 'h4', label: 'Titre 4 (h4)' }, { value: 'h5', label: 'Titre 5 (h5)' }, { value: 'h6', label: 'Titre 6 (h6)' }, { value: 'p', label: 'Paragraphe (p)' }];
-const BOX_TAGS = [{ value: 'div', label: 'Bloc (div)' }, { value: 'header', label: 'En-tête (header)' }, { value: 'section', label: 'Section (section)' }, { value: 'nav', label: 'Menu (nav)' }, { value: 'footer', label: 'Pied de page (footer)' }];
+const BOX_TAGS = [{ value: 'div', label: 'Bloc (div)' }, { value: 'section', label: 'Section (section)' }, { value: 'header', label: 'En-tête (header)' }, { value: 'footer', label: 'Pied de page (footer)' },
+  { value: 'nav', label: 'Menu (nav)' }, { value: 'main', label: 'Principal (main)' }, { value: 'article', label: 'Article (article)' }, { value: 'button', label: 'Bouton (button)' }, { value: 'a', label: 'Lien (a)' }];
 const WEIGHT_NAME: Record<number, string> = { 300: 'Léger', 400: 'Normal', 500: 'Moyen', 600: 'Demi-gras', 700: 'Gras', 800: 'Très gras', 900: 'Noir' };
+const ASPECTS = [{ value: '', label: 'Libre' }, { value: '1', label: '1:1' }, { value: '1.3333', label: '4:3' }, { value: '0.75', label: '3:4' }, { value: '1.7778', label: '16:9' }, { value: '0.5625', label: '9:16' }];
+const clean = <T extends object>(o: T): T | undefined => { const x = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '' && v !== false)) as T; return Object.keys(x).length ? x : undefined; };
 
 /** The style of the selection, for the size being edited. A value set on Tablette or Téléphone only changes that size
- *  (a dot before its label); « Réinitialiser » brings back the bigger size's values. */
-export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, onPageSettings, onCode, onEditComp }: {
+ *  (a dot before its label); « Réinitialiser » brings back the bigger size's values. The groups keep one order: Lien,
+ *  Position, Taille, Mise en page, Texte, Remplissage, Contour, Effets, Superpositions, Curseur, Transformations,
+ *  Section, Accessibilité, Code (what an element IS — an image, a video, a block, a shape — comes first). */
+export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, onPageSettings, onCode, onEditComp, upload, selBox, reveal, onAlign, onEditPath }: {
   doc: SiteDoc; sel: string[]; bp: Breakpoint; setBp: (b: Breakpoint) => void; change: (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void;
   data: StoreData | null; select: (ids: string[]) => void; pageId: string; onPageSettings: () => void;
   /** « Code »: the selected element's HTML and CSS */
   onCode: () => void;
   /** « Modifier le composant » */
   onEditComp: (compId: string) => void;
+  upload: Upload;
+  /** the selection's box on the canvas (a click target's size, a ratio to lock) */
+  selBox: Rect | null;
+  /** a group to open and show (« Ajouter un lien » of the canvas) */
+  reveal: { group: string; n: number } | null;
+  onAlign: (how: AlignHow) => void;
+  /** « Modifier les points » of a vector */
+  onEditPath: () => void;
 }) {
   const nodes = sel.map((i) => doc.nodes[i]).filter((n): n is StudioNode => !!n);
   const n = nodes[0];
@@ -81,32 +100,63 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
   const layout = s.layout ?? 'none';
   const font = fontById(s.font ?? (isPage ? 'poppins' : undefined));
   const weights = (font ?? fontById('poppins')!).weights;
+  const rv = (g: string) => (reveal?.group === g ? reveal.n : undefined);
+  const one = nodes.length === 1;
+  const placed = !!s.position && s.position !== 'relative';
+  const free = nodes.some((x) => { const p = resolveStyle(x, bp).position; return p === 'absolute' || p === 'fixed'; });
 
   return (
     <div key={ids.join(',')}>
       {head}
       <div className={e.selName}>
-        <b>{nodes.length > 1 ? `${nodes.length} éléments` : n.name}</b><span>{inst ? 'Instance' : n.block ? 'Bloc Jehre' : n.embed ? EMBED_LABEL[n.embed.kind] : TYPE_LABEL[n.type]}</span>
+        <b>{nodes.length > 1 ? `${nodes.length} éléments` : n.name}</b><span>{inst ? 'Instance' : n.block ? 'Bloc Jehre' : n.embed ? EMBED_LABEL[n.embed.kind] : n.vector ? VECTOR_LABEL[n.vector.kind] : TYPE_LABEL[n.type]}</span>
       </div>
-      {nodes.length === 1 && (inst || part) ? <ComponentGroup doc={doc} n={n} change={change} onEditComp={onEditComp} select={select} /> : null}
+      {one && (inst || part) ? <ComponentGroup doc={doc} n={n} change={change} onEditComp={onEditComp} select={select} /> : null}
 
       {isPage ? pageBtn : null}
-      {nodes.length === 1 ? <JehreGroup doc={doc} n={n} bp={bp} change={change} data={data} select={select} /> : null}
-      {n.type === 'video' && nodes.length === 1 ? <VideoGroup n={n} change={change} /> : null}
-      {n.type === 'embed' && nodes.length === 1 ? <EmbedGroup n={n} change={change} /> : null}
-      {n.type === 'icon' && nodes.length === 1 && !fixedStyle ? <IconGroup doc={doc} n={n} s={s} set={set} over={over} change={change} /> : null}
+      {one ? <JehreGroup doc={doc} n={n} bp={bp} change={change} data={data} select={select} /> : null}
+      {n.type === 'video' && one ? <VideoGroup n={n} change={change} upload={upload} /> : null}
+      {n.type === 'embed' && one ? <EmbedGroup n={n} change={change} /> : null}
+      {n.type === 'icon' && one && !fixedStyle ? <IconGroup doc={doc} n={n} s={s} set={set} over={over} change={change} /> : null}
+      {n.type === 'vector' && one && !fixedStyle ? <VectorGroup n={n} change={change} onEditPath={onEditPath} /> : null}
+      {n.type === 'image' && !(n.role === 'photo' && blockOf(doc, n.id)) && !fixedStyle ? <ImageGroup n={n} s={s} set={set} over={over} change={change} upload={upload} /> : null}
+      {n.type === 'image' && n.role === 'photo' && blockOf(doc, n.id) ? (
+        <Group title="Image">
+          <p className={kit.hint}>La photo vient du produit.</p>
+          <Row label="Ajustement" over={over('fit')}>
+            <Seg label="Ajustement de l’image" value={s.fit ?? 'cover'} onChange={(v) => set({ fit: v })} options={[{ value: 'cover', label: 'Couvrir' }, { value: 'contain', label: 'Contenir' }]} />
+          </Row>
+        </Group>
+      ) : null}
+
+      {!isPage && !n.block && !n.role && one ? <LinkGroup doc={doc} n={n} pageId={pageId} change={change} upload={upload} reveal={rv('Lien')} /> : null}
 
       {!isPage ? (
         <Group title="Position">
           <Row label="Type" over={over('position')}>
             <Pick label="Position" value={s.position ?? 'relative'} onChange={(v) => {
               const p = v as Style['position'];
-              set(p === 'relative' ? { position: undefined, left: undefined, top: undefined, right: undefined, bottom: undefined } : { position: p, left: s.left ?? 0, top: s.top ?? 0 });
+              set(p === 'relative' ? { position: undefined, left: undefined, top: undefined, right: undefined, bottom: undefined, pin: undefined } : { position: p, left: s.left ?? 0, top: s.top ?? 0 });
             }} options={[{ value: 'relative', label: 'Dans le flux' }, { value: 'absolute', label: 'Absolue' }, { value: 'fixed', label: 'Fixe à l’écran' }, { value: 'sticky', label: 'Collante' }]} />
           </Row>
-          {s.position && s.position !== 'relative' ? (
-            <Row label="X · Y" over={over(['left', 'top'])}><div className={kit.cols}>{num('Gauche', 'left', { pre: 'X', unit: 'px' })}{num('Haut', 'top', { pre: 'Y', unit: 'px' })}</div></Row>
+          {placed ? <PinRows s={s} set={set} over={over} /> : null}
+          <Row label="Aligner">
+            <div className={e.alignRow} role="group" aria-label="Aligner">
+              {([['left', 'alignLeft', 'Aligner à gauche'], ['hcenter', 'alignCenter', 'Centrer horizontalement'], ['right', 'alignRight', 'Aligner à droite'], ['top', 'alignTop', 'Aligner en haut'], ['vcenter', 'alignMiddle', 'Centrer verticalement'], ['bottom', 'alignBottom', 'Aligner en bas']] as [AlignHow, IconName, string][]).map(([how, icon, label]) => (
+                <button key={how} type="button" className={kit.iconbtn} aria-label={label} title={`${label}${nodes.length > 1 ? ' (la sélection)' : ' (le parent)'}`} disabled={!free} onClick={() => onAlign(how)}><Icon name={icon} size={14} /></button>
+              ))}
+            </div>
+          </Row>
+          {nodes.length >= 3 ? (
+            <Row label="Répartir">
+              <div className={e.alignRow} role="group" aria-label="Répartir">
+                <button type="button" className={kit.iconbtn} aria-label="Répartir horizontalement" title="Répartir horizontalement" disabled={!free} onClick={() => onAlign('hdist')}><Icon name="distH" size={14} /></button>
+                <button type="button" className={kit.iconbtn} aria-label="Répartir verticalement" title="Répartir verticalement" disabled={!free} onClick={() => onAlign('vdist')}><Icon name="distV" size={14} /></button>
+              </div>
+            </Row>
           ) : null}
+          {!free ? <p className={kit.hint}>Aligner : pour un élément placé (Absolue).</p> : null}
+          <Row label="Visible" over={over('visible')}><Switch label="Visible à cette taille" on={s.visible !== false} onChange={(v) => set({ visible: v ? undefined : false })} /></Row>
         </Group>
       ) : null}
 
@@ -115,25 +165,45 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
           {(['width', 'height'] as const).map((dim) => {
             const mk = dim === 'width' ? 'widthMode' : 'heightMode';
             const mode = s[mk] ?? 'fit';
+            const screen = dim === 'width' ? 'vw' : 'vh';
             return (
               <Row key={dim} label={dim === 'width' ? 'Largeur' : 'Hauteur'} over={over([mk, dim])}>
                 <div className={kit.cols}>
-                  <Pick label={dim === 'width' ? 'Largeur' : 'Hauteur'} value={mode} options={SIZE_MODES} onChange={(v) => {
+                  <Pick label={dim === 'width' ? 'Largeur' : 'Hauteur'} value={mode} options={[...SIZE_MODES.slice(0, 2), { value: screen, label: `Écran · ${screen}` }, ...SIZE_MODES.slice(2)]} onChange={(v) => {
                     const m = v as Style['widthMode'];
-                    const el = (m === 'fixed' || m === 'relative') ? (s[dim] ?? (m === 'relative' ? 100 : dim === 'width' ? 240 : 160)) : undefined;
-                    set({ [mk]: m, [dim]: m === 'relative' && (s[dim] ?? 0) > 100 ? 100 : el } as Style);
+                    const el = (m === 'fixed' || m === 'relative' || m === 'vw' || m === 'vh') ? (s[dim] ?? (m === 'fixed' ? (dim === 'width' ? 240 : 160) : 100)) : undefined;
+                    set({ [mk]: m, [dim]: m !== 'fixed' && el !== undefined && el > 100 ? 100 : el } as Style);
                   }} />
-                  {mode === 'fixed' || mode === 'relative' ? num(dim === 'width' ? 'Largeur en chiffres' : 'Hauteur en chiffres', dim, { pre: dim === 'width' ? 'L' : 'H', unit: mode === 'relative' ? '%' : 'px', min: 0 }) : <span />}
+                  {mode === 'fixed' || mode === 'relative' || mode === 'vw' || mode === 'vh' ? num(dim === 'width' ? 'Largeur en chiffres' : 'Hauteur en chiffres', dim, { pre: dim === 'width' ? 'L' : 'H', unit: mode === 'fixed' ? 'px' : mode === 'relative' ? '%' : mode, min: 0 }) : <span />}
                 </div>
               </Row>
             );
           })}
+          <Row label="Format" over={over('aspect')}>
+            <div className={e.tokenRow}>
+              <Pick label="Format" value={ASPECTS.find((a) => s.aspect && Math.abs(Number(a.value) - s.aspect) < 0.005)?.value ?? (s.aspect ? 'x' : '')}
+                options={[...ASPECTS, ...(s.aspect && !ASPECTS.some((a) => Math.abs(Number(a.value) - s.aspect!) < 0.005) ? [{ value: 'x', label: `Verrouillé · ${Math.round(s.aspect * 100) / 100}` }] : [])]}
+                onChange={(v) => { if (v === 'x') return; set(v ? { aspect: Number(v), heightMode: 'fit', height: undefined } : { aspect: undefined }); }} />
+              <button type="button" className={kit.iconbtn} aria-pressed={!!s.aspect} aria-label="Garder les proportions" title="Garder les proportions" onClick={() => {
+                if (s.aspect) { set({ aspect: undefined }); return; }
+                const w = s.widthMode === 'fixed' && s.heightMode === 'fixed' && s.width && s.height ? s.width / s.height : selBox && selBox.h ? selBox.w / selBox.h : 1;
+                set({ aspect: Math.round(w * 10000) / 10000, heightMode: 'fit', height: undefined });
+              }}><Icon name={s.aspect ? 'lock' : 'unlock'} size={14} /></button>
+            </div>
+          </Row>
           <Row label="Min · Max" over={over(['minW', 'maxW', 'minH', 'maxH'])}>
             <div className={kit.cols}>{num('Largeur min', 'minW', { pre: '↤', min: 0 })}{num('Largeur max', 'maxW', { pre: '↦', min: 0 })}</div>
           </Row>
           <Row label="" over={false}>
             <div className={kit.cols}>{num('Hauteur min', 'minH', { pre: '↥', min: 0 })}{num('Hauteur max', 'maxH', { pre: '↧', min: 0 })}</div>
           </Row>
+          {container || n.type === 'text' ? (
+            <Row label="Dépassement" over={over(['overflow', 'clip'])}>
+              <Seg label="Ce qui dépasse" value={s.overflow ?? (s.clip ? 'hidden' : 'visible')} onChange={(v) => set({ overflow: v === 'visible' ? undefined : v, clip: undefined })}
+                options={[{ value: 'visible', label: 'Visible' }, { value: 'hidden', label: 'Masqué' }, { value: 'scroll', label: 'Défiler' }]} />
+            </Row>
+          ) : null}
+          {s.overflow === 'scroll' ? <p className={e.warn} role="status"><Icon name="alert" size={13} />Défile à l’intérieur : à éviter sur téléphone.</p> : null}
         </Group>
       ) : null}
 
@@ -175,27 +245,9 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
         </Group>
       ) : null}
 
-      {n.type !== 'text' && n.type !== 'image' && n.type !== 'icon' && n.type !== 'embed' && !fixedStyle ? (
-        <Group title="Remplissage">
-          <Row label="Couleur" over={over('fill')}><ColorPick doc={doc} label="Remplissage" noneLabel="Aucune" value={s.fill} onChange={(v) => set({ fill: v })} /></Row>
-          <Row label="Image" over={over('bgImage')}><Text label="Image de fond (adresse)" placeholder="https://…" value={s.bgImage ?? ''} onChange={(v) => set({ bgImage: v.trim() || undefined })} /></Row>
-          {s.bgImage ? <Row label="Ajustement" over={over('bgSize')}><Seg label="Ajustement de l’image de fond" value={s.bgSize ?? 'cover'} onChange={(v) => set({ bgSize: v })} options={[{ value: 'cover', label: 'Couvrir' }, { value: 'contain', label: 'Contenir' }]} /></Row> : null}
-        </Group>
-      ) : null}
-
-      {n.type === 'image' && !(n.role === 'photo' && blockOf(doc, n.id)) && !fixedStyle ? <ImageGroup n={n} s={s} set={set} over={over} change={change} /> : null}
-      {n.type === 'image' && n.role === 'photo' && blockOf(doc, n.id) ? (
-        <Group title="Image">
-          <p className={kit.hint}>La photo vient du produit.</p>
-          <Row label="Ajustement" over={over('fit')}>
-            <Seg label="Ajustement de l’image" value={s.fit ?? 'cover'} onChange={(v) => set({ fit: v })} options={[{ value: 'cover', label: 'Couvrir' }, { value: 'contain', label: 'Contenir' }]} />
-          </Row>
-        </Group>
-      ) : null}
-
       {(n.type === 'text' || container) && !fixedStyle ? (
         <Group title="Texte" open={n.type === 'text' || isPage}>
-          {n.type === 'text' && nodes.length === 1 ? (
+          {n.type === 'text' && one ? (
             <Row label="Style">
               <div className={e.tokenRow}>
                 <Pick label="Style de texte" value={n.textStyle && ts ? n.textStyle : ''} placeholder="Aucun" onChange={(v) => {
@@ -222,40 +274,47 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
             <Seg label="Alignement du texte" value={s.textAlign ?? 'left'} onChange={(v) => set({ textAlign: v })}
               options={[{ value: 'left', label: 'À gauche', icon: 'alignLeft' }, { value: 'center', label: 'Centré', icon: 'alignCenter' }, { value: 'right', label: 'À droite', icon: 'alignRight' }]} />
           </Row>
-          <Row label="Couleur" over={over('color')}><ColorPick doc={doc} label="Couleur du texte" noneLabel={ts ? 'Celle du style' : 'Celle du parent'} value={s.color} onChange={(v) => set({ color: v })} /></Row>
-          {ts ? <p className={kit.hint}>Style « {ts.name} » : vos valeurs ici passent devant.</p> : null}
+          <Row label="Couleur" over={over('color')}><ColorPick doc={doc} label="Couleur du texte" noneLabel={ts ? 'Celle du style' : 'Celle du parent'} value={s.color} onChange={(v, key) => set({ color: v }, key)} /></Row>
+          <Row label="Forme" over={over(['italic', 'deco', 'caps'])}>
+            <Toggles label="Forme du texte" items={[
+              { label: 'Italique', icon: 'italic', on: !!s.italic, onChange: (v) => set({ italic: v || undefined }) },
+              { label: 'Souligné', icon: 'underline', on: s.deco === 'underline', onChange: (v) => set({ deco: v ? 'underline' : undefined }) },
+              { label: 'Barré', icon: 'strike', on: s.deco === 'line-through', onChange: (v) => set({ deco: v ? 'line-through' : undefined }) },
+              { label: 'Majuscules', text: 'AB', on: s.caps === 'upper', onChange: (v) => set({ caps: v ? 'upper' : undefined }) },
+              { label: 'Petites capitales', text: 'Ab', on: s.caps === 'small', onChange: (v) => set({ caps: v ? 'small' : undefined }) },
+            ]} />
+          </Row>
           {n.type === 'text' ? (
-            <Row label="Balise"><Pick label="Balise" value={n.tag ?? 'p'} options={TAGS} onChange={(v) => change((d) => updateNode(d, n.id, { tag: v as StudioNode['tag'] }))} /></Row>
+            <>
+              <Row label="Équilibré" over={over('balance')}><Switch label="Lignes équilibrées" on={!!s.balance} onChange={(v) => set({ balance: v || undefined })} /></Row>
+              <Row label="Lignes max" over={over('maxLines')}>{num('Lignes au plus', 'maxLines', { pre: '≡', min: 1, max: 20, ph: 'Toutes' })}</Row>
+              <Row label="Balise"><Pick label="Balise" value={n.tag ?? 'p'} options={TAGS} onChange={(v) => change((d) => updateNode(d, n.id, { tag: v as StudioNode['tag'] }))} /></Row>
+              {!n.role ? <p className={kit.hint}>Double-clic : gras, italique, lien, listes, citation.</p> : null}
+            </>
           ) : null}
+          {ts ? <p className={kit.hint}>Style « {ts.name} » : vos valeurs ici passent devant.</p> : null}
         </Group>
       ) : null}
 
-      {!fixedStyle ? (
-      <Group title="Apparence" open={!isPage}>
-        <Row label="Coins" over={over('radius')}>{num('Coins', 'radius', { pre: '◜', unit: 'px', min: 0, ph: '0' })}</Row>
-        <Row label="Bordure" over={over(['borderWidth', 'borderStyle'])}>
-          <div className={kit.cols}>
-            {num('Épaisseur de la bordure', 'borderWidth', { pre: 'B', unit: 'px', min: 0, max: 40, ph: '0' })}
-            <Seg label="Style de la bordure" value={s.borderStyle ?? 'solid'} onChange={(v) => set({ borderStyle: v })} options={[{ value: 'solid', label: 'Plein' }, { value: 'dashed', label: 'Tirets' }]} />
-          </div>
-        </Row>
-        {s.borderWidth ? <Row label="Couleur" over={over('borderColor')}><ColorPick doc={doc} label="Couleur de la bordure" noneLabel="Noir" value={s.borderColor} onChange={(v) => set({ borderColor: v })} /></Row> : null}
-        <Row label="Ombre" over={over(['shadowX', 'shadowY', 'shadowBlur'])}>
-          <div className={kit.cols4} style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>{num('Ombre X', 'shadowX', { pre: 'X', ph: '0' })}{num('Ombre Y', 'shadowY', { pre: 'Y', ph: '0' })}{num('Flou de l’ombre', 'shadowBlur', { pre: 'F', min: 0, ph: '0' })}</div>
-        </Row>
-        {s.shadowBlur || s.shadowX || s.shadowY ? <Row label="Couleur" over={over('shadowColor')}><ColorPick doc={doc} label="Couleur de l’ombre" noneLabel="Gris doux" value={s.shadowColor} onChange={(v) => set({ shadowColor: v })} /></Row> : null}
-        <Row label="Opacité" over={over('opacity')}>{num('Opacité', 'opacity', { pre: 'O', unit: '%', min: 0, max: 100, ph: '100' })}</Row>
-        {!isPage ? <Row label="Visible" over={over('visible')}><Switch label="Visible à cette taille" on={s.visible !== false} onChange={(v) => set({ visible: v ? undefined : false })} /></Row> : null}
-        {container ? <Row label="Rogner" over={over('clip')}><Switch label="Rogner ce qui dépasse" on={!!s.clip} onChange={(v) => set({ clip: v || undefined })} /></Row> : null}
-      </Group>
+      {n.type !== 'text' && n.type !== 'image' && n.type !== 'icon' && n.type !== 'embed' && !fixedStyle ? (
+        <FillGroup doc={doc} s={s} set={set} over={over} upload={upload} />
+      ) : null}
+
+      {!fixedStyle && n.type !== 'page' ? <StrokeGroup doc={doc} n={n} s={s} set={set} over={over} /> : null}
+
+      {!isPage && !fixedStyle ? (
+        <EffectsGroup doc={doc} n={n} s={s} base={resolveStyle(n, 'base')} bp={bp} set={set} setBase={setBase} over={over}
+          visual={<VisualRows doc={doc} n={n} s={s} set={set} over={over} />} visualOn={s.opacity !== undefined || !!s.radius || !!s.radii || !!s.shadows?.length || !!s.shadowBlur || !!s.blur || !!s.backdrop} />
       ) : null}
       {inst && !part ? <Group title="Apparence"><Row label="Visible" over={over('visible')}><Switch label="Visible à cette taille" on={s.visible !== false} onChange={(v) => set({ visible: v ? undefined : false })} /></Row></Group> : null}
 
-      {!isPage && !fixedStyle ? <EffectsGroup doc={doc} n={n} s={s} base={resolveStyle(n, 'base')} bp={bp} set={set} setBase={setBase} over={over} /> : null}
+      {!isPage && one && !part ? <OverlayGroup doc={doc} n={n} pageId={pageId} change={change} /> : null}
+      {!isPage && !fixedStyle ? <CursorGroup s={s} set={set} over={over} upload={upload} /> : null}
+      {!isPage && !fixedStyle ? <TransformGroup s={s} set={set} over={over} /> : null}
 
-      {!isPage && !n.block && !n.role && nodes.length === 1 ? <LinkGroup doc={doc} n={n} pageId={pageId} change={change} container={container && !fixedStyle} /> : null}
-      {!isPage && nodes.length === 1 && !n.role && !part ? <PlaceGroup doc={doc} n={n} pageId={pageId} change={change} /> : null}
-      {!isPage && nodes.length === 1 ? (
+      {!isPage && one && !n.role && !part ? <PlaceGroup doc={doc} n={n} pageId={pageId} change={change} /> : null}
+      {one ? <A11yGroup doc={doc} n={n} bp={bp} change={change} box={selBox} container={container && !isPage && !fixedStyle} /> : null}
+      {!isPage && one ? (
         <Group title="Code" open={false}>
           <button type="button" className={`${kit.btn} ${kit.btnBlock}`} onClick={onCode}><Icon name="text" size={14} />Voir le code</button>
           <p className={kit.hint}>Son HTML et son CSS, en lecture seule.</p>
@@ -266,20 +325,290 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
   );
 }
 
+type SetStyle = (p: Style, key?: string) => void;
+type Over = (k: StyleKey | StyleKey[]) => boolean;
+
+/* ------------------------------------------------------------------ « Position »: the pin of a placed element */
+function PinRows({ s, set, over }: { s: Style; set: SetStyle; over: Over }) {
+  const pin = s.pin ?? 'tl';
+  const v = pin[0], h = pin[1];
+  const choose = (np: string) => {
+    const nv = np[0], nh = np[1];
+    const patch: Style = { pin: np === 'tl' ? undefined : np as Pin };
+    if (nh === 'l') { patch.left = s.left ?? 0; patch.right = undefined; } else if (nh === 'c') { patch.left = 0; patch.right = undefined; } else { patch.right = s.right ?? 0; patch.left = undefined; }
+    if (nv === 't') { patch.top = s.top ?? 0; patch.bottom = undefined; } else if (nv === 'm') { patch.top = 0; patch.bottom = undefined; } else { patch.bottom = s.bottom ?? 0; patch.top = undefined; }
+    set(patch);
+  };
+  const xk: StyleKey = h === 'r' ? 'right' : 'left', yk: StyleKey = v === 'b' ? 'bottom' : 'top';
+  return (
+    <>
+      <Row label="Ancrage" over={over('pin')}>
+        <div className={e.pinRow}>
+          <PinPicker label="Ancrage" value={pin} onChange={choose} />
+          <div className={e.pinNums}>
+            <Num label={h === 'r' ? 'Droite' : h === 'c' ? 'Décalage horizontal' : 'Gauche'} pre={h === 'r' ? 'D' : 'X'} unit="px" value={s[xk] as number | undefined} placeholder="0" onChange={(val, key) => set({ [xk]: val ?? 0 } as Style, key)} />
+            <Num label={v === 'b' ? 'Bas' : v === 'm' ? 'Décalage vertical' : 'Haut'} pre={v === 'b' ? 'B' : 'Y'} unit="px" value={s[yk] as number | undefined} placeholder="0" onChange={(val, key) => set({ [yk]: val ?? 0 } as Style, key)} />
+          </div>
+        </div>
+      </Row>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ « Remplissage »: stacked fills */
+/** the fills of a style (an older document: its colour and its image) */
+export function fillsOf(s: Style): Fill[] {
+  if (Array.isArray(s.fills)) return s.fills;
+  const out: Fill[] = [];
+  if (s.bgImage) out.push({ kind: 'image', src: s.bgImage, fit: s.bgSize === 'contain' ? 'fit' : 'fill' });
+  if (s.fill) out.push({ kind: 'solid', color: s.fill });
+  return out;
+}
+function FillGroup({ doc, s, set, over, upload }: { doc: SiteDoc; s: Style; set: SetStyle; over: Over; upload: Upload }) {
+  const list = fillsOf(s);
+  const [open, setOpen] = useState<number | null>(null);
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const write = (next: Fill[], key?: string) => set({ fills: next, fill: undefined, bgImage: undefined, bgSize: undefined }, key ?? 'fills');
+  const move = (i: number, by: number) => { const next = [...list]; const [f] = next.splice(i, 1); next.splice(i + by, 0, f!); write(next); setOpen(null); };
+  return (
+    <Group title="Remplissage" open={!!list.length}
+      tool={<button type="button" className={kit.iconbtn} aria-label="Ajouter un remplissage" title="Ajouter un remplissage" onClick={() => { write([{ kind: 'solid', color: '#D9D9D9' }, ...list]); setOpen(0); }}><Icon name="plus" size={14} /></button>}>
+      {!list.length ? <p className={kit.hint}>Aucun remplissage.</p> : (
+        <div className={pp.layers} role="list" aria-label="Remplissages" data-over={over(['fills', 'fill', 'bgImage']) || undefined}>
+          {list.map((f, i) => (
+            <div key={i} className={pp.layer} role="listitem" data-off={f.off || undefined}>
+              <button type="button" className={pp.mini} aria-label={`${f.off ? 'Afficher' : 'Masquer'} le remplissage ${i + 1}`} aria-pressed={!f.off} onClick={() => write(list.map((x, j) => (j === i ? { ...x, off: x.off ? undefined : true } : x)))}><Icon name={f.off ? 'eyeOff' : 'eye'} size={13} /></button>
+              <button ref={(el) => { refs.current[i] = el; }} type="button" className={pp.preview} aria-haspopup="dialog" aria-expanded={open === i} aria-label={`Remplissage ${i + 1} : ${fillLabel(doc, f)}`} onClick={() => setOpen(open === i ? null : i)}>
+                <i className={pp.sw} style={fillPreview(doc, f)} /><b>{fillLabel(doc, f)}</b>
+              </button>
+              <button type="button" className={pp.mini} aria-label={`Monter le remplissage ${i + 1}`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" size={13} /></button>
+              <button type="button" className={pp.mini} aria-label={`Descendre le remplissage ${i + 1}`} disabled={i === list.length - 1} onClick={() => move(i, 1)}><Icon name="down" size={13} /></button>
+              <button type="button" className={pp.mini} aria-label={`Supprimer le remplissage ${i + 1}`} onClick={() => { write(list.filter((_, j) => j !== i)); setOpen(null); }}><Icon name="trash" size={13} /></button>
+            </div>
+          ))}
+        </div>
+      )}
+      {list.length > 1 ? <p className={kit.hint}>Le premier passe devant.</p> : null}
+      {open !== null && list[open] ? (
+        <FillPop doc={doc} fill={list[open]!} anchor={{ current: refs.current[open] ?? null }} upload={(f, k) => upload(f, k)} onClose={() => setOpen(null)}
+          onChange={(f, key) => write(list.map((x, j) => (j === open ? f : x)), key ?? `fill-${open}`)} />
+      ) : null}
+    </Group>
+  );
+}
+
+/* ------------------------------------------------------------------ « Contour » */
+function StrokeGroup({ doc, n, s, set, over }: { doc: SiteDoc; n: StudioNode; s: Style; set: SetStyle; over: Over }) {
+  const st: Stroke = s.stroke ?? (s.borderWidth ? { width: s.borderWidth, color: s.borderColor, style: s.borderStyle } : {});
+  const write = (patch: Partial<Stroke>, key?: string) => set({ stroke: clean({ ...st, ...patch }), borderWidth: undefined, borderColor: undefined, borderStyle: undefined }, key ?? 'stroke');
+  const vec = n.type === 'vector';
+  const on = !!(st.width || st.sides);
+  const sides = st.sides;
+  return (
+    <Group title="Contour" open={on}>
+      <Row label="Couleur" over={over(['stroke', 'borderColor'])}><ColorPick doc={doc} label="Couleur du contour" noneLabel="Noir" value={st.color} onChange={(v, key) => write({ color: v }, key)} /></Row>
+      {!sides ? (
+        <Row label="Épaisseur" over={over(['stroke', 'borderWidth'])}>
+          <Num label="Épaisseur du contour" pre="E" unit="px" min={0} max={80} value={st.width} placeholder="0" onChange={(v, key) => write({ width: v || undefined }, key)} />
+        </Row>
+      ) : (
+        <Row label="Par côté" over={over('stroke')}>
+          <div className={kit.cols4}>
+            {(['Contour haut', 'Contour droite', 'Contour bas', 'Contour gauche'] as const).map((l, i) => (
+              <Num key={l} label={l} min={0} max={80} value={sides[i]} placeholder="0" onChange={(v, key) => write({ sides: sides.map((x, j) => (j === i ? v ?? 0 : x)) as Stroke['sides'] }, key)} />
+            ))}
+          </div>
+        </Row>
+      )}
+      {!vec && !sides ? (
+        <Row label="Position" over={over('stroke')}>
+          <Seg label="Position du contour" value={st.align ?? 'inside'} onChange={(v) => write({ align: v === 'inside' ? undefined : v })} options={[{ value: 'inside', label: 'Intérieur' }, { value: 'center', label: 'Centre' }, { value: 'outside', label: 'Extérieur' }]} />
+        </Row>
+      ) : null}
+      <Row label="Style" over={over(['stroke', 'borderStyle'])}>
+        <Seg label="Style du contour" value={st.style ?? 'solid'} onChange={(v) => write({ style: v === 'solid' ? undefined : v })} options={[{ value: 'solid', label: 'Plein' }, { value: 'dashed', label: 'Tirets' }, { value: 'dotted', label: 'Points' }]} />
+      </Row>
+      {!vec ? (
+        <Row label="Côtés"><Switch label="Épaisseur par côté" on={!!sides} onChange={(v) => { const w = st.width ?? 1; write(v ? { sides: [w, w, w, w], width: undefined, align: undefined } : { sides: undefined, width: sides ? Math.max(...sides) || 1 : w }); }} /></Row>
+      ) : null}
+    </Group>
+  );
+}
+
+/* ------------------------------------------------------------------ « Effets »: opacity, corners, shadows, blur (the motion follows) */
+function VisualRows({ doc, n, s, set, over }: { doc: SiteDoc; n: StudioNode; s: Style; set: SetStyle; over: Over }) {
+  const shadows: Shadow[] = s.shadows ?? (s.shadowBlur || s.shadowX || s.shadowY ? [{ x: s.shadowX, y: s.shadowY, blur: s.shadowBlur, color: s.shadowColor }] : []);
+  const writeSh = (next: Shadow[], key?: string) => set({ shadows: next, shadowX: undefined, shadowY: undefined, shadowBlur: undefined, shadowColor: undefined }, key ?? 'shadows');
+  const radii = s.radii;
+  return (
+    <>
+      <Row label="Opacité" over={over('opacity')}><Num label="Opacité" pre="O" unit="%" min={0} max={100} value={s.opacity} placeholder="100" onChange={(v, key) => set({ opacity: v }, key)} /></Row>
+      {n.type !== 'vector' ? (
+        <Row label="Coins" over={over(['radius', 'radii'])}>
+          <div className={e.tokenRow}>
+            {radii ? (
+              <div className={kit.cols4} style={{ flex: 1 }}>
+                {(['Coin haut gauche', 'Coin haut droit', 'Coin bas droit', 'Coin bas gauche'] as const).map((l, i) => (
+                  <Num key={l} label={l} min={0} value={radii[i]} placeholder="0" onChange={(v, key) => set({ radii: radii.map((x, j) => (j === i ? v ?? 0 : x)) as Style['radii'] }, key)} />
+                ))}
+              </div>
+            ) : <div style={{ flex: 1, minWidth: 0 }}><Num label="Coins" pre="◜" unit="px" min={0} value={s.radius} placeholder="0" onChange={(v, key) => set({ radius: v }, key)} /></div>}
+            <button type="button" className={kit.iconbtn} aria-pressed={!!radii} aria-label="Coins séparés" title="Coins séparés" onClick={() => { const r = s.radius ?? 0; set(radii ? { radii: undefined, radius: Math.max(...radii) || undefined } : { radii: [r, r, r, r], radius: undefined }); }}><Icon name="square" size={14} /></button>
+          </div>
+        </Row>
+      ) : null}
+      <div className={e.subHead}><span>Ombres</span><button type="button" className={kit.iconbtn} aria-label="Ajouter une ombre" title="Ajouter une ombre" onClick={() => writeSh([...shadows, { x: 0, y: 8, blur: 24, color: '#0000002E' }])}><Icon name="plus" size={14} /></button></div>
+      {shadows.map((sh, i) => {
+        const put = (patch: Partial<Shadow>, key?: string) => writeSh(shadows.map((x, j) => (j === i ? clean({ ...x, ...patch }) ?? {} : x)), key);
+        return (
+          <div key={i} className={e.shadow} role="group" aria-label={`Ombre ${i + 1}`} data-off={sh.off || undefined}>
+            <div className={pp.layer}>
+              <button type="button" className={pp.mini} aria-label={`${sh.off ? 'Afficher' : 'Masquer'} l’ombre ${i + 1}`} aria-pressed={!sh.off} onClick={() => put({ off: !sh.off })}><Icon name={sh.off ? 'eyeOff' : 'eye'} size={13} /></button>
+              <div style={{ flex: 1, minWidth: 0 }}><Seg label={`Type de l’ombre ${i + 1}`} value={sh.inset ? 'in' : 'out'} onChange={(v) => put({ inset: v === 'in' })} options={[{ value: 'out', label: 'Extérieure' }, { value: 'in', label: 'Intérieure' }]} /></div>
+              <button type="button" className={pp.mini} aria-label={`Supprimer l’ombre ${i + 1}`} onClick={() => writeSh(shadows.filter((_, j) => j !== i))}><Icon name="trash" size={13} /></button>
+            </div>
+            <div className={kit.cols4}>
+              <Num label={`Ombre ${i + 1} X`} pre="X" value={sh.x} placeholder="0" onChange={(v, key) => put({ x: v }, key)} />
+              <Num label={`Ombre ${i + 1} Y`} pre="Y" value={sh.y} placeholder="0" onChange={(v, key) => put({ y: v }, key)} />
+              <Num label={`Ombre ${i + 1} flou`} pre="F" min={0} value={sh.blur} placeholder="0" onChange={(v, key) => put({ blur: v }, key)} />
+              <Num label={`Ombre ${i + 1} étendue`} pre="É" value={sh.spread} placeholder="0" onChange={(v, key) => put({ spread: v }, key)} />
+            </div>
+            <ColorPick doc={doc} label={`Couleur de l’ombre ${i + 1}`} noneLabel="Gris doux" value={sh.color} onChange={(v, key) => put({ color: v }, key)} />
+          </div>
+        );
+      })}
+      <Row label="Flou" over={over('blur')}><Num label="Flou" pre="F" unit="px" min={0} max={200} value={s.blur} placeholder="0" onChange={(v, key) => set({ blur: v || undefined }, key)} /></Row>
+      {n.type !== 'text' ? <Row label="Flou du fond" over={over('backdrop')}><Num label="Flou de l’arrière-plan" pre="F" unit="px" min={0} max={200} value={s.backdrop} placeholder="0" onChange={(v, key) => set({ backdrop: v || undefined }, key)} /></Row> : null}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ « Superpositions »: open a panel, a menu, a modal */
+function OverlayGroup({ doc, n, pageId, change }: { doc: SiteDoc; n: StudioNode; pageId: string; change: Change }) {
+  const o = n.overlay;
+  const root = pageRoot(doc, pageId);
+  const all = subtree(doc, root.id).map((i) => doc.nodes[i]!).filter((x) => x.id !== root.id && x.id !== n.id && (isContainer(x) || x.type === 'image' || x.type === 'text') && !isInside(doc, n.id, x.id) && !x.role && !x.master);
+  const by = Object.values(doc.nodes).filter((x) => x.overlay?.target === n.id);
+  const put = (patch: Partial<Overlay> | null) => change((d) => updateNode(d, n.id, { overlay: patch === null ? undefined : { trigger: 'click', target: '', kind: 'modal', anim: 'fade', dim: true, ...o, ...patch } as Overlay }));
+  return (
+    <Group title="Superpositions" open={!!o || !!by.length}>
+      <Row label="Ouvrir">
+        <Pick label="Superposition à ouvrir" value={o?.target ?? ''} placeholder="Aucune" onChange={(v) => put(v ? { target: v } : null)}
+          options={[{ value: '', label: 'Aucune' }, ...all.map((x) => ({ value: x.id, label: x.name }))]} />
+      </Row>
+      {o ? (
+        <>
+          <Row label="Au"><Seg label="Ouvrir au" value={o.trigger} onChange={(v) => put({ trigger: v })} options={[{ value: 'click', label: 'Clic' }, { value: 'hover', label: 'Survol' }]} /></Row>
+          <Row label="Type"><Seg label="Type de superposition" value={o.kind ?? 'modal'} onChange={(v) => put({ kind: v })} options={[{ value: 'modal', label: 'Modale' }, { value: 'panel', label: 'Panneau' }, { value: 'menu', label: 'Menu' }]} /></Row>
+          <Row label="Animation"><Seg label="Animation de la superposition" value={o.anim ?? 'fade'} onChange={(v) => put({ anim: v })} options={[{ value: 'fade', label: 'Fondu' }, { value: 'slide', label: 'Glissé' }, { value: 'scale', label: 'Zoom' }]} /></Row>
+          <Row label="Fond"><Switch label="Assombrir le fond" on={!!o.dim} onChange={(v) => put({ dim: v || undefined })} /></Row>
+          <Row label="Fermer"><Switch label="Fermer en cliquant à côté" on={o.outside !== false} onChange={(v) => put({ outside: v ? undefined : false })} /></Row>
+          <p className={kit.hint}>Échap ferme toujours. Essayez dans l’Aperçu.</p>
+        </>
+      ) : null}
+      {by.length ? <p className={kit.hint}>Ouverte par « {by.map((x) => x.name).join(', ')} » : cachée sur la page.</p> : null}
+    </Group>
+  );
+}
+
+/* ------------------------------------------------------------------ « Curseur » */
+function CursorGroup({ s, set, over, upload }: { s: Style; set: SetStyle; over: Over; upload: Upload }) {
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Group title="Curseur" open={!!s.cursor}>
+      <Row label="Curseur" over={over('cursor')}>
+        <Pick label="Curseur" value={s.cursor ?? ''} onChange={(v) => set({ cursor: (v || undefined) as Style['cursor'] })}
+          options={[{ value: '', label: 'Automatique' }, { value: 'default', label: 'Flèche' }, { value: 'pointer', label: 'Main' }, { value: 'text', label: 'Texte' }, { value: 'grab', label: 'Saisir' }, { value: 'not-allowed', label: 'Interdit' }, { value: 'custom', label: 'Image' }]} />
+      </Row>
+      {s.cursor === 'custom' ? (
+        <>
+          <Row label="Image" over={over('cursorImg')}><Text label="Image du curseur" placeholder="https://…" value={s.cursorImg ?? ''} onChange={(v) => set({ cursorImg: v.trim() || undefined })} /></Row>
+          <button type="button" className={`${kit.btn} ${kit.btnBlock}`} disabled={busy} onClick={() => file.current?.click()}><Icon name="upload" size={14} />{busy ? 'Envoi…' : 'Envoyer une image'}</button>
+          <input ref={file} type="file" hidden accept="image/png,image/webp" aria-label="Choisir l’image du curseur" onChange={async (ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return; setBusy(true); const u = await upload(f, 'image'); setBusy(false); if (u) set({ cursorImg: u }); }} />
+          <p className={kit.hint}>Petite image : 32 px au plus.</p>
+        </>
+      ) : null}
+    </Group>
+  );
+}
+
+/* ------------------------------------------------------------------ « Transformations » */
+function TransformGroup({ s, set, over }: { s: Style; set: SetStyle; over: Over }) {
+  const on = !!(s.rotate || s.scaleX !== undefined || s.scaleY !== undefined || s.skewX || s.skewY || s.persp || s.origin || s.flipH || s.flipV);
+  return (
+    <Group title="Transformations" open={on}>
+      <Row label="Rotation" over={over('rotate')}><Num label="Rotation" pre="↻" unit="°" min={-360} max={360} value={s.rotate} placeholder="0" onChange={(v, key) => set({ rotate: v || undefined }, key)} /></Row>
+      <Row label="Échelle" over={over(['scaleX', 'scaleY'])}>
+        <div className={kit.cols}>
+          <Num label="Échelle horizontale" pre="X" unit="%" min={1} max={1000} value={s.scaleX} placeholder="100" onChange={(v, key) => set({ scaleX: v === 100 ? undefined : v }, key)} />
+          <Num label="Échelle verticale" pre="Y" unit="%" min={1} max={1000} value={s.scaleY} placeholder="100" onChange={(v, key) => set({ scaleY: v === 100 ? undefined : v }, key)} />
+        </div>
+      </Row>
+      <Row label="Inclinaison" over={over(['skewX', 'skewY'])}>
+        <div className={kit.cols}>
+          <Num label="Inclinaison horizontale" pre="X" unit="°" min={-80} max={80} value={s.skewX} placeholder="0" onChange={(v, key) => set({ skewX: v || undefined }, key)} />
+          <Num label="Inclinaison verticale" pre="Y" unit="°" min={-80} max={80} value={s.skewY} placeholder="0" onChange={(v, key) => set({ skewY: v || undefined }, key)} />
+        </div>
+      </Row>
+      <Row label="Perspective" over={over('persp')}><Num label="Perspective" pre="P" unit="px" min={0} max={5000} value={s.persp} placeholder="0" onChange={(v, key) => set({ persp: v || undefined }, key)} /></Row>
+      <Row label="Origine" over={over('origin')}><PinPicker label="Origine" value={s.origin ?? 'mc'} onChange={(v) => set({ origin: v === 'mc' ? undefined : v as Pin })} /></Row>
+      <Row label="Miroir" over={over(['flipH', 'flipV'])}>
+        <Toggles label="Miroir" items={[
+          { label: 'Miroir horizontal', icon: 'flipH', on: !!s.flipH, onChange: (v) => set({ flipH: v || undefined }) },
+          { label: 'Miroir vertical', icon: 'flipV', on: !!s.flipV, onChange: (v) => set({ flipV: v || undefined }) },
+        ]} />
+      </Row>
+    </Group>
+  );
+}
+
+/* ------------------------------------------------------------------ « Accessibilité »: its tag, its name, live warnings */
+function A11yGroup({ doc, n, bp, change, box, container }: { doc: SiteDoc; n: StudioNode; bp: Breakpoint; change: Change; box: Rect | null; container: boolean }) {
+  const warns = a11yWarnings(doc, n.id, bp, box);
+  return (
+    <Group title="Accessibilité" open={!!warns.length || n.type === 'image'}>
+      {container ? (
+        <Row label="Balise"><Pick label="Balise du bloc" value={n.tag ?? 'div'} options={BOX_TAGS} onChange={(v) => change((d) => updateNode(d, n.id, { tag: v as StudioNode['tag'] }))} /></Row>
+      ) : null}
+      {container && n.tag === 'a' && !n.href ? <p className={kit.hint}>Sans lien, il reste un bloc.</p> : null}
+      {n.type === 'image' && !n.role ? <Row label="Texte alt"><Text label="Texte alternatif" placeholder="Ce que montre l’image" value={n.alt ?? ''} onChange={(v) => change((d) => updateNode(d, n.id, { alt: v }))} /></Row> : null}
+      {n.type !== 'page' ? <Row label="Nom lu"><Text label="Étiquette ARIA" placeholder="Lu par les lecteurs d’écran" value={n.aria ?? ''} onChange={(v) => change((d) => updateNode(d, n.id, { aria: v.trim() || undefined }))} /></Row> : null}
+      {warns.length ? (
+        <ul className={e.warns} aria-label="Alertes d’accessibilité">
+          {warns.map((w) => <li key={w.kind} className={e.warn} data-kind={w.kind}><Icon name="alert" size={13} />{w.text}</li>)}
+        </ul>
+      ) : <p className={kit.hint}>Rien à signaler.</p>}
+    </Group>
+  );
+}
+
 /* ------------------------------------------------------------------ « Lien », « Section » */
-/** A link: to a page of the site (and a section of it: « faire défiler jusqu’à »), or to an address. */
-function LinkGroup({ doc, n, pageId, change, container }: { doc: SiteDoc; n: StudioNode; pageId: string; change: Change; container: boolean }) {
+type LinkKind = 'page' | 'url' | 'email' | 'tel' | 'file';
+const LINK_KINDS = [{ value: 'page', label: 'Une page' }, { value: 'url', label: 'Une adresse' }, { value: 'email', label: 'Un e-mail' }, { value: 'tel', label: 'Un téléphone' }, { value: 'file', label: 'Un fichier' }];
+const linkKind = (doc: SiteDoc, href: string | undefined): LinkKind => {
+  if (!href || pageLink(href)) return 'page';
+  if (/^mailto:/i.test(href)) return 'email';
+  if (/^tel:/i.test(href)) return 'tel';
+  if (/\.pdf(\?|#|$)/i.test(href) || doc.media?.some((m) => m.url === href && m.kind === 'file')) return 'file';
+  return 'url';
+};
+/** A link: to a page of the site (and a section of it: « faire défiler jusqu’à »), an address, an e-mail, a phone, a
+ *  file sent here; « Nouvel onglet ». */
+function LinkGroup({ doc, n, pageId, change, upload, reveal }: { doc: SiteDoc; n: StudioNode; pageId: string; change: Change; upload: Upload; reveal?: number }) {
   const pl = pageLink(n.href);
-  const [mode, setMode] = useState<'page' | 'url'>(n.href && !pl ? 'url' : 'page');
+  const [mode, setMode] = useState<LinkKind>(linkKind(doc, n.href));
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
   const setHref = (v: string) => change((d) => updateNode(d, n.id, { href: v || undefined }));
   const pages = doc.pages.filter((p) => p.kind !== 'product');
   const target = pl && doc.pages.some((p) => p.id === pl.page) ? pl.page : '';
   const anchors = target ? anchorsOf(doc, target) : [];
+  const raw = n.href && !pl ? n.href : '';
   return (
-    <Group title="Lien" open={!!n.href}>
+    <Group title="Lien" open={!!n.href} reveal={reveal}>
       <Row label="Vers">
-        <Seg label="Type de lien" value={mode} onChange={(m) => { setMode(m); if ((m === 'page') !== !!pl && n.href) setHref(''); }}
-          options={[{ value: 'page', label: 'Page' }, { value: 'url', label: 'Adresse' }]} />
+        <Pick label="Type de lien" value={mode} options={LINK_KINDS} onChange={(m) => { setMode(m as LinkKind); if (n.href && linkKind(doc, n.href) !== m) setHref(''); }} />
       </Row>
       {mode === 'page' ? (
         <>
@@ -295,10 +624,20 @@ function LinkGroup({ doc, n, pageId, change, container }: { doc: SiteDoc; n: Stu
           ) : null}
           {target && !anchors.length ? <p className={kit.hint}>Une section : donnez-lui une ancre.</p> : null}
         </>
+      ) : mode === 'email' ? (
+        <Row label="E-mail"><Text label="Adresse e-mail du lien" placeholder="bonjour@…" value={raw.replace(/^mailto:/i, '')} onChange={(v) => setHref(v.trim() ? `mailto:${v.trim()}` : '')} /></Row>
+      ) : mode === 'tel' ? (
+        <Row label="Numéro"><Text label="Numéro de téléphone du lien" placeholder="+225 07 00 00 00 00" value={raw.replace(/^tel:/i, '')} onChange={(v) => setHref(v.trim() ? `tel:${v.replace(/[^\d+]/g, '')}` : '')} /></Row>
+      ) : mode === 'file' ? (
+        <>
+          <Row label="Fichier"><Text label="Adresse du fichier" placeholder="https://….pdf" value={raw} onChange={(v) => setHref(v.trim())} /></Row>
+          <button type="button" className={`${kit.btn} ${kit.btnBlock}`} disabled={busy} onClick={() => file.current?.click()}><Icon name="file" size={14} />{busy ? 'Envoi…' : 'Envoyer un PDF'}</button>
+          <input ref={file} type="file" hidden accept="application/pdf" aria-label="Choisir un fichier" onChange={async (ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return; setBusy(true); const u = await upload(f, 'file'); setBusy(false); if (u) setHref(u); }} />
+        </>
       ) : (
-        <Row label="Adresse"><Text label="Lien (adresse)" placeholder="https://…" value={pl ? '' : n.href ?? ''} onChange={(v) => setHref(v.trim())} /></Row>
+        <Row label="Adresse"><Text label="Lien (adresse)" placeholder="https://…" value={raw} onChange={(v) => setHref(v.trim())} /></Row>
       )}
-      {container ? <Row label="Balise"><Pick label="Balise" value={n.tag ?? 'div'} options={BOX_TAGS} onChange={(v) => change((d) => updateNode(d, n.id, { tag: v as StudioNode['tag'] }))} /></Row> : null}
+      {mode !== 'page' || !!n.href ? <Row label="Onglet"><Switch label="Nouvel onglet" on={!!n.newTab} onChange={(v) => change((d) => updateNode(d, n.id, { newTab: v || undefined }))} /></Row> : null}
     </Group>
   );
 }
@@ -315,37 +654,58 @@ function PlaceGroup({ doc, n, pageId, change }: { doc: SiteDoc; n: StudioNode; p
     change((d) => updateNode(d, n.id, { anchor: a || undefined }));
   };
   return (
-    <Group title="Ancre" open={!!n.anchor || shared}>
-      <Row label="Nom"><Text label="Ancre de la section" placeholder="contact" value={n.anchor ?? ''} onChange={setAnchor} /></Row>
+    <Group title="Section" open={!!n.anchor || shared}>
+      <Row label="Ancre"><Text label="Ancre de la section" placeholder="contact" value={n.anchor ?? ''} onChange={setAnchor} /></Row>
       {onPage ? <Row label="Partout"><Switch label="Sur toutes les pages" on={shared} onChange={(v) => change((d) => setShared(d, n.id, v, pageId))} /></Row> : null}
       {shared ? <p className={kit.hint}>Sur toutes les pages : modifié ici, modifié partout.</p> : null}
     </Group>
   );
 }
 
-function ImageGroup({ n, s, set, over, change }: { n: StudioNode; s: Style; set: (p: Style) => void; over: (k: StyleKey) => boolean; change: (fn: (d: SiteDoc) => SiteDoc) => void }) {
+function ImageGroup({ n, s, set, over, change, upload }: { n: StudioNode; s: Style; set: (p: Style) => void; over: (k: StyleKey) => boolean; change: (fn: (d: SiteDoc) => SiteDoc) => void; upload: Upload }) {
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
   async function send(f: File) {
-    setBusy(true); setErr('');
-    const r = await uploadPhoto(f, myUserId());
+    setBusy(true);
+    const url = await upload(f, 'image');
     setBusy(false);
-    if (r.ok) change((d) => updateNode(d, n.id, { src: r.url }));
-    else setErr(UPLOAD_ERROR[r.error]);
+    if (url) change((d) => updateNode(d, n.id, { src: url }));
   }
   return (
     <Group title="Image">
       <Row label="Source"><Text label="Adresse de l’image" placeholder="https://…" value={n.src ?? ''} onChange={(v) => change((d) => updateNode(d, n.id, { src: v.trim() }))} /></Row>
       <Row label="">
-        <button type="button" className={`${kit.btn} ${kit.btnBlock}`} disabled={busy} onClick={() => file.current?.click()}><Icon name="upload" size={14} />{busy ? 'Envoi…' : 'Envoyer une image'}</button>
+        <button type="button" className={`${kit.btn} ${kit.btnBlock}`} disabled={busy} onClick={() => file.current?.click()}><Icon name="upload" size={14} />{busy ? 'Envoi…' : n.src ? 'Remplacer l’image' : 'Envoyer une image'}</button>
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label="Choisir une image" onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) void send(f); }} />
       </Row>
-      {err ? <p className={kit.hint} role="alert">{err}</p> : null}
-      <Row label="Texte alt"><Text label="Texte alternatif" placeholder="Ce que montre l’image" value={n.alt ?? ''} onChange={(v) => change((d) => updateNode(d, n.id, { alt: v }))} /></Row>
       <Row label="Ajustement" over={over('fit')}>
         <Seg label="Ajustement de l’image" value={s.fit ?? 'cover'} onChange={(v) => set({ fit: v })} options={[{ value: 'cover', label: 'Couvrir' }, { value: 'contain', label: 'Contenir' }, { value: 'fill', label: 'Étirer' }]} />
       </Row>
+    </Group>
+  );
+}
+
+/** « Forme »: an oval, a polygon (its sides), a star (its points, its depth), a path; « Modifier les points ». */
+function VectorGroup({ n, change, onEditPath }: { n: StudioNode; change: Change; onEditPath: () => void }) {
+  const v: VectorData = n.vector ?? { kind: 'oval' };
+  const put = (patch: Partial<VectorData>, key?: string) => change((d) => updateNode(d, n.id, { vector: { ...v, ...patch } }), key);
+  return (
+    <Group title="Forme">
+      <Row label="Forme">
+        <Pick label="Forme" value={v.kind} onChange={(k) => put({ kind: k as VectorData['kind'], ...(k === 'polygon' && !v.sides ? { sides: 6 } : {}), ...(k === 'star' && !v.points ? { points: 5, depth: 45 } : {}) })}
+          options={[{ value: 'oval', label: 'Ovale' }, { value: 'polygon', label: 'Polygone' }, { value: 'star', label: 'Étoile' }, ...(v.kind === 'path' ? [{ value: 'path', label: 'Tracé' }] : [])]} />
+      </Row>
+      {v.kind === 'polygon' ? <Row label="Côtés"><Num label="Nombre de côtés" pre="#" min={3} max={12} value={v.sides ?? 5} onChange={(x, key) => put({ sides: x ?? 5 }, key)} /></Row> : null}
+      {v.kind === 'star' ? (
+        <Row label="Branches · Creux">
+          <div className={kit.cols}>
+            <Num label="Nombre de branches" pre="#" min={3} max={24} value={v.points ?? 5} onChange={(x, key) => put({ points: x ?? 5 }, key)} />
+            <Num label="Creux de l’étoile" pre="◇" unit="%" min={5} max={100} value={v.depth ?? 45} onChange={(x, key) => put({ depth: x ?? 45 }, key)} />
+          </div>
+        </Row>
+      ) : null}
+      <button type="button" className={`${kit.btn} ${kit.btnBlock}`} onClick={onEditPath}><Icon name="pen" size={14} />Modifier les points</button>
+      <p className={kit.hint}>Alt + clic : angle ou courbe. Suppr : retirer un point.</p>
     </Group>
   );
 }
@@ -469,18 +829,16 @@ function PromoRows({ b, blk, doc, change, data, setBlock }: { b: JehreBlock; blk
 }
 
 /* ------------------------------------------------------------------ a video, an embed, an icon */
-function VideoGroup({ n, change }: { n: StudioNode; change: Change }) {
+function VideoGroup({ n, change, upload }: { n: StudioNode; change: Change; upload: Upload }) {
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
   const o = n.video ?? {};
   const setO = (patch: Partial<NonNullable<StudioNode['video']>>) => change((d) => updateNode(d, n.id, { video: { ...o, ...patch } }));
   async function send(f: File) {
-    setBusy(true); setErr('');
-    const r = await uploadVideo(f, myUserId());
+    setBusy(true);
+    const url = await upload(f, 'video');
     setBusy(false);
-    if (r.ok) change((d) => updateNode(d, n.id, { src: r.url }));
-    else setErr(VIDEO_ERROR[r.error]);
+    if (url) change((d) => updateNode(d, n.id, { src: url }));
   }
   return (
     <Group title="Vidéo">
@@ -489,7 +847,6 @@ function VideoGroup({ n, change }: { n: StudioNode; change: Change }) {
         <button type="button" className={`${kit.btn} ${kit.btnBlock}`} disabled={busy} onClick={() => file.current?.click()}><Icon name="upload" size={14} />{busy ? 'Envoi…' : 'Envoyer une vidéo'}</button>
         <input ref={file} type="file" accept="video/mp4,video/webm" hidden aria-label="Choisir une vidéo" onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) void send(f); }} />
       </Row>
-      {err ? <p className={kit.hint} role="alert">{err}</p> : null}
       <Row label="Lecture auto"><Switch label="Lecture automatique" on={!!o.autoplay} onChange={(v) => setO({ autoplay: v || undefined, ...(v ? { muted: true } : {}) })} /></Row>
       <Row label="En boucle"><Switch label="En boucle" on={!!o.loop} onChange={(v) => setO({ loop: v || undefined })} /></Row>
       <Row label="Sans le son"><Switch label="Sans le son" on={!!o.muted || !!o.autoplay} onChange={(v) => setO({ muted: v || undefined })} /></Row>

@@ -1,22 +1,30 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { isContainer, isInside, isShared, moveNode, pageRoot, parentOf, updateNode, type NodeType, type SiteDoc } from '@/lib/studio/doc';
 import e from './editor.module.css';
 
-const ICON: Record<NodeType, IconName> = { page: 'pages', frame: 'frame', stack: 'stackRows', grid: 'gridCells', text: 'type', image: 'image', rect: 'square', video: 'desktop', embed: 'globe', icon: 'sparkle' };
+const ICON: Record<NodeType, IconName> = { page: 'pages', frame: 'frame', stack: 'stackRows', grid: 'gridCells', text: 'type', image: 'image', rect: 'square', video: 'video', embed: 'globe', icon: 'sparkle', vector: 'polygon' };
 type Drop = { id: string; where: 'before' | 'after' | 'inside' } | null;
 
 /** « Calques »: the page's tree. A click selects (Maj: several), a double click renames, a drag moves before,
  *  after or into a container; the eye hides, the lock keeps it from the canvas. */
-export function Layers({ doc, pageId, sel, setSel, change, onHover }: {
+export function Layers({ doc, pageId, sel, setSel, change, onHover, renameReq }: {
   doc: SiteDoc; pageId: string; sel: string[]; setSel: (ids: string[] | ((s: string[]) => string[])) => void;
   change: (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void; onHover: (id: string | null) => void;
+  /** « Renommer » (the canvas' menu): this layer's name, ready to be written */
+  renameReq?: { id: string; n: number } | null;
 }) {
   const root = pageRoot(doc, pageId);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
+  useEffect(() => {
+    if (!renameReq || !doc.nodes[renameReq.id]) return;
+    // its parents unfold, so its row is there
+    setClosed((c) => { const x = new Set(c); let p = parentOf(doc, renameReq.id); while (p) { x.delete(p.id); p = parentOf(doc, p.id); } return x; });
+    setRenaming(renameReq.id);
+  }, [renameReq]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [drag, setDrag] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop>(null);
 

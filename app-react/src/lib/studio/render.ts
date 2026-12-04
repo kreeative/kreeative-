@@ -21,7 +21,13 @@
    Version 4 (doc.ts): the effects (fx.ts: pure CSS, and one tiny inline script when a page has an appear or a
    scroll effect), the text styles (.ts-<id> before the nodes' rules), the colour tokens (:root --c-<id>), the
    site's extra CSS (made safe again here) and the three known tracking snippets (Google Analytics 4, Meta Pixel,
-   TikTok Pixel), written from an ID checked by its pattern: never any other script. */
+   TikTok Pixel), written from an ID checked by its pattern: never any other script.
+
+   Version 5: the vectors (one inline SVG path, vector.ts), the rich text (rich.ts: escaped, its links made safe),
+   stacked fills (gradients, images with a focal point, a video behind the content), strokes (inside: a border,
+   centre and outside: an outline; per side), several shadows, blur, the transforms (individual rotate / scale /
+   translate, so the effects' own transform still works), the cursor, the semantic tags and aria-label, and the
+   overlays: the browser's popover (light dismiss, Échap) opened by one tiny known script (OV_JS). */
 
 import {
   blockOf, BREAKPOINTS, EMBED_LABEL, homePage, isContainer, MAX_PAGES, pageLink, pageOf, productTemplate, resolveStyle, subtree, type Breakpoint, type SiteDoc, type SitePage, type Style, type StudioNode, type TextStyle,
@@ -33,6 +39,9 @@ import {
   studioFiche, whatsappNumber, whatsappUrl, type FicheProduct, type StoreData,
 } from './jehre';
 import { fontById, fontsUrl, type SiteFont } from '../fonts';
+import { vectorPath } from './vector';
+import { cleanRich, hasBlocks, richHtml } from './rich';
+import type { Fill, Overlay, Stroke } from './doc';
 import { ICONS, type IconName } from '../../components/ui/icons';
 
 /** The fonts offered in the Studio (all on Google Fonts): Poppins first, a short choice after. */
@@ -67,6 +76,56 @@ const px = (n: number | undefined): string | undefined => (n === undefined || !i
 const JUSTIFY = { start: 'flex-start', center: 'center', end: 'flex-end', between: 'space-between', around: 'space-around' } as const;
 const ALIGN = { start: 'flex-start', center: 'center', end: 'flex-end', stretch: 'stretch' } as const;
 
+/** a pin's letters (t / m / b, l / c / r) → CSS words */
+const SIDE: Record<string, string> = { t: 'top', m: 'center', b: 'bottom', l: 'left', c: 'center', r: 'right' };
+const pct = (v: number | undefined, dflt: number): string => `${Math.round(Math.max(0, Math.min(100, v ?? dflt)))}%`;
+/** a gradient's stops, sorted; one stop alone is a plain colour */
+function gradStops(f: Fill): string {
+  const st = (f.stops ?? []).map((x) => ({ c: color(x?.c), p: Math.max(0, Math.min(100, Number(x?.p) || 0)) })).filter((x) => x.c).sort((a, b) => a.p - b.p);
+  if (!st.length) return '';
+  if (st.length === 1) st.push({ ...st[0]! });
+  return st.map((x) => `${x.c} ${Math.round(x.p * 10) / 10}%`).join(',');
+}
+/** Stacked fills (the top layer first): the bottom one, when plain, is the background colour (so a hover colour still
+ *  changes it); the others are background images, each with its size, place and repeat. A video is drawn as a
+ *  <video> behind the content (nodeHtml). */
+export function fillsCss(fills: Fill[]): Record<string, string> {
+  const d: Record<string, string> = {};
+  const vis = fills.filter((f) => f && !f.off && f.kind !== 'video');
+  const img: string[] = [], size: string[] = [], pos: string[] = [], rep: string[] = [];
+  vis.forEach((f, i) => {
+    if (f.kind === 'solid') {
+      const c = color(f.color); if (!c) return;
+      if (i === vis.length - 1) { d['background-color'] = c; return; }
+      img.push(`linear-gradient(${c},${c})`); size.push('auto'); pos.push('0 0'); rep.push('repeat');
+    } else if (f.kind === 'linear' || f.kind === 'radial') {
+      const st = gradStops(f); if (!st) return;
+      img.push(f.kind === 'linear' ? `linear-gradient(${Math.round(Number(f.angle ?? 180) || 0)}deg,${st})` : `radial-gradient(circle at ${pct(f.fx, 50)} ${pct(f.fy, 50)},${st})`);
+      size.push('auto'); pos.push('0 0'); rep.push('repeat');
+    } else if (f.kind === 'image') {
+      const u = safeUrl(f.src, 'image'); if (!u) return;
+      img.push(`url("${u.replace(/"/g, '%22')}")`);
+      size.push(f.fit === 'fit' ? 'contain' : f.fit === 'tile' ? 'auto' : 'cover');
+      pos.push(`${pct(f.fx, 50)} ${pct(f.fy, 50)}`);
+      rep.push(f.fit === 'tile' ? 'repeat' : 'no-repeat');
+    }
+  });
+  if (img.length) { d['background-image'] = img.join(','); d['background-size'] = size.join(','); d['background-position'] = pos.join(','); d['background-repeat'] = rep.join(','); }
+  return d;
+}
+/** a stroke: inside = a border (and per side), centre and outside = an outline (it never moves the content) */
+function strokeCss(st: Stroke, d: Record<string, string>): void {
+  const c = color(st.color) ?? '#111111', sty = st.style === 'dashed' || st.style === 'dotted' ? st.style : 'solid';
+  if (Array.isArray(st.sides) && st.sides.length === 4) {
+    const w = st.sides.map((v) => Math.max(0, Number(v) || 0));
+    if (w.some((v) => v > 0)) { d['border-style'] = sty; d['border-color'] = c; d['border-width'] = w.map((v) => px(v)).join(' '); }
+    return;
+  }
+  const w = Math.max(0, Number(st.width) || 0); if (!w) return;
+  if ((st.align ?? 'inside') === 'inside') d.border = `${px(w)} ${sty} ${c}`;
+  else { d.outline = `${px(w)} ${sty} ${c}`; d['outline-offset'] = st.align === 'center' ? px(-w / 2)! : '0px'; }
+}
+
 /** The CSS declarations of one node at one size (`s`: its style there, `ps`: its parent's style there). */
 export function declarations(n: StudioNode, s: Style, parent: StudioNode | undefined, ps: Style | undefined): Record<string, string> {
   const d: Record<string, string> = {};
@@ -76,19 +135,30 @@ export function declarations(n: StudioNode, s: Style, parent: StudioNode | undef
   const free = s.position === 'absolute' || s.position === 'fixed';
   const inStack = pLayout === 'stack' && !free;
   const inGrid = pLayout === 'grid' && !free;
+  const vec = n.type === 'vector';
+  const lines = n.type === 'text' && s.maxLines && s.maxLines > 0 ? Math.min(99, Math.round(s.maxLines)) : 0;
 
   // display: always written, so a size can show again what another one hides
   const layout = s.layout ?? 'none';
   let display = 'block';
   if (isContainer(n)) display = layout === 'stack' ? 'flex' : layout === 'grid' ? 'grid' : 'block';
+  if (lines) display = '-webkit-box';
   if (s.visible === false) display = 'none';
   d.display = display;
 
-  // position
+  // position (a pin keeps the right or bottom edge, or the centre)
   if (s.position && s.position !== 'relative') {
     d.position = s.position;
-    set('top', px(s.top)); set('left', px(s.left)); set('right', px(s.right)); set('bottom', px(s.bottom));
-    if (s.position === 'sticky' && s.top === undefined) d.top = '0px';
+    const pin = s.pin && /^[tmb][lcr]$/.test(s.pin) ? s.pin : null;
+    if (pin) {
+      const v = pin[0], h = pin[1];
+      if (h === 'l') d.left = px(s.left ?? 0)!; else if (h === 'r') d.right = px(s.right ?? 0)!; else d.left = `calc(50% + ${px(s.left ?? 0)})`;
+      if (v === 't') d.top = px(s.top ?? 0)!; else if (v === 'b') d.bottom = px(s.bottom ?? 0)!; else d.top = `calc(50% + ${px(s.top ?? 0)})`;
+      if (h === 'c' || v === 'm') d.translate = `${h === 'c' ? '-50%' : '0'} ${v === 'm' ? '-50%' : '0'}`;
+    } else {
+      set('top', px(s.top)); set('left', px(s.left)); set('right', px(s.right)); set('bottom', px(s.bottom));
+      if (s.position === 'sticky' && s.top === undefined && s.bottom === undefined) d.top = '0px';
+    }
   } else if (isContainer(n)) d.position = 'relative';
   if (s.position === 'fixed' || s.position === 'sticky') d['z-index'] = '10';
 
@@ -98,6 +168,7 @@ export function declarations(n: StudioNode, s: Style, parent: StudioNode | undef
   else {
     if (wm === 'fixed') { set('width', px(s.width ?? 100)); if (inStack && pDir === 'row') d['flex-shrink'] = '0'; }
     else if (wm === 'relative') set('width', `${s.width ?? 100}%`);
+    else if (wm === 'vw' || wm === 'vh') { set('width', `${s.width ?? 100}${wm}`); if (inStack && pDir === 'row') d['flex-shrink'] = '0'; }
     else if (wm === 'fill') {
       if (inStack && pDir === 'row') { d.flex = '1 1 0px'; d['min-width'] = '0px'; }
       else if (inStack) { d['align-self'] = 'stretch'; d.width = 'auto'; }
@@ -110,6 +181,7 @@ export function declarations(n: StudioNode, s: Style, parent: StudioNode | undef
     }
     if (hm === 'fixed') { set('height', px(s.height ?? 100)); if (inStack && pDir === 'column') d['flex-shrink'] = '0'; }
     else if (hm === 'relative') set('height', `${s.height ?? 100}%`);
+    else if (hm === 'vw' || hm === 'vh') { set('height', `${s.height ?? 100}${hm}`); if (inStack && pDir === 'column') d['flex-shrink'] = '0'; }
     else if (hm === 'fill') {
       if (inStack && pDir === 'column') { d.flex = '1 1 0px'; d['min-height'] = '0px'; }
       else if (inStack || inGrid) d['align-self'] = 'stretch';
@@ -133,16 +205,40 @@ export function declarations(n: StudioNode, s: Style, parent: StudioNode | undef
   }
   if ([s.padT, s.padR, s.padB, s.padL].some((v) => v !== undefined)) d.padding = [s.padT, s.padR, s.padB, s.padL].map((v) => px(v ?? 0)).join(' ');
 
-  // look
+  // look (a vector's colours are its path's: vectorDeclarations)
   const empty = n.type === 'image' && !safeUrl(n.src, 'image');
-  set('background-color', color(s.fill) ?? (empty ? '#EBEBEB' : undefined));
-  const bg = safeUrl(s.bgImage, 'image');
-  if (bg && n.type !== 'image') { d['background-image'] = `url("${bg.replace(/"/g, '%22')}")`; d['background-size'] = s.bgSize ?? 'cover'; d['background-position'] = 'center'; }
-  set('border-radius', px(s.radius));
-  if (s.borderWidth) d.border = `${px(s.borderWidth)} ${s.borderStyle ?? 'solid'} ${color(s.borderColor) ?? '#111111'}`;
-  if (s.shadowBlur || s.shadowX || s.shadowY) d['box-shadow'] = `${px(s.shadowX ?? 0)} ${px(s.shadowY ?? 0)} ${px(s.shadowBlur ?? 0)} ${color(s.shadowColor) ?? 'rgba(0,0,0,.18)'}`;
+  if (!vec) {
+    if (Array.isArray(s.fills)) {
+      Object.assign(d, fillsCss(s.fills));
+      if (s.fills.some((f) => f && !f.off && f.kind === 'video' && safeUrl(f.src, 'image')) && isContainer(n)) d.isolation = 'isolate';
+      if (empty && !d['background-color']) d['background-color'] = '#EBEBEB';
+    } else {
+      set('background-color', color(s.fill) ?? (empty ? '#EBEBEB' : undefined));
+      const bg = safeUrl(s.bgImage, 'image');
+      if (bg && n.type !== 'image') { d['background-image'] = `url("${bg.replace(/"/g, '%22')}")`; d['background-size'] = s.bgSize ?? 'cover'; d['background-position'] = 'center'; }
+    }
+  }
+  if (Array.isArray(s.radii) && s.radii.length === 4) d['border-radius'] = s.radii.map((v) => px(Math.max(0, Number(v) || 0))).join(' ');
+  else set('border-radius', px(s.radius));
+  if (!vec) {
+    if (s.stroke) strokeCss(s.stroke, d);
+    else if (s.borderWidth) d.border = `${px(s.borderWidth)} ${s.borderStyle ?? 'solid'} ${color(s.borderColor) ?? '#111111'}`;
+  }
+  const filters: string[] = [];
+  if (Array.isArray(s.shadows)) {
+    const list = s.shadows.filter((x) => x && !x.off);
+    const one = (x: (typeof list)[number], spread: boolean) => `${px(x.x ?? 0)} ${px(x.y ?? 0)} ${px(Math.max(0, x.blur ?? 0))}${spread ? ` ${px(x.spread ?? 0)}` : ''} ${color(x.color) ?? 'rgba(0,0,0,.18)'}`;
+    if (n.type === 'text') { const out = list.filter((x) => !x.inset).map((x) => one(x, false)); if (out.length) d['text-shadow'] = out.join(','); }
+    else if (vec) list.filter((x) => !x.inset).forEach((x) => filters.push(`drop-shadow(${one(x, false)})`));
+    else if (list.length) d['box-shadow'] = list.map((x) => (x.inset ? 'inset ' : '') + one(x, true)).join(',');
+  } else if (s.shadowBlur || s.shadowX || s.shadowY) d['box-shadow'] = `${px(s.shadowX ?? 0)} ${px(s.shadowY ?? 0)} ${px(s.shadowBlur ?? 0)} ${color(s.shadowColor) ?? 'rgba(0,0,0,.18)'}`;
+  if (s.blur && s.blur > 0) filters.push(`blur(${px(s.blur)})`);
+  if (filters.length) d.filter = filters.join(' ');
+  if (s.backdrop && s.backdrop > 0) { d['-webkit-backdrop-filter'] = `blur(${px(s.backdrop)})`; d['backdrop-filter'] = `blur(${px(s.backdrop)})`; }
   if (s.opacity !== undefined && s.opacity < 100) d.opacity = String(Math.max(0, s.opacity) / 100);
-  if (s.clip) d.overflow = 'hidden';
+  if (s.overflow === 'hidden' || (s.overflow === undefined && s.clip)) d.overflow = 'hidden';
+  else if (s.overflow === 'scroll') { d.overflow = 'auto'; d['scrollbar-width'] = 'thin'; }
+  else if (s.overflow === 'visible') d.overflow = 'visible';
   if (n.type === 'image' || n.type === 'video') d['object-fit'] = s.fit ?? 'cover';
   if (s.aspect && s.aspect > 0) { d['aspect-ratio'] = String(Math.round(s.aspect * 10000) / 10000); if (hm === 'fit') d.height = 'auto'; }
 
@@ -154,11 +250,51 @@ export function declarations(n: StudioNode, s: Style, parent: StudioNode | undef
   if (s.line !== undefined) d['line-height'] = String(s.line);
   set('text-align', s.textAlign);
   set('color', color(s.color));
+  if (s.italic) d['font-style'] = 'italic';
+  if (s.deco === 'underline' || s.deco === 'line-through') d['text-decoration-line'] = s.deco;
+  if (s.caps === 'upper') d['text-transform'] = 'uppercase';
+  else if (s.caps === 'small') d['font-variant-caps'] = 'small-caps';
+  if (s.balance) d['text-wrap'] = 'balance';
+  if (lines) { d['-webkit-box-orient'] = 'vertical'; d['-webkit-line-clamp'] = String(lines); d.overflow = 'hidden'; }
   if (n.type === 'text') d['overflow-wrap'] = 'break-word';
+
+  // the pointer, the transforms (individual properties: the effects' own transform is kept)
+  if (s.cursor === 'custom') { const u = safeUrl(s.cursorImg, 'image'); if (u) d.cursor = `url("${u.replace(/"/g, '%22')}") 8 8, auto`; }
+  else if (s.cursor && /^(default|pointer|text|grab|not-allowed)$/.test(s.cursor)) d.cursor = s.cursor;
+  if (s.rotate) d.rotate = `${Math.round(s.rotate * 10) / 10}deg`;
+  const sx = ((s.scaleX ?? 100) / 100) * (s.flipH ? -1 : 1), sy = ((s.scaleY ?? 100) / 100) * (s.flipV ? -1 : 1);
+  if (sx !== 1 || sy !== 1) d.scale = `${Math.round(sx * 1000) / 1000} ${Math.round(sy * 1000) / 1000}`;
+  const tf: string[] = [];
+  if (s.persp && s.persp > 0) tf.push(`perspective(${px(s.persp)})`);
+  if (s.skewX || s.skewY) tf.push(`skew(${s.skewX ?? 0}deg, ${s.skewY ?? 0}deg)`);
+  if (tf.length) d.transform = tf.join(' ');
+  if (s.origin && /^[tmb][lcr]$/.test(s.origin) && s.origin !== 'mc') d['transform-origin'] = `${SIDE[s.origin[1]!]} ${SIDE[s.origin[0]!]}`;
   return d;
 }
 
-const rule = (sel: string, d: Record<string, string>): string => {
+/** A vector's path: its fill (the top plain colour of its fills, or a gradient's first colour), its outline. */
+export function vectorDeclarations(s: Style): Record<string, string> {
+  const d: Record<string, string> = {};
+  let fill: string | undefined;
+  if (Array.isArray(s.fills)) {
+    const f = s.fills.find((x) => x && !x.off && (x.kind === 'solid' || x.kind === 'linear' || x.kind === 'radial'));
+    fill = f ? (f.kind === 'solid' ? color(f.color) : color(f.stops?.[0]?.c)) : undefined;
+  } else fill = color(s.fill);
+  d.fill = fill ?? 'none';
+  const st = s.stroke;
+  const w = st ? Math.max(0, Number(st.width) || 0) : s.borderWidth ?? 0;
+  if (w > 0) {
+    d.stroke = color(st ? st.color : s.borderColor) ?? '#111111';
+    d['stroke-width'] = px(w)!;
+    const sty = st ? st.style : s.borderStyle;
+    if (sty === 'dashed') d['stroke-dasharray'] = `${px(w * 3)} ${px(w * 2)}`;
+    if (sty === 'dotted') { d['stroke-dasharray'] = `0px ${px(w * 2)}`; d['stroke-linecap'] = 'round'; }
+    d['stroke-linejoin'] = 'round';
+  }
+  return d;
+}
+
+export const rule = (sel: string, d: Record<string, string>): string => {
   const body = Object.entries(d).map(([k, v]) => `${k}:${v}`).join(';');
   return body ? `${sel}{${body}}` : '';
 };
@@ -209,7 +345,29 @@ export function customCss(doc: SiteDoc): { imports: string; rules: string } {
 export const BASE_CSS = '*,*::before,*::after{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-behavior:smooth}body{margin:0;-webkit-font-smoothing:antialiased}'
   + 'h1,h2,h3,h4,h5,h6,p{margin:0;font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:none}img,video{display:block;max-width:100%}iframe{display:block;border:0;max-width:100%}'
   + 'button{margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:inherit;cursor:pointer}button:disabled{cursor:default;opacity:.55}'
-  + 'a.jl{display:contents}';
+  + 'a.jl{display:contents}svg.vx{display:block;width:100%;height:100%;overflow:visible}'
+  + '.rt ul,.rt ol{margin:0;padding-left:1.4em}.rt blockquote{margin:0;padding-left:1em;border-left:3px solid currentColor}.rt a{text-decoration:underline;text-underline-offset:.15em}'
+  + '.fv{position:absolute;inset:0;z-index:-1;width:100%;height:100%;max-width:none;object-fit:cover;pointer-events:none}';
+/* the overlays (« Superpositions »): the browser's popover in the top layer; hidden until opened, whatever its own
+   display; a modal in the middle, a panel on the right, a menu at the top; their way in (fondu, glissé, zoom) */
+export const OV_CSS = ':where([popover].ov){border:0;padding:0}[popover].ov{position:fixed;inset:auto;margin:0;max-width:100vw;max-height:100vh;overflow:auto;z-index:100}'
+  + '.ov:not(:popover-open){display:none!important}[popover].ov-modal{inset:0;margin:auto}[popover].ov-panel{top:0;right:0;bottom:0;max-height:none;height:100vh}[popover].ov-menu{top:0;left:0;right:0;width:100%}'
+  + '.ov::backdrop{background:transparent}.ov-dim::backdrop{background:rgba(0,0,0,.45)}'
+  + '@media (prefers-reduced-motion: no-preference){.ov{transition:opacity .28s ease,translate .28s ease,scale .28s ease,display .28s allow-discrete,overlay .28s allow-discrete}'
+  + '@starting-style{.ov-fade:popover-open,.ov-slide:popover-open,.ov-scale:popover-open{opacity:0}.ov-slide.ov-panel:popover-open{translate:100% 0}.ov-slide.ov-menu:popover-open{translate:0 -100%}'
+  + '.ov-slide.ov-modal:popover-open{translate:0 24px}.ov-scale:popover-open{scale:.92}}}';
+/** the tiny script of a page with overlays: a click (or a hover) on a trigger opens its overlay (the popover API);
+ *  Échap closes them all. Nothing else. */
+export const OV_JS = "(function(){var d=document;function tr(e){return e.target&&e.target.closest?e.target.closest('[data-ov]'):null}"
+  + "function ov(t){var o=d.getElementById(t.getAttribute('data-ov'));return o&&o.showPopover?o:null}"
+  + "function open(o){try{o.matches(':popover-open')||o.showPopover()}catch(x){}}function shut(o){try{o.matches(':popover-open')&&o.hidePopover()}catch(x){}}"
+  + "d.addEventListener('click',function(e){var t=tr(e);if(!t||t.getAttribute('data-ov-on')!=='click')return;var o=ov(t);if(!o)return;e.preventDefault();try{o.togglePopover()}catch(x){}});"
+  + "d.addEventListener('keydown',function(e){var t=tr(e);if(t&&t.getAttribute('role')==='button'&&(e.key==='Enter'||e.key===' ')){e.preventDefault();t.click()}"
+  + "if(e.key==='Escape'){[].forEach.call(d.querySelectorAll('.ov[popover]'),shut)}});"
+  + "var timer=0;d.addEventListener('pointerover',function(e){var t=tr(e);if(t&&t.getAttribute('data-ov-on')==='hover'){var o=ov(t);if(o){clearTimeout(timer);open(o)}}"
+  + "else if(e.target.closest&&e.target.closest('.ov'))clearTimeout(timer)});"
+  + "d.addEventListener('pointerout',function(e){var t=tr(e);if(!t||t.getAttribute('data-ov-on')!=='hover')return;var o=ov(t);if(!o)return;"
+  + "timer=setTimeout(function(){if(!o.matches(':hover')&&!t.matches(':hover'))shut(o)},220)})})();";
 /** her product's other photos (the same look as the connector's own row, which takes its place once it runs) */
 export const GALLERY_CSS = '.jeere-thumb{flex:none;display:block;width:64px;height:64px;border-radius:10px;overflow:hidden;opacity:.6}.jeere-thumb:first-child{opacity:1;outline:1.5px solid currentColor;outline-offset:2px}.jeere-thumb img{width:100%;height:100%;object-fit:cover}';
 
@@ -227,22 +385,27 @@ export function css(doc: SiteDoc, pageId?: string, o: CssOpts = {}): string {
   const tsUsed = new Set(list.map((x) => x.n.textStyle).filter((x): x is string => !!x));
   const at = textStyleCss(doc.textStyles ?? [], tsUsed);
   for (const { n, p } of list) {
-    let prev: Record<string, string> = {};
-    for (const bp of BREAKPOINTS) {
-      const d = declarations(n, resolveStyle(n, bp.id), p, p ? resolveStyle(p, bp.id) : undefined);
-      if (bp.id === 'base') { at.base.push(rule(`.${cls(n.id)}`, d)); prev = d; continue; }
-      const diff: Record<string, string> = {};
-      for (const [k, v] of Object.entries(d)) if (prev[k] !== v) diff[k] = v;
-      for (const k of Object.keys(prev)) if (!(k in d)) diff[k] = 'unset';
-      const r = rule(`.${cls(n.id)}`, diff);
-      if (r) at[bp.id].push(r);
-      prev = d;
+    const parts: [string, (s: Style, ps: Style | undefined) => Record<string, string>][] = [[`.${cls(n.id)}`, (s, ps) => declarations(n, s, p, ps)]];
+    if (n.type === 'vector') parts.push([`.${cls(n.id)}>svg>path`, (s) => vectorDeclarations(s)]);
+    for (const [sel, fn] of parts) {
+      let prev: Record<string, string> = {};
+      for (const bp of BREAKPOINTS) {
+        const d = fn(resolveStyle(n, bp.id), p ? resolveStyle(p, bp.id) : undefined);
+        if (bp.id === 'base') { at.base.push(rule(sel, d)); prev = d; continue; }
+        const diff: Record<string, string> = {};
+        for (const [k, v] of Object.entries(d)) if (prev[k] !== v) diff[k] = v;
+        for (const k of Object.keys(prev)) if (!(k in d)) diff[k] = 'unset';
+        const r = rule(sel, diff);
+        if (r) at[bp.id].push(r);
+        prev = d;
+      }
     }
   }
   const tokens = (doc.colors ?? []).filter((c) => /^[a-z0-9]{6}$/.test(c.id) && HEX.test(c.value)).map((c) => `--c-${c.id}:${c.value}`);
   const extra = o.only ? { imports: '', rules: '' } : customCss(doc);
   let out = extra.imports + (o.only ? '' : BASE_CSS) + (tokens.length && !o.only ? `:root{${tokens.join(';')}}` : '')
-    + (list.some(({ n }) => n.block?.kind === 'social') && !o.only ? SOCIAL_CSS : '') + (list.some(({ n }) => n.role === 'gallery') && !o.only ? GALLERY_CSS : '') + at.base.join('');
+    + (list.some(({ n }) => n.block?.kind === 'social') && !o.only ? SOCIAL_CSS : '') + (list.some(({ n }) => n.role === 'gallery') && !o.only ? GALLERY_CSS : '')
+    + (!o.only && overlaysOf(doc, page.id).size ? OV_CSS : '') + at.base.join('');
   for (const bp of BREAKPOINTS) if (bp.id !== 'base' && at[bp.id].length) out += `@media ${bp.query}{${at[bp.id].join('')}}`;
   out += fxCss(list, o.fx ?? 'publish', color);
   out += extra.rules;
@@ -267,6 +430,8 @@ interface Ctx {
   pageProduct?: FicheProduct;
   /** the page being drawn (its Jehre blocks decide its scripts) */
   pageId: string;
+  /** the overlays of the page: target id → how it opens */
+  ov: Map<string, Overlay>;
   /** where a product's card leads (her product's page), when the site has a product template */
   productUrl: ((id: string) => string) | null;
 }
@@ -349,11 +514,21 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
     if (p) ctx = { ...ctx, product: p, sample: false }; else ctx = { ...ctx, product: undefined, sample: true };
   }
 
-  const anchor = n.anchor && /^[a-z0-9-]{1,60}$/.test(n.anchor) ? ` id="${n.anchor}"` : '';
+  const ovOf = ctx.ov.get(n.id);
+  const anchor = ovOf && !editor ? ` id="ov-${n.id}"` : n.anchor && /^[a-z0-9-]{1,60}$/.test(n.anchor) ? ` id="${n.anchor}"` : '';
   const ts = n.textStyle && /^[a-z0-9]{6}$/.test(n.textStyle) && doc.textStyles?.some((t) => t.id === n.textStyle) ? ` ts-${n.textStyle}` : '';
   const hold = n.instance?.variant === 'hover' || ctx.hold.has(n.id) ? ' fx-hold' : '';
   const fxa = fxAttrs(n, ctx.parent, ctx.index, ctx.fx);
-  const attrs = (extra = '') => `class="${cls(n.id)}${ts}${hold}"${anchor}${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${fxa}${extra}`;
+  const rt = n.type === 'text' && n.rich && !n.role ? ' rt' : '';
+  // an overlay's target: a popover (in the canvas: shown in its place, marked); a trigger: its data-ov
+  let ova = '', ovc = '';
+  if (ovOf && !editor) { ovc = ` ov ov-${ovOf.kind ?? 'modal'} ov-${ovOf.anim ?? 'fade'}${ovOf.dim ? ' ov-dim' : ''}`; ova = ` popover="${ovOf.outside === false ? 'manual' : 'auto'}" role="dialog"`; }
+  if (ovOf && editor) ova = ' data-ov-target=""';
+  const trig = n.overlay && ctx.ov.get(n.overlay.target) && doc.nodes[n.overlay.target] ? n.overlay : undefined;
+  if (trig && !editor) ova += ` data-ov="ov-${trig.target}" data-ov-on="${trig.trigger === 'hover' ? 'hover' : 'click'}" aria-haspopup="dialog" aria-controls="ov-${trig.target}"`;
+  const aria = n.aria?.trim() ? ` aria-label="${esc(n.aria.trim().slice(0, 200))}"` : '';
+  const attrs = (extra = '') => `class="${cls(n.id)}${ts}${hold}${rt}${ovc}"${anchor}${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${fxa}${ova}${extra.includes('aria-label=') ? '' : aria}${extra}`;
+  const tab = n.newTab ? ' target="_blank" rel="noopener"' : '';
   const inner = (c: string, i: number, x: Ctx = ctx) => nodeHtml(doc, c, { ...x, parent: n, index: i });
   let vi = 0;
   const kidsOf = (ids: string[], x: Ctx = ctx) => ids.map((c) => (doc.nodes[c] && !doc.nodes[c]!.hidden ? inner(c, vi++, x) : '')).join('');
@@ -373,16 +548,31 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
     else if (p && n.role === 'desc') words = p.description || words;
     else if (n.role === 'promo') { const blk = blockOf(doc, n.id)?.block; words = fillPromo(words, blk ? promoFor(blk, data?.promos ?? []) : null, cur); }
     else if (n.role === 'address' && !editor && f) words = words || storeAddress(f);
+    const rich = !n.role ? cleanRich(n.rich) : undefined;
+    const tg = trig && !editor ? ' role="button" tabindex="0"' : '';
+    if (rich) {
+      // her marks, lists and quotes: drawn from the data, every word escaped, every address made safe
+      const body = richHtml(rich, (h) => (editor ? safeUrl(linkHref(doc, h) ?? '') ?? '#' : linkHref(doc, h)));
+      const t2 = hasBlocks(rich) ? 'div' : tag;
+      return `<${t2} ${attrs(tg)}>${href && !editor && !hasBlocks(rich) ? `<a href="${esc(href)}"${tab}>${body}</a>` : body}</${t2}>`;
+    }
     const body = esc(words).replace(/\n/g, '<br>');
-    return `<${tag} ${attrs()}>${href && !editor ? `<a href="${esc(href)}">${body}</a>` : body}</${tag}>`;
+    return `<${tag} ${attrs(href && !editor ? '' : tg)}>${href && !editor ? `<a href="${esc(href)}"${tab}>${body}</a>` : body}</${tag}>`;
   }
   if (n.type === 'image') {
     const src = p && n.role === 'photo' ? (p.image || safeUrl(n.src, 'image') || BLANK_GIF) : safeUrl(n.src, 'image');
     const alt = p && n.role === 'photo' ? p.name : n.alt ?? '';
     const el = !src ? `<div ${attrs(` role="img" aria-label="${esc(alt)}"`)}></div>` : `<img ${attrs(` src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async"`)}>`;
-    return href && !editor ? `<a class="jl" href="${esc(href)}">${el}</a>` : el;
+    return href && !editor ? `<a class="jl" href="${esc(href)}"${tab}>${el}</a>` : el;
   }
-  if (n.type === 'rect') return `<div ${attrs(' aria-hidden="true"')}></div>`;
+  if (n.type === 'rect') return href && !editor ? `<a ${attrs(` href="${esc(href)}"${tab}`)}></a>` : `<div ${attrs(trig && !editor ? ' role="button" tabindex="0"' : ' aria-hidden="true"')}></div>`;
+  if (n.type === 'vector') {
+    const d = vectorPath(n.vector);
+    const pts = editor && n.vector?.kind === 'path' ? ` data-pts="${esc(JSON.stringify(n.vector.pts ?? []))}" data-closed="${n.vector.closed ? 1 : 0}"` : '';
+    const svg = `<svg class="vx" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>`;
+    if (href && !editor) return `<a ${attrs(` href="${esc(href)}"${tab}`)}>${svg}</a>`;
+    return `<span ${attrs(pts + (trig && !editor ? ' role="button" tabindex="0"' : n.aria ? ' role="img"' : ''))}>${svg}</span>`;
+  }
   if (n.type === 'icon') return `<span ${attrs(' aria-hidden="true"')}>${iconSvg(n.icon)}</span>`;
   if (n.type === 'video') {
     const src = safeUrl(n.src, 'image');
@@ -432,11 +622,17 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
     kids = `<div class="fx-track"><div class="fx-set">${set}</div><div class="fx-set" aria-hidden="true">${copy}</div></div>`;
   } else kids = kidsOf(n.children ?? []);
 
+  // a video behind its content (« Remplissage › Vidéo »): the top visible one
+  const vfill = (resolveStyle(n, 'base').fills ?? []).find((x) => x.kind === 'video' && !x.off && safeUrl(x.src, 'image'));
+  if (vfill) kids = `<video class="fv" src="${esc(safeUrl(vfill.src, 'image')!)}" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>` + kids;
+
   const isButton = (n.role === 'add' || n.role === 'dec' || n.role === 'inc') && !!p;
-  let tag = n.type === 'page' ? 'div' : href && !editor ? 'a' : /^(div|header|section|footer|nav|main)$/.test(n.tag ?? '') ? n.tag! : 'div';
+  let tag = n.type === 'page' ? 'div' : href && !editor ? 'a' : /^(div|header|section|footer|nav|main|article)$/.test(n.tag ?? '') ? n.tag! : 'div';
+  if (n.type !== 'page' && !editor && !href && n.tag === 'button') tag = 'button';
   if (isButton) tag = 'button';
-  let extra = tag === 'a' ? ` href="${esc(href!)}"${/^https?:/.test(href!) && n.block?.kind === 'whatsapp' ? ' target="_blank" rel="noopener"' : ''}` : '';
+  let extra = tag === 'a' ? ` href="${esc(href!)}"${/^https?:/.test(href!) && n.block?.kind === 'whatsapp' ? ' target="_blank" rel="noopener"' : tab}` : '';
   if (tag === 'button') extra = ' type="button"' + (n.role === 'dec' ? ' aria-label="Un de moins"' : n.role === 'inc' ? ' aria-label="Un de plus"' : '');
+  else if (trig && !editor && tag !== 'a') extra += ' role="button" tabindex="0"';
   if (n.block?.kind === 'social' && !editor && !socialLinks(f).length) extra += ' hidden';
   if (n.type === 'page' && scriptsFor(doc, ctx.pageId).connect) extra += ' data-jeere-note';
   return `<${tag} ${attrs(extra)}>${kids}</${tag}>`;
@@ -476,8 +672,25 @@ export function render(doc: SiteDoc, opts: RenderOpts = {}): Rendered {
   const page = pageOf(doc, opts.pageId);
   const data = opts.data ?? null;
   const fx = opts.fx ?? (opts.editor ? 'final' : 'publish');
-  const ctx: Ctx = { editor: !!opts.editor, fx, hold: new Set(opts.hold ?? []), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data) };
+  const ctx: Ctx = { editor: !!opts.editor, fx, hold: new Set(opts.hold ?? []), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id) };
   return { html: nodeHtml(doc, page.root, ctx), css: css(doc, page.id, { fx }), fonts: fontsLink(doc) };
+}
+
+/** The overlays of a page: target id → how it opens (a target on this page, never the page, nor an ancestor of its
+ *  trigger; a target opened by several triggers keeps the first one's look). */
+export function overlaysOf(doc: SiteDoc, pageId?: string): Map<string, Overlay> {
+  const out = new Map<string, Overlay>();
+  const list: FxNode[] = [];
+  walk(doc, pageOf(doc, pageId).root, undefined, list);
+  const on = new Set(list.map((x) => x.n.id));
+  const inside = (n: StudioNode, t: string) => subtree(doc, t).includes(n.id);
+  // only a trigger OUTSIDE its overlay opens it (one inside it, « Fermer », toggles it once it is open)
+  for (const { n } of list) {
+    const o = n.overlay;
+    if (!o || !on.has(o.target) || o.target === n.id || doc.nodes[o.target]?.type === 'page' || inside(n, o.target)) continue;
+    if (!out.has(o.target)) out.set(o.target, o);
+  }
+  return out;
 }
 
 /** does the page need the effects' script? */
@@ -513,7 +726,7 @@ export function nodeCode(doc: SiteDoc, id: string, o: { pageId?: string; data?: 
   const data = o.data ?? null;
   const n = doc.nodes[id];
   if (!n) return { html: '', css: '' };
-  const ctx: Ctx = { editor: false, fx: 'publish', hold: new Set(), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data), productUrl: productUrlFor(doc, data) };
+  const ctx: Ctx = { editor: false, fx: 'publish', hold: new Set(), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id) };
   const html = nodeHtml(doc, id, ctx);
   const sheet = css(doc, page.id, { only: new Set(subtree(doc, id)) });
   return { html: prettyHtml(html), css: prettyCss(sheet) };
@@ -641,7 +854,7 @@ export function renderPage(doc: SiteDoc, o: PageOpts): string {
   const scripts = jehreScripts(doc, data?.slug, page.id);
   // « Aperçu »: the store read by the editor comes with the page, as her address's server does it
   const store = withStore && data?.fiche && scripts ? `<script>window.__JEHRE_STORE__=${json({ slug: data.slug, fiche: studioFiche(data.fiche) })};</script>` : '';
-  const fx = hasFxScript(doc, page.id) ? `<script>${FX_JS}</script>` : '';
+  const fx = (hasFxScript(doc, page.id) ? `<script>${FX_JS}</script>` : '') + (overlaysOf(doc, page.id).size ? `<script>${OV_JS}</script>` : '');
   const track = o.tracking === false ? '' : trackingScripts(doc);
   return `<!doctype html><html lang="${h.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + h.head

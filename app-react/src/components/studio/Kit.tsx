@@ -12,10 +12,12 @@ import k from './kit.module.css';
 const CHEV = <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg>;
 const CHECK = <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 6.3 5 8.7 9.5 3.6" /></svg>;
 
-export function Group({ title, children, tool, open: start = true }: { title: string; children: ReactNode; tool?: ReactNode; open?: boolean }) {
+export function Group({ title, children, tool, open: start = true, reveal }: { title: string; children: ReactNode; tool?: ReactNode; open?: boolean; /** changed: the group opens and comes into view */ reveal?: number }) {
   const [open, setOpen] = useState(start);
+  const me = useRef<HTMLElement>(null);
+  useEffect(() => { if (!reveal) return; setOpen(true); requestAnimationFrame(() => me.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }, [reveal]);
   return (
-    <section className={k.group} aria-label={title}>
+    <section ref={me} className={k.group} aria-label={title}>
       <div style={{ display: 'flex', alignItems: 'center' }}>
         <button type="button" className={k.groupHead} aria-expanded={open} onClick={() => setOpen((v) => !v)} style={{ flex: 1 }}><span>{title}</span>{CHEV}</button>
         {tool}
@@ -194,6 +196,69 @@ export function Text({ label, value, onChange, placeholder, area }: { label: str
   const p = { 'aria-label': label, className: k.input, value: draft ?? value, placeholder, spellCheck: false, onBlur: commit,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value) };
   return area ? <textarea {...p} rows={3} /> : <input {...p} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />;
+}
+
+/** A few yes / no choices side by side (italic, underline…): each its own pressed state. */
+export function Toggles({ label, items }: { label: string; items: { label: string; icon?: IconName; text?: string; on: boolean; onChange: (v: boolean) => void }[] }) {
+  return (
+    <div className={k.seg} role="group" aria-label={label}>
+      {items.map((it) => (
+        <button key={it.label} type="button" aria-pressed={it.on} aria-label={it.label} title={it.label} onClick={() => it.onChange(!it.on)}>
+          {it.icon ? <Icon name={it.icon} size={14} /> : <span style={{ fontSize: 11.5 }}>{it.text}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const PIN_LABEL: Record<string, string> = { tl: 'En haut à gauche', tc: 'En haut au centre', tr: 'En haut à droite', ml: 'Au milieu à gauche', mc: 'Au centre', mr: 'Au milieu à droite', bl: 'En bas à gauche', bc: 'En bas au centre', br: 'En bas à droite' };
+/** The 3 × 3 square: where an element is pinned (or where its transforms turn from). */
+export function PinPicker({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className={k.pins} role="radiogroup" aria-label={label}>
+      {['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'].map((p) => (
+        <button key={p} type="button" role="radio" aria-checked={value === p} aria-label={`${label} : ${PIN_LABEL[p]}`} title={PIN_LABEL[p]} onClick={() => onChange(p)}><i /></button>
+      ))}
+    </div>
+  );
+}
+
+export interface MenuItem { label: string; icon?: IconName; kbd?: string; onSelect: () => void; disabled?: boolean; danger?: boolean; sep?: boolean }
+/** The right-click menu: at a point of the screen, kept inside it (arrows, Entrée, Échap). */
+export function ContextMenu({ x, y, items, onClose, label = 'Menu' }: { x: number; y: number; items: MenuItem[]; onClose: () => void; label?: string }) {
+  const menu = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const m = menu.current; if (!m) return;
+    const w = m.offsetWidth, h = m.offsetHeight;
+    setPos({ left: Math.max(8, Math.min(x, window.innerWidth - w - 8)), top: Math.max(8, Math.min(y, window.innerHeight - h - 8)) });
+  }, [x, y]);
+  useEffect(() => {
+    const away = (ev: MouseEvent) => { if (!menu.current?.contains(ev.target as Node)) onClose(); };
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); onClose(); return; }
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+      ev.preventDefault(); ev.stopPropagation();
+      const list = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])];
+      const at = list.indexOf(document.activeElement as HTMLButtonElement);
+      list[(at + (ev.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
+    };
+    const blur = () => onClose();
+    document.addEventListener('mousedown', away); document.addEventListener('keydown', key, true); window.addEventListener('blur', blur);
+    requestAnimationFrame(() => menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true }));
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key, true); window.removeEventListener('blur', blur); };
+  }, [onClose]);
+  return createPortal(
+    <div ref={menu} className={`${k.root} ${k.menu} jk-noflash`} role="menu" aria-label={label} style={{ left: pos?.left ?? x, top: pos?.top ?? y, minWidth: 236, visibility: pos ? undefined : 'hidden' }} onContextMenu={(ev) => ev.preventDefault()}>
+      {items.map((it) => (
+        <span key={it.label} style={{ display: 'contents' }}>
+          {it.sep ? <i className={k.menuSep} /> : null}
+          <button type="button" role="menuitem" className={k.item} disabled={it.disabled} data-danger={it.danger || undefined} onClick={() => { onClose(); it.onSelect(); }}>
+            <span className={k.check}>{it.icon ? <Icon name={it.icon} size={14} /> : null}</span><span style={{ flex: 1 }}>{it.label}</span>{it.kbd ? <span className={k.itemKbd}>{it.kbd}</span> : null}
+          </button>
+        </span>
+      ))}
+    </div>, document.body);
 }
 
 export function IconBtn({ icon, label, onClick, pressed, disabled, kbd }: { icon: IconName; label: string; onClick: () => void; pressed?: boolean; disabled?: boolean; kbd?: string }) {
