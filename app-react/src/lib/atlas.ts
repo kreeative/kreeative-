@@ -31,4 +31,11 @@ export interface AtlasPurchase { id?: string; storeId?: string | null; shop?: st
 export interface AtlasAccount { id: string; email: string; team?: boolean; firstName: string; phone?: string; source?: string; createdAt: string; lastSignIn?: string | null; verified: boolean; suspended: boolean; stores: AtlasStore[]; purchases: AtlasPurchase[] }
 export interface AtlasAdmin { email: string; role: AtlasRole; added_by?: string; added_at: string }
 export interface AtlasLog { at: string; actor: string; action: string; target?: string; detail?: Record<string, unknown> }
+/** A sponsorship (« 10 % pour toi, 10 % pour ton amie »). Amounts: francs for 'xof', cents for 'cad'. */
+export interface AtlasReferral {
+  id: string; referrer: { id: string; email: string; name: string }; friend: { id: string; email: string; firstName: string };
+  source: 'lien' | 'code' | 'atlas'; createdAt: string; expiresAt: string; status: 'inscrite' | 'achete' | 'credite' | 'annulee' | 'expiree';
+  model?: string | null; currency?: string | null; paid?: number | null; boughtAt?: string | null; creditDueAt?: string | null;
+  creditAmount?: number | null; creditCurrency?: string | null; creditedAt?: string | null; creditNote?: string | null; cancelReason?: string | null;
+}
 export interface AtlasLive { now: number; today: number; week: number; countries?: { country: string; n: number }[]; points: { lat?: number | null; lon?: number | null; city?: string | null; country?: string | null; at: string; path?: string | null; live?: boolean }[] }

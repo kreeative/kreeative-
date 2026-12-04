@@ -17,9 +17,10 @@ import { planOf, PLANS } from '@/lib/billing';
 import { MODELS, SHOP_OPTION, SHOP_OPTION_CAD } from '@/lib/models';
 import styles from './atlas.module.css';
 import { MailTab } from './Mail';
+import { Referrals } from './Referrals';
 
-type Tab = 'vue' | 'comptes' | 'boutiques' | 'achats' | 'courriels' | 'direct' | 'admins' | 'journal';
-const TABS: [Tab, string][] = [['vue', 'Vue d’ensemble'], ['comptes', 'Comptes'], ['boutiques', 'Boutiques'], ['achats', 'Achats'], ['courriels', 'Courriels'], ['direct', 'En direct'], ['admins', 'Administrateurs'], ['journal', 'Journal']];
+type Tab = 'vue' | 'comptes' | 'boutiques' | 'achats' | 'parrainages' | 'courriels' | 'direct' | 'admins' | 'journal';
+const TABS: [Tab, string][] = [['vue', 'Vue d’ensemble'], ['comptes', 'Comptes'], ['boutiques', 'Boutiques'], ['achats', 'Achats'], ['parrainages', 'Parrainages'], ['courriels', 'Courriels'], ['direct', 'En direct'], ['admins', 'Administrateurs'], ['journal', 'Journal']];
 const ROLES: AtlasRole[] = ['fondatrice', 'admin', 'support', 'lecture'];
 const PLAN_CHOICES = [{ id: 'gratuit', name: 'Aucune formule' }, ...PLANS.map((p) => ({ id: p.id, name: p.name }))];
 const day = (v?: string | null) => { const d = v ? new Date(v) : null; return d && !isNaN(+d) ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
@@ -101,7 +102,7 @@ function CodeStep({ email, onDone }: { email: string; onDone: () => void }) {
 function Space({ role, email }: { role: AtlasRole; email: string }) {
   const [tab, setTab] = useState<Tab>('vue');
   const [toast, setToast] = useState('');
-  const shown = TABS.filter(([t]) => (t !== 'admins' && t !== 'courriels') || can(role, 'support'));
+  const shown = TABS.filter(([t]) => (t !== 'admins' && t !== 'courriels' && t !== 'parrainages') || can(role, 'support'));
   return (
     <div className={styles.app}>
       <header className={styles.top}>
@@ -116,6 +117,7 @@ function Space({ role, email }: { role: AtlasRole; email: string }) {
         {tab === 'comptes' ? <Accounts role={role} me={email} onToast={setToast} /> : null}
         {tab === 'boutiques' ? <Stores role={role} onToast={setToast} /> : null}
         {tab === 'achats' ? <Purchases role={role} me={email} onToast={setToast} /> : null}
+        {tab === 'parrainages' ? <Referrals role={role} onToast={setToast} /> : null}
         {tab === 'direct' ? <Live /> : null}
         {tab === 'admins' ? <Admins role={role} me={email} onToast={setToast} /> : null}
         {tab === 'courriels' ? <MailTab onToast={setToast} /> : null}
