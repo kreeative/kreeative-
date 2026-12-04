@@ -95,9 +95,34 @@ async function boughtModel(slug: string): Promise<string | null> {
   } catch { return null; }
 }
 
-/** What her address shows: the model she bought; the founder's own model stores (their address IS the model's name)
-    carry their model without a purchase; a client's own site. Null: no site to show (the old simple store). */
+async function rpc(name: string, body: Record<string, unknown>): Promise<unknown> {
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/rpc/' + name, {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(2500), cache: 'no-store',
+    });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
+/** A site made in the Studio and published for this store: it takes the place of her model at her address. */
+export const STUDIO = 'studio';
+async function hasStudioSite(slug: string): Promise<boolean> {
+  return (await rpc('studio_published', { p_slug: slug })) === true;
+}
+/** Her Studio page at `rest` ('' = home), or null when the site has no such page. */
+export async function studioPage(slug: string, rest: string): Promise<string | null> {
+  const clean = String(rest || '').replace(/^\/+|\/+$/g, '');
+  if (clean && !/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/i.test(clean)) return null;
+  const html = await rpc('studio_page', { p_slug: slug, p_path: '/' + (clean ? clean + '/' : '') });
+  return typeof html === 'string' && html ? html : null;
+}
+
+/** What her address shows: her Studio site once published; else the model she bought; the founder's own model stores
+    (their address IS the model's name) carry their model without a purchase; a client's own site. Null: no site to
+    show (the old simple store). */
 export async function siteOf(slug: string): Promise<string | null> {
+  if (await hasStudioSite(slug)) return STUDIO;
   return (await boughtModel(slug)) || (MODEL_NAMES[slug] || CLIENT_SITES[slug] ? slug : null);
 }
 
