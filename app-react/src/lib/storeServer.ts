@@ -1,0 +1,232 @@
+/* Server code only (route handlers and server components). Jehre — a published store, read and served on the server (étape 3 of the migration: the work of the current site's
+   api/store.js, api/catalogue.js and api/sitemap.js, unchanged in what it does).
+
+   A store's address is <slug>.store.jehre.com, or her own domain once verified. It shows the designer model her
+   account bought (rpc store_model), or the site made to measure for her (CLIENT_SITES): the model's page, read from
+   the Kreeative site, with her store in it. The model's scripts read HER store (data-store), its pictures and styles
+   stay on the Kreeative site, its page links stay on her address; the demo band goes, the model's name and city become
+   hers. Never an element taken out of the model's page: her changes are numbered in page order (incident Sleekslay).
+   jehre.com/b/<slug>/ sends to that address; the cart and the payment stay on jehre.com/b/<slug>/panier|paiement/. */
+
+export const SB_URL = process.env.JEERE_SB_URL || 'https://aezchxfvzfoqlvzchqyk.supabase.co';
+const SB_KEY = process.env.JEERE_SB_KEY || 'sb_publishable_w0gqMepSQZn-DWRboBOR1w_rh6-jg_w';
+const COLS = 'id,slug,fiche,show_badge,published,published_at,custom_domain,domain_status,updated_at';
+
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+/** Her free address: <slug>.store.jehre.com (the wildcard domain). */
+export const SHOP_HOST = /^([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\.store\.jehre\.com$/;
+/** Jehre's own hosts: never a store's own domain. */
+export const JEHRE_HOST = /^(jehre\.com|www\.jehre\.com|jeere\.kreeative\.xyz|kreeative\.xyz|localhost|127\.0\.0\.1)$|\.kreeative\.xyz$|\.vercel\.app$/;
+
+const MODEL_ORIGIN = 'https://kreeative.xyz/concepts/';
+export const MODEL_NAMES: Record<string, string> = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
+/** The sites made to measure for a client (on the Kreeative site too, under the store's own name). */
+export const CLIENT_SITES: Record<string, 1> = { 'sonia-luxury-hair': 1, lyzma: 1 };
+const ASSET = /\.(?:css|js|mjs|webp|avif|png|jpe?g|gif|svg|ico|woff2?|ttf|otf|mp4|webm|json)(?:[?#].*)?$/i;
+
+type Obj = Record<string, unknown>;
+export type StoreRow = {
+  id: string; slug: string; fiche: Obj | null; show_badge?: boolean; published?: boolean; published_at?: string | null;
+  custom_domain?: string | null; domain_status?: string | null; updated_at?: string; preview?: boolean;
+};
+export type Got = { ok: true; row: StoreRow } | { ok: false; code: 'notfound' | 'network' };
+
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const headers = { apikey: SB_KEY, Accept: 'application/json' };
+
+/** JSON inside a <script>: nothing in it can close the tag. */
+export function jsonScript(o: unknown): string {
+  return JSON.stringify(o).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+}
+const textEsc = (t: string) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const escRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A published store, by its address on Jehre or by her own domain. */
+export async function fetchRow(q: { slug?: string; host?: string }): Promise<Got> {
+  let qs: string;
+  if (q.slug) {
+    if (!SLUG_RE.test(q.slug)) return { ok: false, code: 'notfound' };
+    qs = 'slug=eq.' + encodeURIComponent(q.slug) + '&limit=1';
+  } else {
+    const h = String(q.host || '');
+    if (!/^[a-z0-9.-]{4,253}$/.test(h)) return { ok: false, code: 'notfound' };
+    const alt = /^www\./.test(h) ? h.slice(4) : 'www.' + h;
+    qs = 'custom_domain=in.(' + encodeURIComponent('"' + h + '","' + alt + '"') + ')&limit=2';
+  }
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/stores?select=' + COLS + '&published=is.true&' + qs, { headers, signal: AbortSignal.timeout(3500), cache: 'no-store' });
+    if (r.status >= 500) return { ok: false, code: 'network' };
+    const rows = r.ok ? await r.json() as StoreRow[] : null;
+    if (!Array.isArray(rows) || !rows.length) return { ok: false, code: r.ok ? 'notfound' : 'network' };
+    const row = (q.host && rows.length > 1 ? rows.find((x) => x.custom_domain === q.host) : undefined) || rows[0];
+    return row ? { ok: true, row } : { ok: false, code: 'notfound' };
+  } catch {
+    return { ok: false, code: 'network' };
+  }
+}
+
+/** « Aperçu privé » (client projects): the store published or not, for whoever has its token (rpc store_preview). */
+export async function fetchPreview(slug: string, token: string): Promise<Got> {
+  if (!SLUG_RE.test(slug) || !/^[A-Za-z0-9_-]{24,64}$/.test(token)) return { ok: false, code: 'notfound' };
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/rpc/store_preview', {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_slug: slug, p_token: token }), signal: AbortSignal.timeout(3500), cache: 'no-store',
+    });
+    if (r.status >= 500) return { ok: false, code: 'network' };
+    const row = r.ok ? await r.json() as StoreRow | null : null;
+    if (!row || typeof row !== 'object' || !row.fiche) return { ok: false, code: 'notfound' };
+    return { ok: true, row: { ...row, preview: true } };
+  } catch {
+    return { ok: false, code: 'network' };
+  }
+}
+
+/** The model her account paid for (public.store_model), or null. */
+async function boughtModel(slug: string): Promise<string | null> {
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/rpc/store_model', {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_slug: slug }), signal: AbortSignal.timeout(2500), cache: 'no-store',
+    });
+    const m = r.ok ? await r.json() : null;
+    return typeof m === 'string' && MODEL_NAMES[m] ? m : null;
+  } catch { return null; }
+}
+
+/** What her address shows: the model she bought; the founder's own model stores (their address IS the model's name)
+    carry their model without a purchase; a client's own site. Null: no site to show (the old simple store). */
+export async function siteOf(slug: string): Promise<string | null> {
+  return (await boughtModel(slug)) || (MODEL_NAMES[slug] || CLIENT_SITES[slug] ? slug : null);
+}
+
+/** Her own address: her domain once verified, else <slug>.store.jehre.com. */
+export function ownOrigin(row: StoreRow): string {
+  const own = row.custom_domain && row.domain_status === 'verified' ? row.custom_domain : row.slug + '.store.jehre.com';
+  return 'https://' + own;
+}
+
+function storeOf(row: StoreRow): Obj {
+  const f = isObj(row.fiche) ? row.fiche : {};
+  return isObj(f.store) ? f.store : {};
+}
+
+/** The model's (or her made-to-measure site's) page at `rest`, with her store in it. Null when it cannot be read. */
+export async function modelPage(model: string, rest: string, row: StoreRow, canonical: string): Promise<string | null> {
+  const client = !!CLIENT_SITES[model];
+  const clean = String(rest || '').replace(/^\/+/, '').replace(/\.\.+/g, '');
+  if (clean && !/^[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?$/i.test(clean)) return null;
+  const pageUrl = MODEL_ORIGIN + model + '/' + (clean && !clean.endsWith('/') ? clean + '/' : clean);
+  let r: Response;
+  try { r = await fetch(pageUrl, { signal: AbortSignal.timeout(4000), headers: { Accept: 'text/html' }, cache: 'no-store' }); } catch { return null; }
+  if (!r.ok || !/text\/html/.test(r.headers.get('content-type') || '')) return null;
+  let html = await r.text();
+  const abs = (v: string) => { try { return new URL(v, pageUrl).href; } catch { return v; } };
+  // pictures, styles and scripts from the Kreeative site; page links stay relative (her address)
+  html = html.replace(/\b(src|href|poster)=("|')([^"']+)\2/g, (all, a: string, q: string, v: string) => (/^(?:[a-z]+:|\/\/|#|data:)/i.test(v) || !ASSET.test(v) ? all : a + '=' + q + abs(v) + q));
+  html = html.replace(/\bsrcset=("|')([^"']+)\1/g, (_all, q: string, v: string) => 'srcset=' + q + v.split(',').map((part) => { const t = part.trim().split(/\s+/), first = t[0] || ''; return /^(?:[a-z]+:|\/\/|data:)/i.test(first) ? part : [abs(first)].concat(t.slice(1)).join(' '); }).join(', ') + q);
+  // every page of her site reads her store (the booking pages of a model do not carry the script)
+  if (!client && !/jeere-connect\.js/.test(html)) html = html.replace('</head>', '<script src="https://jehre.com/connect/jeere-connect.js" data-store="' + row.slug + '" defer></script>\n</head>');
+  // her store, not the model's
+  html = html.replace(/data-store="[a-z0-9-]+"/g, 'data-store="' + row.slug + '"');
+  // her published store comes with the page (the connector draws it at once), and the page waits hidden until her
+  // texts and photos are in it, so the model's own never show for a moment (at most 1,5 s, then shown anyway)
+  if (!client && isObj(row.fiche)) {
+    html = html.replace(/<head(\s[^>]*)?>/i, (h) => h + '\n<style>html.jeere-wait body{opacity:0}</style><script>document.documentElement.classList.add("jeere-wait");setTimeout(function(){document.documentElement.classList.remove("jeere-wait")},1500);window.__JEHRE_STORE__=' + jsonScript({ slug: row.slug, fiche: row.fiche }) + ';</script>');
+  }
+  // the model's checkout script names the model's demo store (var SLUG = '<model>'): her orders must reach HER
+  // store, so the script is read here and given her name (served inline as a data: script, still deferred)
+  const ck = MODEL_ORIGIN + model + '/commande/commande.js';
+  if (!client && html.includes(ck)) {
+    try {
+      const j = await fetch(ck, { signal: AbortSignal.timeout(3000), cache: 'no-store' });
+      let js = j.ok ? await j.text() : '';
+      const named = new RegExp("var SLUG = '" + escRe(model) + "';");
+      if (named.test(js)) {
+        js = js.replace(named, "var SLUG = '" + row.slug + "';").replace(new RegExp("'" + escRe(model) + ":derniere-commande'", 'g'), "'" + row.slug + ":derniere-commande'");
+        html = html.split('src="' + ck + '"').join('src="data:text/javascript;base64,' + Buffer.from(js, 'utf8').toString('base64') + '"');
+      }
+    } catch { /* the page keeps the model's script */ }
+  }
+  // the demo band and the demo words
+  html = html.replace(/<p class="concept">[\s\S]*?<\/p>/g, '').replace(/<div class="concept-bar"[\s\S]*?<\/div>/g, '');
+  html = html.replace(/\s*(?:—|-)\s*(?:boutique|site) de démonstration\.?/gi, '').replace(/<p class="avis__note-exemple">[\s\S]*?<\/p>/g, '');
+  html = html.replace(/,? ?(?:studio|boutique|site) de démonstration ?:?/gi, ' :').replace(/ : :/g, ' :');
+  html = html.replace(/\s*(?:·|—|-|\|)\s*Concept de site par Kreeative/gi, '');
+  // the address search engines keep: her own domain once verified, else her free address
+  if (canonical && !/rel="canonical"/.test(html)) {
+    const u = canonical + (clean ? '/' + clean.replace(/\/?$/, '/') : '/');
+    html = html.replace('</head>', '<link rel="canonical" href="' + textEsc(u) + '">\n<meta property="og:url" content="' + textEsc(u) + '">\n<meta property="og:type" content="website">\n</head>');
+  }
+  html = html.replace(/<meta name="robots" content="noindex, nofollow">/, '<meta name="robots" content="' + (row.preview ? 'noindex' : 'index, follow') + '">');
+  if (client) return html;   // a site made for her already carries her name and her city
+  // her name and city in place of the model's; without a name, her address (never the model's own name on her shop)
+  const st = storeOf(row);
+  const name = String(st.name || (row.slug !== model ? row.slug : '') || '').trim().slice(0, 40);
+  const city = (String(st.city || '').split(',')[0] || '').trim().slice(0, 40);
+  const n = MODEL_NAMES[model];
+  if (name && n) {
+    // « MICHOU » and « Michou » (the header logo); never the lower-case form, which is in the model's addresses
+    const t = n.charAt(0) + n.slice(1).toLowerCase();
+    [n, t].forEach((w) => { html = html.replace(new RegExp('(?<![\\p{L}/._-])' + escRe(w) + '(?![\\p{L}/._-])', 'gu'), textEsc(name)); });
+  }
+  if (city && city !== 'Abidjan') html = html.replace(/(?<![\p{L}-])Abidjan(?![\p{L}])/gu, textEsc(city));
+  // no city given: the model's city leaves the sentences of her site (« Sur rendez-vous · Abidjan » → « Sur rendez-vous »).
+  // Never an element taken out: her changes are numbered in page order, a missing element would move them all.
+  if (row.slug !== model && !city) html = html.replace(/(?<=[\p{L}.!?)»])\s*(?:·|—|,)\s*Abidjan(?![\p{L}])/gu, '').replace(/\s+à Abidjan(?![\p{L}])/gu, '');
+  return html;
+}
+
+/* ------------------------------------------------------------------ the catalogue feed for Meta
+   https://<slug>.store.jehre.com/catalogue.csv or https://jehre.com/b/<slug>/catalogue.csv: her products as a data
+   feed (Meta Commerce Manager › Catalogue › Sources de données › Flux programmé). Published store only; a product
+   without one of her photos is left out (Meta needs one). */
+const CUR: Record<string, string> = { XOF: 'XOF', CAD: 'CAD', USD: 'USD', EUR: 'EUR', MAD: 'MAD' };
+const cell = (v: unknown) => { const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); return /[",]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+
+export async function catalogueResponse(slug: string): Promise<Response> {
+  const text = (body: string, status: number) => new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  if (!SLUG_RE.test(slug)) return text('Boutique introuvable', 404);
+  let row: { slug: string; fiche: unknown; custom_domain: string | null } | null = null;
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/stores?slug=eq.' + encodeURIComponent(slug) + '&published=is.true&select=slug,fiche,custom_domain', { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }, cache: 'no-store' });
+    row = r.ok ? (await r.json())[0] ?? null : null;
+  } catch { row = null; }
+  if (!row) return text('Boutique introuvable ou pas encore en ligne', 404);
+  const f = isObj(row.fiche) ? row.fiche : {};
+  const st = isObj(f.store) ? f.store : {};
+  const cur = CUR[String(st.currency || '').toUpperCase()] || 'XOF';
+  const base = row.custom_domain ? 'https://' + String(row.custom_domain).replace(/^www\./, '') + '/' : 'https://' + slug + '.store.jehre.com/';
+  const brand = String(st.name || slug).slice(0, 100);
+  const lines = [['id', 'title', 'description', 'availability', 'condition', 'price', 'link', 'image_link', 'additional_image_link', 'brand', 'product_type'].join(',')];
+  (Array.isArray(f.products) ? f.products : []).forEach((p: unknown) => {
+    if (!isObj(p) || !p.id || !p.name) return;
+    const imgs = (Array.isArray(p.images) ? p.images : []).filter((u): u is string => typeof u === 'string' && /^https:\/\//.test(u));
+    const img = typeof p.image === 'string' && /^https:\/\//.test(p.image) ? p.image : imgs[0];
+    if (!img) return;
+    const price = Math.max(0, Number(p.price) || 0);
+    const off = p.stock === 0 || p.available === false;
+    lines.push([p.id, String(p.name).slice(0, 150), String(p.description || p.name).slice(0, 5000), off ? 'out of stock' : 'in stock', 'new',
+      (cur === 'XOF' ? Math.round(price) : price.toFixed(2)) + ' ' + cur, base + '?produit=' + encodeURIComponent(String(p.id)), img, imgs.filter((u) => u !== img).slice(0, 9).join(','), brand, String(p.category || '')].map(cell).join(','));
+  });
+  return new Response(lines.join('\n') + '\n', { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'public, max-age=600' } });
+}
+
+/* ------------------------------------------------------------------ the stores' sitemap
+   https://jehre.com/b/sitemap.xml: the list is made by the Edge Function `store-sitemap` (every published store, its
+   pages and its products); Supabase serves it as text/plain, so it is served again here as XML, cached 15 minutes. */
+const SITEMAP_SOURCE = process.env.JEERE_SITEMAP_URL || SB_URL + '/functions/v1/store-sitemap';
+const EMPTY_SITEMAP = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n</urlset>\n';
+
+export async function sitemapResponse(): Promise<Response> {
+  let xml = '', ok = false;
+  try {
+    const r = await fetch(SITEMAP_SOURCE, { signal: AbortSignal.timeout(8000), cache: 'no-store' });
+    xml = await r.text();
+    ok = r.ok && /^<\?xml[\s\S]*<urlset[\s\S]*<\/urlset>\s*$/.test(xml);
+  } catch { ok = false; }
+  const h: Record<string, string> = { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': ok ? 'public, max-age=0, s-maxage=900, stale-while-revalidate=3600' : 'no-store' };
+  if (!ok) h['Retry-After'] = '600';
+  return new Response(ok ? xml : EMPTY_SITEMAP, { status: ok ? 200 : 503, headers: h });
+}

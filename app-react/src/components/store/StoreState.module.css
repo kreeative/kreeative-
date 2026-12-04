@@ -1,0 +1,15 @@
+/* The current site's b/b.css (.jb-main, .jb-state, .jb-title, .jb-cloud, .jb-actions, .jb-btn--primary, .jb-code). */
+.main { min-height: 100vh; display: flex; flex-direction: column; background: #FFFFFF; color: #111111; }
+.state { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 48px 22px; min-height: 70vh; }
+.state p { margin: 0; max-width: 30em; color: #5E5E5E; font-size: 16px; line-height: 1.55; }
+.title { margin: 0; font-weight: 500; font-size: clamp(24px, 6vw, 34px); line-height: 1.2; color: #111111; letter-spacing: -.01em; }
+.cloud { width: 84px; height: auto; color: #111111; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 14px;
+  border: 1.5px solid transparent; font-family: inherit; font-size: 16px; text-decoration: none; cursor: pointer; max-width: 100%;
+  background: #111111; color: #FFFFFF;
+}
+.btn:hover { background: #333333; }
+.btn:focus-visible { outline: 3px solid #111111; outline-offset: 2px; }
+.code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #F5F5F3; padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; color: #111111; }
