@@ -175,3 +175,6 @@ grant execute on function public.studio_me(), public.studio_list(), public.studi
 revoke all on function public.studio_page(text, text), public.studio_published(text) from public;
 grant execute on function public.studio_page(text, text), public.studio_published(text) to anon, authenticated;
 revoke all on function private.is_studio_editor() from public, anon, authenticated;
+
+-- Le bloc « Code promo » du Studio lit les codes de la boutique reliée : l'équipe du Studio peut les lire (lecture seule).
+create policy store_promos_studio_read on public.store_promos for select to authenticated using (private.is_studio_editor());
