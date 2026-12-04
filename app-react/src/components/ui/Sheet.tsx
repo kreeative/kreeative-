@@ -16,23 +16,30 @@ interface SheetProps {
   onClose: () => void;
   /** offers « Ouvrir en grand »: the panel takes the whole page, and comes back to the side */
   expandable?: boolean;
+  /** opens already « en grand » (a table) */
+  defaultFull?: boolean;
+  /** « en grand », its content uses a wider column (a table) */
+  wide?: boolean;
   children: ReactNode;
 }
 
 /** A panel over the page. On a computer it slides in from the right (and can open full page, like a Notion
  *  page); on a phone it is a bottom sheet: full width, rounded top, a handle, the page dimmed behind.
  *  Échap or a tap outside closes it. */
-export function Sheet({ title, sub, label, onClose, expandable, children }: SheetProps) {
-  const [full, setFull] = useState(false);
+export function Sheet({ title, sub, label, onClose, expandable, defaultFull, wide, children }: SheetProps) {
+  const [full, setFull] = useState(!!defaultFull);
   const [leaving, setLeaving] = useState(false);
   const [mounted, setMounted] = useState(false);
   const done = useRef(onClose);
   done.current = onClose;
   useEffect(() => { setMounted(true); }, []);
   // closing plays the way out first (a short fade and slide), then tells the page
+  const timer = useRef(0);
   const leave = useCallback(() => {
-    setLeaving((was) => { if (!was) window.setTimeout(() => done.current(), 180); return true; });
+    setLeaving((was) => { if (!was) timer.current = window.setTimeout(() => done.current(), 180); return true; });
   }, []);
+  // gone before its way out ended (another panel took its place): it says nothing
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') leave(); };
@@ -47,7 +54,7 @@ export function Sheet({ title, sub, label, onClose, expandable, children }: Shee
 
   if (!mounted) return null;
   return createPortal(
-    <div className={styles.scrim} data-m="" data-full={full || undefined} data-leaving={leaving || undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) leave(); }}>
+    <div className={styles.scrim} data-m="" data-full={full || undefined} data-wide={wide || undefined} data-leaving={leaving || undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) leave(); }}>
       <aside className={styles.sheet} ref={panel} role="dialog" aria-modal="true" aria-label={label ?? title}>
         <span className={styles.handle} aria-hidden="true" />
         <div className={styles.inner}>

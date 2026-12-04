@@ -1,6 +1,6 @@
 import { supabase, SUPABASE_KEY, SUPABASE_URL } from '../supabase';
 import type { SiteDoc } from './doc';
-import type { StoreData } from './jehre';
+import { servicesOf, type StoreData } from './jehre';
 import type { FormEntry } from './widgets';
 
 /** The session kept by supabase-js, read at once (no wait): for a save sent while the page is closing. */
@@ -99,7 +99,7 @@ export async function fetchStoreData(slug: string, storeId: string): Promise<Sto
   })();
   const services = fetch(`${SUPABASE_URL}/functions/v1/bookings`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify({ action: 'config', slug }) })
     .then((r) => r.json())
-    .then((j: { ok?: boolean; services?: { category?: string }[] }) => { if (j?.ok && Array.isArray(j.services)) out.serviceCats = [...new Set(j.services.map((s) => String(s.category ?? '').trim()).filter(Boolean))]; })
+    .then((j: { ok?: boolean; services?: { category?: string }[] }) => { if (j?.ok && Array.isArray(j.services)) { out.serviceCats = [...new Set(j.services.map((s) => String(s.category ?? '').trim()).filter(Boolean))]; out.services = servicesOf(j.services); } })
     .catch(() => { /* she takes no bookings */ });
   await Promise.all([fiche, promos, services]);
   return out;

@@ -2502,8 +2502,9 @@ await test('Branding: logo, colours and shape of the buttons for the whole site,
   const btn = site.locator('[data-jeere-add]').first();
   await page.waitForFunction(() => true);
   await site.locator('style#jeere-brand').waitFor({ state: 'attached' });
-  await page.waitForTimeout(300);
-  const look = await btn.evaluate((n) => { const c = getComputedStyle(n); return [c.borderTopLeftRadius, c.backgroundColor]; });
+  // its colour fades (the model's own transition): read once it has settled, a slow machine included
+  let look;
+  for (let t = Date.now(); Date.now() - t < 3000;) { await page.waitForTimeout(150); look = await btn.evaluate((n) => { const c = getComputedStyle(n); return [c.borderTopLeftRadius, c.backgroundColor]; }); if (look[1] === 'rgba(0, 0, 0, 0)') break; }
   assert.deepEqual(look, ['0px', 'rgba(0, 0, 0, 0)'], 'the buttons of her site are square and outlined at once');
   await page.screenshot({ path: `${SHOTS}80-branding.png` });
   // the fonts: the 33 of Jehre in five styles, for the titles and for the texts, applied to her whole site

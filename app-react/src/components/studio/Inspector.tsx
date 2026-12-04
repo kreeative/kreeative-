@@ -23,6 +23,7 @@ import { ColorPick } from './Resources';
 import { FillPop, fillLabel, fillPreview } from './Paint';
 import { EffectsGroup } from './Effects';
 import { WidgetGroup, type Shown } from './Widgets';
+import { BindRow, CmsListGroup } from './CmsInspector';
 import type { Rect } from './Canvas';
 import e from './editor.module.css';
 import pp from './paint.module.css';
@@ -121,12 +122,14 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
 
       {isPage ? pageBtn : null}
       {one ? <JehreGroup doc={doc} n={n} bp={bp} change={change} data={data} select={select} /> : null}
+      {one && (n.cmsList || n.cmsRole) ? <CmsListGroup doc={doc} n={n} change={change} data={data} select={select} /> : null}
       {one && !fixedStyle ? <WidgetGroup doc={doc} n={n} change={change} data={data} show={show} setShow={setShow} onEntries={onEntries} select={select} /> : null}
       {n.type === 'video' && one ? <VideoGroup n={n} change={change} upload={upload} /> : null}
       {n.type === 'embed' && one ? <EmbedGroup n={n} change={change} /> : null}
       {n.type === 'icon' && one && !fixedStyle ? <IconGroup doc={doc} n={n} s={s} set={set} over={over} change={change} /> : null}
       {n.type === 'vector' && one && !fixedStyle ? <VectorGroup n={n} change={change} onEditPath={onEditPath} /> : null}
-      {n.type === 'image' && !(n.role === 'photo' && blockOf(doc, n.id)) && !fixedStyle ? <ImageGroup n={n} s={s} set={set} over={over} change={change} upload={upload} /> : null}
+      {n.type === 'image' && !(n.role === 'photo' && blockOf(doc, n.id)) && !fixedStyle ? <ImageGroup n={n} s={s} set={set} over={over} change={change} upload={upload}
+        bind={one ? <BindRow doc={doc} n={n} pageId={pageId} data={data} change={change} prop="src" /> : null} /> : null}
       {n.type === 'image' && n.role === 'photo' && blockOf(doc, n.id) ? (
         <Group title="Image">
           <p className={kit.hint}>La photo vient du produit.</p>
@@ -136,7 +139,8 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
         </Group>
       ) : null}
 
-      {!isPage && !n.block && !n.role && !n.part && n.widget?.kind !== 'form' && one ? <LinkGroup doc={doc} n={n} pageId={pageId} change={change} upload={upload} reveal={rv('Lien')} /> : null}
+      {!isPage && !n.block && !n.role && !n.part && n.widget?.kind !== 'form' && one ? <LinkGroup doc={doc} n={n} pageId={pageId} change={change} upload={upload} reveal={rv('Lien')}
+        bind={<BindRow doc={doc} n={n} pageId={pageId} data={data} change={change} prop="href" />} /> : null}
 
       {!isPage ? (
         <Group title="Position">
@@ -254,6 +258,7 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
 
       {(n.type === 'text' || container) && !fixedStyle ? (
         <Group title="Texte" open={n.type === 'text' || isPage}>
+          {n.type === 'text' && one ? <BindRow doc={doc} n={n} pageId={pageId} data={data} change={change} prop="text" /> : null}
           {n.type === 'text' && one ? (
             <Row label="Style">
               <div className={e.tokenRow}>
@@ -606,7 +611,7 @@ const linkKind = (doc: SiteDoc, href: string | undefined): LinkKind => {
 };
 /** A link: to a page of the site (and a section of it: « faire défiler jusqu’à »), an address, an e-mail, a phone, a
  *  file sent here; « Nouvel onglet ». */
-function LinkGroup({ doc, n, pageId, change, upload, reveal }: { doc: SiteDoc; n: StudioNode; pageId: string; change: Change; upload: Upload; reveal?: number }) {
+function LinkGroup({ doc, n, pageId, change, upload, reveal, bind }: { doc: SiteDoc; n: StudioNode; pageId: string; change: Change; upload: Upload; reveal?: number; bind?: React.ReactNode }) {
   const pl = pageLink(n.href);
   const [mode, setMode] = useState<LinkKind>(linkKind(doc, n.href));
   const [busy, setBusy] = useState(false);
@@ -617,7 +622,9 @@ function LinkGroup({ doc, n, pageId, change, upload, reveal }: { doc: SiteDoc; n
   const anchors = target ? anchorsOf(doc, target) : [];
   const raw = n.href && !pl ? n.href : '';
   return (
-    <Group title="Lien" open={!!n.href} reveal={reveal}>
+    <Group title="Lien" open={!!n.href || !!n.bind?.href} reveal={reveal}>
+      {bind}
+      {n.bind?.href ? null : <>
       <Row label="Vers">
         <Pick label="Type de lien" value={mode} options={LINK_KINDS} onChange={(m) => { setMode(m as LinkKind); if (n.href && linkKind(doc, n.href) !== m) setHref(''); }} />
       </Row>
@@ -648,7 +655,8 @@ function LinkGroup({ doc, n, pageId, change, upload, reveal }: { doc: SiteDoc; n
       ) : (
         <Row label="Adresse"><Text label="Lien (adresse)" placeholder="https://…" value={raw} onChange={(v) => setHref(v.trim())} /></Row>
       )}
-      {mode !== 'page' || !!n.href ? <Row label="Onglet"><Switch label="Nouvel onglet" on={!!n.newTab} onChange={(v) => change((d) => updateNode(d, n.id, { newTab: v || undefined }))} /></Row> : null}
+      </>}
+      {mode !== 'page' || !!n.href || !!n.bind?.href ? <Row label="Onglet"><Switch label="Nouvel onglet" on={!!n.newTab} onChange={(v) => change((d) => updateNode(d, n.id, { newTab: v || undefined }))} /></Row> : null}
     </Group>
   );
 }
@@ -673,7 +681,7 @@ function PlaceGroup({ doc, n, pageId, change }: { doc: SiteDoc; n: StudioNode; p
   );
 }
 
-function ImageGroup({ n, s, set, over, change, upload }: { n: StudioNode; s: Style; set: (p: Style) => void; over: (k: StyleKey) => boolean; change: (fn: (d: SiteDoc) => SiteDoc) => void; upload: Upload }) {
+function ImageGroup({ n, s, set, over, change, upload, bind }: { n: StudioNode; s: Style; set: (p: Style) => void; over: (k: StyleKey) => boolean; change: (fn: (d: SiteDoc) => SiteDoc) => void; upload: Upload; bind?: React.ReactNode }) {
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   async function send(f: File) {
@@ -684,11 +692,14 @@ function ImageGroup({ n, s, set, over, change, upload }: { n: StudioNode; s: Sty
   }
   return (
     <Group title="Image">
+      {bind}
+      {n.bind?.src ? null : <>
       <Row label="Source"><Text label="Adresse de l’image" placeholder="https://…" value={n.src ?? ''} onChange={(v) => change((d) => updateNode(d, n.id, { src: v.trim() }))} /></Row>
       <Row label="">
         <button type="button" className={`${kit.btn} ${kit.btnBlock}`} disabled={busy} onClick={() => file.current?.click()}><Icon name="upload" size={14} />{busy ? 'Envoi…' : n.src ? 'Remplacer l’image' : 'Envoyer une image'}</button>
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label="Choisir une image" onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) void send(f); }} />
       </Row>
+      </>}
       <Row label="Ajustement" over={over('fit')}>
         <Seg label="Ajustement de l’image" value={s.fit ?? 'cover'} onChange={(v) => set({ fit: v })} options={[{ value: 'cover', label: 'Couvrir' }, { value: 'contain', label: 'Contenir' }, { value: 'fill', label: 'Étirer' }]} />
       </Row>

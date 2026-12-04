@@ -2,13 +2,14 @@
    ordinary nodes (doc.ts), ready to be styled like anything else. `build` returns the nodes, the root first. */
 
 import type { IconName } from '../../components/ui/icons';
-import { makeNode, type EmbedKind, type FormField, type JehreKind, type NodeType, type SocialKind, type Style, type StudioNode, type WidgetKind } from './doc';
+import { insertNodes, makeNode, removeNodes, updateNode, type Collection, type EmbedKind, type FormField, type JehreKind, type NodeType, type SiteDoc, type SocialKind, type Style, type StudioNode, type WidgetKind } from './doc';
+import { allCollections, BUILTIN, templateOf } from './cms';
 import { activePromos, blockProducts, productsOf, reviewsOf, storeAddress, whatsappNumber, type StoreData } from './jehre';
 import { makeField } from './widgets';
 import { buildSection } from './sections';
 
-export type InsertId = 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'oval' | 'polygon' | 'star' | 'button' | 'divider' | 'icon' | 'video' | 'spacer' | EmbedKind | JehreKind | WidgetKind | SectionId;
-export type InsertSection = 'Sections' | 'Éléments' | 'Interactifs' | 'Médias' | 'Jehre';
+export type InsertId = 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'oval' | 'polygon' | 'star' | 'button' | 'divider' | 'icon' | 'video' | 'spacer' | 'cmslist' | EmbedKind | JehreKind | WidgetKind | SectionId;
+export type InsertSection = 'Sections' | 'Éléments' | 'Interactifs' | 'Médias' | 'Jehre' | 'CMS';
 export interface InsertItem { id: InsertId; label: string; icon: IconName; section: InsertSection; words: string }
 /** « Insérer › Sections »: whole sections, ready to fill (sections.ts) */
 export type SectionId = 'heroCenter' | 'heroSplit' | 'heroImage' | 'featured' | 'prestations' | 'testimonials' | 'faq' | 'gallery' | 'contact' | 'newsletter' | 'footer' | 'promoBand' | 'about' | 'numbers';
@@ -69,6 +70,7 @@ export const INSERT_ITEMS: InsertItem[] = [
   { id: 'reviews', label: 'Avis', icon: 'users', section: 'Jehre', words: 'témoignages clientes' },
   { id: 'social', label: 'Réseaux de la boutique', icon: 'globe', section: 'Jehre', words: 'réseaux sociaux instagram tiktok facebook' },
   { id: 'whatsapp', label: 'Bouton WhatsApp', icon: 'call', section: 'Jehre', words: 'message contact téléphone' },
+  { id: 'cmslist', label: 'Liste CMS', icon: 'layers', section: 'CMS', words: 'collection blog articles liste éléments grille carrousel' },
   ...SECTION_ITEMS,
 ];
 /** The tools of the tool bar are the first six elements: they keep their own way (click, or draw a box). */
@@ -246,10 +248,15 @@ export function bookingPageNodes(taken: Record<string, unknown>, data: StoreData
 }
 
 /** The nodes of an insertion, its root first. `data`: her store (to start a block with her own things). */
-export function build(id: InsertId, taken: Record<string, unknown>, data: StoreData | null = null): StudioNode[] {
+export function build(id: InsertId, taken: Record<string, unknown>, data: StoreData | null = null, doc?: SiteDoc): StudioNode[] {
   const t = new Tree(taken);
   const f = data?.fiche ?? null;
   switch (id) {
+    case 'cmslist': {
+      // her first collection (else her products)
+      const c = doc ? allCollections(doc, data).find((x) => !x.builtin) ?? allCollections(doc, data)[0] : undefined;
+      return cmsListNodes(taken, c, !!(c && doc && hasItemPage(doc, c.id)));
+    }
     case 'frame': case 'stack': case 'grid': case 'text': case 'image': case 'rect': t.add(id); break;
     case 'oval': t.add('vector', { vector: { kind: 'oval' } }); break;
     case 'polygon': t.add('vector', { vector: { kind: 'polygon', sides: 6 } }); break;
@@ -338,4 +345,67 @@ export function build(id: InsertId, taken: Record<string, unknown>, data: StoreD
     default: if (SECTION_ITEMS.some((x) => x.id === id)) return buildSection(id as SectionId, taken, data);
   }
   return t.out;
+}
+
+/* ------------------------------------------------------------------ the CMS (cms.ts) */
+/** does an item of this collection have a page (her « Page de collection », her product page)? */
+export const hasItemPage = (doc: SiteDoc, collId: string): boolean => (collId === BUILTIN.produits ? doc.pages.some((p) => p.kind === 'product') : !!templateOf(doc, collId));
+/** the card of a « Liste CMS », made from its collection: its picture, its title, a line under it; the whole card
+ *  leads to the item's page when it has one */
+function cmsCard(t: Tree, parent: StudioNode, c: Collection, linked: boolean): StudioNode {
+  const img = c.fields.find((x) => x.kind === 'image') ?? c.fields.find((x) => x.kind === 'gallery');
+  const sub = c.fields.find((x) => x.id !== 'title' && (x.kind === 'number' || x.kind === 'text' || x.kind === 'date' || x.kind === 'choice'));
+  const card = t.add('stack', { name: 'Carte', cmsRole: 'item', ...(linked ? { bind: { href: '@page' } } : {}) }, { gap: 10, align: 'stretch', padT: 0, padR: 0, padB: 0, padL: 0 }, parent);
+  if (img) t.add('image', { name: img.name, alt: '', bind: { src: img.id } }, { widthMode: 'fill', heightMode: 'fit', aspect: c.id === BUILTIN.produits ? 0.8 : 1.3333, radius: 12, fit: 'cover', fill: '#EFEFEC' }, card);
+  t.add('text', { name: 'Titre', text: 'Titre', tag: 'h3', bind: { text: 'title' } }, { size: 17, weight: 600, line: 1.3 }, card);
+  if (sub) t.add('text', { name: sub.name, text: sub.name, bind: { text: sub.id } }, { size: 14, color: '#5E5E5E', line: 1.5 }, card);
+  return card;
+}
+/** « Liste CMS »: a grid of cards (one per item), its empty state, its « Voir plus » (off until she turns it on) */
+export function cmsListNodes(taken: Record<string, unknown>, c: Collection | undefined, linked: boolean): StudioNode[] {
+  const t = new Tree(taken);
+  const g = t.add('grid', { name: `Liste ${c?.name ?? 'CMS'}`, cmsList: { coll: c?.id ?? '', layout: 'grid' } }, { columns: 3, gap: 24, align: 'start', padT: 0, padR: 0, padB: 0, padL: 0 });
+  g.style.tablet = { columns: 2 }; g.style.phone = { columns: 1, gap: 16 };
+  if (c) cmsCard(t, g, c, linked);
+  else t.add('stack', { name: 'Carte', cmsRole: 'item' }, { gap: 10, padT: 0, padR: 0, padB: 0, padL: 0 }, g);
+  t.add('text', { name: 'Vide', cmsRole: 'empty', text: 'Rien pour l’instant.' }, { size: 15, color: '#8A8A8A' }, g);
+  button(t, 'Voir plus', { radius: 999, padT: 12, padB: 12, padL: 24, padR: 24, fill: undefined, color: '#111111', borderWidth: 1, borderColor: '#111111' }, g, { name: 'Voir plus', cmsRole: 'more' });
+  return t.out;
+}
+/** another collection for a list: a new card from its fields (its look, sort and filters start again) */
+export function setListCollection(doc: SiteDoc, listId: string, c: Collection): SiteDoc {
+  const l = doc.nodes[listId]; if (!l?.cmsList) return doc;
+  let d = updateNode(doc, listId, { cmsList: { ...l.cmsList, coll: c.id, sort: undefined, filters: undefined }, name: `Liste ${c.name}` });
+  d = removeNodes(d, (l.children ?? []).filter((x) => doc.nodes[x]?.cmsRole === 'item'));
+  const t = new Tree(d.nodes);
+  cmsCard(t, { ...d.nodes[listId]!, children: [] }, c, hasItemPage(d, c.id));
+  return insertNodes(d, listId, t.out, 0);
+}
+/** « Page de collection »: the item's title, picture and content (bound to its fields), then the items before and
+ *  after it. Its page node first. */
+export function cmsPageNodes(taken: Record<string, unknown>, c: Collection): StudioNode[] {
+  const t = new Tree(taken);
+  const page = t.add('page', { name: `Page ${c.name}` });
+  const sec = section(t, page, c.name, { gap: 28, padT: 96, align: 'center' });
+  const col = t.add('stack', { name: 'Article', tag: 'article' }, { gap: 24, widthMode: 'fill', maxW: 760, align: 'stretch', padT: 0, padR: 0, padB: 0, padL: 0 }, sec);
+  t.add('text', { name: 'Titre', text: 'Titre', tag: 'h1', bind: { text: 'title' } }, { size: 44, weight: 600, line: 1.15, letter: -0.5 }, col);
+  const sub = c.fields.find((x) => x.id !== 'title' && (x.kind === 'text' || x.kind === 'date' || x.kind === 'number'));
+  if (sub) t.add('text', { name: sub.name, text: sub.name, bind: { text: sub.id } }, { size: 18, line: 1.5, color: '#5E5E5E' }, col);
+  const img = c.fields.find((x) => x.kind === 'image') ?? c.fields.find((x) => x.kind === 'gallery');
+  if (img) t.add('image', { name: img.name, alt: '', bind: { src: img.id } }, { widthMode: 'fill', heightMode: 'fit', aspect: 1.7778, radius: 16, fit: 'cover', fill: '#EFEFEC' }, col);
+  const body = c.fields.find((x) => x.kind === 'rich') ?? c.fields.find((x) => x.kind === 'text' && x.id !== 'title' && x.id !== sub?.id);
+  if (body) t.add('text', { name: body.name, text: body.name, bind: { text: body.id } }, { size: 17, line: 1.7, color: '#2B2B2B', widthMode: 'fill' }, col);
+  const nav = t.add('stack', { name: 'Précédent et suivant', tag: 'nav' }, { direction: 'row', distribute: 'between', align: 'center', gap: 16, widthMode: 'fill', maxW: 760, padT: 24, padR: 0, padB: 0, padL: 0 }, sec);
+  t.add('text', { name: 'Précédent', text: 'Précédent', bind: { text: 'prev:title', href: 'prev:@page' } }, { size: 15, weight: 500 }, nav);
+  t.add('text', { name: 'Suivant', text: 'Suivant', bind: { text: 'next:title', href: 'next:@page' } }, { size: 15, weight: 500, textAlign: 'right' }, nav);
+  return t.out;
+}
+/** her items now have a page: the cards of her lists of this collection lead there (unless she bound them elsewhere) */
+export function linkCards(doc: SiteDoc, collId: string): SiteDoc {
+  let d = doc;
+  for (const l of Object.values(doc.nodes)) {
+    if (l.cmsList?.coll !== collId) continue;
+    for (const cid of l.children ?? []) { const card = d.nodes[cid]; if (card?.cmsRole === 'item' && !card.bind?.href && !card.href) d = updateNode(d, cid, { bind: { ...card.bind, href: '@page' } }); }
+  }
+  return d;
 }

@@ -10,6 +10,7 @@ import {
   PATH_ERROR, setPageMeta, setPagePath, setSite, updatePage, type Lang, type SiteDoc,
 } from '@/lib/studio/doc';
 import { productsOf, type StoreData } from '@/lib/studio/jehre';
+import { collectionOf, itemTitle } from '@/lib/studio/cms';
 import { fontsUsed, headFor } from '@/lib/studio/render';
 import { sanitizeCss, setCode, TRACKING } from '@/lib/studio/assets';
 import { Pick, Row, Switch, Text, kit } from './Kit';
@@ -54,8 +55,12 @@ export function PageSettings({ doc, pageId, change, data, siteName, address, onC
   const fixed = page.path === '/' || page.kind === 'product';
   const products = productsOf(data?.fiche ?? null);
   const product = page.kind === 'product' ? (products.find((p) => p.id === page.preview) ?? products[0]) : undefined;
-  const shownPath = product ? `/produits/${product.id}/` : page.path;
-  const head = headFor(doc, { title: siteName, pageId: page.id, data, product: product?.id });
+  const coll = page.kind === 'cms' ? collectionOf(doc, page.coll, data) : undefined;
+  const citem = coll ? coll.items.find((x) => x.id === page.preview) ?? coll.items[0] : undefined;
+  const shownPath = product ? `/produits/${product.id}/` : citem ? `${page.path}${citem.slug}/` : page.path;
+  const head = headFor(doc, { title: siteName, pageId: page.id, data, product: product?.id, item: citem?.id });
+  const fieldOpts = (kinds: string[]) => [{ value: '', label: 'Automatique' }, ...(coll?.fields ?? []).filter((f) => kinds.includes(f.kind)).map((f) => ({ value: f.id, label: f.name }))];
+  const seo = (patch: Partial<NonNullable<typeof page.seo>>) => change((x) => { const s = { ...page.seo, ...patch }; (Object.keys(s) as (keyof typeof s)[]).forEach((k) => { if (!s[k]) delete s[k]; }); return updatePage(x, page.id, { seo: Object.keys(s).length ? s : undefined }); });
   const t = /<title>([^<]*)<\/title>/.exec(head.head)?.[1] ?? '';
   const d = /<meta name="description" content="([^"]*)">/.exec(head.head)?.[1] ?? '';
   const unesc = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -73,6 +78,19 @@ export function PageSettings({ doc, pageId, change, data, siteName, address, onC
           )}
         </Row>
         {pathErr ? <p className={e.err} role="alert">{pathErr}</p> : null}
+        {coll ? (
+          <>
+            <p className={kit.hint}>Une page par élément publié : {page.path}:slug</p>
+            <Row label="Aperçu">
+              {coll.items.length
+                ? <Pick label="Élément montré" value={citem?.id ?? ''} onChange={(v) => change((x) => updatePage(x, page.id, { preview: v }))} options={coll.items.map((it) => ({ value: it.id, label: itemTitle(it) }))} />
+                : <span className={kit.label}>Aucun élément</span>}
+            </Row>
+            <Row label="Titre"><Pick label="Titre depuis le champ" value={page.seo?.title ?? ''} onChange={(v) => seo({ title: v || undefined })} options={fieldOpts(['text'])} /></Row>
+            <Row label="Description"><Pick label="Description depuis le champ" value={page.seo?.description ?? ''} onChange={(v) => seo({ description: v || undefined })} options={fieldOpts(['text', 'rich'])} /></Row>
+            <Row label="Image"><Pick label="Image de partage depuis le champ" value={page.seo?.image ?? ''} onChange={(v) => seo({ image: v || undefined })} options={fieldOpts(['image', 'gallery'])} /></Row>
+          </>
+        ) : null}
         {page.kind === 'product' ? (
           <>
             <Row label="Aperçu">
@@ -83,9 +101,11 @@ export function PageSettings({ doc, pageId, change, data, siteName, address, onC
             <p className={kit.hint}>Une page par produit. {'{produit}'} : son nom.</p>
           </>
         ) : null}
+        {coll ? null : <>
         <Row label="Titre"><Text label="Titre (référencement)" value={m.title ?? ''} placeholder={unesc(t)} onChange={(v) => meta({ title: v.trim() || undefined })} /></Row>
         <Row label="Description"><Text area label="Description (référencement)" value={m.description ?? ''} placeholder={page.kind === 'product' ? 'Celle du produit' : 'Une phrase sur la page'} onChange={(v) => meta({ description: v.trim() || undefined })} /></Row>
         <Row label="Image"><ImagePick label="Image de partage" value={m.image} onChange={(v) => meta({ image: v })} /></Row>
+        </>}
         <Row label="Langue"><Pick label="Langue de la page" value={m.lang ?? ''} onChange={(v) => meta({ lang: (v || undefined) as Lang | undefined })} options={[{ value: '', label: 'Celle du site' }, ...LANGS]} /></Row>
         <Row label="Masquer"><div className={e.line}><span>Ne pas référencer</span><Switch label="Ne pas référencer" on={!!m.noindex} onChange={(v) => meta({ noindex: v || undefined })} /></div></Row>
         <div className={e.serp} aria-label="Aperçu Google">

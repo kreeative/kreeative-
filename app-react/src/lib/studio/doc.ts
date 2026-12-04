@@ -6,7 +6,7 @@
 
    SiteDoc
      {
-       version: 6,                     // the format; readDoc() upgrades an older one (1 → 2 → 3 → 4 → 5 → 6)
+       version: 7,                     // the format; readDoc() upgrades an older one (1 → 2 → … → 6 → 7)
        name?: string,                  // not used: the site's name lives in studio_sites.name
        pages: SitePage[],              // in the order of « Pages »; exactly one has the path '/' (the home page)
        nodes: { [id]: StudioNode },    // every node of every page, flat, by id
@@ -23,11 +23,17 @@
        code?: SiteCode,                // « Réglages du site › Code personnalisé » (version 4): see Code below
        media?: MediaAsset[],           // « Ressources › Médias » (version 5): the images, videos and files sent for
                                        // the site { id, url, kind: 'image' | 'video' | 'file', name, size? (bytes) }
+       cms?: Collection[],             // « CMS » (version 7): her collections and their items (cms.ts), kept in the
+                                       // document; published, a page holds what it shows (the base is never read
+                                       // for them: only published pages are public)
      }
      SitePage
        { id, path: '/' | '/a-propos/' …, title: 'Accueil', root: '<id of its page node>',
-         kind?: 'product',             // her products' page: ONE template (path '/produits/'), drawn once per product
-                                       // of her store when published (render.ts renderSite)
+         kind?: 'product' | 'cms',     // 'product': her products' page: ONE template (path '/produits/'), drawn once
+                                       // per product of her store when published (render.ts renderSite); 'cms': the
+                                       // « Page de collection » of `coll`: drawn once per published item, at
+                                       // path + <item slug>/ (path '/blog/' gives /blog/:slug)
+         coll?: string, seo?: { title?, description?, image? }   // (a 'cms' page) its collection, the fields of its <head>
          preview?: string,             // a template: the product shown in the canvas (its id in the fiche)
          meta?: { title?, description?, image?, noindex?, lang? } }     // « Réglages de la page » (its <head>)
        A path is lowercase letters, figures and hyphens between slashes, with a final slash (the base checks the
@@ -42,6 +48,8 @@
      version 5 one without them (its `fill`, `bgImage`, `border*`, `shadow*`, `radius`, `clip` keep working).
      Version 6 adds the interactive blocks (`widget` on their root, `part` on their parts: widgets.ts) and two embeds
      (Calendly, an iframe of a known host): a version 5 document is a version 6 one without them.
+     Version 7 adds the CMS (`cms`, the pages of kind 'cms', the nodes' `cmsList`, `cmsRole` and `bind`): a version 6
+     document is a version 7 one without them.
      A Jehre block is not kept apart from the page: it is a subtree of ordinary nodes (`block` and `role`).
 
    StudioNode
@@ -87,6 +95,13 @@
        widget?: Widget,                // the root of an interactive block (version 6, widgets.ts): a form, tabs, an
                                        // accordion, a carousel, a counter (a text), social links
        part?: WidgetPart,              // a part of an interactive block (its tabs, panels, slides, questions…)
+       cmsList?: CmsList,              // the root of a « Liste CMS » (version 7, cms.ts): its child with cmsRole 'item'
+                                       // is drawn once per item; 'empty' shows when there is none; 'more' is its
+                                       // « Voir plus » or its page numbers
+       cmsRole?: 'item' | 'empty' | 'more',
+       bind?: { text?, src?, href? },  // its words, its picture, its link come from a field of the item drawn (a list's
+                                       // item, or the item of a « Page de collection »): a field id, 'prev:<id>' /
+                                       // 'next:<id>' (the item before / after), href also '@page' (the item's page)
        role?: JehreRole,               // a part of a Jehre block: which data-jeere-* it carries
        textStyle?: string,             // a text style of « Ressources » (its id): class ts-<id>; her own values win
        instance?: { of, variant? },    // the root of an instance of a component (`of`: its id); variant 'hover':
@@ -231,6 +246,23 @@ export interface Widget {
   // links
   links?: { kind: SocialKind; url: string }[];
 }
+/* ------------------------------------------------------------------ the CMS (version 7, cms.ts) */
+export type CmsFieldKind = 'text' | 'rich' | 'image' | 'gallery' | 'link' | 'number' | 'date' | 'bool' | 'color' | 'choice' | 'file' | 'ref' | 'refs';
+/** a field of a collection: `options` (a choice), `ref` (a reference: the collection), `money` (a number shown as a price) */
+export interface CmsField { id: string; name: string; kind: CmsFieldKind; options?: string[]; ref?: string; money?: boolean }
+export type CmsValue = string | number | boolean | string[] | RichBlock[];
+/** an item: its address (`slug`, unique in its collection), `draft` (not published), its values by field id */
+export interface CmsItem { id: string; slug: string; draft?: boolean; values: Record<string, CmsValue> }
+/** a collection; the first field is its title (id 'title'). `builtin`: Jehre's own (her store's data, read only) */
+export interface Collection { id: string; name: string; slug: string; fields: CmsField[]; items: CmsItem[]; builtin?: boolean; edit?: string }
+export type CmsOp = 'eq' | 'neq' | 'contains' | 'yes' | 'no' | 'gt' | 'lt';
+export interface CmsFilter { field: string; op: CmsOp; value?: string }
+/** a « Liste CMS »: its collection, its look, how many, in what order, which ones, and how the rest is reached */
+export interface CmsList {
+  coll: string; layout?: 'grid' | 'list' | 'carousel'; limit?: number; sort?: { field: string; dir: 'asc' | 'desc' };
+  filters?: CmsFilter[]; more?: 'none' | 'more' | 'pages'; perPage?: number;
+}
+export interface CmsBind { text?: string; src?: string; href?: string }
 export type JehreKind = 'products' | 'product' | 'cart' | 'booking' | 'appointment' | 'services' | 'hours' | 'promo' | 'reviews' | 'social' | 'whatsapp';
 export type JehreRole = 'card' | 'photo' | 'name' | 'price' | 'desc' | 'add' | 'count' | 'hours' | 'address' | 'promo' | 'gallery' | 'dec' | 'inc';
 export interface JehreBlock {
@@ -329,6 +361,9 @@ export interface StudioNode {
   overlay?: Overlay;
   widget?: Widget;
   part?: WidgetPart;
+  cmsList?: CmsList;
+  cmsRole?: 'item' | 'empty' | 'more';
+  bind?: CmsBind;
 }
 /** what an instance may change of its primary */
 export const OVERRIDABLE = ['text', 'src', 'alt', 'href', 'hidden', 'rich'] as const;
@@ -340,12 +375,12 @@ export interface ColorToken { id: string; name: string; value: string }
 export interface SiteCode { css?: string; ga4?: string; metaPixel?: string; tiktokPixel?: string }
 export type Lang = 'fr' | 'en';
 export interface PageMeta { title?: string; description?: string; image?: string; noindex?: boolean; lang?: Lang }
-export interface SitePage { id: string; path: string; title: string; root: string; kind?: 'product'; preview?: string; meta?: PageMeta }
+export interface SitePage { id: string; path: string; title: string; root: string; kind?: 'product' | 'cms'; preview?: string; meta?: PageMeta; coll?: string; seo?: { title?: string; description?: string; image?: string } }
 export interface SiteSettings { favicon?: string; themeColor?: string; lang?: Lang }
 export interface Shared { top: string[]; bottom: string[] }
-export const DOC_VERSION = 6;
+export const DOC_VERSION = 7;
 export interface SiteDoc {
-  version: 6;
+  version: 7;
   pages: SitePage[];
   nodes: Record<string, StudioNode>;
   shared?: Shared;
@@ -355,6 +390,7 @@ export interface SiteDoc {
   colors?: ColorToken[];
   code?: SiteCode;
   media?: MediaAsset[];
+  cms?: Collection[];
 }
 
 export const CONTAINERS: NodeType[] = ['page', 'frame', 'stack', 'grid'];
@@ -402,6 +438,10 @@ export const isInstancePart = (n: StudioNode | undefined): boolean => !!n?.maste
 export const INSTANCE_OWN: StyleKey[] = ['position', 'top', 'left', 'right', 'bottom', 'widthMode', 'width', 'heightMode', 'height', 'minW', 'maxW', 'minH', 'maxH', 'visible'];
 export const pageRoot = (doc: SiteDoc, pageId?: string | null): StudioNode => doc.nodes[pageOf(doc, pageId).root]!;
 export const productTemplate = (doc: SiteDoc): SitePage | undefined => doc.pages.find((p) => p.kind === 'product');
+/** an ordinary page (not a template drawn once per product or per item) */
+export const isPlain = (p: SitePage): boolean => !p.kind;
+/** the « Pages de collection » */
+export const cmsTemplates = (doc: SiteDoc): SitePage[] => doc.pages.filter((p) => p.kind === 'cms' && !!p.coll);
 
 /* A node « Sur toutes les pages » has one parent per page (each page's root). That one ambiguous question, « its
    parent? », is answered with the page being edited: the editor says which (editingRoot); else the first found. */
@@ -697,7 +737,7 @@ export function makeNode(type: NodeType, taken: Record<string, unknown> = {}, ov
 /* ------------------------------------------------------------------ new documents */
 export function blankDoc(): SiteDoc {
   const page = makeNode('page');
-  return { version: 6, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
+  return { version: 7, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
 }
 
 /** « Départ »: a small, clean beginning: the store's name in a header, a hero, a section, a footer. */
@@ -736,17 +776,39 @@ export function startDoc(storeName: string): SiteDoc {
   return doc;
 }
 
+const plainPage = (p: SitePage): SitePage => { const q = { ...p }; delete q.kind; delete q.coll; delete q.seo; return q; };
+/** her collections, as read (only what is known is kept: a field of a known kind, items of the right shape) */
+const CMS_KINDS: CmsFieldKind[] = ['text', 'rich', 'image', 'gallery', 'link', 'number', 'date', 'bool', 'color', 'choice', 'file', 'ref', 'refs'];
+export const MAX_COLLECTIONS = 20, MAX_ITEMS = 500, MAX_FIELDS = 30;
+export function cleanCollections(v: unknown): Collection[] {
+  if (!Array.isArray(v)) return [];
+  const ok = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+  const out: Collection[] = [];
+  for (const c of v.slice(0, MAX_COLLECTIONS)) {
+    if (!ok(c) || typeof c.id !== 'string' || !/^[a-z0-9]{6}$/.test(c.id) || out.some((x) => x.id === c.id) || typeof c.name !== 'string') continue;
+    const fields = (Array.isArray(c.fields) ? c.fields : []).filter((f): f is CmsField => ok(f) && typeof f.id === 'string' && /^[a-z0-9]{1,12}$/.test(f.id) && typeof f.name === 'string' && CMS_KINDS.includes(f.kind as CmsFieldKind)).slice(0, MAX_FIELDS);
+    if (!fields.some((f) => f.id === 'title')) fields.unshift({ id: 'title', name: 'Titre', kind: 'text' });
+    const items = (Array.isArray(c.items) ? c.items : []).filter((it): it is CmsItem => ok(it) && typeof it.id === 'string' && /^[a-z0-9]{6}$/.test(it.id) && typeof it.slug === 'string' && /^[a-z0-9-]{1,80}$/.test(it.slug) && ok(it.values)).slice(0, MAX_ITEMS);
+    out.push({ id: c.id, name: c.name.slice(0, 60) || 'Collection', slug: typeof c.slug === 'string' && /^[a-z0-9-]{1,60}$/.test(c.slug) ? c.slug : slugify(c.name) || 'collection', fields, items });
+  }
+  return out;
+}
+
 /** A document read from the base: anything that is not a Studio document becomes an empty page. Versions 1 to 5
  *  are upgraded (6 adds the interactive blocks: an older document simply has none): their nodes are the same (1 also loses its empty `blocks`); 3 adds `shared` and `site`, 4 the
  *  components, styles, colours and code (and the effects, in the styles: an older document simply has none), 5 the
  *  vectors, the rich text, the overlays and the media (an older document has none; its old style keys still draw). */
 export function readDoc(v: unknown): SiteDoc {
-  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings; components?: unknown; textStyles?: unknown; colors?: unknown; code?: unknown; media?: unknown } | null;
+  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings; components?: unknown; textStyles?: unknown; colors?: unknown; code?: unknown; media?: unknown; cms?: unknown } | null;
   if (!d || !Array.isArray(d.pages) || !d.pages.length || !d.nodes || !d.nodes[d.pages[0]!.root]) return blankDoc();
-  if (d.version !== 1 && d.version !== 2 && d.version !== 3 && d.version !== 4 && d.version !== 5 && d.version !== DOC_VERSION) return blankDoc();
+  if (![1, 2, 3, 4, 5, 6, DOC_VERSION].includes(d.version as number)) return blankDoc();
   let pages = d.pages.filter((p) => p && d.nodes![p.root]);
   if (!pages.some((p) => p.path === '/')) pages = [{ ...pages[0]!, path: '/' }, ...pages.slice(1)];
-  const out: SiteDoc = { version: 6, pages, nodes: d.nodes };
+  // version 7: her collections; a « Page de collection » whose collection is gone becomes an ordinary page
+  const cms = d.version === 7 ? cleanCollections(d.cms) : [];
+  pages = pages.map((p) => (p.kind === 'cms' && !cms.some((c) => c.id === p.coll) ? plainPage(p) : p));
+  const out: SiteDoc = { version: 7, pages, nodes: d.nodes };
+  if (cms.length) out.cms = cms;
   if (d.version! >= 3) {
     if (d.shared && Array.isArray(d.shared.top) && Array.isArray(d.shared.bottom)) out.shared = d.shared;
     if (d.site && typeof d.site === 'object') out.site = d.site;
@@ -793,8 +855,11 @@ export function toPath(s: string): string {
 export function checkPath(doc: SiteDoc, path: string, pageId?: string): PathError | null {
   const pg = doc.pages.find((p) => p.id === pageId);
   if (pg && (pg.path === '/' || pg.kind === 'product')) return path === pg.path ? null : 'fixed';
+  if (pg?.kind === 'cms' && path === '/') return 'format';
   if (!PATH_RE.test(path) || path.length > 120) return 'format';
-  if (path === '/' || doc.pages.some((p) => p.id !== pageId && p.path === path)) return 'taken';
+  // an ordinary page and a « Page de collection » may share a beginning (/blog/ and /blog/:slug): each kind its own
+  const cms = pg?.kind === 'cms';
+  if (path === '/' || doc.pages.some((p) => p.id !== pageId && p.path === path && (p.kind === 'cms') === cms)) return 'taken';
   if (RESERVED.includes(path.split('/')[1]!)) return 'reserved';
   return null;
 }
@@ -816,7 +881,7 @@ const ownChildren = (doc: SiteDoc, root: StudioNode): string[] => (root.children
 /** « + »: a new page, empty (with the home page's look: its background, its font), or a copy of `from` (its own
  *  content copied, what is on every page kept), or made of `root` (its page node first: a preset). It comes just
  *  after `from`, else at the end (before the product template). */
-export function addPage(doc: SiteDoc, o: { title?: string; from?: string; root?: StudioNode[]; path?: string; kind?: 'product' } = {}): { doc: SiteDoc; id: string } {
+export function addPage(doc: SiteDoc, o: { title?: string; from?: string; root?: StudioNode[]; path?: string; kind?: 'product' | 'cms'; coll?: string } = {}): { doc: SiteDoc; id: string } {
   const src = o.from ? doc.pages.find((p) => p.id === o.from) : undefined;
   const nodes = { ...doc.nodes };
   const top = doc.shared?.top ?? [], bottom = doc.shared?.bottom ?? [];
@@ -840,10 +905,11 @@ export function addPage(doc: SiteDoc, o: { title?: string; from?: string; root?:
   const pages = [...doc.pages];
   const tpl = pages.findIndex((p) => p.kind === 'product');
   const at = src ? pages.indexOf(src) + 1 : tpl >= 0 && !o.kind ? tpl : pages.length;
+  if (o.coll) { page.coll = o.coll; page.path = o.path ?? uniquePath({ ...doc, pages: [...doc.pages, { ...page, path: '/-/' }] }, toPath(title), page.id); }
   pages.splice(at, 0, page);
   return { doc: { ...doc, nodes, pages }, id: page.id };
 }
-export function updatePage(doc: SiteDoc, id: string, patch: Partial<Pick<SitePage, 'title' | 'preview'>>): SiteDoc {
+export function updatePage(doc: SiteDoc, id: string, patch: Partial<Pick<SitePage, 'title' | 'preview' | 'seo'>>): SiteDoc {
   return withPages(doc, doc.pages.map((p) => (p.id === id ? { ...p, ...patch } : p)));
 }
 /** a new address (typed as she likes: « À propos » gives /a-propos/): the document, or why not */

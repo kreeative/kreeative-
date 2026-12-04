@@ -15,6 +15,7 @@
 /* « Ouvrir en grand »: the whole page, its content in a comfortable column */
 .scrim[data-full] .sheet { width: 100%; box-shadow: none; }
 .scrim[data-full] .inner { max-width: 760px; margin: 0 auto; padding: var(--sp-8) var(--sp-6) var(--sp-10); }
+.scrim[data-full][data-wide] .inner { max-width: 1120px; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes fromRight { from { transform: translateX(calc(32px * var(--m-k))); opacity: 0; } }

@@ -8,7 +8,7 @@ import { productsOf, type StoreData } from '@/lib/studio/jehre';
 import { kit } from './Kit';
 import e from './editor.module.css';
 
-const SECTIONS: InsertSection[] = ['Éléments', 'Interactifs', 'Médias', 'Sections', 'Jehre'];
+const SECTIONS: InsertSection[] = ['Éléments', 'Interactifs', 'Médias', 'Sections', 'Jehre', 'CMS'];
 
 /** « Insérer »: what can be put on the page, found by a word. A click puts it into the selected container (or
  *  just after the selected element; else at the end of the page). A section goes on the page, after the selected one. */
