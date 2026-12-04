@@ -120,7 +120,7 @@ function Swatch({ v, name, on, pick }: { v: string; name: string; on: boolean; p
 /** A colour of her site, as one calm line: its name, the colour in use, and a chevron. Touched, it unfolds (and the
  *  other colour fields of the page fold): the model's colours, a few base colours, « Personnaliser » for any colour,
  *  and her recent colours, once. A colour she makes with the picker is kept in her recent colours. */
-export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string | undefined) => void }) {
+export function ColorField({ label, value, onChange, noneLabel = 'Couleur du modèle' }: { label: string; value: string; onChange: (v: string | undefined) => void; /** what « no colour of hers » is called (the Studio: « Aucune ») */ noneLabel?: string }) {
   const model = useContext(Palette), recent = useRecent();
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -138,7 +138,7 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
   const base = BASE_COLORS.filter(([v]) => !own.some(([o]) => near(o, v)));
   const quick = new Set([...own, ...base].map(([v]) => up(v)));
   const recents = recent.filter((v) => !quick.has(v)).slice(0, 6);
-  const name = !cur ? 'Couleur du modèle' : [...own, ...base].find(([v]) => up(v) === cur)?.[1] ?? cur;
+  const name = !cur ? noneLabel : [...own, ...base].find(([v]) => up(v) === cur)?.[1] ?? cur;
   const pick = (v: string) => onChange(v || undefined);
   return (
     <div className={styles.control} data-open={open ? '' : undefined}>
@@ -150,7 +150,7 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
       {open ? (
         <div className={styles.panel}>
           <div className={styles.swatches} role="group" aria-label={`${label} : couleurs du modèle`}>
-            <Swatch v="" name="Couleur du modèle" on={!cur} pick={() => pick('')} />
+            <Swatch v="" name={noneLabel} on={!cur} pick={() => pick('')} />
             {own.map(([v, n]) => <Swatch key={v} v={v} name={n} on={cur === up(v)} pick={() => pick(up(v))} />)}
           </div>
           <div className={styles.swatches} role="group" aria-label={`${label} : couleurs de base`}>
