@@ -31,7 +31,7 @@ export function Sheet({ title, sub, label, onClose, expandable, children }: Shee
   useEffect(() => { setMounted(true); }, []);
   // closing plays the way out first (a short fade and slide), then tells the page
   const leave = useCallback(() => {
-    setLeaving((was) => { if (!was) window.setTimeout(() => done.current(), 170); return true; });
+    setLeaving((was) => { if (!was) window.setTimeout(() => done.current(), 180); return true; });
   }, []);
 
   useEffect(() => {
@@ -47,7 +47,7 @@ export function Sheet({ title, sub, label, onClose, expandable, children }: Shee
 
   if (!mounted) return null;
   return createPortal(
-    <div className={styles.scrim} data-full={full || undefined} data-leaving={leaving || undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) leave(); }}>
+    <div className={styles.scrim} data-m="" data-full={full || undefined} data-leaving={leaving || undefined} onMouseDown={(e) => { if (e.target === e.currentTarget) leave(); }}>
       <aside className={styles.sheet} ref={panel} role="dialog" aria-modal="true" aria-label={label ?? title}>
         <span className={styles.handle} aria-hidden="true" />
         <div className={styles.inner}>

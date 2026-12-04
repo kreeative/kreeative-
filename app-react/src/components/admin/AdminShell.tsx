@@ -16,6 +16,7 @@ import { modelBySlug, isBooking } from '@/lib/models';
 import { storeIcon, storeName, storeUrl } from '@/lib/stores';
 import { useAdmin } from './AdminContext';
 import { TISHE } from '@/lib/tishe';
+import { usePill } from '@/lib/motion';
 import styles from './AdminShell.module.css';
 
 interface NavItem { href: string; label: string; icon: IconName; group?: string; more?: boolean; /** a page outside this app (a plain link) */ ext?: boolean }
@@ -110,6 +111,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
     return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', away); };
   }, [menu, closeMenu]);
 
+  // the page she is on: its mark is ONE pill that slides from item to item (the snappy spring), on a computer
+  const navRef = useRef<HTMLElement>(null);
+  usePill(navRef, `.${styles.on}[aria-current="page"]:not(.${styles.tabOnly})`, path);
+  const lastPath = useRef(path);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || lastPath.current === path) return;
+    lastPath.current = path;
+    nav.dataset.moving = '';
+    const t = window.setTimeout(() => { delete nav.dataset.moving; }, 380);
+    return () => window.clearTimeout(t);
+  }, [path]);
   const isOn = (href: string) => (href === '/admin/' ? path === '/admin' || path === '/admin/' : path.startsWith(href.slice(0, -1)));
   const logout = async () => { await signOut(); window.location.assign('/compte/#connexion'); };
   const initial = (account.firstName || account.email || 'J').slice(0, 1).toUpperCase();
@@ -132,7 +145,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
           </div>
         ) : null}
 
-        <nav className={styles.nav} aria-label="Tableau de bord">
+        <nav ref={navRef} className={styles.nav} aria-label="Tableau de bord">
+          <span data-pill="" className={styles.navPill} aria-hidden="true" />
           {NAV.map((n) => {
             const on = isOn(n.href);
             return (

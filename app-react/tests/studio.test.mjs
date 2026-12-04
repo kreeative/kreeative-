@@ -496,8 +496,9 @@ const rectIn = (page, sel, bp = 'base') => frame(page, bp).locator(sel).first().
 async function fitAll(page) { await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Zoom', exact: true }).click(); await page.getByRole('menuitem', { name: /^Tout voir/ }).click(); }
 async function bringTo(page, x, y) {
   await fitAll(page);     // a known start
+  await page.waitForTimeout(260);   // a zoom by the menu or a key moves for 200 ms (the motion system)
   await page.keyboard.press('Control+0');
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(260);
   const m = await frameMap(page);
   const want = m.at(x, y);
   const canvas = await page.locator('[data-tool]').first().boundingBox();

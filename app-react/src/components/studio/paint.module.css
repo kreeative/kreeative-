@@ -2,10 +2,9 @@
    white chrome; the colours shown are hers. */
 
 .card { position: fixed; z-index: 2147482000; width: 264px; max-height: calc(100vh - 16px); overflow-y: auto; scrollbar-width: none; display: grid; gap: 10px; padding: 10px 12px 12px; border-radius: 14px; background: #FFFFFF;
-  box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 14px 40px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .06); animation: in 120ms var(--jk-ease); }
+  box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 14px 40px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .06); }
 .card::-webkit-scrollbar { display: none; }
-@keyframes in { from { opacity: 0; transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+/* it grows from its field and goes back there (globals.css [data-m-pop]) */
 .cardHead { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
 .cardHead b { font: 600 var(--jk-fs-title)/1.2 var(--st-font); color: var(--jk-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

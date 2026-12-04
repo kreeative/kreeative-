@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from '@/components/ui/Icon';
+import { originFrom, useCollapse, usePill, usePresence } from '@/lib/motion';
 import k from './kit.module.css';
 
 /* Jehre Studio — the panel controls (kit.module.css), the React side of studio-kit.js: a group that folds, a row
@@ -16,13 +17,15 @@ export function Group({ title, children, tool, open: start = true, reveal }: { t
   const [open, setOpen] = useState(start);
   const me = useRef<HTMLElement>(null);
   useEffect(() => { if (!reveal) return; setOpen(true); requestAnimationFrame(() => me.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }, [reveal]);
+  // its body folds: the height moves (the groups below follow), the chevron turns, the content fades first / after
+  const body = useCollapse(open);
   return (
     <section ref={me} className={k.group} aria-label={title}>
       <div style={{ display: 'flex', alignItems: 'center' }}>
         <button type="button" className={k.groupHead} aria-expanded={open} onClick={() => setOpen((v) => !v)} style={{ flex: 1 }}><span>{title}</span>{CHEV}</button>
         {tool}
       </div>
-      {open ? children : null}
+      {body.render ? <div ref={body.ref} className={k.groupBody} inert={body.closing || undefined} aria-hidden={body.closing || undefined}>{children}</div> : null}
     </section>
   );
 }
@@ -80,8 +83,12 @@ export function Num({ label, value, onChange, pre, unit = '', min = -99999, max 
 }
 
 export function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T | undefined; options: { value: T; label: string; icon?: IconName }[]; onChange: (v: T) => void }) {
+  // the thumb: one, it slides to the choice (the snappy spring)
+  const box = useRef<HTMLDivElement>(null);
+  usePill(box, ':scope > button[aria-pressed="true"]', value);
   return (
-    <div className={k.seg} role="group" aria-label={label}>
+    <div ref={box} className={k.seg} role="group" aria-label={label} data-thumb="">
+      <span data-pill="" className={k.thumb} aria-hidden="true" />
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} aria-label={o.icon ? o.label : undefined} title={o.label} onClick={() => onChange(o.value)}>
           {o.icon ? <Icon name={o.icon} size={14} /> : o.label}
@@ -91,20 +98,37 @@ export function Seg<T extends string>({ label, value, options, onChange }: { lab
   );
 }
 
+/** The keyboard's highlight in a menu: a layer that moves to the item reached by the arrows (keyboard only; the
+ *  mouse has its own quick hover). */
+function highlight(ev: React.FocusEvent<HTMLDivElement>) {
+  const menu = ev.currentTarget, item = ev.target as HTMLElement, hl = menu.querySelector<HTMLElement>(':scope > [data-pill]');
+  if (!hl || item === menu) return;
+  let kb = false;
+  try { kb = item.matches(':focus-visible'); } catch { /* old browser */ }
+  if (!kb) { hl.style.opacity = '0'; return; }
+  const first = hl.dataset.pill !== 'ready' || hl.style.opacity !== '1';
+  if (first) hl.style.transition = 'none';
+  hl.style.width = `${item.offsetWidth}px`; hl.style.height = `${item.offsetHeight}px`;
+  hl.style.transform = `translate(${item.offsetLeft}px, ${item.offsetTop}px)`; hl.style.opacity = '1';
+  if (first) { void hl.offsetWidth; hl.style.transition = ''; hl.dataset.pill = 'ready'; }
+}
+
 export interface Option { value: string; label: string; font?: string; disabled?: boolean }
 /** The house list: a quiet button, its choices in a small card (arrows, Entrée, Échap). */
 export function Pick({ label, value, options, onChange, placeholder }: { label: string; value: string | undefined; options: Option[]; onChange: (v: string) => void; placeholder?: string }) {
   const [open, setOpen] = useState(false);
+  const shown = usePresence(open);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; minWidth: number; maxHeight: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; minWidth: number; maxHeight: number; transformOrigin: string; '--m-dir': string } | null>(null);
   const id = useId();
   const cur = options.find((o) => o.value === value);
   useLayoutEffect(() => {
     if (!open || !btn.current) return;
     const r = btn.current.getBoundingClientRect(), vh = window.innerHeight;
     const below = vh - r.bottom - 8, up = below < 180 && r.top > below;
-    setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - Math.max(r.width, 160) - 8)), minWidth: Math.max(r.width, 160), maxHeight: Math.max(120, Math.min(320, (up ? r.top : below) - 8)), ...(up ? { bottom: vh - r.top + 4 } : { top: r.bottom + 4 }) });
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - Math.max(r.width, 160) - 8));
+    setPos({ left, minWidth: Math.max(r.width, 160), maxHeight: Math.max(120, Math.min(320, (up ? r.top : below) - 8)), ...(up ? { bottom: vh - r.top + 4 } : { top: r.bottom + 4 }), transformOrigin: originFrom(r, { left }, up), '--m-dir': up ? '4px' : '-4px' });
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -117,9 +141,11 @@ export function Pick({ label, value, options, onChange, placeholder }: { label: 
       const at = items.indexOf(document.activeElement as HTMLButtonElement);
       items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
     };
-    document.addEventListener('mousedown', away); document.addEventListener('keydown', key, true);
+    // a click in the canvas (its frames) takes the focus away from the page: it closes too
+    const blur = () => setOpen(false);
+    document.addEventListener('mousedown', away); document.addEventListener('keydown', key, true); window.addEventListener('blur', blur);
     requestAnimationFrame(() => (menu.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]') ?? menu.current?.querySelector<HTMLButtonElement>('[role="option"]'))?.focus());
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key, true); };
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key, true); window.removeEventListener('blur', blur); };
   }, [open]);
   return (
     <>
@@ -127,8 +153,10 @@ export function Pick({ label, value, options, onChange, placeholder }: { label: 
         onKeyDown={(e) => { if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setOpen(true); } }}>
         <span style={cur?.font ? { fontFamily: cur.font } : undefined}>{cur?.label ?? placeholder ?? '—'}</span>{CHEV}
       </button>
-      {open && pos ? createPortal(
-        <div ref={menu} id={id} className={`${k.root} ${k.menu}`} role="listbox" aria-label={label} style={pos}>
+      {shown.mounted && pos ? createPortal(
+        <div ref={menu} id={id} className={`${k.root} ${k.menu}`} role={shown.closing ? undefined : 'listbox'} aria-label={label} style={pos as React.CSSProperties}
+          data-m="" data-m-pop="" data-closing={shown.closing || undefined} aria-hidden={shown.closing || undefined} inert={shown.closing || undefined} onFocus={highlight}>
+          <span data-pill="" className={k.hl} aria-hidden="true" />
           {options.map((o) => (
             <button key={o.value} type="button" role="option" className={k.item} aria-selected={o.value === value} disabled={o.disabled}
               onClick={() => { setOpen(false); btn.current?.focus(); if (o.value !== value) onChange(o.value); }}>
@@ -144,14 +172,16 @@ export interface Action { label: string; icon?: IconName; onSelect: () => void; 
 /** A small button that opens a list of actions (the house menu: arrows, Entrée, Échap). */
 export function ActionMenu({ label, icon = 'more', items, className, text }: { label: string; icon?: IconName; items: Action[]; className?: string; /** a word instead of the icon */ text?: string }) {
   const [open, setOpen] = useState(false);
+  const shown = usePresence(open);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; transformOrigin: string; '--m-dir': string } | null>(null);
   useLayoutEffect(() => {
     if (!open || !btn.current) return;
     const r = btn.current.getBoundingClientRect(), vh = window.innerHeight;
     const up = vh - r.bottom < 240 && r.top > vh - r.bottom;
-    setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 220)), ...(up ? { bottom: vh - r.top + 4 } : { top: r.bottom + 4 }) });
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - 220));
+    setPos({ left, ...(up ? { bottom: vh - r.top + 4 } : { top: r.bottom + 4 }), transformOrigin: originFrom(r, { left }, up), '--m-dir': up ? '4px' : '-4px' });
   }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -164,16 +194,19 @@ export function ActionMenu({ label, icon = 'more', items, className, text }: { l
       const at = list.indexOf(document.activeElement as HTMLButtonElement);
       list[(at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
     };
-    document.addEventListener('mousedown', away); document.addEventListener('keydown', key, true);
+    const blur = () => setOpen(false);
+    document.addEventListener('mousedown', away); document.addEventListener('keydown', key, true); window.addEventListener('blur', blur);
     requestAnimationFrame(() => menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus());
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key, true); };
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key, true); window.removeEventListener('blur', blur); };
   }, [open]);
   return (
     <>
       <button ref={btn} type="button" className={className ?? k.iconbtn} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>{text ?? <Icon name={icon} size={16} />}</button>
-      {open && pos ? createPortal(
-        <div ref={menu} className={`${k.root} ${k.menu}`} role="menu" aria-label={label} style={{ ...pos, minWidth: 200 }}>
+      {shown.mounted && pos ? createPortal(
+        <div ref={menu} className={`${k.root} ${k.menu}`} role={shown.closing ? undefined : 'menu'} aria-label={label} style={{ ...pos, minWidth: 200 } as React.CSSProperties}
+          data-m="" data-m-pop="" data-closing={shown.closing || undefined} aria-hidden={shown.closing || undefined} inert={shown.closing || undefined} onFocus={highlight}>
+          <span data-pill="" className={k.hl} aria-hidden="true" />
           {items.map((it) => (
             <button key={it.label} type="button" role="menuitem" className={k.item} disabled={it.disabled} data-danger={it.danger || undefined}
               onClick={() => { setOpen(false); it.onSelect(); }}>
@@ -225,7 +258,7 @@ export function PinPicker({ label, value, onChange }: { label: string; value: st
 
 export interface MenuItem { label: string; icon?: IconName; kbd?: string; onSelect: () => void; disabled?: boolean; danger?: boolean; sep?: boolean }
 /** The right-click menu: at a point of the screen, kept inside it (arrows, Entrée, Échap). */
-export function ContextMenu({ x, y, items, onClose, label = 'Menu' }: { x: number; y: number; items: MenuItem[]; onClose: () => void; label?: string }) {
+export function ContextMenu({ x, y, items, onClose, label = 'Menu', closing }: { x: number; y: number; items: MenuItem[]; onClose: () => void; label?: string; /** playing its way out */ closing?: boolean }) {
   const menu = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
@@ -234,6 +267,7 @@ export function ContextMenu({ x, y, items, onClose, label = 'Menu' }: { x: numbe
     setPos({ left: Math.max(8, Math.min(x, window.innerWidth - w - 8)), top: Math.max(8, Math.min(y, window.innerHeight - h - 8)) });
   }, [x, y]);
   useEffect(() => {
+    if (closing) return;
     const away = (ev: MouseEvent) => { if (!menu.current?.contains(ev.target as Node)) onClose(); };
     const key = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); onClose(); return; }
@@ -247,9 +281,13 @@ export function ContextMenu({ x, y, items, onClose, label = 'Menu' }: { x: numbe
     document.addEventListener('mousedown', away); document.addEventListener('keydown', key, true); window.addEventListener('blur', blur);
     requestAnimationFrame(() => menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true }));
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key, true); window.removeEventListener('blur', blur); };
-  }, [onClose]);
+  }, [onClose, closing]);
+  // it grows from the point clicked
+  const origin = pos ? `${Math.round(x - pos.left)}px ${Math.round(y - pos.top)}px` : '0 0';
   return createPortal(
-    <div ref={menu} className={`${k.root} ${k.menu} jk-noflash`} role="menu" aria-label={label} style={{ left: pos?.left ?? x, top: pos?.top ?? y, minWidth: 236, visibility: pos ? undefined : 'hidden' }} onContextMenu={(ev) => ev.preventDefault()}>
+    <div ref={menu} className={`${k.root} ${k.menu} jk-noflash`} role={closing ? undefined : 'menu'} aria-label={label} style={{ left: pos?.left ?? x, top: pos?.top ?? y, minWidth: 236, visibility: pos ? undefined : 'hidden', transformOrigin: origin }} onContextMenu={(ev) => ev.preventDefault()}
+      data-m="" data-m-pop={pos ? '' : undefined} data-closing={closing || undefined} aria-hidden={closing || undefined} inert={closing || undefined} onFocus={highlight}>
+      <span data-pill="" className={k.hl} aria-hidden="true" />
       {items.map((it) => (
         <span key={it.label} style={{ display: 'contents' }}>
           {it.sep ? <i className={k.menuSep} /> : null}

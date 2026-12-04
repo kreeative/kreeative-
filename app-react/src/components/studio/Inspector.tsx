@@ -18,6 +18,7 @@ import {
   addTextStyle, applyTextStyle, detachInstance, detachTextStyle, instanceOf, overridesOf, resetOverride, setVariant, textStyleAt, textStyleOf,
 } from '@/lib/studio/assets';
 import { Group, Num, Pick, PinPicker, Row, Seg, Switch, Text, Toggles, kit } from './Kit';
+import { leave, useHeight, useLatched } from '@/lib/motion';
 import { ColorPick } from './Resources';
 import { FillPop, fillLabel, fillPreview } from './Paint';
 import { EffectsGroup } from './Effects';
@@ -367,14 +368,18 @@ export function fillsOf(s: Style): Fill[] {
 function FillGroup({ doc, s, set, over, upload }: { doc: SiteDoc; s: Style; set: SetStyle; over: Over; upload: Upload }) {
   const list = fillsOf(s);
   const [open, setOpen] = useState<number | null>(null);
+  const pop = useLatched(open);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  // a fill added or removed: the list's height follows (180 ms), a removed row fades and folds first (160 ms)
+  const listRef = useRef<HTMLDivElement>(null);
+  useHeight(listRef);
   const write = (next: Fill[], key?: string) => set({ fills: next, fill: undefined, bgImage: undefined, bgSize: undefined }, key ?? 'fills');
   const move = (i: number, by: number) => { const next = [...list]; const [f] = next.splice(i, 1); next.splice(i + by, 0, f!); write(next); setOpen(null); };
   return (
     <Group title="Remplissage" open={!!list.length}
       tool={<button type="button" className={kit.iconbtn} aria-label="Ajouter un remplissage" title="Ajouter un remplissage" onClick={() => { write([{ kind: 'solid', color: '#D9D9D9' }, ...list]); setOpen(0); }}><Icon name="plus" size={14} /></button>}>
       {!list.length ? <p className={kit.hint}>Aucun remplissage.</p> : (
-        <div className={pp.layers} role="list" aria-label="Remplissages" data-over={over(['fills', 'fill', 'bgImage']) || undefined}>
+        <div ref={listRef} className={pp.layers} role="list" aria-label="Remplissages" data-over={over(['fills', 'fill', 'bgImage']) || undefined}>
           {list.map((f, i) => (
             <div key={i} className={pp.layer} role="listitem" data-off={f.off || undefined}>
               <button type="button" className={pp.mini} aria-label={`${f.off ? 'Afficher' : 'Masquer'} le remplissage ${i + 1}`} aria-pressed={!f.off} onClick={() => write(list.map((x, j) => (j === i ? { ...x, off: x.off ? undefined : true } : x)))}><Icon name={f.off ? 'eyeOff' : 'eye'} size={13} /></button>
@@ -383,14 +388,14 @@ function FillGroup({ doc, s, set, over, upload }: { doc: SiteDoc; s: Style; set:
               </button>
               <button type="button" className={pp.mini} aria-label={`Monter le remplissage ${i + 1}`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" size={13} /></button>
               <button type="button" className={pp.mini} aria-label={`Descendre le remplissage ${i + 1}`} disabled={i === list.length - 1} onClick={() => move(i, 1)}><Icon name="down" size={13} /></button>
-              <button type="button" className={pp.mini} aria-label={`Supprimer le remplissage ${i + 1}`} onClick={() => { write(list.filter((_, j) => j !== i)); setOpen(null); }}><Icon name="trash" size={13} /></button>
+              <button type="button" className={pp.mini} aria-label={`Supprimer le remplissage ${i + 1}`} onClick={(ev) => { setOpen(null); leave(ev.currentTarget.closest('[role="listitem"]'), () => write(list.filter((_, j) => j !== i))); }}><Icon name="trash" size={13} /></button>
             </div>
           ))}
         </div>
       )}
       {list.length > 1 ? <p className={kit.hint}>Le premier passe devant.</p> : null}
-      {open !== null && list[open] ? (
-        <FillPop doc={doc} fill={list[open]!} anchor={{ current: refs.current[open] ?? null }} upload={(f, k) => upload(f, k)} onClose={() => setOpen(null)}
+      {pop.value !== null && list[pop.value] ? (
+        <FillPop doc={doc} fill={list[pop.value]!} anchor={{ current: refs.current[pop.value] ?? null }} upload={(f, k) => upload(f, k)} onClose={() => setOpen(null)} closing={pop.closing}
           onChange={(f, key) => write(list.map((x, j) => (j === open ? f : x)), key ?? `fill-${open}`)} />
       ) : null}
     </Group>
@@ -465,7 +470,7 @@ function VisualRows({ doc, n, s, set, over }: { doc: SiteDoc; n: StudioNode; s: 
             <div className={pp.layer}>
               <button type="button" className={pp.mini} aria-label={`${sh.off ? 'Afficher' : 'Masquer'} l’ombre ${i + 1}`} aria-pressed={!sh.off} onClick={() => put({ off: !sh.off })}><Icon name={sh.off ? 'eyeOff' : 'eye'} size={13} /></button>
               <div style={{ flex: 1, minWidth: 0 }}><Seg label={`Type de l’ombre ${i + 1}`} value={sh.inset ? 'in' : 'out'} onChange={(v) => put({ inset: v === 'in' })} options={[{ value: 'out', label: 'Extérieure' }, { value: 'in', label: 'Intérieure' }]} /></div>
-              <button type="button" className={pp.mini} aria-label={`Supprimer l’ombre ${i + 1}`} onClick={() => writeSh(shadows.filter((_, j) => j !== i))}><Icon name="trash" size={13} /></button>
+              <button type="button" className={pp.mini} aria-label={`Supprimer l’ombre ${i + 1}`} onClick={(ev) => leave(ev.currentTarget.closest('[role="group"]'), () => writeSh(shadows.filter((_, j) => j !== i)))}><Icon name="trash" size={13} /></button>
             </div>
             <div className={kit.cols4}>
               <Num label={`Ombre ${i + 1} X`} pre="X" value={sh.x} placeholder="0" onChange={(v, key) => put({ x: v }, key)} />

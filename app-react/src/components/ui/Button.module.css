@@ -1,11 +1,26 @@
 .btn {
+  position: relative;
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
   min-height: var(--ctl); padding: 0 var(--ctl-pad); border: 0; border-radius: var(--r);
   font: var(--w-ui) var(--fs)/var(--lh) var(--font); text-align: center; cursor: pointer; user-select: none;
-  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+  /* hover: 80 ms, nothing moves; a press goes down in 80 ms and comes back with the snappy spring; disabled fades */
+  transition: background-color var(--dur-instant) linear, color var(--dur-instant) linear, box-shadow var(--dur-instant) linear, transform var(--spring-snappy-dur) var(--spring-snappy), opacity 150ms var(--ease-out);
 }
-.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:active:not(:disabled) { transform: scale(calc(1 - .03 * var(--m-k))); transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
+/* the words (and icons) of the button: one block, so loading can hide them without changing the width */
+.face { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-width: 0; transition: opacity 100ms linear; }
+.btn[data-state] .face { opacity: 0; }
+.btn[data-state] { -webkit-text-fill-color: currentColor; }
+.btn.rainbow[data-state] { color: #5B3EF0; }
+.btn > .spinner, .check { position: absolute; left: 50%; top: 50%; }
+.btn > .spinner { margin: -8px 0 0 -8px; animation: spinIn var(--dur-base) var(--ease-out) both, spin .7s linear infinite; }
+@keyframes spinIn { from { opacity: 0; scale: calc(1 - .2 * var(--m-k)); } }
+/* success: a check pops in with the bouncy spring */
+.check { display: grid; place-items: center; width: 20px; height: 20px; margin: -10px 0 0 -10px; animation: checkIn var(--spring-bouncy-dur) var(--spring-bouncy) both; }
+.btn .check svg { width: 18px; height: 18px; }
+@keyframes checkIn { from { opacity: 0; transform: scale(calc(1 - .5 * var(--m-k))); } }
 .block { display: flex; width: 100%; }
 
 .primary { background: var(--ink); color: var(--white); }
