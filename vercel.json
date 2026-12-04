@@ -27,14 +27,14 @@
       "has": [
         {
           "type": "host",
-          "value": ".+\\.store\\.jehre\\.com"
+          "value": "(?<shop>.+\\.store\\.jehre\\.com)"
         }
       ],
-      "dest": "/api/catalogue"
+      "dest": "https://jehre-app.vercel.app/vitrine/catalogue.csv?hote=$shop"
     },
     {
       "src": "^/b/([a-z0-9-]+)/catalogue\\.csv$",
-      "dest": "/api/catalogue?slug=$1"
+      "dest": "https://jehre-app.vercel.app/b/$1/catalogue.csv"
     },
     {
       "src": "^/admin-classique(/.*)?$",
@@ -212,7 +212,7 @@
           "value": "(jeere\\.kreeative\\.xyz|jehre\\.com)"
         }
       ],
-      "dest": "/api/sitemap"
+      "dest": "https://jehre-app.vercel.app/b/sitemap.xml"
     },
     {
       "src": "^/modeles/(anse|seve|soyeuse|michou|regard|vernie|minuit|guillemot)$",
@@ -284,7 +284,17 @@
           "value": "(jeere\\.kreeative\\.xyz|jehre\\.com)"
         }
       ],
-      "dest": "/api/store?slug=$1&path=$2"
+      "dest": "https://jehre-app.vercel.app/b/$1$2/"
+    },
+    {
+      "src": "^/rdv/?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "(jeere\\.kreeative\\.xyz|jehre\\.com)"
+        }
+      ],
+      "dest": "https://jehre-app.vercel.app/rdv/"
     },
     {
       "src": "^/$",
@@ -340,7 +350,13 @@
           "value": "localhost"
         }
       ],
-      "dest": "/api/store?path=/$1"
+      "dest": "https://jehre-app.vercel.app/vitrine/$1?hote=$hote",
+      "has": [
+        {
+          "type": "host",
+          "value": "(?<hote>.+)"
+        }
+      ]
     }
   ],
   "functions": {
