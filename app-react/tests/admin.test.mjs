@@ -3194,18 +3194,18 @@ await test('promo codes, abandoned carts, pickup in the shop, WhatsApp button, t
   await page.waitForTimeout(600);
   let saved = w.calls.filter((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH').pop();
   assert.deepEqual(saved.body.fiche.store.pickup, { on: true, address: 'Cocody Riviera 2, en face de la pharmacie' });
-  // settings: WhatsApp button off, Pixel and GA4, the catalogue address, the exports
+  // settings: Pixel and GA4, the catalogue address, the exports (no WhatsApp button setting any more)
   await page.goto(`${BASE}/admin/parametres/`); await h1(page, 'Paramètres');
   await page.getByLabel('Pixel Meta (Facebook, Instagram)').fill('12ab');
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await page.getByText(/L’identifiant du Pixel est une suite de chiffres/).waitFor();
   await page.getByLabel('Pixel Meta (Facebook, Instagram)').fill('123456789012345');
   await page.getByLabel('Google Analytics 4').fill('g-abc12345');
-  await page.getByText('Bouton WhatsApp rond en bas de votre site (avec votre numéro ci-dessus).').click();
+  assert.equal(await page.getByText(/Bouton WhatsApp rond/).count(), 0);
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await page.waitForTimeout(600);
   saved = w.calls.filter((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH').pop();
-  assert.deepEqual([saved.body.fiche.store.tracking, saved.body.fiche.store.waButton], [{ metaPixel: '123456789012345', ga4: 'G-ABC12345' }, false]);
+  assert.deepEqual(saved.body.fiche.store.tracking, { metaPixel: '123456789012345', ga4: 'G-ABC12345' });
   await page.getByText('https://boutique-test.store.jehre.com/catalogue.csv').waitFor();
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Commandes (CSV)' }).click()]);
   assert.equal(dl.suggestedFilename(), 'commandes-boutique-test.csv');

@@ -475,19 +475,11 @@
     facebook: { label: 'Facebook', re: /^[A-Za-z0-9.\-]{2,80}$/, url: function (h) { return 'https://www.facebook.com/' + h; },
       svg: '<path d="M14.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.6 1.6-1.6h1.6V4.3a21 21 0 0 0-2.4-.1c-2.4 0-4 1.4-4 4.1v2.2H8.6v3h2.7V21"/>' }
   };
-  /* Her shop's extras (never in the editor's preview): the round WhatsApp button (Paramètres, on unless she turns it
-     off) and her trackers, Meta Pixel and Google Analytics 4 (Paramètres), with « add to cart ». */
+  /* Her shop's extras (never in the editor's preview): her trackers, Meta Pixel and Google Analytics 4 (Paramètres),
+     with « add to cart ». No round WhatsApp button on her site any more (decided 4 Dec 2026: it spoils the design). */
   function shopExtras(fiche) {
     if (inEditor || preview || !isObj(fiche) || !isObj(fiche.store)) return;
-    var st = fiche.store, wa = String(st.whatsapp || '').replace(/\D/g, '');
-    if (wa.length >= 8 && st.waButton !== false && !document.getElementById('jeere-wa')) {
-      var a = document.createElement('a');
-      a.id = 'jeere-wa'; a.href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Bonjour ' + String(st.name || '') + ', j’ai une question :');
-      a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('aria-label', 'Écrire sur WhatsApp');
-      a.setAttribute('style', 'position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147483000;display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:#25D366;color:#fff;box-shadow:0 10px 24px -8px rgba(0,0,0,.45);text-decoration:none');
-      a.innerHTML = '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.6 0-3.1-.4-4.4-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
-      document.body.appendChild(a);
-    }
+    var st = fiche.store;
     var t = isObj(st.tracking) ? st.tracking : {}, px = String(t.metaPixel || '').replace(/\D/g, ''), ga = String(t.ga4 || '').trim().toUpperCase();
     if (window.__jeereTracking) return;
     window.__jeereTracking = true;
