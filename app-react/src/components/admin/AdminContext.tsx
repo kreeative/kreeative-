@@ -9,6 +9,7 @@ import { tisheAllowed, tisheEnter, tisheLeave, tisheOn, tisheRedeem } from '@/li
 import { endMirror } from '@/lib/mirror';
 import { mirrorSignIn } from '@/lib/mirrorSession';
 import { MirrorBar } from './MirrorBar';
+import { claimReferral } from '@/lib/referral';
 
 /* What every page of the dashboard needs: who is logged in, her stores, the one she is looking at. A visitor
    without a session is sent to the account page and comes back here after logging in. */
@@ -66,6 +67,8 @@ export function AdminProvider({ children, fallback }: { children: ReactNode; fal
     if (!mirror && (!emailVerified(user) || !hasPassword(user))) { window.location.replace('/compte/'); return; }
     const acc = await completeLogin(user).catch(() => readAccount());
     if (!acc) { window.location.replace(loginUrl()); return; }
+    // a friend's code kept at sign-up and not yet given (a network cut then): given now, once (../../lib/referral.ts)
+    if (!mirror) void claimReferral();
     let [list, owned] = await Promise.all([listStores(user.id), myModels()]);
     // she paid for a model and has no store yet: her site is made now (not online), so it is in her account,
     // ready to edit, instead of a dashboard that says « pas encore de boutique »

@@ -13,6 +13,7 @@ import { mountDoodles } from '@/lib/doodles';
 import { COUNTRIES, launchOffer, type LaunchOffer } from '@/lib/launch';
 import { PASSWORD_RULE, currentUser, emailVerified, hasPassword, markPassword, resetPassword, maskEmail, normEmail, normPhone, sendCode, setPassword, signInPassword, validEmail, validPassword, verifyCode, type AuthFailure } from '@/lib/auth';
 import { CloudLoader } from '@/components/ui/CloudLoader';
+import { claimReferral, cleanCode, forgetAmi, keepAmi, lookupReferral, readAmi } from '@/lib/referral';
 import styles from './auth.module.css';
 
 /* The seller's account, one screen at a time:
@@ -52,6 +53,12 @@ export function AuthFlow() {
   const recovering = useRef(false);
   const after = useRef<Step>('account');      // where she goes once her password exists
   const title = useRef<HTMLHeadingElement>(null);
+  // the referral: her friend's link (?ami=…) or code, kept until her account exists (../../lib/referral.ts)
+  const [sponsor, setSponsor] = useState('');
+  const [amiOpen, setAmiOpen] = useState(false);
+  const [amiCode, setAmiCode] = useState('');
+  const [amiError, setAmiError] = useState('');
+  const [amiBusy, setAmiBusy] = useState(false);
 
   const go = useCallback((next: Step) => { setErrors({}); setFailure(null); setStep(next); }, []);
 
@@ -74,6 +81,7 @@ export function AuthFlow() {
       // an e-mail never verified: a code sent to it verifies it (the login by code)
       if (!emailVerified(user)) { setEmail(user.email ?? ''); setMode('login'); setStep('login'); setFailure({ ok: false, kind: 'email', text: 'Vérifiez votre e-mail : recevez un code.' }); return; }
       const acc = await completeLogin(user).catch(() => readAccount());
+      if (acc) void claimReferral();
       if (!alive) return;
       setAccount(acc);
       // every account has a password: she creates hers before anything else
@@ -81,6 +89,29 @@ export function AuthFlow() {
     });
     return () => { alive = false; };
   }, []);
+
+  // a friend's link: the code is kept, and her name shown when it is known (an unknown code says nothing)
+  useEffect(() => {
+    const fromLink = cleanCode(new URLSearchParams(window.location.search).get('ami') ?? '');
+    if (fromLink) keepAmi(fromLink, 'lien');
+    const kept = readAmi();
+    if (!kept) return;
+    let on = true;
+    void lookupReferral(kept.code).then((name) => { if (!on) return; if (name) setSponsor(name); else if (name === null) forgetAmi(); });
+    return () => { on = false; };
+  }, []);
+  async function typeAmi(e?: FormEvent) {
+    e?.preventDefault();
+    if (amiBusy) return;
+    const c = cleanCode(amiCode);
+    if (!c) { setAmiError('Entrez le code.'); return; }
+    setAmiBusy(true); setAmiError('');
+    const name = await lookupReferral(c);
+    setAmiBusy(false);
+    if (name === undefined) { setAmiError('Vérifiez votre connexion, puis réessayez.'); return; }
+    if (!name) { setAmiError('Code introuvable'); return; }
+    keepAmi(c, 'code'); setSponsor(name); setAmiOpen(false);
+  }
 
   // the launch offer with its real number of spots, and the brush drawings of the black panel
   useEffect(() => { void launchOffer().then(setOffer); }, []);
@@ -128,6 +159,7 @@ export function AuthFlow() {
     if (!r.ok) { setBusy(false); setFailure(r); setCode(''); setCodeKey((k) => k + 1); return; }   // a refused code: empty boxes, ready for the right one
     try {
       const acc = await completeLogin(r.user, mode === 'signup' ? { firstName: clip(firstName, 40), phone: normPhone(phone, `+${dial}`) } : {});
+      void claimReferral();      // her friend's code, once, never in the way
       setAccount(acc);
       setStoreName(acc.storeName);
       setBusy(false);
@@ -161,6 +193,7 @@ export function AuthFlow() {
     if (!r.ok) { setBusy(false); setFailure(r); return; }
     try {
       const acc = await completeLogin(r.user, {});
+      void claimReferral();
       if (!hasPassword(r.user)) void markPassword();
       setAccount(acc); setStoreName(acc.storeName); setPass(''); setBusy(false);
       go('account');
@@ -256,6 +289,7 @@ export function AuthFlow() {
                 {wanted ? <p><b>Créez votre compte pour choisir le modèle {wanted.name}.</b></p> : null}
                 <p>Votre boutique en ligne en quelques minutes.</p>
               </div>
+              {sponsor ? <p className={styles.ami}><Icon name="sparkle" size={18} /><span><b>{sponsor}</b> t’offre 10 % sur ton modèle</span></p> : null}
               {offer ? <p className={styles.launch}><span className={styles.launchText}><b>{offer.title}</b> {offer.detail}</span>{offer.left ? <span className={styles.launchLeft}>{offer.left}</span> : null}</p> : null}
               <Field label="Votre prénom" name="firstName" autoComplete="given-name" autoCapitalize="words" maxLength={40} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError('firstName'); }} error={errors.firstName} />
               <Field label="Adresse e-mail" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="vous@exemple.com" value={email} onChange={(e) => { setEmail(e.target.value); clearError('email'); }} error={errors.email}
@@ -270,6 +304,13 @@ export function AuthFlow() {
               {failure && <Notice tone="error">{failure.text}</Notice>}
               <Button type="submit" variant="rainbow" block busy={busy} iconEnd="arrow">Créer mon compte</Button>
               <p className={styles.switch}>Déjà un compte ? <button type="button" className={styles.link} onClick={() => switchTo('login')}>Se connecter</button></p>
+              {!sponsor ? (amiOpen ? (
+                <div className={styles.amiForm}>
+                  <Field label="Code de ton amie" name="ami" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={40} value={amiCode} autoFocus
+                    onChange={(e) => { setAmiCode(e.target.value); setAmiError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void typeAmi(); } }} error={amiError} />
+                  <Button variant="secondary" block busy={amiBusy} onClick={() => void typeAmi()}>Valider</Button>
+                </div>
+              ) : <p className={styles.switch}><button type="button" className={styles.link} onClick={() => setAmiOpen(true)}>Une amie t’a invitée ?</button></p>) : null}
             </form>
           )}
 

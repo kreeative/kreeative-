@@ -43,6 +43,7 @@ const SHOP: NavItem[] = [
   { href: '/admin/livraison/', label: 'Livraison', icon: 'truck', more: true },
   { href: '/admin/equipe/', label: 'Associés', icon: 'users', more: true },
   { href: '/admin/abonnement/', label: 'Abonnement', icon: 'sparkle', more: true },
+  { href: '/admin/parrainage/', label: 'Parrainage', icon: 'users', more: true },
   { href: '/admin/domaine/', label: 'Nom de domaine', icon: 'external', more: true },
   { href: '/admin/parametres/', label: 'Paramètres', icon: 'gear', more: true },
 ];

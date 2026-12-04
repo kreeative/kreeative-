@@ -106,3 +106,10 @@
 .card[data-tier="gold"] { background: linear-gradient(#fff, #fff) padding-box, linear-gradient(135deg, #F3DD9B 0%, #C99A3E 28%, #FFF1C4 52%, #B9862F 76%, #E9CB7A 100%) border-box; box-shadow: 0 18px 40px -30px rgba(150, 110, 30, .45); }
 .card[data-tier="silver"] { background: linear-gradient(#fff, #fff) padding-box, linear-gradient(135deg, #D7DBDF 0%, #8C939B 28%, #F2F4F6 52%, #757D86 76%, #C3C8CD 100%) border-box; box-shadow: 0 18px 40px -30px rgba(80, 90, 100, .4); }
 .price > span { color: var(--muted); font-size: 13px; }
+
+/* her friend's offer: one short line above the models, and the price with −10 % under each model's price */
+.offer { display: flex; align-items: center; gap: 10px; max-width: 1440px; margin: 0 0 var(--sp-4); padding: 12px 14px; border-radius: 14px; background: var(--white); box-shadow: 0 0 0 1px var(--line); font-size: var(--fs); line-height: 1.4; color: var(--ink-2); }
+.offer > svg { flex: none; color: var(--ink); }
+.offer b { font-weight: 600; color: var(--ink); }
+.price > .offerPrice { display: block; margin-top: 2px; color: var(--ink-2); font-size: 13px; }
+.price > .offerPrice b { font-weight: 600; color: var(--ink); }
