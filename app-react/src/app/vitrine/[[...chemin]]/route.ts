@@ -1,4 +1,4 @@
-import { catalogueResponse, fetchPreview, fetchRow, JEHRE_HOST, modelPage, ownOrigin, SHOP_HOST, siteOf } from '@/lib/storeServer';
+import { catalogueResponse, fetchPreview, fetchRow, JEHRE_HOST, modelPage, ownOrigin, SHOP_HOST, siteOf, STUDIO, studioPage } from '@/lib/storeServer';
 
 /* A store's own address: <slug>.store.jehre.com, or her domain once verified (étape 3: the work of the current site's
    api/store.js for these hosts). The current site's project, which holds those domains, passes each request here
@@ -46,7 +46,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ chemin?:
 
   const site = await siteOf(row.slug);
   if (!site) return go('https://jehre.com/b/' + row.slug + '/', 302);
-  const html = await modelPage(site, rest, row, ownOrigin(row));
+  const html = site === STUDIO ? await studioPage(row.slug, rest) : await modelPage(site, rest, row, ownOrigin(row));
   if (html) return page(html, row.preview ? 'private, no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
   // a page her site does not have: her home page; her home page out of reach: try again in a moment
   if (rest) return go('/' + qs, 302);
