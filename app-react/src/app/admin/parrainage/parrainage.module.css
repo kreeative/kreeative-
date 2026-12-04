@@ -1,0 +1,59 @@
+/* Parrainage: her link (to share, to copy, as a QR code), her figures, one card per friend with five steps.
+   Light glass cards on the grey ground, hairlines, figures aligned. */
+.top { display: grid; gap: var(--sp-4); max-width: 1440px; grid-template-columns: minmax(0, 1fr); margin-bottom: var(--sp-6); }
+.share { display: flex; align-items: center; gap: var(--sp-5); }
+.shareMain { flex: 1; min-width: 0; display: grid; gap: var(--sp-3); }
+.h2 { font: 600 var(--fs-lg)/1.3 var(--font); }
+.link { padding: 12px 14px; border-radius: var(--r); background: var(--grey-1); font: 500 var(--fs)/1.4 var(--font); overflow-wrap: anywhere; user-select: all; }
+.acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.qr { flex: none; display: block; width: 132px; height: 132px; padding: 6px; border-radius: 14px; background: var(--white); box-shadow: 0 0 0 1px var(--line); }
+.kpis { margin-bottom: 0; }
+.kpis dd { font-variant-numeric: tabular-nums; }
+
+.section { margin: 0 0 var(--sp-3); font: 600 var(--fs-lg)/1.3 var(--font); }
+.cards { list-style: none; margin: 0; padding: 0; max-width: 1440px; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+.friend { display: grid; gap: 10px; width: 100%; padding: var(--sp-4) var(--sp-5); border: 0; border-radius: 20px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-hi), 0 0 0 1px var(--glass-line), 0 18px 40px -34px rgba(17, 17, 17, .28); color: var(--ink); font: 400 var(--fs)/1.4 var(--font); text-align: left; cursor: pointer; transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+@media (hover: hover) { .friend:hover { transform: translateY(-1px); box-shadow: var(--glass-hi), 0 0 0 1px var(--glass-line), 0 20px 40px -24px rgba(17, 17, 17, .3); } }
+.friend:active { transform: scale(.99); }
+.friend:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.friendHead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-width: 0; }
+.friendHead b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--fs-lg)/1.3 var(--font); }
+
+.badge { flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--r-pill); background: var(--grey-1); color: var(--ink-2); font: 500 var(--fs-xs)/1 var(--font); white-space: nowrap; }
+.badge[data-s="achete"] { background: var(--warn-bg); color: var(--warn-ink); }
+.badge[data-s="credite"] { background: var(--ok-bg); color: var(--ok-ink); }
+.badge[data-s="annulee"] { background: var(--err-bg); color: var(--err-ink); }
+.badge[data-s="expiree"] { color: var(--muted); }
+
+/* the five steps: Inscrite, E-mail confirmé, Boutique créée, Modèle acheté, Crédit ajouté */
+.bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.bar i { height: 6px; border-radius: 6px; background: var(--grey-2); }
+.bar i[data-on] { background: var(--ink); }
+.bar[data-s="credite"] i[data-on] { background: var(--ok); }
+.bar[data-s="expiree"] i[data-on], .bar[data-s="annulee"] i[data-on] { background: var(--faint); }
+.next { font-weight: 500; }
+.meta { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+
+/* the sheet: her steps, dated */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.steps li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; color: var(--muted); font-size: var(--fs); font-variant-numeric: tabular-nums; }
+.steps li[data-on] { color: var(--ink); }
+.steps li > span { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.steps li[data-on] > span { background: var(--ink); color: var(--white); box-shadow: none; }
+.steps li + li::before { content: ''; position: absolute; left: 10px; top: -11px; width: 2px; height: 22px; background: var(--line-2); }
+.steps li[data-on] + li[data-on]::before { background: var(--ink); }
+
+@media (min-width: 1000px) {
+  .top { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: stretch; }
+  .kpis { grid-template-columns: minmax(0, 1fr); align-content: stretch; }
+}
+@media (max-width: 560px) {
+  .share { flex-direction: column; align-items: stretch; }
+  .qr { align-self: center; }
+  .acts > * { flex: 1 1 100%; }
+}
+/* the figures on a phone: the credit on its own line, the two counts side by side */
+@media (max-width: 999px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpis > div:first-child { grid-column: 1 / -1; }
+}

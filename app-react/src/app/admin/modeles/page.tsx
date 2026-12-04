@@ -13,6 +13,7 @@ import { approxNote, useZone, zprice } from '@/lib/zone';
 import { CUSTOM_FROM, CUSTOM_SITES, INSTALL_CAD, INSTALL_EXTRA, INSTALL_EXTRA_CAD, MODELS, SHOP_OPTION_CAD, SHOP_OPTION_PRICE, askTeam, buyModel, installPrice, modelBySlug, modelPreview, modelThumb, withModel, type Model } from '@/lib/models';
 import { createStore, saveFiche, storeName, storeUrl } from '@/lib/stores';
 import { Icon } from '@/components/ui/Icon';
+import { myReferralOffer, type ReferralOffer } from '@/lib/referral';
 import styles from './modeles.module.css';
 
 type Way = 'self' | 'install' | 'custom';
@@ -33,6 +34,10 @@ export default function ModelsPage() {
   const [arriving, setArriving] = useState('');
   // a seller who has her site sees HER shop here; all the models come under « Voir plus de modèles »
   const [all, setAll] = useState(false);
+  // her friend's offer (−10 % on her model, applied by the payment server): shown near the prices
+  const [offer, setOffer] = useState<ReferralOffer | null>(null);
+  useEffect(() => { let on = true; void myReferralOffer().then((o) => { if (on) setOffer(o); }); return () => { on = false; }; }, []);
+  const less = (n: number) => Math.round(n * 0.9);
   const now = useRef({ owned, store, current });
   now.current = { owned, store, current };
 
@@ -131,6 +136,7 @@ export default function ModelsPage() {
         ? 'Les modèles achetés sont à vous : passez de l’un à l’autre quand vous voulez, vos textes et vos photos sont gardés pour chacun.'
         : 'Un site dessiné pour votre métier, payé une seule fois. Vous le remplissez vous-même, ou notre équipe l’installe pour vous.'} />
       {notices}
+      {offer ? <p className={styles.offer}><Icon name="sparkle" size={18} /><span><b>−10 % offerts par {offer.name}</b>, jusqu’au {new Date(offer.expiresAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</span></p> : null}
 
       <ul className={styles.grid}>
         {MODELS.map((m) => {
@@ -145,7 +151,7 @@ export default function ModelsPage() {
               <div className={styles.body}>
                 <p className={styles.name}>{m.name}</p>
                 <p className={styles.kind}>{m.kind}</p>
-                <p className={styles.price}>{m.installIncluded ? <span>À partir de </span> : null}<strong>{zprice(z, m.price, m.cad)}</strong>{m.was ? <> <s>{zprice(z, m.was, m.wasCad ?? m.cad * 2)}</s></> : null}</p>
+                <p className={styles.price}>{m.installIncluded ? <span>À partir de </span> : null}<strong>{zprice(z, m.price, m.cad)}</strong>{m.was ? <> <s>{zprice(z, m.was, m.wasCad ?? m.cad * 2)}</s></> : null}{offer && !mine ? <span className={styles.offerPrice}>−10 % : <b>{zprice(z, less(m.price), less(m.cad))}</b></span> : null}</p>
                 <div className={styles.acts}>
                   {current === m.slug ? <ButtonLink href={store ? `/admin/editeur/?b=${store.id}` : '/admin/editeur/'} icon="edit" aria-label={`Modifier mon site ${m.name}`}>Modifier</ButtonLink>
                     : mine ? <Button busy={busy} onClick={() => void use(m)}>Utiliser ce modèle</Button>

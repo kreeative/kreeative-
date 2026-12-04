@@ -52,6 +52,9 @@ async function open(browser, viewport, world) {
       if (method === 'PATCH') { Object.assign(world.profile, body); return json(route, 204); }
     }
     if (url.pathname === '/rest/v1/rpc/accept_store_invites') return json(route, 200, []);
+    // the referral: a friend's code gives her name; the claim is answered as the server does (nothing is written)
+    if (url.pathname === '/rest/v1/rpc/referral_lookup') return json(route, 200, (world.codes ?? {})[body.p_code] ?? null);
+    if (url.pathname === '/rest/v1/rpc/referral_claim') return json(route, 200, (world.codes ?? {})[body.p_code] ? { ok: true, name: world.codes[body.p_code], expiresAt: new Date(Date.now() + 30 * 864e5).toISOString() } : { ok: false, reason: 'code' });
     if (url.pathname === '/rest/v1/rpc/launch_spots') return json(route, 200, { active: true, trial: true, spots: 10, left: 6, months: 3, trialMonths: 1 });
     return json(route, 404, { message: 'not mocked' });
   });
@@ -238,6 +241,71 @@ await test('password: every account must have one. After the code she creates it
   await page.getByRole('button', { name: 'Recevoir un code', exact: true }).click();
   await page.getByRole('button', { name: 'Recevoir mon code' }).waitFor();
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
+const signUp = async (page) => {
+  await page.getByLabel('Votre prénom').fill('Kady'); await page.getByLabel('Adresse e-mail').fill('kady@exemple.com');
+  await page.getByLabel('Mot de passe', { exact: true }).fill('Karite#2026'); await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Créer mon compte' }).click();
+  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Confirmez votre e-mail');
+  await typeCode(page, '123456');
+  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Le nom de votre boutique');
+};
+const claims = (w) => w.calls.filter((c) => c.path === '/rest/v1/rpc/referral_claim');
+const waitFor = async (page, fn) => { for (let i = 0; i < 60 && !fn(); i++) await page.waitForTimeout(50); };
+
+await test('referral: a friend’s link (?ami=) shows « <Nom> t’offre 10 % sur ton modèle »; once her account exists it is claimed once, then forgotten', async () => {
+  const w = newWorld({ noPassword: true, codes: { 'awa-beaute': 'Awa Beauté' } }); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/compte/?ami=awa-beaute`); await page.waitForSelector('h1');
+  await page.getByText('Awa Beauté t’offre 10 % sur ton modèle').waitFor();
+  assert.equal(w.calls.find((c) => c.path === '/rest/v1/rpc/referral_lookup').body.p_code, 'awa-beaute');
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('jeere-ami'))).code, 'awa-beaute');
+  assert.equal(await page.getByRole('button', { name: 'Une amie t’a invitée ?' }).count(), 0, 'no code field once her friend is known');
+  assert.equal(claims(w).length, 0, 'nothing claimed before the account exists');
+  await page.screenshot({ path: `${SHOTS}p01-parrainage-inscription.png`, fullPage: true });
+  await signUp(page);
+  await waitFor(page, () => claims(w).length > 0);
+  assert.deepEqual(claims(w).map((c) => c.body), [{ p_code: 'awa-beaute', p_source: 'lien' }]);
+  await page.waitForFunction(() => localStorage.getItem('jeere-ami') === null);
+  await page.getByLabel('Nom de la boutique').fill('Boutique Test');
+  await page.getByRole('button', { name: 'Créer mon compte' }).click();
+  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Compte créé');
+  assert.equal(claims(w).length, 1, 'claimed once');
+  await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('referral: an unknown code in a link says nothing; a typed one says « Code introuvable », the right one shows her name and is claimed as a code', async () => {
+  const w = newWorld({ noPassword: true, codes: { 'awa-beaute': 'Awa Beauté' } }); const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/compte/?ami=personne`); await page.waitForSelector('h1');
+  await waitFor(page, () => w.calls.some((c) => c.path === '/rest/v1/rpc/referral_lookup'));
+  await page.waitForTimeout(300);
+  assert.doesNotMatch(await page.locator('main').innerText(), /t’offre|introuvable/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('jeere-ami')), null, 'an unknown code is not kept');
+  await page.getByRole('button', { name: 'Une amie t’a invitée ?' }).click();
+  await page.getByLabel('Code de ton amie').fill('xyz-inconnu');
+  await page.getByRole('button', { name: 'Valider' }).click();
+  await page.getByText('Code introuvable').waitFor();
+  await page.screenshot({ path: `${SHOTS}p02-parrainage-code-introuvable.png` });
+  await page.getByLabel('Code de ton amie').fill(' Awa-Beaute ');
+  await page.getByLabel('Code de ton amie').press('Enter');
+  await page.getByText('Awa Beauté t’offre 10 % sur ton modèle').waitFor();
+  assert.equal(await h1(page), 'Créez votre compte', 'Entrée in the code field does not send the sign-up form');
+  assert.equal(w.calls.filter((c) => c.path === '/auth/v1/otp').length, 0);
+  await page.screenshot({ path: `${SHOTS}p03-parrainage-inscription-ordinateur.png` });
+  await signUp(page);
+  await waitFor(page, () => claims(w).length > 0);
+  assert.deepEqual(claims(w).map((c) => c.body), [{ p_code: 'awa-beaute', p_source: 'code' }]);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('referral: a failing referral server never blocks the sign-up', async () => {
+  const w = newWorld({ noPassword: true }); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.addInitScript(() => localStorage.setItem('jeere-ami', JSON.stringify({ code: 'awa-beaute', source: 'lien', at: Date.now() })));
+  await page.route('**/rest/v1/rpc/referral_*', (route) => route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"message":"down"}' }));
+  await page.goto(`${BASE}/compte/`); await page.waitForSelector('h1');
+  await signUp(page);
+  assert.ok(await page.evaluate(() => !!localStorage.getItem('jeere-ami')), 'kept for the next time');
+  assert.deepEqual(errors, []); await ctx.close();
 });
 
 await browser.close();
