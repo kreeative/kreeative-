@@ -8,17 +8,20 @@ import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
 import {
   BREAKPOINTS, cloneTree, duplicateNodes, insertNodes, isContainer, makeNode, moveNode, pageRoot, parentOf, pathTo, readDoc, removeNodes,
-  reorder, resolveStyle, setStyle, subtree, updateNode, wrapInStack, type Breakpoint, type NodeType, type SiteDoc, type StudioNode,
+  reorder, resolveStyle, setStyle, subtree, updateNode, wrapInStack, type Breakpoint, type SiteDoc, type Style, type StudioNode,
 } from '@/lib/studio/doc';
+import { build, type InsertId } from '@/lib/studio/blocks';
+import { type StoreData } from '@/lib/studio/jehre';
 import { canRedo, canUndo, createHistory, push, redo, reset, undo, type History } from '@/lib/studio/history';
 import { renderPage } from '@/lib/studio/render';
 import {
-  getSite, getVersion, listVersions, publishSite, saveSite, saveSiteOnLeave, saveVersion, siteAddress, since, unpublishSite, type StudioVersion,
+  fetchStoreData, getSite, getVersion, listVersions, publishSite, saveSite, saveSiteOnLeave, saveVersion, siteAddress, since, unpublishSite, type StudioVersion,
 } from '@/lib/studio/api';
 import { AccessGate, Gate, SmallScreen, useStudioAccess, useWide } from './Gate';
 import { Canvas, type FrameMsg } from './Canvas';
 import { Layers } from './Layers';
 import { Inspector } from './Inspector';
+import { Insert } from './Insert';
 import { IconBtn, kit } from './Kit';
 import e from './editor.module.css';
 
@@ -34,6 +37,11 @@ export const TOOLS: { id: Tool; label: string; icon: IconName; key: string }[] =
   { id: 'rect', label: 'Rectangle', icon: 'square', key: 'R' },
 ];
 const INSERT: Tool[] = ['frame', 'stack', 'grid', 'text', 'image', 'rect'];
+/** a text whose words come from her store (or a promo's {code}): written in the panel, not in place */
+const LIVE_ROLES = ['name', 'price', 'desc', 'count', 'promo'];
+export const editableInPlace = (n: StudioNode | undefined): boolean => n?.type === 'text' && !LIVE_ROLES.includes(n.role ?? '');
+/** what is put straight on the page goes into a section of its own (the page's margins), except these */
+const NO_SECTION: InsertId[] = ['promo', 'frame', 'stack', 'grid', 'divider'];
 
 export const SHORTCUTS: [string, string][] = [
   ['V', 'Sélection'], ['H · Espace', 'Main'], ['F', 'Cadre'], ['S', 'Stack'], ['Maj G', 'Grille'], ['T', 'Texte'], ['Maj I', 'Image'], ['R', 'Rectangle'],
@@ -43,7 +51,7 @@ export const SHORTCUTS: [string, string][] = [
 ];
 
 type SaveState = 'saved' | 'saving' | 'dirty' | 'conflict' | 'error';
-interface Meta { name: string; slug: string; customDomain: string | null; publishedAt: string | null }
+interface Meta { name: string; slug: string; storeId: string; customDomain: string | null; publishedAt: string | null }
 interface Clip { roots: string[]; nodes: Record<string, StudioNode> }
 const CLIP_KEY = 'jehre-studio-clipboard';
 
@@ -60,7 +68,7 @@ export function Editor({ id }: { id: string }) {
 function Loaded({ id }: { id: string }) {
   const [state, setState] = useState<'loading' | 'missing' | 'error' | 'ok'>('loading');
   const [hist, setHist] = useState<History<SiteDoc> | null>(null);
-  const [meta, setMeta] = useState<Meta>({ name: '', slug: '', customDomain: null, publishedAt: null });
+  const [meta, setMeta] = useState<Meta>({ name: '', slug: '', storeId: '', customDomain: null, publishedAt: null });
   const base = useRef<string | null>(null);
   const saved = useRef<{ doc: SiteDoc | null; name: string }>({ doc: null, name: '' });
   useEffect(() => {
@@ -69,7 +77,7 @@ function Loaded({ id }: { id: string }) {
       const doc = readDoc(s.doc);
       base.current = s.updatedAt;
       saved.current = { doc, name: s.name };
-      setMeta({ name: s.name, slug: s.slug, customDomain: s.customDomain, publishedAt: s.publishedAt });
+      setMeta({ name: s.name, slug: s.slug, storeId: s.storeId, customDomain: s.customDomain, publishedAt: s.publishedAt });
       setHist(createHistory(doc));
       setState('ok');
     }, () => setState('error'));
@@ -89,7 +97,10 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const sel = useMemo(() => selRaw.filter((i) => doc.nodes[i]), [selRaw, doc]);
   const [bp, setBp] = useState<Breakpoint>('base');
   const [tool, setTool] = useState<Tool>('select');
-  const [left, setLeft] = useState<'pages' | 'layers'>('layers');
+  const [left, setLeft] = useState<'pages' | 'layers' | 'insert'>('layers');
+  /* her store (the Jehre blocks): read once, never written */
+  const [data, setData] = useState<StoreData | null>(null);
+  useEffect(() => { let on = true; void fetchStoreData(meta.slug, meta.storeId).then((d) => { if (on) setData(d); }); return () => { on = false; }; }, [meta.slug, meta.storeId]);
   const [zoom, setZoom] = useState(0.4);
   const [pan, setPan] = useState({ x: 40, y: 72 });
   const [editReq, setEditReq] = useState<{ id: string; bp: Breakpoint; n: number } | null>(null);
@@ -143,25 +154,61 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   }, [flush, id, base, saved]);
 
   /* ------------------------------------------------------------ inserting */
-  const insertInto = useCallback((type: NodeType, container: string, off?: [number, number]) => {
-    const c = doc.nodes[container]; if (!isContainer(c)) return;
-    const n = makeNode(type, doc.nodes);
-    const cs = resolveStyle(c!, 'base');
-    if ((cs.layout ?? 'none') === 'none' && c!.type !== 'page') n.style.base = { ...n.style.base, position: 'absolute', left: Math.max(0, off?.[0] ?? 20), top: Math.max(0, off?.[1] ?? 20) };
-    else if (type === 'frame') n.style.base = { ...n.style.base, widthMode: 'fill', heightMode: 'fixed', height: 320 };
-    if (type === 'stack' || type === 'grid') n.style.base = { ...n.style.base, minH: 120 };
-    change((d) => insertNodes(d, container, [n]));
-    setSel([n.id]); setTool('select');
-    if (type === 'text') setEditReq({ id: n.id, bp, n: Date.now() });
-  }, [doc, change, bp]);
+  /** Puts an element (or a block) into `container`: placed freely in a free frame (at `off`), else in the flow (at
+   *  `index`, the end when none). `size`: a box drawn on the canvas. */
+  const insertItem = useCallback((id: InsertId, container: string, o: { off?: [number, number]; size?: { w: number; h: number }; index?: number; icon?: string } = {}) => {
+    const c = doc.nodes[container]; if (!c || !isContainer(c)) return;
+    const made = build(id, doc.nodes, data);
+    const top = made[0]!;
+    if (o.icon) top.icon = o.icon;
+    const cs = resolveStyle(c, 'base');
+    const free = (cs.layout ?? 'none') === 'none' && c.type !== 'page';
+    const b = top.style.base;
+    if (free) top.style.base = { ...b, position: 'absolute', left: Math.max(0, o.off?.[0] ?? 20), top: Math.max(0, o.off?.[1] ?? 20) };
+    else if (id === 'frame') top.style.base = { ...b, widthMode: 'fill', heightMode: 'fixed', height: 320 };
+    if ((id === 'stack' || id === 'grid') && !o.size) top.style.base = { ...top.style.base, minH: 120 };
+    if (o.size) {
+      const sized: Style = { widthMode: 'fixed', width: o.size.w };
+      if (top.type !== 'text') Object.assign(sized, { heightMode: 'fixed', height: o.size.h, minH: undefined });
+      top.style.base = { ...top.style.base, ...sized };
+    }
+    let nodes = made;
+    // what is put straight on the page goes into a section of its own, with the page's margins
+    if (c.type === 'page' && !NO_SECTION.includes(id) && !o.size) {
+      const sec = makeNode('stack', { ...doc.nodes, ...Object.fromEntries(made.map((n) => [n.id, 1])) }, { name: 'Section', tag: 'section' });
+      sec.style = { base: { ...sec.style.base, padT: 64, padB: 64, padL: 40, padR: 40, gap: 16 }, phone: { padL: 20, padR: 20, padT: 48, padB: 48 } };
+      sec.children = [top.id];
+      nodes = [sec, ...made];
+    }
+    change((d) => insertNodes(d, container, nodes, o.index));
+    setSel([top.id]); setTool('select');
+    if (top.type === 'text') setEditReq({ id: top.id, bp, n: Date.now() });
+  }, [doc, change, bp, data]);
+  /** where « Insérer » puts a new element: into the selected container, just after the selected element, else at the
+   *  end of the page */
+  const insertTarget = useCallback((): { container: string; index?: number } => {
+    const one = sel.length === 1 ? doc.nodes[sel[0]!] : undefined;
+    if (!one) return { container: root.id };
+    if (isContainer(one) && !one.block && !one.role) return { container: one.id };
+    const p = parentOf(doc, one.id);
+    return p ? { container: p.id, index: p.children!.indexOf(one.id) + 1 } : { container: root.id };
+  }, [sel, doc, root.id]);
+  const insertFromPanel = useCallback((id: InsertId, icon?: string) => { const t = insertTarget(); insertItem(id, t.container, { index: t.index, icon }); }, [insertTarget, insertItem]);
   /** with an insertion tool, a click on the grey canvas: into the selected container, else the page */
   const insertHere = useCallback(() => {
     if (!INSERT.includes(tool)) return false;
     const one = sel.length === 1 ? doc.nodes[sel[0]!] : undefined;
     const target = one ? (isContainer(one) ? one.id : parentOf(doc, one.id)?.id ?? root.id) : root.id;
-    insertInto(tool as NodeType, target);
+    insertItem(tool as InsertId, target);
     return true;
-  }, [tool, sel, doc, root.id, insertInto]);
+  }, [tool, sel, doc, root.id, insertItem]);
+
+  /** an index among the children in the flow (the canvas counts only those, at its size) → an index among all */
+  const flowAt = useCallback((d: SiteDoc, parent: string, moving: string | null, index: number, fbp: Breakpoint): number => {
+    const others = d.nodes[parent]!.children!.filter((c) => c !== moving);
+    const flow = others.filter((c) => { const n = d.nodes[c]; if (!n || n.hidden) return false; const st = resolveStyle(n, fbp); return st.position !== 'absolute' && st.position !== 'fixed' && st.visible !== false; });
+    return index < flow.length ? others.indexOf(flow[index]!) : flow.length ? others.indexOf(flow[flow.length - 1]!) + 1 : others.length;
+  }, []);
 
   /* ------------------------------------------------------------ what the canvas says */
   const onFrame = useCallback((fbp: Breakpoint, m: FrameMsg) => {
@@ -170,7 +217,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       if (INSERT.includes(tool)) {
         let i = m.path.length - 1;
         while (i > 0 && !isContainer(doc.nodes[m.path[i]!])) i--;
-        insertInto(tool as NodeType, m.path[i]!, m.offs[i]);
+        insertItem(tool as InsertId, m.path[i]!, { off: m.offs[i] });
         return;
       }
       if (tool === 'hand') return;
@@ -185,7 +232,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       while (deep && doc.nodes[deep]?.locked) deep = parentOf(doc, deep)?.id;
       if (!deep) return;
       setSel([deep]);
-      if (doc.nodes[deep]?.type === 'text') setEditReq({ id: deep, bp: fbp, n: Date.now() });
+      if (editableInPlace(doc.nodes[deep])) setEditReq({ id: deep, bp: fbp, n: Date.now() });
     } else if (m.t === 'text') {
       setEditReq(null);
       if (doc.nodes[m.id] && doc.nodes[m.id]!.text !== m.text) change((d) => updateNode(d, m.id, { text: m.text }));
@@ -199,13 +246,28 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       change((d) => setStyle(d, [m.id], fbp, { left: m.left, top: m.top }));
     } else if (m.t === 'reorder') {
       const p = parentOf(doc, m.id); if (!p) return;
-      const others = p.children!.filter((c) => c !== m.id);
-      const flow = others.filter((c) => { const n = doc.nodes[c]; if (!n || n.hidden) return false; const st = resolveStyle(n, fbp); return st.position !== 'absolute' && st.position !== 'fixed' && st.visible !== false; });
-      const at = m.index < flow.length ? others.indexOf(flow[m.index]!) : flow.length ? others.indexOf(flow[flow.length - 1]!) + 1 : others.length;
-      if (others.indexOf(m.id) === -1 && p.children!.indexOf(m.id) === at) return;
+      const at = flowAt(doc, p.id, m.id, m.index, fbp);
+      if (p.children!.indexOf(m.id) === at) return;
       change((d) => moveNode(d, m.id, p.id, at));
+    } else if (m.t === 'reparent') {
+      // into another container: in its flow (its own sizes' positions go), or placed freely where it was let go
+      if (!doc.nodes[m.parent] || !doc.nodes[m.id]) return;
+      change((d) => {
+        const at = m.free ? undefined : flowAt(d, m.parent, m.id, m.index, fbp);
+        let x = moveNode(d, m.id, m.parent, at);
+        if (x === d) return d;
+        const off: Style = { position: undefined, left: undefined, top: undefined, right: undefined, bottom: undefined };
+        x = setStyle(x, [m.id], 'base', m.free ? { ...off, position: 'absolute', left: Math.max(0, m.left), top: Math.max(0, m.top) } : off);
+        for (const b of ['tablet', 'phone'] as const) if (x.nodes[m.id]!.style[b]) x = setStyle(x, [m.id], b, off);
+        return x;
+      });
+      setSel([m.id]);
+    } else if (m.t === 'draw') {
+      // a box drawn with an insertion tool: the element at that size, there
+      if (!INSERT.includes(tool)) return;
+      insertItem(tool as InsertId, m.parent, { off: [m.x, m.y], size: { w: m.w, h: m.h }, index: flowAt(doc, m.parent, null, m.index, fbp) });
     } else if (m.t === 'key') keyRef.current({ key: m.key, code: m.code, ctrl: m.ctrl, shift: m.shift, alt: m.alt });
-  }, [tool, doc, insertInto, change]);
+  }, [tool, doc, insertItem, change, flowAt]);
 
   /* ------------------------------------------------------------ the keyboard */
   const clip = useRef<Clip | null>(null);
@@ -253,7 +315,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     }
     if (key === 'Enter') {
       const one = sel.length === 1 ? doc.nodes[sel[0]!] : undefined;
-      if (one?.type === 'text') setEditReq({ id: one.id, bp, n: Date.now() });
+      if (one && editableInPlace(one)) setEditReq({ id: one.id, bp, n: Date.now() });
       else if (one?.children?.length) setSel([one.children[0]!]);
       return;
     }
@@ -289,7 +351,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
 
   /* ------------------------------------------------------------ the bar */
   const preview = () => {
-    const url = URL.createObjectURL(new Blob([renderPage(doc, { title: meta.name })], { type: 'text/html' }));
+    const url = URL.createObjectURL(new Blob([renderPage(doc, { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, withStore: true })], { type: 'text/html' }));
     window.open(url, '_blank', 'noopener');
     window.setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
@@ -323,8 +385,9 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
         <div className={e.tabs} role="tablist">
           <button type="button" role="tab" aria-selected={left === 'pages'} onClick={() => setLeft('pages')}>Pages</button>
           <button type="button" role="tab" aria-selected={left === 'layers'} onClick={() => setLeft('layers')}>Calques</button>
+          <button type="button" role="tab" aria-selected={left === 'insert'} onClick={() => setLeft('insert')}>Insérer</button>
         </div>
-        {left === 'pages' ? (
+        {left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} /> : left === 'pages' ? (
           <ul className={e.pages}>
             {doc.pages.map((p) => <li key={p.id}><button type="button" aria-current="page" className={e.pageRow}><Icon name="home" size={14} /><span>{p.title}</span><small>/</small></button></li>)}
           </ul>
@@ -332,7 +395,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       </aside>
 
       <Canvas doc={doc} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
-        onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { if (!insertHere()) setSel([]); }}>
+        onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { if (!insertHere()) setSel([]); }} data={data}>
         <div className={e.toolbar} role="toolbar" aria-label="Outils">
           {TOOLS.map((t, i) => (
             <span key={t.id} style={{ display: 'contents' }}>
@@ -351,10 +414,10 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       </Canvas>
 
       <aside className={e.right} aria-label="Style">
-        <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} />
+        <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} />
       </aside>
 
-      {sheet === 'publish' ? <PublishSheet id={id} doc={doc} meta={meta} onPublished={(at) => setMeta((m) => ({ ...m, publishedAt: at }))} onClose={() => setSheet('')} /> : null}
+      {sheet === 'publish' ? <PublishSheet id={id} doc={doc} meta={meta} data={data} onPublished={(at) => setMeta((m) => ({ ...m, publishedAt: at }))} onClose={() => setSheet('')} /> : null}
       {sheet === 'versions' ? <VersionsSheet id={id} doc={doc} onRestore={(d) => { setHist((h) => (h ? reset(h, d) : h)); setSel([]); }} onClose={() => setSheet('')} /> : null}
       {sheet === 'help' ? (
         <Sheet title="Raccourcis" onClose={() => setSheet('')}>
@@ -365,12 +428,12 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   );
 }
 
-function PublishSheet({ id, doc, meta, onPublished, onClose }: { id: string; doc: SiteDoc; meta: Meta; onPublished: (at: string | null) => void; onClose: () => void }) {
+function PublishSheet({ id, doc, meta, data, onPublished, onClose }: { id: string; doc: SiteDoc; meta: Meta; data: StoreData | null; onPublished: (at: string | null) => void; onClose: () => void }) {
   const [state, setState] = useState<'ask' | 'busy' | 'done' | 'error'>('ask');
   const address = siteAddress(meta);
   async function go() {
     setState('busy');
-    const at = await publishSite(id, doc, { '/': renderPage(doc, { title: meta.name }) });
+    const at = await publishSite(id, doc, { '/': renderPage(doc, { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] } }) });
     if (!at) { setState('error'); return; }
     onPublished(at); setState('done');
   }

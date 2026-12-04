@@ -1,12 +1,26 @@
 /* Jehre Studio — the renderer: ONE pure function, document → clean semantic HTML + CSS.
    The canvas draws each size with it (with `editor: true`: every element carries data-sid="<id>"), and
-   « Publier » builds the full page with it (renderPage: no editor attribute, no script).
+   « Publier » builds the full page with it (renderPage: no editor attribute; no script of its own, only, when the
+   page has Jehre blocks, the store's two known scripts: connect/jeere-connect.js and connect/jeere-booking.js).
 
    The CSS is desktop first: every element has its class `n<id>`, its desktop rules, then only what changes in
-   @media (max-width: 1199px) (tablet) and @media (max-width: 809px) (phone). */
+   @media (max-width: 1199px) (tablet) and @media (max-width: 809px) (phone).
 
-import { BREAKPOINTS, isContainer, resolveStyle, type Breakpoint, type SiteDoc, type Style, type StudioNode } from './doc';
+   Jehre blocks (doc.ts): a product grid draws its card once per product (same classes, so the same look), with
+   the data-jeere-* the connector reads; what the fiche said when the page was drawn is written in, and the
+   connector brings it up to date in the visitor's browser. A page with blocks carries `data-jeere-note` on its root:
+   the connector's own work on a MODEL site (her texts and photos of the model, its sections, its plain photo frames)
+   skips what is inside such an element, so it never touches a Studio page; its product, cart and network work does
+   not look at it. */
+
+import { blockOf, BREAKPOINTS, EMBED_LABEL, isContainer, resolveStyle, type Breakpoint, type SiteDoc, type Style, type StudioNode } from './doc';
+import { embedSrc, youtubeThumb } from './embed';
+import {
+  blockProducts, BOOKING_SRC, cartUrl, CONNECT_SRC, currencyOf, fillPromo, formatPrice, isCatalog, promoFor, scriptsFor, socialLinks, SOCIAL_CSS, storeAddress,
+  studioFiche, whatsappUrl, type FicheProduct, type StoreData,
+} from './jehre';
 import { fontById, fontsUrl, type SiteFont } from '../fonts';
+import { ICONS, type IconName } from '../../components/ui/icons';
 
 /** The fonts offered in the Studio (all on Google Fonts): Poppins first, a short choice after. */
 export const STUDIO_FONT_IDS = ['poppins', 'inter', 'dm-sans', 'montserrat', 'manrope', 'space-grotesk', 'bricolage-grotesque', 'playfair', 'fraunces', 'lora', 'cormorant-garamond', 'dm-serif-display', 'caveat'];
@@ -109,7 +123,8 @@ export function declarations(n: StudioNode, s: Style, parent: StudioNode | undef
   if (s.shadowBlur || s.shadowX || s.shadowY) d['box-shadow'] = `${px(s.shadowX ?? 0)} ${px(s.shadowY ?? 0)} ${px(s.shadowBlur ?? 0)} ${color(s.shadowColor) ?? 'rgba(0,0,0,.18)'}`;
   if (s.opacity !== undefined && s.opacity < 100) d.opacity = String(Math.max(0, s.opacity) / 100);
   if (s.clip) d.overflow = 'hidden';
-  if (n.type === 'image') d['object-fit'] = s.fit ?? 'cover';
+  if (n.type === 'image' || n.type === 'video') d['object-fit'] = s.fit ?? 'cover';
+  if (s.aspect && s.aspect > 0) { d['aspect-ratio'] = String(Math.round(s.aspect * 10000) / 10000); if (hm === 'fit') d.height = 'auto'; }
 
   // text (inherited by the children of a container)
   set('font-family', fontFamily(s.font));
@@ -137,7 +152,8 @@ function walk(doc: SiteDoc, id: string, parent: StudioNode | undefined, out: { n
 }
 
 export const BASE_CSS = '*,*::before,*::after{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{margin:0;-webkit-font-smoothing:antialiased}'
-  + 'h1,h2,h3,h4,h5,h6,p{margin:0;font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:none}img{display:block;max-width:100%}';
+  + 'h1,h2,h3,h4,h5,h6,p{margin:0;font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:none}img,video{display:block;max-width:100%}iframe{display:block;border:0;max-width:100%}'
+  + 'button{margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:inherit;cursor:pointer}button:disabled{cursor:default;opacity:.55}';
 
 export function css(doc: SiteDoc, pageId?: string): string {
   const page = doc.pages.find((p) => p.id === pageId) ?? doc.pages[0]!;
@@ -157,31 +173,142 @@ export function css(doc: SiteDoc, pageId?: string): string {
       prev = d;
     }
   }
-  let out = BASE_CSS + at.base.join('');
+  let out = BASE_CSS + (list.some(({ n }) => n.block?.kind === 'social') ? SOCIAL_CSS : '') + at.base.join('');
   for (const bp of BREAKPOINTS) if (bp.id !== 'base' && at[bp.id].length) out += `@media ${bp.query}{${at[bp.id].join('')}}`;
   return out;
 }
 
-function nodeHtml(doc: SiteDoc, id: string, editor: boolean): string {
+/* ------------------------------------------------------------------ the markup */
+interface Ctx {
+  editor: boolean;
+  data: StoreData | null;
+  /** the product of the card being drawn (a Jehre block) */
+  product?: FicheProduct;
+  /** inside a product card with no product (the editor's sample) */
+  sample?: boolean;
+}
+const BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const attr = (k: string, v: string | undefined | null): string => (v === undefined || v === null ? '' : v === '' ? ` ${k}` : ` ${k}="${esc(v)}"`);
+
+function iconSvg(name: string | undefined): string {
+  const ic = name && Object.prototype.hasOwnProperty.call(ICONS, name) && name !== 'cloud' ? ICONS[name as IconName] : null;
+  return ic ? `<svg viewBox="${ic.viewBox}" width="100%" height="100%" aria-hidden="true" focusable="false">${ic.body}</svg>` : '';
+}
+
+/** The data-jeere-* a node carries, and what it says, in a block. */
+function jehreAttrs(n: StudioNode, ctx: Ctx): string {
+  const p = ctx.product, b = n.block;
+  let a = '';
+  if (b) {
+    if (b.kind === 'products' && isCatalog(b) && !ctx.editor) a += ' data-catalog';
+    if (b.kind === 'cart') a += ' data-jeere-checkout';
+    if (b.kind === 'booking') a += ' data-jeere-booking';
+    if (b.kind === 'appointment') a += ' data-jeere-appointment';
+    if (b.kind === 'services') a += ' data-jeere-services' + (b.category ? attr('data-category', b.category) : '');
+    if (b.kind === 'social') a += ' data-jeere-social';
+  }
+  if (n.role === 'card' && p) a += attr('data-jeere-product', p.id);
+  if (n.role === 'photo' && p) a += ' data-jeere-photo';
+  if (n.role === 'name' && p) a += ' data-jeere-name';
+  if (n.role === 'desc' && p) a += ' data-jeere-desc';
+  if (n.role === 'price' && p) a += ' data-jeere-price' + (p.price !== null ? attr('data-jeere-amount', String(p.price)) : '');
+  if (n.role === 'add' && p) a += ' data-jeere-add';
+  if (n.role === 'count') a += ' data-jeere-count';
+  if (n.role === 'hours') a += ' data-jeere-hours';
+  if (n.role === 'address') a += ' data-jeere-address';
+  return a;
+}
+
+function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   const n = doc.nodes[id];
   if (!n || n.hidden) return '';
-  const attrs = (extra = '') => `class="${cls(n.id)}"${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${extra}`;
-  const href = safeUrl(n.href);
+  const { editor, data } = ctx;
+  const f = data?.fiche ?? null;
+  const cur = currencyOf(f);
+
+  // a block that has nothing to show on the published page is left out
+  if (n.block && !editor) {
+    const b = n.block;
+    if (b.kind === 'product' && !blockProducts(b, f).length) return '';
+    if (b.kind === 'promo' && !promoFor(b, data?.promos ?? [])) return '';
+    if (b.kind === 'whatsapp' && !whatsappUrl(f, b.message)) return '';
+  }
+  if (n.block?.kind === 'product') {
+    const p = blockProducts(n.block, f)[0];
+    if (p) ctx = { ...ctx, product: p, sample: false }; else ctx = { ...ctx, product: undefined, sample: true };
+  }
+
+  const attrs = (extra = '') => `class="${cls(n.id)}"${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${extra}`;
+  let href = safeUrl(n.href);
+  if (n.block?.kind === 'whatsapp') href = whatsappUrl(f, n.block.message) || undefined;
+  if (n.block?.kind === 'cart') href = data?.slug ? cartUrl(data.slug) : undefined;
+  const p = ctx.product;
+
   if (n.type === 'text') {
     const tag = /^(h[1-6]|p)$/.test(n.tag ?? '') ? n.tag! : 'p';
-    const body = esc(n.text ?? '').replace(/\n/g, '<br>');
+    let words = n.text ?? '';
+    if (p && n.role === 'name') words = p.name;
+    else if (p && n.role === 'price') words = p.price !== null ? formatPrice(p.price, cur) : words;
+    else if (p && n.role === 'desc') words = p.description || words;
+    else if (n.role === 'promo') { const blk = blockOf(doc, n.id)?.block; words = fillPromo(words, blk ? promoFor(blk, data?.promos ?? []) : null, cur); }
+    else if (n.role === 'address' && !editor && f) words = words || storeAddress(f);
+    const body = esc(words).replace(/\n/g, '<br>');
     return `<${tag} ${attrs()}>${href && !editor ? `<a href="${esc(href)}">${body}</a>` : body}</${tag}>`;
   }
   if (n.type === 'image') {
-    const src = safeUrl(n.src, 'image');
-    if (!src) return `<div ${attrs(` role="img" aria-label="${esc(n.alt ?? '')}"`)}></div>`;
-    const img = `<img ${attrs(` src="${esc(src)}" alt="${esc(n.alt ?? '')}" loading="lazy" decoding="async"`)}>`;
-    return img;
+    const src = p && n.role === 'photo' ? (p.image || safeUrl(n.src, 'image') || BLANK_GIF) : safeUrl(n.src, 'image');
+    const alt = p && n.role === 'photo' ? p.name : n.alt ?? '';
+    if (!src) return `<div ${attrs(` role="img" aria-label="${esc(alt)}"`)}></div>`;
+    return `<img ${attrs(` src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async"`)}>`;
   }
   if (n.type === 'rect') return `<div ${attrs(' aria-hidden="true"')}></div>`;
-  const tag = n.type === 'page' ? 'div' : href && !editor ? 'a' : /^(div|header|section|footer|nav|main)$/.test(n.tag ?? '') ? n.tag! : 'div';
-  const kids = (n.children ?? []).map((c) => nodeHtml(doc, c, editor)).join('');
-  return `<${tag} ${attrs(tag === 'a' ? ` href="${esc(href!)}"` : '')}>${kids}</${tag}>`;
+  if (n.type === 'icon') return `<span ${attrs(' aria-hidden="true"')}>${iconSvg(n.icon)}</span>`;
+  if (n.type === 'video') {
+    const src = safeUrl(n.src, 'image');
+    if (!src) return `<div ${attrs(' role="img" aria-label="Vidéo"')}></div>`;
+    const o = n.video ?? {};
+    const flags = editor ? ' muted preload="metadata"' : `${o.autoplay ? ' autoplay muted' : o.muted ? ' muted' : ''}${o.loop ? ' loop' : ''}${o.controls ? ' controls' : ''} preload="metadata"`;
+    return `<video ${attrs(` src="${esc(src)}" playsinline${flags}`)}></video>`;
+  }
+  if (n.type === 'embed') {
+    const kind = n.embed?.kind ?? 'youtube';
+    const src = embedSrc(kind, n.embed?.url);
+    if (editor) {
+      // the canvas shows a picture of it (light, and it can be selected like anything else)
+      const thumb = youtubeThumb(src);
+      const inner = thumb
+        ? `<span style="display:grid;place-items:center;width:100%;height:100%;background:#111 url(&quot;${esc(thumb)}&quot;) center/cover no-repeat;pointer-events:none">`
+          + '<span style="position:relative;width:64px;height:44px;border-radius:12px;background:rgba(0,0,0,.72)"><span style="position:absolute;left:26px;top:13px;border-style:solid;border-width:9px 0 9px 15px;border-color:transparent transparent transparent #fff"></span></span></span>'
+        : `<span style="display:grid;place-items:center;width:100%;height:100%;padding:12px;box-sizing:border-box;background:#F2F2F2;color:#5E5E5E;font:500 13px/1.4 Poppins,system-ui,sans-serif;text-align:center;pointer-events:none"><span>${esc(EMBED_LABEL[kind])}${src ? '' : '<br><span style="font-weight:400;color:#8A8A8A">Collez le lien dans le panneau.</span>'}</span></span>`;
+      return `<div ${attrs(` role="img" aria-label="${esc(EMBED_LABEL[kind])}"`)}>${inner}</div>`;
+    }
+    if (!src) return '';
+    return `<iframe ${attrs(` src="${esc(src)}" title="${esc(EMBED_LABEL[kind])}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"`)}></iframe>`;
+  }
+
+  // containers
+  let kids: string;
+  if (n.block?.kind === 'products') {
+    const list = blockProducts(n.block, f);
+    kids = (n.children ?? []).map((c) => {
+      const child = doc.nodes[c];
+      if (child?.role !== 'card') return nodeHtml(doc, c, ctx);
+      if (!list.length) return editor ? nodeHtml(doc, c, { ...ctx, product: undefined, sample: true }) : '';
+      return list.map((prod) => nodeHtml(doc, c, { ...ctx, product: prod, sample: false })).join('');
+    }).join('');
+  } else if (n.block?.kind === 'social') {
+    kids = socialLinks(f).map((s) => `<a class="jeere-social" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${s.svg}</svg></a>`).join('');
+    if (!kids && editor) kids = '<span style="color:#8A8A8A;font-size:13px">Réseaux sociaux</span>';
+  } else kids = (n.children ?? []).map((c) => nodeHtml(doc, c, ctx)).join('');
+
+  const isAdd = n.role === 'add' && !!p;
+  let tag = n.type === 'page' ? 'div' : href && !editor ? 'a' : /^(div|header|section|footer|nav|main)$/.test(n.tag ?? '') ? n.tag! : 'div';
+  if (isAdd) tag = 'button';
+  let extra = tag === 'a' ? ` href="${esc(href!)}"${/^https?:/.test(href!) && n.block?.kind === 'whatsapp' ? ' target="_blank" rel="noopener"' : ''}` : '';
+  if (tag === 'button') extra = ' type="button"';
+  if (n.block?.kind === 'social' && !editor && !socialLinks(f).length) extra += ' hidden';
+  if (n.type === 'page' && scriptsFor(doc).connect) extra += ' data-jeere-note';
+  return `<${tag} ${attrs(extra)}>${kids}</${tag}>`;
 }
 
 /** The fonts the page uses (Poppins always: the page's own). */
@@ -192,18 +319,37 @@ export function fontsUsed(doc: SiteDoc): SiteFont[] {
 }
 export const fontsLink = (doc: SiteDoc): string => fontsUrl(fontsUsed(doc), true);
 
+
 export interface Rendered { html: string; css: string; fonts: string }
-/** The page's body and its stylesheet. `editor`: every element carries data-sid (the canvas finds it by it). */
-export function render(doc: SiteDoc, opts: { editor?: boolean; pageId?: string } = {}): Rendered {
+export interface RenderOpts {
+  /** every element carries data-sid (the canvas finds it by it), embeds are pictures, links are not followed */
+  editor?: boolean;
+  pageId?: string;
+  /** her store (the Jehre blocks): what shows before the connector runs, and in the canvas */
+  data?: StoreData | null;
+}
+/** The page's body and its stylesheet. */
+export function render(doc: SiteDoc, opts: RenderOpts = {}): Rendered {
   const page = doc.pages.find((p) => p.id === opts.pageId) ?? doc.pages[0]!;
-  return { html: nodeHtml(doc, page.root, !!opts.editor), css: css(doc, page.id), fonts: fontsLink(doc) };
+  return { html: nodeHtml(doc, page.root, { editor: !!opts.editor, data: opts.data ?? null }), css: css(doc, page.id), fonts: fontsLink(doc) };
+}
+
+/** The scripts of a published page that has Jehre blocks: the store's connector (and the booking one), with her
+ *  store's address. Her address's server gives them her published fiche at once (lib/storeServer). */
+export function jehreScripts(doc: SiteDoc, slug: string | undefined): string {
+  if (!slug || !/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)) return '';
+  const s = scriptsFor(doc);
+  return (s.connect ? `<script src="${CONNECT_SRC}" data-store="${slug}" defer></script>` : '')
+    + (s.booking ? `<script src="${BOOKING_SRC}" data-store="${slug}" defer></script>` : '');
 }
 
 /** The whole published page: what studio_publish keeps and what her address serves. */
-export function renderPage(doc: SiteDoc, { title, pageId }: { title: string; pageId?: string }): string {
-  const r = render(doc, { pageId });
+export function renderPage(doc: SiteDoc, { title, pageId, data, withStore }: { title: string; pageId?: string; data?: StoreData | null; withStore?: boolean }): string {
+  const r = render(doc, { pageId, data });
+  // « Aperçu »: the store read by the editor comes with the page, as her address's server does it
+  const store = withStore && data?.fiche && jehreScripts(doc, data.slug) ? `<script>window.__JEHRE_STORE__=${JSON.stringify({ slug: data.slug, fiche: studioFiche(data.fiche) }).replace(/</g, '\\u003c')};</script>` : '';
   return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
     + `<title>${esc(title || 'Site')}</title>`
     + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    + `<link rel="stylesheet" href="${esc(r.fonts)}"><style>${r.css}</style></head><body>${r.html}</body></html>`;
+    + `<link rel="stylesheet" href="${esc(r.fonts)}"><style>${r.css}</style>${store}${jehreScripts(doc, data?.slug)}</head><body>${r.html}</body></html>`;
 }

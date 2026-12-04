@@ -8,6 +8,8 @@
    hers. Never an element taken out of the model's page: her changes are numbered in page order (incident Sleekslay).
    jehre.com/b/<slug>/ sends to that address; the cart and the payment stay on jehre.com/b/<slug>/panier|paiement/. */
 
+import { studioFiche } from './studio/jehre';
+
 export const SB_URL = process.env.JEERE_SB_URL || 'https://aezchxfvzfoqlvzchqyk.supabase.co';
 const SB_KEY = process.env.JEERE_SB_KEY || 'sb_publishable_w0gqMepSQZn-DWRboBOR1w_rh6-jg_w';
 const COLS = 'id,slug,fiche,show_badge,published,published_at,custom_domain,domain_status,updated_at';
@@ -116,6 +118,13 @@ export async function studioPage(slug: string, rest: string): Promise<string | n
   if (clean && !/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/i.test(clean)) return null;
   const html = await rpc('studio_page', { p_slug: slug, p_path: '/' + (clean ? clean + '/' : '') });
   return typeof html === 'string' && html ? html : null;
+}
+
+/** Her Studio page with her published store in it, when the page has Jehre blocks (its connector draws it at once,
+    without asking Supabase again). The fiche given is the Studio's: her model site's own cases and texts left out. */
+export function withStudioStore(html: string | null, row: StoreRow): string | null {
+  if (!html || !/jeere-(connect|booking)\.js/.test(html) || !isObj(row.fiche)) return html;
+  return html.replace(/<head(\s[^>]*)?>/i, (h) => h + '<script>window.__JEHRE_STORE__=' + jsonScript({ slug: row.slug, fiche: studioFiche(row.fiche) }) + ';</script>');
 }
 
 /** What her address shows: her Studio site once published; else the model she bought; the founder's own model stores

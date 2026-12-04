@@ -25,6 +25,38 @@ const session = () => ({ access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b
 const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
 const SITE = 'aaaaaaaa-1111-4222-8333-444444444444';
 
+// her store (simulated): the published fiche (with her model site's own cases and texts, which the Studio leaves out),
+// two promo codes (one over), her bookings
+const FICHE = {
+  store: {
+    name: 'Awa Beauté', currency: 'XOF', whatsapp: '+225 07 07 07 07 07', address: 'Cocody Riviera 3, Abidjan', social: { instagram: 'awa.beaute', tiktok: 'awabeaute' },
+    slots: { p1: 'p3' }, site: { t: { '/|t|0': 'Texte du modèle' } },
+  },
+  products: [
+    { id: 'p1', name: 'Beurre de karité', price: 7000, image: 'https://img.exemple.com/karite.svg', category: 'Soins' },
+    { id: 'p2', name: 'Savon noir', price: 2500, image: 'https://img.exemple.com/savon.svg', category: 'Soins' },
+    { id: 'p3', name: 'Huile de coco', price: 4500, image: 'https://img.exemple.com/coco.svg', category: 'Huiles', stock: 0 },
+    { id: 'p4', name: 'Baume à lèvres', price: 3000, image: 'https://img.exemple.com/baume.svg', category: 'Soins' },
+  ],
+};
+const PROMOS = [{ code: 'BIENVENUE10', kind: 'percent', value: 10, ends_at: null, active: true }];
+const BOOKING = {
+  ok: true, enabled: true, store: { name: 'Awa Beauté', currency: 'XOF', whatsapp: '2250707070707' }, timezone: 'Africa/Abidjan', today: '2026-12-04', horizon: 60,
+  services: [
+    { id: 's1', name: 'Pose de cils', desc: 'Volume russe, tenue 3 semaines.', price: 15000, duration: 90, category: 'Cils' },
+    { id: 's2', name: 'Rehaussement', desc: '', price: 10000, duration: 60, category: 'Cils' },
+    { id: 's3', name: 'Manucure', desc: '', price: 8000, duration: 45, category: 'Ongles' },
+  ],
+  addons: [], staff: [{ id: 't1', name: 'Awa' }],
+  hours: { 0: { open: false }, 1: { open: true, from: '09:00', to: '18:00' }, 2: { open: true, from: '09:00', to: '18:00' }, 3: { open: true, from: '09:00', to: '18:00' }, 4: { open: true, from: '09:00', to: '18:00' }, 5: { open: true, from: '09:00', to: '19:00' }, 6: { open: true, from: '10:00', to: '16:00' } },
+  policies: {}, deposit: { mode: 'none' }, address: 'Cocody Riviera 3, Abidjan', intro: '',
+};
+/** a product photo: a soft background and a pot, in the product's own colours */
+function productSvg(path) {
+  const c = { '/karite.svg': ['#F3E9DC', '#E2C9A6', '#8A5A3B'], '/savon.svg': ['#E9ECE6', '#3B3A36', '#6B6B62'], '/coco.svg': ['#EEF2EC', '#F7F4EC', '#7C9A6B'], '/baume.svg': ['#F6E7E6', '#D98C8C', '#9E4F55'] }[path] ?? ['#EEE', '#CCC', '#999'];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000"><rect width="800" height="1000" fill="${c[0]}"/><ellipse cx="400" cy="760" rx="230" ry="26" fill="#000" opacity=".08"/><rect x="220" y="430" width="360" height="330" rx="60" fill="${c[1]}"/><rect x="200" y="360" width="400" height="110" rx="34" fill="${c[2]}"/><rect x="290" y="540" width="220" height="120" rx="18" fill="#fff" opacity=".7"/></svg>`;
+}
+
 const world = (over = {}) => ({
   member: true, calls: [], conflict: false, n: 0,
   stores: [
@@ -37,6 +69,7 @@ const world = (over = {}) => ({
     'bbbbbbbb-1111-4222-8333-444444444444': { id: 'bbbbbbbb-1111-4222-8333-444444444444', name: 'Maison Ébène', storeId: 's4', slug: 'maison-ebene', storeName: 'Maison Ébène', customDomain: null, doc: D.blankDoc(), publishedDoc: null, publishedAt: null, updatedAt: ago(26) },
   },
   versions: [{ id: 'v1', label: 'Avant les soldes', createdAt: ago(48), doc: D.blankDoc() }],
+  fiche: FICHE, promos: PROMOS, booking: BOOKING,
   ...over,
 });
 
@@ -54,6 +87,16 @@ async function open(browser, viewport, w, { logged = true } = {}) {
     await ctx.route('https://fonts.googleapis.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
     await ctx.route('https://fonts.gstatic.com/**', (route) => route.fulfill({ status: 404, body: '' }));
   }
+  // the store's two scripts (and the booking look), as jehre.com serves them: the files of this repository
+  await ctx.route('https://jehre.com/connect/**', (route) => {
+    const name = new URL(route.request().url()).pathname.split('/').pop();
+    if (!/^jeere-(connect|booking)\.(js|css)$/.test(name)) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ status: 200, contentType: name.endsWith('.js') ? 'text/javascript' : 'text/css', headers: { 'access-control-allow-origin': '*' }, body: readFileSync(new URL(`../../concepts/jeere/connect/${name}`, import.meta.url), 'utf8') });
+  });
+  // the product photos of the simulated fiche, a YouTube picture and player (nothing leaves for the real ones)
+  await ctx.route('https://img.exemple.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: productSvg(new URL(route.request().url()).pathname) }));
+  await ctx.route('https://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B2A22"/><stop offset="1" stop-color="#C98B5E"/></linearGradient></defs><rect width="480" height="360" fill="url(#g)"/><circle cx="330" cy="150" r="70" fill="#F2D2B4" opacity=".55"/></svg>' }));
+  await ctx.route('https://www.youtube-nocookie.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<body style="margin:0;background:#111;display:grid;place-items:center;height:100vh;color:#fff;font:500 16px system-ui"><div style="width:68px;height:48px;border-radius:12px;background:#FF0033"></div></body>' }));
   await ctx.route('https://aezchxfvzfoqlvzchqyk.supabase.co/**', async (route) => {
     const req = route.request(), url = new URL(req.url()), method = req.method();
     if (method === 'OPTIONS') return json(route, 204);
@@ -64,6 +107,10 @@ async function open(browser, viewport, w, { logged = true } = {}) {
     if (p === '/auth/v1/token') return json(route, 200, session());
     const fn = p.startsWith('/rest/v1/rpc/') ? p.slice('/rest/v1/rpc/'.length) : '';
     const S = w.sites;
+    // her store, as the Studio reads it (never written): the published fiche, her promo codes, her bookings
+    if (p === '/rest/v1/stores') return json(route, 200, w.fiche && url.searchParams.get('slug') === 'eq.awa-beaute' ? [{ slug: 'awa-beaute', fiche: w.fiche }] : []);
+    if (p === '/rest/v1/store_promos') return json(route, 200, w.promos);
+    if (p === '/functions/v1/bookings') return json(route, 200, body.action === 'config' && w.booking ? w.booking : { ok: false, code: 'store' });
     if (fn === 'studio_me') return json(route, 200, w.member);
     if (!w.member && fn.startsWith('studio_')) return json(route, 400, { code: 'P0001', message: 'studio' });
     if (fn === 'studio_list') return json(route, 200, Object.values(S).map(({ id, name, storeId, slug, storeName, publishedAt, updatedAt }) => ({ id, name, storeId, slug, storeName, publishedAt, updatedAt })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
@@ -162,7 +209,7 @@ await test('list: her sites (store, online or draft, last change); « Nouveau si
   await sheet.getByRole('button', { name: 'Créer le site' }).click();
   await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
   const c = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body;
-  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 1);
+  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 2);
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'header'), 'the start has a header');
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'h1' && n.text === 'Fanta Wax'));
   await frame(page, 'base').getByRole('heading', { name: 'Fanta Wax', level: 1 }).waitFor();
@@ -425,6 +472,326 @@ await test('the shortcuts sheet; under 1024 px, one short screen', async () => {
   await o.page.getByText('Le Studio s’utilise sur ordinateur.').waitFor();
   assert.equal(await o.page.locator('iframe').count(), 0);
   assert.deepEqual([...errors, ...o.errors], []); await o.ctx.close();
+});
+
+/* ------------------------------------------------------------------ chantier 2: « Insérer », the Jehre blocks, guides */
+const C2 = process.env.SHOTS_C2 ?? SHOTS;
+mkdirSync(C2, { recursive: true });
+const insertTab = (page) => page.getByRole('tab', { name: 'Insérer' });
+const panel = (page) => page.locator('aside[aria-label="Pages et calques"]');
+const style = (page) => page.locator('aside[aria-label="Style"]');
+/** the base frame's place on the screen: frame pixels → page pixels */
+async function frameMap(page, bp = 'base') {
+  const box = await page.locator(`iframe[data-bp="${bp}"]`).boundingBox();
+  const k = box.width / ({ base: 1200, tablet: 810, phone: 390 })[bp];
+  return { k, at: (x, y) => ({ x: box.x + x * k, y: box.y + y * k }) };
+}
+const rectIn = (page, sel, bp = 'base') => frame(page, bp).locator(sel).first().evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+/** the canvas at 100 %, this frame point near the top left of the canvas */
+async function bringTo(page, x, y) {
+  await page.getByRole('button', { name: 'Tout voir' }).click();     // a known start
+  await page.keyboard.press('Control+0');
+  await page.waitForTimeout(150);
+  const m = await frameMap(page);
+  const want = m.at(x, y);
+  const canvas = await page.locator('[data-tool]').first().boundingBox();
+  await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+  let dx = want.x - (canvas.x + 40), dy = want.y - (canvas.y + 30);
+  while (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {     // in steps (a big wheel step is cut short)
+    const sx = Math.max(-300, Math.min(300, dx)), sy = Math.max(-300, Math.min(300, dy));
+    await page.mouse.wheel(sx, sy); dx -= sx; dy -= sy;
+    await page.waitForTimeout(30);
+  }
+  await page.waitForTimeout(200);
+}
+
+await test('« Insérer »: three sections and a search; a product grid shows her real products (the connector in the frame, with her slug)', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  await insertTab(page).click();
+  for (const h of ['Éléments', 'Médias', 'Jehre']) await panel(page).getByRole('heading', { name: h }).waitFor();
+  await panel(page).getByText('awa-beaute · 4 produits').waitFor();
+  for (const t of ['Cadre', 'Bouton', 'Séparateur', 'Icône', 'Vidéo', 'YouTube', 'Google Maps', 'Spotify', 'Grille de produits', 'Panier', 'Réservation', 'Mon rendez-vous', 'Code promo', 'Bouton WhatsApp']) await panel(page).getByRole('button', { name: t, exact: true }).first().waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C2}c2-01-inserer.png` });
+  await panel(page).locator('section[aria-label="Jehre"]').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${C2}c2-01b-inserer-jehre.png` });
+  // the search: by a word of what it is (accents or not)
+  const search = panel(page).getByLabel('Rechercher un élément');
+  await search.fill('reseaux');
+  await panel(page).getByRole('button', { name: 'Réseaux sociaux' }).waitFor();
+  assert.equal(await panel(page).getByRole('button', { name: 'Cadre', exact: true }).count(), 0);
+  await search.fill('panier');
+  await panel(page).getByRole('button', { name: 'Panier', exact: true }).waitFor();
+  await panel(page).getByRole('button', { name: 'Icône sac' }).waitFor();     // the icons too
+  await search.fill('zzz');
+  await panel(page).getByText('Rien ne correspond.').waitFor();
+  await search.fill('');
+  // the grid, into the section « À propos » (selected)
+  await frame(page, 'base').getByRole('heading', { name: 'À propos' }).click();
+  await style(page).getByText('Section', { exact: true }).waitFor();
+  await panel(page).getByRole('button', { name: 'Grille de produits' }).click();
+  const base = frame(page, 'base');
+  await base.locator('[data-jeere-product="p1"]').getByText('Beurre de karité').waitFor();
+  assert.equal(await base.locator('[data-jeere-product]').count(), 4);
+  assert.equal((await base.locator('[data-jeere-product="p2"] [data-jeere-price]').innerText()).replace(/\u00a0/g, ' '), '2 500 FCFA');
+  assert.equal(await base.locator('[data-jeere-product="p1"] img').getAttribute('src'), 'https://img.exemple.com/karite.svg');
+  // the connector, with her store's address, given her published fiche (her model site's cases left out)
+  for (const bp of ['base', 'tablet', 'phone']) assert.equal(await frame(page, bp).locator('script[src="https://jehre.com/connect/jeere-connect.js"]').getAttribute('data-store'), 'awa-beaute');
+  await until(async () => (await base.locator('[data-jeere-product="p3"] button').innerText()) === 'Épuisé', 'the connector: a product out of stock');
+  assert.equal(await base.locator('[data-jeere-product="p1"] [data-jeere-name]').innerText(), 'Beurre de karité', 'p1 stays p1 (her model\'s case p1 → p3 is not applied)');
+  assert.deepEqual(await base.locator('script[src]').evaluateAll((l) => l.map((x) => x.getAttribute('src'))), ['https://jehre.com/connect/jeere-connect.js'], 'no other script than the known one');
+  // « Bloc Jehre »
+  const insp = style(page);
+  await insp.getByRole('button', { name: 'Bloc Jehre' }).waitFor();
+  await insp.getByText('awa-beaute · 4 produits').waitFor();
+  await insp.getByText('Les produits se gèrent dans le tableau de bord.').waitFor();
+  await bringTo(page, 0, (await rectIn(page, '[data-jeere-product="p1"]')).y - 120);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C2}c2-02-grille-produits.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('« Bloc Jehre »: a category, columns per size, parts shown or not; published with the connector and her products', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  await insertTab(page).click();
+  await frame(page, 'base').getByRole('heading', { name: 'À propos' }).click();
+  await panel(page).getByRole('button', { name: 'Grille de produits' }).click();
+  const base = frame(page, 'base');
+  await base.locator('[data-jeere-product="p4"]').waitFor();
+  const insp = style(page);
+  await insp.getByRole('button', { name: 'Produits : Tous les produits' }).click();
+  await page.getByRole('option', { name: 'Une catégorie' }).click();
+  await insp.getByRole('button', { name: 'Catégorie : Soins' }).waitFor();
+  await until(async () => (await base.locator('[data-jeere-product]').count()) === 3, 'the « Soins » products');
+  await insp.getByLabel('Colonnes : Téléphone').fill('1');
+  await insp.getByLabel('Colonnes : Téléphone').press('Enter');
+  const grid = frame(page, 'phone').locator('[data-type="grid"]').first();
+  await until(async () => (await grid.evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(' ').length)) === 1, 'one column on the phone');
+  assert.equal(await base.locator('[data-type="grid"]').first().evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(' ').length), 4, 'the desktop keeps 4');
+  await insp.getByRole('button', { name: 'Format de la photo' }).first().waitFor({ state: 'detached' }).catch(() => {});
+  await insp.getByRole('group', { name: 'Format de la photo' }).getByRole('button', { name: '1:1' }).click();
+  await until(async () => (await base.locator('[data-jeere-photo]').first().evaluate((i) => Math.round(i.getBoundingClientRect().width - i.getBoundingClientRect().height))) === 0, 'square photos');
+  await insp.getByRole('switch', { name: 'Afficher : Bouton' }).click();
+  await until(async () => (await base.locator('[data-jeere-add]').count()) === 0, 'no « Ajouter »');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C2}c2-03-bloc-jehre.png` });
+  // a part of the block: the way back to the block
+  await base.locator('[data-jeere-name]').first().dblclick();
+  await insp.getByText('Ce texte vient du produit.', { exact: false }).waitFor();
+  assert.equal(await base.locator('[contenteditable]').count(), 0, 'a product\'s name is not written on the page');
+  await insp.getByRole('button', { name: 'Sélectionner le bloc' }).click();
+  await insp.getByText('Grille de produits', { exact: true }).first().waitFor();
+  // published: the connector with her slug, her products' markup, the columns in the media queries
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Publier' }).getByRole('button', { name: 'Publier maintenant' }).click();
+  await page.getByRole('dialog', { name: 'Publier' }).getByText('Site publié.').waitFor();
+  const html = w.calls.find((c) => c.path === '/rest/v1/rpc/studio_publish').body.p_pages['/'];
+  assert.match(html, /<script src="https:\/\/jehre\.com\/connect\/jeere-connect\.js" data-store="awa-beaute" defer><\/script>/);
+  assert.deepEqual([...html.matchAll(/data-jeere-product="(\w+)"/g)].map((m) => m[1]), ['p1', 'p2', 'p4']);
+  assert.match(html, /data-jeere-price data-jeere-amount="7000">7\u00a0000\u00a0FCFA</);
+  assert.doesNotMatch(html, /data-jeere-add|data-sid|jeere-booking/);
+  assert.equal(w.calls.filter((c) => c.method !== 'GET' && /\/rest\/v1\/(stores|store_promos)/.test(c.path)).length, 0, 'her store is only read');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('booking: the booking script draws her services in the canvas (kept across changes); published with jeere-booking.js', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  await insertTab(page).click();
+  await frame(page, 'base').getByRole('heading', { name: 'À propos' }).click();
+  await panel(page).getByRole('button', { name: 'Réservation' }).click();
+  const base = frame(page, 'base');
+  await base.getByText('Choisissez votre prestation').waitFor({ timeout: 8000 });
+  await base.getByText('Pose de cils').waitFor();
+  assert.equal(await base.locator('script[src="https://jehre.com/connect/jeere-booking.js"]').getAttribute('data-store'), 'awa-beaute');
+  // a change elsewhere: the booking steps stay
+  await base.locator('h1').dblclick();
+  await until(async () => base.locator('h1[contenteditable]').count().then((n) => n === 1), 'writing');
+  await page.keyboard.type('Cils & ongles');
+  await page.keyboard.press('Enter');
+  await base.getByRole('heading', { name: 'Cils & ongles' }).waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await base.getByText('Pose de cils').count(), 1, 'still drawn');
+  // « Horaires et adresse » and « Prestations »
+  await frame(page, 'base').getByRole('heading', { name: 'À propos' }).click();
+  await panel(page).getByRole('button', { name: 'Horaires et adresse' }).click();
+  await base.locator('[data-jeere-hours] dt', { hasText: 'samedi' }).waitFor({ timeout: 8000 });
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Publier' }).getByRole('button', { name: 'Publier maintenant' }).click();
+  await page.getByRole('dialog', { name: 'Publier' }).getByText('Site publié.').waitFor();
+  const html = w.calls.find((c) => c.path === '/rest/v1/rpc/studio_publish').body.p_pages['/'];
+  assert.match(html, /<script src="https:\/\/jehre\.com\/connect\/jeere-booking\.js" data-store="awa-beaute" defer><\/script>/);
+  assert.match(html, /data-jeere-booking>/); assert.match(html, /data-jeere-hours>/); assert.match(html, /data-jeere-address>/);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('media: a YouTube link checked in the panel, its picture in the canvas, an iframe in the preview (with the other blocks)', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  await insertTab(page).click();
+  const base = frame(page, 'base');
+  await base.getByRole('heading', { name: 'À propos' }).click();
+  await panel(page).getByRole('button', { name: 'YouTube' }).click();
+  const link = style(page).getByLabel('Lien d’une vidéo YouTube');
+  await link.fill('https://www.youtube.example.com/watch?v=dQw4w9WgXcQ');
+  await link.press('Enter');
+  await style(page).getByText('Lien non reconnu.').waitFor();
+  await link.fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  await link.press('Enter');
+  await style(page).getByText('Lien reconnu.').waitFor();
+  await until(async () => (await base.locator('[data-type="embed"] span[style*="i.ytimg.com/vi/dQw4w9WgXcQ"]').count()) === 1, 'the video\'s picture');
+  assert.equal(await base.locator('iframe').count(), 0, 'no player in the canvas');
+  // Google Maps from an address
+  await base.getByRole('heading', { name: 'À propos' }).click();
+  await panel(page).getByRole('button', { name: 'Google Maps' }).click();
+  await style(page).getByLabel('Adresse, ou lien d’intégration Google Maps').fill('Cocody Riviera 3, Abidjan');
+  await style(page).getByLabel('Adresse, ou lien d’intégration Google Maps').press('Enter');
+  await style(page).getByText('Lien reconnu.').waitFor();
+  // a grid of products, the WhatsApp button and the promo code, for the preview
+  await base.getByRole('heading', { name: 'À propos' }).click();
+  await panel(page).getByRole('button', { name: 'Grille de produits' }).click();
+  await base.locator('[data-jeere-product="p1"]').waitFor();
+  await base.getByRole('heading', { name: 'À propos' }).click();
+  await panel(page).getByRole('button', { name: 'Bouton WhatsApp' }).click();
+  await panel(page).getByRole('button', { name: 'Code promo' }).click();
+  await base.getByText('-10 % avec le code BIENVENUE10').waitFor();
+  const ytSel = '[data-type="embed"]:has(span[style*="ytimg"])';
+  await base.locator(ytSel).dblclick();
+  await style(page).getByText('Lien reconnu.').waitFor();
+  await page.locator('[data-tool]').first().evaluate((el) => { el.scrollTop = 0; el.scrollLeft = 0; });   // (the click scrolled the canvas box)
+  await bringTo(page, 0, (await rectIn(page, ytSel)).y - 60);
+  for (let i = 0; i < 4; i++) {      // until the video is near the top of the canvas
+    const m = await frameMap(page), r = await rectIn(page, ytSel), at = m.at(r.x, r.y), cv = await page.locator('[data-tool]').first().boundingBox();
+    const off = at.y - (cv.y + 140);
+    if (Math.abs(off) < 20) break;
+    await page.mouse.move(cv.x + cv.width / 2, cv.y + cv.height / 2);
+    await page.mouse.wheel(0, Math.max(-300, Math.min(300, off)));
+    await page.waitForTimeout(150);
+  }
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C2}c2-05-youtube.png` });
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  await pop.waitForLoadState();
+  await pop.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await pop.locator('iframe[src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"]').count(), 1);
+  assert.equal(await pop.locator('iframe[src^="https://www.google.com/maps?q=Cocody%20Riviera%203%2C%20Abidjan"]').count(), 1);
+  assert.equal(await pop.locator('a[href="https://wa.me/2250707070707?text=Bonjour%20!"]').count(), 1);
+  await until(async () => (await pop.locator('[data-jeere-product="p3"] button').innerText()) === 'Épuisé', 'the connector in the preview');
+  await pop.locator('[data-jeere-product="p1"] button').click();
+  await until(async () => (await pop.locator('[data-jeere-product]').count()) === 4, 'her four products');
+  await pop.locator('[data-catalog]').scrollIntoViewIfNeeded();
+  await pop.mouse.wheel(0, -200);
+  await pop.waitForTimeout(400);
+  await pop.screenshot({ path: `${C2}c2-06-apercu-blocs.png` });
+  await pop.close();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('canvas: draw a box with a tool (a click still inserts at its default size); guides and snapping while moving; into another container', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  const tools = page.getByRole('toolbar', { name: 'Outils' });
+  /* the frame knows the tool (its cursor) before a press */
+  const armed = () => until(async () => (await base.locator('html').evaluate((h) => h.style.cursor)) === 'crosshair', 'the tool in the frame');
+  const hero = await rectIn(page, 'section');
+  await page.keyboard.press('Control+0');
+  await bringTo(page, hero.x + 120, hero.y - 80);
+  let m = await frameMap(page);
+  // Cadre: drawn on the banner (a stack): in its flow, at the size drawn
+  await tools.getByRole('button', { name: 'Cadre', exact: true }).click(); await armed();
+  let a = m.at(hero.x + 200, hero.y + 40), b = m.at(hero.x + 200 + 640, hero.y + 40 + 300);
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 });
+  await until(async () => (await base.locator('#__studio [data-guide="draw"]').count()) === 1, 'the box being drawn');
+  await page.mouse.up();
+  await until(async () => (await base.locator('[data-type="frame"]').count()) === 1, 'a frame drawn');
+  const fr = await rectIn(page, '[data-type="frame"]');
+  assert.ok(Math.abs(fr.w - 640) <= 4 && Math.abs(fr.h - 300) <= 4, `the frame drawn at 640 × 300 (${fr.w} × ${fr.h})`);
+  // Rectangle: drawn in the frame (free: where it was drawn)
+  await tools.getByRole('button', { name: 'Rectangle', exact: true }).click(); await armed();
+  m = await frameMap(page);
+  a = m.at(fr.x + 40, fr.y + 40); b = m.at(fr.x + 40 + 160, fr.y + 40 + 100);
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
+  await until(async () => (await base.locator('[data-type="frame"] > [data-type="rect"]').count()) === 1, 'a rectangle drawn');
+  // Rectangle: a click, its default size
+  await tools.getByRole('button', { name: 'Rectangle', exact: true }).click(); await armed();
+  a = m.at(fr.x + 400, fr.y + 120);
+  await page.mouse.click(a.x, a.y);
+  await until(async () => (await base.locator('[data-type="frame"] > [data-type="rect"]').count()) === 2, 'a rectangle clicked');
+  const r1 = await rectIn(page, '[data-type="frame"] > [data-type="rect"]:nth-child(1)'), r2 = await rectIn(page, '[data-type="frame"] > [data-type="rect"]:nth-child(2)');
+  assert.ok(Math.abs(r1.x - fr.x - 40) <= 4 && Math.abs(r1.w - 160) <= 4 && Math.abs(r1.h - 100) <= 4, `drawn: 160 × 100 at 40, 40 (${r1.w} × ${r1.h} at ${r1.x - fr.x})`);
+  assert.equal(Math.round(r2.w), 120); assert.equal(Math.round(r2.h), 120);
+  // move the second one: its left edge comes near the first's (3 px off): it snaps, a blue line shows it
+  const grab = m.at(r2.x + 60, r2.y + 60);
+  const to = m.at(r1.x + 3 + 60, r2.y + 60 + 20);
+  await page.mouse.move(grab.x, grab.y); await page.mouse.down();
+  await page.mouse.move(grab.x - 30, grab.y + 5, { steps: 3 });
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await until(async () => (await base.locator('#__studio [data-guide="v"]').count()) >= 1, 'a vertical guide');
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: `${C2}c2-04-guides.png` });
+  assert.equal(await frame(page, 'tablet').locator('#__studio [data-guide]').count(), 0, 'only on the size being edited');
+  await page.mouse.up();
+  await until(async () => Math.abs((await rectIn(page, '[data-type="frame"] > [data-type="rect"]:nth-child(2)')).x - r1.x) < 0.5, 'snapped to the same left');
+  assert.equal(await base.locator('#__studio [data-guide]').count(), 0, 'the guides go when let go');
+  // equal gaps: three in a row, the middle one snaps between the two others
+  // (into another container) the second rectangle goes from the frame into the header (a stack): in its flow
+  const r2b = await rectIn(page, '[data-type="frame"] > [data-type="rect"]:nth-child(2)');
+  const hd = await rectIn(page, 'header');
+  const g2 = m.at(r2b.x + 20, r2b.y + 20), into = m.at(hd.x + hd.w / 2, hd.y + hd.h / 2);
+  await page.mouse.move(g2.x, g2.y); await page.mouse.down();
+  await page.mouse.move(into.x, into.y, { steps: 12 });
+  await until(async () => (await base.locator('#__studio [data-drop-target]').count()) === 1, 'the container it goes into, outlined');
+  assert.equal(await base.locator('#__studio [data-drop-target]').getAttribute('data-drop-target'), await base.locator('header').getAttribute('data-sid'));
+  await page.mouse.up();
+  await until(async () => (await base.locator('header > [data-type="rect"]').count()) === 1, 'the rectangle in the header');
+  assert.equal(await base.locator('header > [data-type="rect"]').evaluate((r) => getComputedStyle(r).position), 'static', 'in its flow (no longer free)');
+  assert.equal(await base.locator('[data-type="frame"] > [data-type="rect"]').count(), 1);
+  const doc = await (async () => { await page.waitForTimeout(1200); return saves(w).at(-1).body.p_doc; })();
+  const header = Object.values(doc.nodes).find((n) => n.tag === 'header');
+  const moved = doc.nodes[header.children.find((c) => doc.nodes[c].type === 'rect')];
+  assert.equal(moved.style.base.position, undefined); assert.equal(moved.style.base.left, undefined);
+  const frameNode = Object.values(doc.nodes).find((n) => n.type === 'frame');
+  const first = doc.nodes[frameNode.children[0]];
+  assert.equal(first.style.base.position, 'absolute');
+  assert.equal(frameNode.style.base.widthMode, 'fixed');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('canvas: equal gaps between siblings are offered while moving', async () => {
+  const w = world();
+  const doc = D.startDoc('Awa Beauté');
+  const root = doc.pages[0].root;
+  const f = D.makeNode('frame', doc.nodes, { name: 'Cadre' });
+  f.style.base = { ...f.style.base, widthMode: 'fixed', width: 900, height: 300 };
+  doc.nodes[f.id] = f; doc.nodes[root].children.splice(1, 0, f.id);
+  for (const [x, name] of [[40, 'A'], [400, 'B'], [700, 'C']]) {
+    const r = D.makeNode('rect', doc.nodes, { name });
+    r.style.base = { ...r.style.base, position: 'absolute', left: x, top: 80 };
+    doc.nodes[r.id] = r; f.children.push(r.id);
+  }
+  w.sites[SITE].doc = doc;
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  const m = await frameMap(page);
+  const B = await rectIn(page, '[data-type="frame"] > [data-type="rect"]:nth-child(2)');
+  // A ends at 160, C starts at 700: B (120 wide) is centred at 370 + gaps of 210; it is let go 6 px off, at 364
+  const p0 = m.at(B.x + 60, B.y + 60);
+  await page.getByRole('tree', { name: 'Calques' }).getByText('B', { exact: true }).click();
+  await until(async () => (await base.locator('#__studio [data-handle]').count()) === 8, 'B selected');
+  await page.mouse.move(p0.x, p0.y); await page.mouse.down();
+  const p1 = m.at(B.x + 60 - 36 + 10, B.y + 60 + 40);
+  await page.mouse.move(p1.x, p1.y, { steps: 6 });
+  await page.mouse.move(m.at(B.x + 60 - 36, B.y + 60 + 40).x, m.at(B.x + 60 - 36, B.y + 60 + 40).y, { steps: 2 });
+  await until(async () => (await base.locator('#__studio [data-guide="gap"]').count()) === 2, 'the two equal gaps');
+  await page.mouse.up();
+  const doc2 = await (async () => { await page.waitForTimeout(1200); return saves(w).at(-1).body.p_doc; })();
+  const bNode = Object.values(doc2.nodes).find((n) => n.name === 'B');
+  assert.equal(bNode.style.base.left, 370);
+  assert.deepEqual(errors, []); await ctx.close();
 });
 
 await browser.close();

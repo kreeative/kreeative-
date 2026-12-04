@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BREAKPOINTS, type Breakpoint, type SiteDoc } from '@/lib/studio/doc';
+import { BOOKING_SRC, blocksOf, CONNECT_SRC, scriptsFor, studioFiche, type StoreData } from '@/lib/studio/jehre';
 import { render } from '@/lib/studio/render';
 import { frameDoc } from '@/lib/studio/frame';
 import type { Tool } from './Editor';
@@ -15,6 +16,8 @@ export type FrameMsg =
   | { t: 'resize'; id: string; w: number; h: number; left: number | null; top: number | null; axis: string }
   | { t: 'move'; id: string; left: number; top: number }
   | { t: 'reorder'; id: string; index: number }
+  | { t: 'reparent'; id: string; parent: string; index: number; left: number; top: number; free: boolean }
+  | { t: 'draw'; parent: string; index: number; x: number; y: number; w: number; h: number; path: string[] }
   | { t: 'wheel'; dx: number; dy: number; ctrl: boolean; x: number; y: number }
   | { t: 'key'; key: string; code: string; ctrl: boolean; shift: boolean; alt: boolean };
 
@@ -28,18 +31,27 @@ interface Props {
   zoom: number; setZoom: React.Dispatch<React.SetStateAction<number>>; pan: { x: number; y: number }; setPan: React.Dispatch<React.SetStateAction<{ x: number; y: number }>>;
   onFrame: (bp: Breakpoint, m: FrameMsg) => void; editReq: { id: string; bp: Breakpoint; n: number } | null; hover: string | null;
   fitRef: React.MutableRefObject<() => void>; onBackground: () => void; children?: ReactNode;
+  /** her store: the Jehre blocks show her real products and services (null: none linked, or not read yet) */
+  data: StoreData | null;
 }
 
 /** The grey canvas: the three sizes side by side (Ordinateur 1200, Tablette 810, Téléphone 390), each in its own
  *  sandboxed iframe, panned and zoomed together. */
-export function Canvas({ doc, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children }: Props) {
+export function Canvas({ doc, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const frames = useRef<Partial<Record<Breakpoint, HTMLIFrameElement | null>>>({});
   const ready = useRef<Set<Breakpoint>>(new Set());
   const editing = useRef<Breakpoint | null>(null);
   const [heights, setHeights] = useState<Record<Breakpoint, number>>({ base: MIN_H.base, tablet: MIN_H.tablet, phone: MIN_H.phone });
   const srcdoc = useMemo(() => Object.fromEntries(BREAKPOINTS.map((b) => [b.id, frameDoc(MIN_H[b.id])])) as Record<Breakpoint, string>, []);
-  const page = useMemo(() => render(doc, { editor: true }), [doc]);
+  /* her store, live in the frames (the connector, and the booking script when a booking block is there). A new
+     booking area, once that script runs, needs a fresh frame: its key changes. */
+  const need = useMemo(() => scriptsFor(doc), [doc]);
+  const fiche = useMemo(() => studioFiche(data?.fiche), [data]);
+  const live = useMemo(() => (data?.slug && need.connect ? { slug: data.slug, fiche, connect: need.connect, booking: need.booking, connectSrc: CONNECT_SRC, bookingSrc: BOOKING_SRC } : null), [data, fiche, need]);
+  const liveKey = useMemo(() => (need.booking ? `${data?.slug ?? ''}:${blocksOf(doc).filter((n) => ['booking', 'appointment', 'services', 'hours'].includes(n.block!.kind)).map((n) => n.id).join(',')}:${fiche ? 1 : 0}` : 'x'), [doc, need, data, fiche]);
+  const page = useMemo(() => ({ ...render(doc, { editor: true, data }), live }), [doc, data, live]);
+  useEffect(() => { ready.current.clear(); }, [liveKey]);
 
   const send = (b: Breakpoint, m: object) => frames.current[b]?.contentWindow?.postMessage(m, '*');
   const latest = useRef({ page, sel, scope, bp, tool, onFrame, zoom, pan, hover });
@@ -47,12 +59,12 @@ export function Canvas({ doc, sel, scope, bp, setBp, tool, zoom, setZoom, pan, s
   const sendAll = useCallback((b: Breakpoint) => {
     const L = latest.current;
     if (editing.current !== b) send(b, { t: 'render', ...L.page });
-    send(b, { t: 'select', ids: L.sel, scope: L.scope, active: L.bp === b, tool: L.tool });
+    send(b, { t: 'select', ids: L.sel, scope: L.scope, active: L.bp === b, tool: L.tool, zoom: L.zoom });
     send(b, { t: 'hover', id: L.hover });
   }, []);
 
   useEffect(() => { ready.current.forEach((b) => { if (editing.current !== b) send(b, { t: 'render', ...page }); }); }, [page]);
-  useEffect(() => { ready.current.forEach((b) => send(b, { t: 'select', ids: sel, scope, active: bp === b, tool })); }, [sel, scope, bp, tool]);
+  useEffect(() => { ready.current.forEach((b) => send(b, { t: 'select', ids: sel, scope, active: bp === b, tool, zoom })); }, [sel, scope, bp, tool, zoom]);
   useEffect(() => { ready.current.forEach((b) => send(b, { t: 'hover', id: hover })); }, [hover]);
   useEffect(() => { if (editReq) send(editReq.bp, { t: 'edit', id: editReq.id }); }, [editReq]);
 
@@ -123,7 +135,7 @@ export function Canvas({ doc, sel, scope, bp, setBp, tool, zoom, setZoom, pan, s
             <button type="button" className={e.boardLabel} style={{ fontSize: 12 / zoom, top: -26 / zoom, height: 22 / zoom }} onClick={() => setBp(b.id)} aria-pressed={bp === b.id}>
               {b.label} <span>{b.width}</span>
             </button>
-            <iframe ref={(el) => { frames.current[b.id] = el; }} title={`${b.label}, ${b.width} px`} sandbox="allow-scripts" srcDoc={srcdoc[b.id]}
+            <iframe key={liveKey} ref={(el) => { frames.current[b.id] = el; }} title={`${b.label}, ${b.width} px`} sandbox="allow-scripts" srcDoc={srcdoc[b.id]}
               className={e.frame} style={{ width: b.width, height: heights[b.id] }} data-bp={b.id} />
           </section>
         ))}

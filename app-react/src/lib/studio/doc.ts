@@ -6,18 +6,20 @@
 
    SiteDoc
      {
-       version: 1,                     // the format; a later format reads an older one and upgrades it
+       version: 2,                     // the format; readDoc() upgrades an older one (migrate: 1 → 2)
        name?: string,                  // not used: the site's name lives in studio_sites.name
        pages: [ { id, path: '/', title: 'Accueil', root: '<id of its page node>' } ],   // only « Accueil » now
        nodes: { [id]: StudioNode },    // every node of every page, flat, by id
-       blocks: {},                     // later (chantier 2): the Jehre blocks (product grid, cart, booking…),
-                                       //   referenced by a node of type 'block' { block: '<id>' }
      }
+     Version 1 also had `blocks: {}` (always empty): version 2 drops it. A Jehre block is not kept apart from the
+     page: it is a subtree of ordinary nodes (see `block` and `role` below).
 
    StudioNode
      {
        id: 'n3k9x2',                   // short, stable, unique in the document; the class name is `n<id>`
-       type: 'page' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect',
+                                       // (never with « tag », « meta », « promo » or « badge » in it: the store's
+                                       // connector reads those words in class names)
+       type: 'page' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'video' | 'embed' | 'icon',
        name: 'Titre',                  // shown in « Calques »
        children: ['…'],                // ids, in order (only containers: page, frame, stack, grid)
        style: { base: {…}, tablet?: {…}, phone?: {…} },
@@ -30,7 +32,38 @@
        href?: string,                  // a link (any node)
        hidden?: boolean,               // hidden in the editor and in the page (the eye of « Calques »)
        locked?: boolean,               // cannot be selected on the canvas (the lock of « Calques »)
+       video?: { autoplay?, loop?, muted?, controls? }   // a video (type 'video', its file in `src`): its switches
+       embed?: { kind: 'youtube' | 'vimeo' | 'maps' | 'instagram' | 'tiktok' | 'spotify', url: string }
+                                       // an embed (type 'embed'): what she pasted; embed.ts turns it into the
+                                       // iframe's address (https, known hosts only) or into nothing
+       icon?: string,                  // an icon (type 'icon'): a name of components/ui/icons.ts (Iconly)
+       block?: JehreBlock,             // the root of a Jehre block (a container): what it shows of her store
+       role?: JehreRole,               // a part of a Jehre block: which data-jeere-* it carries
      }
+
+   Jehre blocks (« Insérer › Jehre »; blocks.ts makes them, jehre.ts reads the store, render.ts writes the markup).
+   A block is ordinary nodes, styled like any other; its root has `block`, some of its parts a `role`. The published
+   page carries the store's connector (connect/jeere-connect.js, and jeere-booking.js for the booking blocks) with
+   data-store="<slug>", so prices, photos, stock and services stay live from her dashboard. The parts' contents in
+   the document are what shows before her store is read (and what a site without a store shows).
+     JehreBlock { kind, source?, category?, product?, limit?, promo?, message? }
+       'products'     a grid; its child with role 'card' is drawn once per product (source 'all' | 'category',
+                      `category`; `limit` 0 or none = all), [data-jeere-product="<id>"] on each card. Source 'all'
+                      with no limit is a [data-catalog] grid: her new products come in by themselves.
+       'product'      the root is the card of ONE product (`product`: its id in the fiche)
+                      parts of a card: role 'photo' (an image: [data-jeere-photo]), 'name', 'price', 'desc' (texts),
+                      'add' (a container, drawn as <button data-jeere-add>)
+       'cart'         [data-jeere-checkout]: a link to her Jehre cart; a text with role 'count' ([data-jeere-count])
+       'booking'      [data-jeere-booking]: the booking steps      'appointment'  [data-jeere-appointment]
+       'services'     [data-jeere-services] (data-category = `category` when one is chosen)
+       'hours'        a stack: role 'hours' ([data-jeere-hours]: its children show until her hours come in),
+                      role 'address' ([data-jeere-address])
+       'promo'        a banner; its texts with role 'promo' may write {remise} and {code} (`promo`: the code, one of
+                      her active codes); without an active code the block is not published
+       'reviews'      plain texts (her reviews copied in when she has some)
+       'social'       [data-jeere-social]: her networks (Paramètres › Boutique)
+       'whatsapp'     a button: a plain link to wa.me/<her number> (`message`: the first words). Never a round
+                      floating button.
 
    Style (every key optional; see render.ts for the CSS each one gives)
      position: 'relative' | 'absolute' | 'fixed' | 'sticky', top, left, right, bottom (px)
@@ -42,9 +75,23 @@
      radius, borderWidth, borderColor, borderStyle: 'solid' | 'dashed', shadowX, shadowY, shadowBlur, shadowColor
      opacity (0–100), visible (false = not shown at this size), clip (overflow hidden)
      font (id of fonts.ts), weight, size, letter (px), line (×), textAlign, color, fit ('cover' | 'contain' | 'fill', images)
+     aspect (width ÷ height: 1, 0.8…; with a height that fits, the height follows the width — a product's photo)
 */
 
-export type NodeType = 'page' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect';
+export type NodeType = 'page' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'video' | 'embed' | 'icon';
+export type EmbedKind = 'youtube' | 'vimeo' | 'maps' | 'instagram' | 'tiktok' | 'spotify';
+export type JehreKind = 'products' | 'product' | 'cart' | 'booking' | 'appointment' | 'services' | 'hours' | 'promo' | 'reviews' | 'social' | 'whatsapp';
+export type JehreRole = 'card' | 'photo' | 'name' | 'price' | 'desc' | 'add' | 'count' | 'hours' | 'address' | 'promo';
+export interface JehreBlock {
+  kind: JehreKind;
+  source?: 'all' | 'category';
+  category?: string;
+  product?: string;
+  limit?: number;
+  promo?: string;
+  message?: string;
+}
+export interface VideoOptions { autoplay?: boolean; loop?: boolean; muted?: boolean; controls?: boolean }
 export type Breakpoint = 'base' | 'tablet' | 'phone';
 export const BREAKPOINTS: { id: Breakpoint; label: string; width: number; query: string }[] = [
   { id: 'base', label: 'Ordinateur', width: 1200, query: '' },
@@ -72,6 +119,7 @@ export interface Style {
   font?: string; weight?: number; size?: number; letter?: number; line?: number;
   textAlign?: 'left' | 'center' | 'right' | 'justify'; color?: string;
   fit?: 'cover' | 'contain' | 'fill';
+  aspect?: number;
 }
 export type StyleKey = keyof Style;
 export interface NodeStyle { base: Style; tablet?: Style; phone?: Style }
@@ -91,27 +139,44 @@ export interface StudioNode {
   href?: string;
   hidden?: boolean;
   locked?: boolean;
+  video?: VideoOptions;
+  embed?: { kind: EmbedKind; url: string };
+  icon?: string;
+  block?: JehreBlock;
+  role?: JehreRole;
 }
 export interface SitePage { id: string; path: string; title: string; root: string }
+export const DOC_VERSION = 2;
 export interface SiteDoc {
-  version: 1;
+  version: 2;
   pages: SitePage[];
   nodes: Record<string, StudioNode>;
-  /** later: the Jehre blocks (chantier 2) */
-  blocks: Record<string, unknown>;
 }
 
 export const CONTAINERS: NodeType[] = ['page', 'frame', 'stack', 'grid'];
 export const isContainer = (n: StudioNode | undefined): boolean => !!n && CONTAINERS.includes(n.type);
-export const TYPE_LABEL: Record<NodeType, string> = { page: 'Page', frame: 'Cadre', stack: 'Stack', grid: 'Grille', text: 'Texte', image: 'Image', rect: 'Rectangle' };
+export const TYPE_LABEL: Record<NodeType, string> = { page: 'Page', frame: 'Cadre', stack: 'Stack', grid: 'Grille', text: 'Texte', image: 'Image', rect: 'Rectangle', video: 'Vidéo', embed: 'Intégration', icon: 'Icône' };
+export const EMBED_LABEL: Record<EmbedKind, string> = { youtube: 'YouTube', vimeo: 'Vimeo', maps: 'Google Maps', instagram: 'Instagram', tiktok: 'TikTok', spotify: 'Spotify' };
+export const JEHRE_LABEL: Record<JehreKind, string> = {
+  products: 'Grille de produits', product: 'Produit', cart: 'Panier', booking: 'Réservation', appointment: 'Mon rendez-vous', services: 'Prestations',
+  hours: 'Horaires et adresse', promo: 'Code promo', reviews: 'Avis', social: 'Réseaux sociaux', whatsapp: 'Bouton WhatsApp',
+};
+/** The block a node belongs to (itself or its nearest ancestor with `block`). */
+export function blockOf(doc: SiteDoc, id: string): StudioNode | undefined {
+  const ids = pathTo(doc, id);
+  for (let i = ids.length - 1; i >= 0; i--) { const n = doc.nodes[ids[i]!]; if (n?.block) return n; }
+  return undefined;
+}
 
 /* ------------------------------------------------------------------ ids */
 const ALPHA = 'abcdefghijklmnopqrstuvwxyz0123456789';
+/** words the store's connector looks for in class names (cards: tags, badges, promos, meta lines) */
+const READ_BY_CONNECTOR = /tag|meta|promo|badge|logo|icon|brand|cat|avatar/;
 export function newId(taken: Record<string, unknown> = {}): string {
   for (;;) {
     let s = '';
     for (let i = 0; i < 6; i++) s += ALPHA[Math.floor(Math.random() * ALPHA.length)];
-    if (!taken[s]) return s;
+    if (!taken[s] && !READ_BY_CONNECTOR.test('n' + s)) return s;
   }
 }
 
@@ -287,7 +352,7 @@ export function reorder(doc: SiteDoc, id: string, by: number): SiteDoc {
 }
 
 /* ------------------------------------------------------------------ new nodes */
-const NAMES: Record<NodeType, string> = { page: 'Accueil', frame: 'Cadre', stack: 'Stack', grid: 'Grille', text: 'Texte', image: 'Image', rect: 'Rectangle' };
+const NAMES: Record<NodeType, string> = { page: 'Accueil', frame: 'Cadre', stack: 'Stack', grid: 'Grille', text: 'Texte', image: 'Image', rect: 'Rectangle', video: 'Vidéo', embed: 'Intégration', icon: 'Icône' };
 export function makeNode(type: NodeType, taken: Record<string, unknown> = {}, over: Partial<StudioNode> = {}): StudioNode {
   const id = newId(taken);
   const base: Record<NodeType, Style> = {
@@ -298,6 +363,9 @@ export function makeNode(type: NodeType, taken: Record<string, unknown> = {}, ov
     text: { widthMode: 'fit', heightMode: 'fit', size: 16 },
     image: { widthMode: 'fixed', width: 320, heightMode: 'fixed', height: 220, fit: 'cover', radius: 0 },
     rect: { widthMode: 'fixed', width: 120, heightMode: 'fixed', height: 120, fill: '#D9D9D9' },
+    video: { widthMode: 'fixed', width: 480, heightMode: 'fixed', height: 270, fit: 'cover', fill: '#111111' },
+    embed: { widthMode: 'fixed', width: 560, heightMode: 'fixed', height: 315 },
+    icon: { widthMode: 'fixed', width: 32, heightMode: 'fixed', height: 32, color: '#111111' },
   };
   const n: StudioNode = { id, type, name: NAMES[type], style: { base: base[type] } };
   if (isContainer(n)) n.children = [];
@@ -310,7 +378,7 @@ export function makeNode(type: NodeType, taken: Record<string, unknown> = {}, ov
 /* ------------------------------------------------------------------ new documents */
 export function blankDoc(): SiteDoc {
   const page = makeNode('page');
-  return { version: 1, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page }, blocks: {} };
+  return { version: 2, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
 }
 
 /** « Départ »: a small, clean beginning: the store's name in a header, a hero, a section, a footer. */
@@ -351,7 +419,13 @@ export function startDoc(storeName: string): SiteDoc {
 
 /** A document read from the base: anything that is not a Studio document becomes an empty page. */
 export function readDoc(v: unknown): SiteDoc {
-  const d = v as SiteDoc | null;
-  if (d && d.version === 1 && Array.isArray(d.pages) && d.pages.length && d.nodes && d.nodes[d.pages[0]!.root]) return { ...d, blocks: d.blocks ?? {} };
+  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode> } | null;
+  if (!d || !Array.isArray(d.pages) || !d.pages.length || !d.nodes || !d.nodes[d.pages[0]!.root]) return blankDoc();
+  if (d.version === 1) return migrate1(d as { pages: SitePage[]; nodes: Record<string, StudioNode> });
+  if (d.version === DOC_VERSION) return { version: 2, pages: d.pages, nodes: d.nodes };
   return blankDoc();
+}
+/** Version 1 → 2: the nodes are the same; the empty `blocks` goes. */
+export function migrate1(d: { pages: SitePage[]; nodes: Record<string, StudioNode> }): SiteDoc {
+  return { version: 2, pages: d.pages, nodes: d.nodes };
 }
