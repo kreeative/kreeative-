@@ -8,9 +8,12 @@
 .option:hover, .option:focus-visible { background: var(--grey-1); outline: 0; }
 .option[aria-selected="true"] { font-weight: 500; }
 
-.button, .option { transition: background-color var(--dur) var(--ease); }
-.list { animation: listIn var(--dur-in) var(--ease); }
-@keyframes listIn { from { opacity: 0; transform: translate(-50%, -4px); } }
+.button, .option { transition: background-color var(--dur-instant) linear; }
+.list { animation: listIn var(--dur-base) var(--ease-out) both; transform-origin: 50% 0; }
+.list[data-closing] { animation: listOut var(--dur-fast) var(--ease-in) both; pointer-events: none; }
+/* it grows from its button (scale .96, 4 px) and goes back there */
+@keyframes listIn { from { opacity: 0; transform: translate(-50%, calc(-4px * var(--m-k))) scale(calc(1 - .04 * var(--m-k))); } }
+@keyframes listOut { to { opacity: 0; transform: translate(-50%, calc(-4px * var(--m-k))) scale(calc(1 - .04 * var(--m-k))); } }
 
 /* the scrollbar is not drawn; the wheel, the finger and the keyboard still scroll */
 .list { scrollbar-width: none; -ms-overflow-style: none; }

@@ -27,7 +27,9 @@
   color: var(--jk-ink); font: 600 var(--jk-fs-title)/1 var(--st-font); text-align: left; cursor: pointer; user-select: none; }
 .groupHead:hover { background: var(--jk-bg); }
 .groupHead > span { flex: 1; }
-.groupHead svg { width: 12px; height: 12px; color: var(--jk-ink-3); transition: transform var(--jk-dur) var(--jk-ease); }
+.groupHead svg { width: 12px; height: 12px; color: var(--jk-ink-3); transition: transform var(--dur-base) var(--ease-in-out); }
+/* its body: the same rows and gaps as before; the gap above it is part of it, so it folds away with it */
+.groupBody { display: grid; gap: var(--jk-gap); min-width: 0; margin-top: calc(-1 * var(--jk-gap)); padding-top: var(--jk-gap); }
 .groupHead[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .groupTool { margin-left: auto; }
 .hint { margin: 0; color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1.45 var(--st-font); }
@@ -61,9 +63,13 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 :global(.jk-scrubbing), :global(.jk-scrubbing) * { cursor: ew-resize !important; user-select: none !important; }
 
 /* a choice among a few */
-.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; height: var(--jk-h); padding: 2px; border-radius: var(--jk-r); background: var(--jk-bg); }
+.seg { position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; height: var(--jk-h); padding: 2px; border-radius: var(--jk-r); background: var(--jk-bg); }
+/* the thumb: one white card that slides to the choice (motion.ts usePill); the choices' words cross-fade */
+.thumb { border-radius: 5px; background: var(--jk-bg-on); box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 var(--jk-hair) rgba(0, 0, 0, .06); }
+.seg > button { position: relative; z-index: 1; }
+.seg[data-thumb] > button[aria-pressed="true"] { background: none; box-shadow: none; }
 .seg > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: var(--jk-ink-2);
-  font: 500 var(--jk-fs)/1 var(--st-font); cursor: pointer; user-select: none; white-space: nowrap; transition: background-color var(--jk-dur) var(--jk-ease), color var(--jk-dur) var(--jk-ease); }
+  font: 500 var(--jk-fs)/1 var(--st-font); cursor: pointer; user-select: none; white-space: nowrap; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 .seg > button:hover { color: var(--jk-ink); }
 .seg > button[aria-pressed="true"] { background: var(--jk-bg-on); color: var(--jk-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 var(--jk-hair) rgba(0, 0, 0, .06); }
 .seg svg { width: 14px; height: 14px; }
@@ -76,10 +82,14 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 .select > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select > svg { flex: none; width: 12px; height: 12px; color: var(--jk-ink-3); }
 .menu { scrollbar-width: none; position: fixed; z-index: 2147483000; box-sizing: border-box; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--jk-r-lg); background: #FFFFFF; color: var(--jk-ink);
-  box-shadow: var(--st-shadow-menu); font: 400 var(--jk-fs)/1 var(--st-font); user-select: none; animation: menuIn 110ms var(--jk-ease); }
-@keyframes menuIn { from { opacity: 0; transform: translateY(-3px); } }
-.item { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 10px 0 6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; white-space: nowrap; }
-.item:hover, .item:focus-visible { background: var(--jk-bg); outline: 0; }
+  box-shadow: var(--st-shadow-menu); font: 400 var(--jk-fs)/1 var(--st-font); user-select: none; isolation: isolate; }
+/* the menu opens from its trigger and closes the same way (globals.css [data-m-pop]); an item answers the mouse in
+   60 ms; the keyboard's highlight is ONE layer that moves from item to item */
+.item { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 10px 0 6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; white-space: nowrap;
+  transition: background-color 60ms linear, color var(--dur-base) var(--ease-out); }
+.item:hover { background: var(--jk-bg); outline: 0; }
+.item:focus-visible { outline: 0; animation: none; }
+.hl { border-radius: 6px; background: var(--jk-bg); transition: transform var(--dur-fast) var(--ease-out), width var(--dur-fast) var(--ease-out), height var(--dur-fast) var(--ease-out), opacity 60ms linear; }
 .item[aria-selected="true"] { font-weight: 500; }
 .item:disabled { color: var(--jk-ink-3); cursor: default; background: none; }
 .check { flex: none; display: grid; place-items: center; width: 14px; height: 14px; }
@@ -89,11 +99,11 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 .item[data-danger]:disabled { color: var(--jk-ink-3); }
 
 /* buttons */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--jk-h); padding: 0 12px; border: 0; border-radius: var(--jk-r); background: var(--jk-bg); color: var(--jk-ink);
+.btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--jk-h); padding: 0 12px; border: 0; border-radius: var(--jk-r); background: var(--jk-bg); color: var(--jk-ink);
   font: 500 var(--jk-fs)/1 var(--st-font); white-space: nowrap; cursor: pointer; user-select: none; box-shadow: inset 0 0 0 var(--jk-hair) var(--jk-line);
-  transition: background-color var(--jk-dur) var(--jk-ease), color var(--jk-dur) var(--jk-ease); }
+  transition: background-color var(--dur-instant) linear, color var(--dur-instant) linear, opacity 150ms var(--ease-out), transform var(--spring-snappy-dur) var(--spring-snappy); }
 .btn:hover { background: var(--jk-bg-h); }
-.btn:disabled { color: var(--jk-ink-3); cursor: not-allowed; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn svg { width: 14px; height: 14px; }
 .btnPrimary { background: var(--jk-ink); color: #FFFFFF; box-shadow: none; }
 .btnPrimary:hover { background: #000000; }
@@ -102,16 +112,30 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 .btnLg { height: var(--jk-h-lg); padding: 0 14px; font-size: 13px; }
 .btnBlock { width: 100%; }
 .iconbtn { display: inline-grid; place-items: center; flex: none; width: var(--jk-h); height: var(--jk-h); padding: 0; border: 0; border-radius: var(--jk-r); background: none; color: var(--jk-ink-2); cursor: pointer;
-  transition: background-color var(--jk-dur) var(--jk-ease), color var(--jk-dur) var(--jk-ease); }
+  transition: background-color var(--dur-instant) linear, color var(--dur-instant) linear, opacity 150ms var(--ease-out), transform var(--spring-snappy-dur) var(--spring-snappy); }
 .iconbtn:hover { background: var(--jk-bg); color: var(--jk-ink); }
 .iconbtn[aria-pressed="true"] { background: var(--jk-bg-h); color: var(--jk-ink); }
-.iconbtn:disabled { color: var(--jk-ink-3); cursor: not-allowed; background: none; }
+.iconbtn:disabled { opacity: .45; cursor: not-allowed; background: none; }
+/* a press: down in 80 ms (.97; an icon .92), back with the snappy spring; never when disabled */
+.btn:active:not(:disabled), .select:active { transform: scale(calc(1 - .03 * var(--m-k))); transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }
+.iconbtn:active:not(:disabled), .seg > button:active { transform: scale(calc(1 - .08 * var(--m-k))); transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }
+.seg > button { transition: color var(--dur-fast) var(--ease-out), transform var(--spring-snappy-dur) var(--spring-snappy); }
+/* a destructive action turns red over 180 ms */
+.btnDanger:hover:not(:disabled) { color: var(--jk-danger); transition-duration: var(--dur-base); }
+/* loading: the words fade (100 ms), a spinner grows from .8 in their place; the width never changes */
+.btn[aria-busy="true"], .btn[aria-busy="true"]:disabled { cursor: progress; opacity: 1; }
+.btn[aria-busy="true"] > * { opacity: 0; transition: opacity 100ms linear; }
+.btn[aria-busy="true"]::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 1.5px solid currentColor; border-right-color: transparent;
+  animation: busyIn var(--dur-base) var(--ease-out) both, spin .7s linear infinite; }
+@keyframes busyIn { from { opacity: 0; scale: calc(1 - .2 * var(--m-k)); } }
+@keyframes spin { to { transform: rotate(360deg); } }
 .iconbtn svg { width: 16px; height: 16px; }
 .btn:focus-visible, .iconbtn:focus-visible, .seg > button:focus-visible, .switch:focus-visible, .select:focus-visible, .groupHead:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 1px; }
 
 /* yes / no */
-.switch { position: relative; flex: none; width: 30px; height: 18px; border: 0; padding: 0; border-radius: 999px; background: var(--st-scrollbar); cursor: pointer; transition: background-color var(--jk-dur) var(--jk-ease); }
-.switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform var(--jk-dur) var(--jk-ease); }
+.switch { position: relative; flex: none; width: 30px; height: 18px; border: 0; padding: 0; border-radius: 999px; background: var(--st-scrollbar); cursor: pointer; transition: background-color 150ms var(--ease-out); }
+/* the thumb: the snappy spring (its tiny overshoot is the thumb's only) */
+.switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform var(--spring-snappy-dur) var(--spring-snappy); }
 .switch[aria-checked="true"] { background: var(--jk-ink); }
 .switch[aria-checked="true"]::after { transform: translateX(12px); }
 
@@ -121,7 +145,6 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 
 /* the colour field of the app, made compact for a panel */
 .color :global(button) { font-size: 12px; }
-@media (prefers-reduced-motion: reduce) { .menu { animation: none; } }
 
 .menu::-webkit-scrollbar { display: none; }
 .menuSep { display: block; height: var(--jk-hair); margin: 4px 6px; background: var(--jk-line); }

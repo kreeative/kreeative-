@@ -5,6 +5,7 @@ import { BREAKPOINTS, type Breakpoint, type PathPoint, type SiteDoc } from '@/li
 import { BOOKING_SRC, blocksOf, CONNECT_SRC, scriptsFor, studioFiche, type StoreData } from '@/lib/studio/jehre';
 import { FX_JS, render } from '@/lib/studio/render';
 import { frameDoc } from '@/lib/studio/frame';
+import { stopTween, tween } from '@/lib/motion';
 import type { RichBlock } from '@/lib/studio/doc';
 import type { Tool } from './Editor';
 import e from './editor.module.css';
@@ -84,7 +85,7 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   const live = useMemo(() => (data?.slug && need.connect ? { slug: data.slug, fiche, connect: need.connect, booking: need.booking, connectSrc: CONNECT_SRC, bookingSrc: BOOKING_SRC } : null), [data, fiche, need]);
   const liveKey = useMemo(() => pageId + '|' + (need.booking ? `${data?.slug ?? ''}:${blocksOf(doc, pageId).filter((n) => ['booking', 'appointment', 'services', 'hours'].includes(n.block!.kind)).map((n) => n.id).join(',')}:${fiche ? 1 : 0}` : 'x'), [doc, need, data, fiche, pageId]);
   const holdKey = (hold ?? []).join(',');
-  const page = useMemo(() => ({ ...render(doc, { editor: true, data, pageId, fx: play ? 'play' : 'final', hold: holdKey ? holdKey.split(',') : [] }), live, fx: play, fxJs: play ? FX_JS : '' }), [doc, data, live, pageId, play, holdKey]);
+  const page = useMemo(() => ({ ...render(doc, { editor: true, data, pageId, fx: play ? 'play' : 'final', hold: holdKey ? holdKey.split(',') : [] }), live, fx: play, fxJs: play ? FX_JS : '', pageId }), [doc, data, live, pageId, play, holdKey]);
   useEffect(() => { ready.current.clear(); }, [liveKey]);
 
   /* the guides (in canvas pixels: x from the desktop's left edge, y from the top) */
@@ -131,21 +132,39 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
     setPan({ x: cx - (cx - p.x) * (nz / z), y: cy - (cy - p.y) * (nz / z) });
   }, [setZoom, setPan]);
   const wheel = useCallback((dx: number, dy: number, ctrl: boolean, cx: number, cy: number) => {
+    stopTween('view');
     if (ctrl) zoomAt(Math.exp(-dy / 300), cx, cy);
     else setPan((p) => ({ x: p.x - dx, y: p.y - dy }));
   }, [zoomAt, setPan]);
-  /* « Tout voir »: the frames between the floating panels (their width is read: --pl, --pr of the shell) */
-  const fit = useCallback(() => {
+  /* « Tout voir »: the frames between the floating panels (their width is read: --pl, --pr of the shell); asked by
+     a key or the menu it moves there (200 ms, ease-out); the first time it is just there */
+  const stopFit = useRef<() => void>(() => {});
+  const fit = useCallback((animate = true) => {
     const el = area.current; const r = el?.getBoundingClientRect(); if (!el || !r) return;
     const cs = getComputedStyle(el);
     const L = parseFloat(cs.getPropertyValue('--pl')) || 0, R = parseFloat(cs.getPropertyValue('--pr')) || 0, T = parseFloat(cs.getPropertyValue('--pt')) || 0;
     const avail = r.width - L - R;
-    const z = Math.max(0.05, Math.min(1, (avail - 60) / TOTAL_W));
-    setZoom(Math.round(z * 1000) / 1000);
-    setPan({ x: L + (avail - TOTAL_W * z) / 2, y: T + 56 });
+    const z1 = Math.round(Math.max(0.05, Math.min(1, (avail - 60) / TOTAL_W)) * 1000) / 1000;
+    const p1 = { x: L + (avail - TOTAL_W * z1) / 2, y: T + 56 };
+    stopFit.current();
+    if (!animate) { setZoom(z1); setPan(p1); return; }
+    const { zoom: z0, pan: p0 } = latest.current;
+    stopFit.current = tween(200, (t) => {
+      const z = z0 * Math.pow(z1 / z0, t), k = z1 === z0 ? t : (z - z0) / (z1 - z0);
+      setZoom(z); setPan({ x: p0.x + (p1.x - p0.x) * k, y: p0.y + (p1.y - p0.y) * k });
+    }, () => { setZoom(z1); setPan(p1); }, 'view');
   }, [setZoom, setPan]);
-  fitRef.current = fit;
-  useEffect(() => { fit(); }, [fit]);
+  fitRef.current = () => fit(true);
+  useEffect(() => { fit(false); }, [fit]);
+  /* the zoom's figure: shown while the zoom changes, gone 600 ms after it stops */
+  const [zoomTip, setZoomTip] = useState(false);
+  const firstZoom = useRef(true);
+  useEffect(() => {
+    if (firstZoom.current) { firstZoom.current = false; return; }
+    setZoomTip(true);
+    const t = window.setTimeout(() => setZoomTip(false), 600);
+    return () => window.clearTimeout(t);
+  }, [zoom]);
 
   /* the room between the floating panels (the rulers sit there) */
   const [room, setRoom] = useState({ l: 284, r: 308, t: 62, w: 1440, h: 900 });
@@ -195,6 +214,7 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
 
   // the hand: drag to move the canvas
   const grab = (ev: React.PointerEvent<HTMLDivElement>) => {
+    stopTween('view');
     const x0 = ev.clientX, y0 = ev.clientY, p0 = latest.current.pan, el = ev.currentTarget;
     el.setPointerCapture(ev.pointerId); el.dataset.grabbing = '';
     const move = (m: PointerEvent) => setPan({ x: p0.x + m.clientX - x0, y: p0.y + m.clientY - y0 });
@@ -318,6 +338,7 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
         </>
       ) : null}
       {tool === 'hand' ? <div className={e.grab} onPointerDown={grab} aria-hidden="true" /> : null}
+      <span className={e.zoomTip} data-on={zoomTip || undefined} aria-hidden="true">{Math.round(zoom * 100)} %</span>
       {children}
     </div>
   );

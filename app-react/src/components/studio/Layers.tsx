@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { reduced, useCollapse, useFlip } from '@/lib/motion';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { isContainer, isInside, isShared, moveNode, pageRoot, parentOf, updateNode, type NodeType, type SiteDoc } from '@/lib/studio/doc';
 import e from './editor.module.css';
@@ -27,6 +28,24 @@ export function Layers({ doc, pageId, sel, setSel, change, onHover, renameReq }:
   }, [renameReq]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [drag, setDrag] = useState<string | null>(null);
   const [drop, setDrop] = useState<Drop>(null);
+  /* motion: rows that moved glide to their place (a drop, an undo); a selection made on the canvas brings its row
+     into view and flashes it once (400 ms: the editor's limit) */
+  const tree = useRef<HTMLUListElement>(null);
+  useFlip(tree);
+  const mine = useRef(false);
+  const selKey = sel.join(',');
+  const seen = useRef(false);
+  useEffect(() => {
+    if (!seen.current) { seen.current = true; return; }
+    if (mine.current) { mine.current = false; return; }
+    if (sel.length !== 1) return;
+    const row = tree.current?.querySelector<HTMLElement>(`[data-flip="${CSS.escape(sel[0]!)}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    delete row.dataset.flash; void row.offsetWidth; row.dataset.flash = '';
+    const t = window.setTimeout(() => { delete row.dataset.flash; }, 420);
+    return () => window.clearTimeout(t);
+  }, [selKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const where = (ev: React.DragEvent<HTMLElement>, id: string): Drop => {
     const n = doc.nodes[id]!;
@@ -56,7 +75,7 @@ export function Layers({ doc, pageId, sel, setSel, change, onHover, renameReq }:
     const dz = drop?.id === id ? drop.where : undefined;
     return (
       <li key={id} role="treeitem" aria-selected={on} aria-expanded={kids.length ? open : undefined}>
-        <div className={e.layer} data-on={on || undefined} data-drop={dz} data-hidden={n.hidden || undefined} style={{ paddingLeft: 6 + depth * 14 }}
+        <div className={e.layer} data-flip={id} data-on={on || undefined} data-drop={dz} data-hidden={n.hidden || undefined} data-dragging={drag === id || undefined} style={{ paddingLeft: 6 + depth * 14 }}
           draggable={n.type !== 'page' && renaming !== id}
           onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', id); setDrag(id); }}
           onDragOver={(ev) => { const w = where(ev, id); if (w) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; } setDrop(w); }}
@@ -64,7 +83,7 @@ export function Layers({ doc, pageId, sel, setSel, change, onHover, renameReq }:
           onDrop={(ev) => { ev.preventDefault(); doDrop(); setDrag(null); setDrop(null); }}
           onDragEnd={() => { setDrag(null); setDrop(null); }}
           onMouseEnter={() => onHover(id)} onMouseLeave={() => onHover(null)}
-          onClick={(ev) => { if (ev.shiftKey) setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])); else setSel([id]); }}>
+          onClick={(ev) => { mine.current = true; if (ev.shiftKey) setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])); else setSel([id]); }}>
           {kids.length ? (
             <button type="button" className={e.twist} aria-label={open ? 'Replier' : 'Déplier'} onClick={(ev) => { ev.stopPropagation(); setClosed((c) => { const x = new Set(c); if (x.has(id)) x.delete(id); else x.add(id); return x; }); }}>
               <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" style={{ transform: open ? undefined : 'rotate(-90deg)' }}><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -85,9 +104,16 @@ export function Layers({ doc, pageId, sel, setSel, change, onHover, renameReq }:
             </span>
           ) : null}
         </div>
-        {kids.length && open ? <ul role="group">{kids.map((c) => row(c, depth + 1))}</ul> : null}
+        {kids.length ? <Kids open={open}>{kids.map((c) => row(c, depth + 1))}</Kids> : null}
       </li>
     );
   };
-  return <ul className={e.layers} role="tree" aria-label="Calques">{row(root.id, 0)}</ul>;
+  return <ul ref={tree} className={e.layers} role="tree" aria-label="Calques">{row(root.id, 0)}</ul>;
+}
+
+/** a group's rows: they unfold (height and fade, 180 ms) and fold back */
+function Kids({ open, children }: { open: boolean; children: ReactNode }) {
+  const c = useCollapse(open);
+  if (!c.render) return null;
+  return <div ref={c.ref} inert={c.closing || undefined}><ul role="group" aria-hidden={c.closing || undefined}>{children}</ul></div>;
 }

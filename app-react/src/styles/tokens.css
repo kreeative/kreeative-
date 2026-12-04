@@ -55,6 +55,43 @@
   --dur: 160ms;            /* a press, a hover */
   --dur-in: 240ms;         /* a drawer, a menu or a page coming in */
   --dur-out: 180ms;        /* …and leaving */
+
+  /* Motion (the owner's spec, 4 Dec 2026). Only `transform` and `opacity` move (a section that folds also changes
+     its height). Everything can be interrupted: a new target starts from where the old movement was. Nothing in
+     the editor lasts more than 400 ms. With « reduce motion » asked by the system, every movement becomes a
+     120 ms fade (see below). */
+  --dur-instant: 80ms;     /* a press going down, a hover */
+  --dur-fast: 120ms;       /* a menu closing, a cross-fade, a colour */
+  --dur-base: 180ms;       /* a menu, a popover opening */
+  --dur-panel: 240ms;      /* a side panel, a toast */
+  --dur-modal: 280ms;      /* a dialog */
+  --dur-page: 320ms;       /* a page, a breakpoint's width, the preview */
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --ease-in: cubic-bezier(.55, 0, 1, .45);
+  --ease-press: cubic-bezier(.34, 1.56, .64, 1);   /* buttons and toggles only */
+  /* Springs (stiffness / damping / mass), drawn as CSS easings (src/lib/motion.ts computes the same curves):
+     snappy 550/38/1 — the selection pill, a segmented thumb; soft 320/30/1 — a drop, a snap, a panel settling;
+     bouncy 380/22/1 — a success check, a dropped element only (never a panel, a menu, a text or a navigation). */
+  --spring-snappy: linear(0, .062, .175, .321, .457, .59, .703, .789, .861, .912, .95, .975, .993, 1.003, 1.009, 1.011, 1.011, 1.011, 1.009, 1.008, 1.006, 1.004, 1.003, 1.002, 1);
+  --spring-snappy-dur: 350ms;
+  --spring-soft: linear(0, .046, .136, .255, .38, .493, .602, .695, .769, .833, .883, .919, .949, .97, .984, .994, 1, 1.004, 1.006, 1.007, 1.007, 1.006, 1.006, 1.005, 1);
+  --spring-soft-dur: 400ms;
+  --spring-bouncy: linear(0, .057, .173, .333, .503, .656, .799, .916, .999, 1.06, 1.097, 1.112, 1.114, 1.104, 1.089, 1.07, 1.051, 1.034, 1.018, 1.006, .998, .991, .988, .987, 1);
+  --spring-bouncy-dur: 400ms;
+  /* how far things travel: 1 normally, 0 when the system asks for less motion (the same keyframes then only fade) */
+  --m-k: 1;
+}
+
+/* « Reduce motion »: no travel, no scale, no spring; every appearance and disappearance is a 120 ms fade */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --m-k: 0;
+    --dur-instant: 120ms; --dur-fast: 120ms; --dur-base: 120ms; --dur-panel: 120ms; --dur-modal: 120ms; --dur-page: 120ms;
+    --dur: 120ms; --dur-in: 120ms; --dur-out: 120ms;
+    --spring-snappy: linear(0, 1); --spring-soft: linear(0, 1); --spring-bouncy: linear(0, 1); --ease-press: linear(0, 1);
+    --spring-snappy-dur: 120ms; --spring-soft-dur: 120ms; --spring-bouncy-dur: 120ms;
+  }
 }
 
 /* A finger needs more than a pointer: on a touch screen the controls are 44 px high, and a field is written in

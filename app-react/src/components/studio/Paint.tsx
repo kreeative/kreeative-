@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { usePresence } from '@/lib/motion';
 import { Icon } from '@/components/ui/Icon';
 import { colorValue, tokenOf, tokenRef, TOKEN_RE } from '@/lib/studio/assets';
 import { mediaOf } from '@/lib/studio/library';
@@ -61,22 +62,27 @@ export function remember(v: string): void {
 }
 
 /* ---------------------------------------------------------------- a floating card next to its field */
-function usePop(open: boolean, anchor: React.RefObject<HTMLElement | null>, card: React.RefObject<HTMLDivElement | null>, onClose: () => void) {
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+/** the card's place beside the style panel (kept while it plays its way out), and its ways to close (only while
+ *  it is open: Échap, a click elsewhere) */
+function usePop(open: boolean, anchor: React.RefObject<HTMLElement | null>, card: React.RefObject<HTMLDivElement | null>, onClose: () => void, mounted = open) {
+  const [pos, setPos] = useState<{ left: number; top: number; transformOrigin: string } | null>(null);
   useLayoutEffect(() => {
-    if (!open) { setPos(null); return; }
+    if (!mounted) { setPos(null); return; }
+    if (!open) return;
     const place = () => {
       const a = anchor.current?.getBoundingClientRect(), c = card.current; if (!a || !c) return;
       const w = c.offsetWidth, h = c.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
       const side = anchor.current?.closest('aside')?.getBoundingClientRect();
       let left = (side ? side.left : a.left) - w - 10;      // beside the style panel, never over it
       if (left < 8) left = Math.min(vw - w - 8, a.right + 14);
-      setPos({ left: Math.max(8, left), top: Math.max(8, Math.min(a.top - 60, vh - h - 8)) });
+      const L = Math.max(8, left), T = Math.max(8, Math.min(a.top - 60, vh - h - 8));
+      // it grows from the field that opened it
+      setPos({ left: L, top: T, transformOrigin: `${a.left + a.width / 2 > L + w / 2 ? '100%' : '0'} ${Math.round(Math.min(h, Math.max(0, a.top + a.height / 2 - T)))}px` });
     };
     place();
     const ro = new ResizeObserver(place); if (card.current) ro.observe(card.current);
     return () => ro.disconnect();
-  }, [open, anchor, card]);
+  }, [open, mounted, anchor, card]);
   useEffect(() => {
     if (!open) return;
     const away = (ev: MouseEvent) => { const t = ev.target as Node; if (!card.current?.contains(t) && !anchor.current?.contains(t) && !(t as Element).closest?.('[role="listbox"]')) onClose(); };
@@ -86,9 +92,10 @@ function usePop(open: boolean, anchor: React.RefObject<HTMLElement | null>, card
   }, [open, anchor, card, onClose]);
   return pos;
 }
-function Card({ title, children, cardRef, pos, onClose }: { title: string; children: ReactNode; cardRef: React.RefObject<HTMLDivElement | null>; pos: { left: number; top: number } | null; onClose: () => void }) {
+function Card({ title, children, cardRef, pos, onClose, closing }: { title: string; children: ReactNode; cardRef: React.RefObject<HTMLDivElement | null>; pos: { left: number; top: number; transformOrigin: string } | null; onClose: () => void; closing?: boolean }) {
   return createPortal(
-    <div ref={cardRef} className={`${kit.root} ${p.card} jk-noflash`} role="dialog" aria-label={title} style={{ left: pos?.left ?? -9999, top: pos?.top ?? 0, visibility: pos ? undefined : 'hidden' }}>
+    <div ref={cardRef} className={`${kit.root} ${p.card} jk-noflash`} role={closing ? undefined : 'dialog'} aria-label={title} style={{ left: pos?.left ?? -9999, top: pos?.top ?? 0, visibility: pos ? undefined : 'hidden', transformOrigin: pos?.transformOrigin, '--m-dir': '0px' } as React.CSSProperties}
+      data-m="" data-m-pop={pos ? '' : undefined} data-closing={closing || undefined} aria-hidden={closing || undefined} inert={closing || undefined}>
       <div className={p.cardHead}><b>{title}</b><button type="button" className={kit.iconbtn} aria-label="Fermer" onClick={onClose}><Icon name="close" size={14} /></button></div>
       {children}
     </div>, document.body);
@@ -188,9 +195,10 @@ export function ColorBody({ doc, label, value, onChange, tokens = true, onToken 
 /** A colour: its swatch and code (or its token's name) in the panel; touched, the house card opens beside the panel. */
 export function ColorPop({ doc, label, value, onChange, noneLabel = 'Aucune' }: { doc: SiteDoc; label: string; value: string | undefined; onChange: (v: string | undefined, key?: string) => void; noneLabel?: string }) {
   const [open, setOpen] = useState(false);
+  const shownCard = usePresence(open);
   const btn = useRef<HTMLButtonElement>(null), card = useRef<HTMLDivElement>(null);
   const close = () => setOpen(false);
-  const pos = usePop(open, btn, card, close);
+  const pos = usePop(open, btn, card, close, shownCard.mounted);
   const tok = tokenOf(doc, value);
   const shown = colorValue(doc, value);
   const name = tok ? tok.name : TOKEN_RE.test(value ?? '') ? 'Couleur supprimée' : shown ? opaque(shown).toUpperCase() : noneLabel;
@@ -205,8 +213,8 @@ export function ColorPop({ doc, label, value, onChange, noneLabel = 'Aucune' }: 
         {tok ? <button type="button" className={kit.iconbtn} aria-label={`Détacher la couleur : ${label}`} title="Détacher la couleur" onClick={() => onChange(colorValue(doc, value))}><Icon name="link" size={14} /></button> : null}
         {value && !tok ? <button type="button" className={kit.iconbtn} aria-label={`Retirer : ${label}`} title={noneLabel} onClick={() => onChange(undefined)}><Icon name="minus" size={14} /></button> : null}
       </div>
-      {open ? (
-        <Card title={label} cardRef={card} pos={pos} onClose={close}>
+      {shownCard.mounted ? (
+        <Card title={label} cardRef={card} pos={pos} onClose={close} closing={shownCard.closing}>
           <ColorBody doc={doc} label={label} value={shown ?? '#111111'} onChange={(hex, key) => onChange(hex, key)} onToken={(ref) => { onChange(ref); close(); }} />
         </Card>
       ) : null}
@@ -285,12 +293,14 @@ export function fillPreview(doc: SiteDoc, f: Fill): React.CSSProperties {
   return { background: '#111' };
 }
 const STOPS: GradStop[] = [{ c: '#111111', p: 0 }, { c: '#F5F5F3', p: 100 }];
-export function FillPop({ doc, fill, onChange, onClose, anchor, upload }: {
+export function FillPop({ doc, fill, onChange, onClose, anchor, upload, closing }: {
   doc: SiteDoc; fill: Fill; onChange: (f: Fill, key?: string) => void; onClose: () => void; anchor: React.RefObject<HTMLElement | null>;
   upload: (f: File, kind: 'image' | 'video') => Promise<string | null>;
+  /** playing its way out */
+  closing?: boolean;
 }) {
   const card = useRef<HTMLDivElement>(null);
-  const pos = usePop(true, anchor, card, onClose);
+  const pos = usePop(!closing, anchor, card, onClose, true);
   const [on, setOn] = useState(0);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -312,7 +322,7 @@ export function FillPop({ doc, fill, onChange, onClose, anchor, upload }: {
   const images = mediaOf(doc).filter((m) => m.kind === (fill.kind === 'video' ? 'video' : 'image')).slice(0, 12);
   const stops = fill.stops?.length ? fill.stops : STOPS;
   return (
-    <Card title="Remplissage" cardRef={card} pos={pos} onClose={onClose}>
+    <Card title="Remplissage" cardRef={card} pos={pos} onClose={onClose} closing={closing}>
       <Seg label="Type de remplissage" value={fill.kind} onChange={kind} options={(['solid', 'linear', 'radial', 'image', 'video'] as const).map((k) => ({ value: k, label: FILL_KIND[k] }))} />
       {fill.kind === 'solid' ? <ColorBody doc={doc} label="Couleur du remplissage" value={colorValue(doc, fill.color) ?? '#D9D9D9'} onChange={(hex, key) => set({ color: hex }, key)} onToken={(ref) => set({ color: ref })} /> : null}
       {fill.kind === 'linear' || fill.kind === 'radial' ? (

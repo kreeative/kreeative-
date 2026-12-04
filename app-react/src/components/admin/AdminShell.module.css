@@ -154,3 +154,20 @@
   .plus { display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; color: inherit; }
   .main { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
 }
+
+/* motion: the page she is on is marked by ONE pill that slides from item to item (the snappy spring); the item
+   itself keeps its words, its weight and its edge's room, the pill draws the rest (the same light glass, rainbow
+   edge and halo). On a phone the bar keeps its own mark. */
+.nav { position: relative; isolation: isolate; }
+.navPill { border: 1.5px solid transparent; border-radius: 14px;
+  background: linear-gradient(rgba(255, 255, 255, .97), rgba(255, 255, 255, .97)) padding-box, var(--rainbow) border-box;
+  box-shadow: 0 6px 18px -8px rgba(106, 76, 255, .35), 0 6px 18px -10px rgba(232, 70, 124, .35), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.nav .item { z-index: 1; }
+/* at rest the item wears its own look; while she goes to another page the pill carries it there */
+.nav:not([data-moving]) .navPill { visibility: hidden; }
+@media (min-width: 821px) {
+  .nav[data-moving] .on, .nav[data-moving] .on:hover { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; }
+}
+/* « reduce motion »: a page is just there */
+@media (prefers-reduced-motion: reduce) { .page { animation: none; } }
+@media (max-width: 820px) { .navPill { display: none; } }

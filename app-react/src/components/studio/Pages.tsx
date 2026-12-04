@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useFlip, usePill } from '@/lib/motion';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import {
   addPage, MAX_PAGES, movePage, productTemplate, removePage, setHome, updatePage, type SiteDoc, type SitePage,
@@ -30,6 +31,11 @@ export function Pages({ doc, pageId, setPage, change, data, onSettings, onSite }
     setPage(r.id);
   };
   const cur = doc.pages.find((p) => p.id === pageId);
+  // the current page's mark: one pill that moves in the list; a page moved up or down glides to its place
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  usePill(box, 'li[aria-current="page"]', `${pageId}|${doc.pages.map((p) => p.id).join(',')}|${renaming ?? ''}`);
+  useFlip(list);
   const add = [
     { label: 'Page vide', icon: 'pages' as const, disabled: full, onSelect: () => make((d) => addPage(d)) },
     { label: 'Dupliquer cette page', icon: 'copy' as const, disabled: full || !cur || cur.kind === 'product', onSelect: () => make((d) => addPage(d, { from: pageId })) },
@@ -46,7 +52,9 @@ export function Pages({ doc, pageId, setPage, change, data, onSettings, onSite }
         <span>{doc.pages.length} page{doc.pages.length > 1 ? 's' : ''}</span>
         <ActionMenu label="Ajouter une page" icon="plus" items={add} />
       </div>
-      <ul className={e.pages} aria-label="Pages">
+      <div ref={box} className={e.pagesBox}>
+      <span data-pill="" className={e.pagePill} aria-hidden="true" />
+      <ul ref={list} className={e.pages} aria-label="Pages">
         {doc.pages.map((p, i) => {
           const on = p.id === pageId;
           const items = [
@@ -59,7 +67,7 @@ export function Pages({ doc, pageId, setPage, change, data, onSettings, onSite }
             { label: 'Supprimer', icon: 'trash' as const, danger: true, disabled: p.path === '/', onSelect: () => { change((d) => removePage(d, p.id)); if (on) setPage(doc.pages.find((x) => x.path === '/')!.id); } },
           ];
           return (
-            <li key={p.id} className={e.pageItem} aria-current={on ? 'page' : undefined} onClick={() => setPage(p.id)} onDoubleClick={() => setRenaming(p.id)}>
+            <li key={p.id} data-flip={p.id} className={e.pageItem} aria-current={on ? 'page' : undefined} onClick={() => setPage(p.id)} onDoubleClick={() => setRenaming(p.id)}>
               <Icon name={iconOf(p)} size={14} />
               {renaming === p.id ? (
                 <input className={e.rename} autoFocus defaultValue={p.title} aria-label="Nom de la page" maxLength={60} onClick={(ev) => ev.stopPropagation()}
@@ -77,6 +85,7 @@ export function Pages({ doc, pageId, setPage, change, data, onSettings, onSite }
           );
         })}
       </ul>
+      </div>
       <button type="button" className={`${kit.btn} ${kit.btnGhost} ${e.siteBtn}`} onClick={onSite}><Icon name="globe" size={14} />Réglages du site</button>
     </div>
   );
