@@ -14,6 +14,10 @@
 //   { action: 'installed', purchaseId, done }       → admin+ · the installation by the team is done (or not)
 //   { action: 'interac', userId, model, amount, storeId? } → admin+ · a model paid by Interac (in $ CA): written like a card
 //                                                     purchase (the model opens, and the first month comes with it)
+//   { action: 'referrals' }                         → support+ · every referral (sponsor → friend), its step and credit
+//   { action: 'referral_add', referrerEmail, friendEmail } → admin+ · a referral by hand (her 30 days from her account)
+//   { action: 'referral_bought', id, model, currency } → admin+ · her model paid outside the card: the credit in 14 days
+//   { action: 'referral_note', id, note } / { action: 'referral_cancel', id, reason } → admin+
 //   { action: 'reset', email }                      → support+ · the « choose a new password » e-mail
 //   { action: 'mirror', userId }                    → support+ · a one-time sign-in to see her dashboard as she does
 //                                                     (canEdit: admin+, still off until switched on in the mirror tab)
@@ -168,6 +172,9 @@ Deno.serve(async (req) => {
     }) });
     if (!r.ok) return json({ ok: false, message: 'Le paiement n’a pas pu être enregistré. Réessayez.' }, 500);
     await log(email, 'paiement Interac', String(target.email ?? id), { modèle: model, montant: (cents / 100).toFixed(2) + ' $ CA', boutique: st ? st.slug : '' });
+    // parrainage: her model bought within her 30 days → her sponsor's credit in 14 days
+    if (model !== 'option-produits') await svc('/rest/v1/referrals?friend=eq.' + id + '&status=eq.inscrite&expires_at=gt.' + encodeURIComponent(new Date().toISOString()), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
+      status: 'achete', model, currency: 'cad', paid: cents, session_id: 'atlas:interac', bought_at: new Date().toISOString(), credit_due_at: new Date(Date.now() + 14 * 864e5).toISOString() }) });
     return json({ ok: true });
   }
 
@@ -299,6 +306,73 @@ Deno.serve(async (req) => {
       await svc('/rest/v1/jehre_admins', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ email: who, role: r0, added_by: email }) });
       await log(email, 'administrateur', who, { role: r0 });
     }
+    return json({ ok: true });
+  }
+
+  /* ---------------------------------------------------------------- parrainage */
+  if (action === 'referrals') {
+    const [refs, us, profs, stores] = await Promise.all([
+      rows('referrals?select=*&order=created_at.desc&limit=2000'),
+      users(),
+      rows<{ id: string; first_name: string | null }>('profiles?select=id,first_name&limit=10000'),
+      rows<{ owner: string; name: string | null; slug: string }>('stores?select=owner,slug,fiche->store->>name&order=created_at.asc&limit=5000'),
+    ]);
+    const mail = new Map(us.map((u) => [String(u.id), String(u.email ?? '')]));
+    const first = new Map(profs.map((p) => [p.id, p.first_name ?? '']));
+    const shop = new Map<string, string>();
+    stores.forEach((s2) => { if (!shop.has(s2.owner)) shop.set(s2.owner, s2.name || s2.slug); });
+    const now = Date.now();
+    return json({ ok: true, referrals: refs.map((r) => ({
+      id: r.id, source: r.source, createdAt: r.created_at, expiresAt: r.expires_at,
+      status: r.status === 'inscrite' && Date.parse(String(r.expires_at)) <= now ? 'expiree' : r.status,
+      referrer: { id: r.referrer, email: mail.get(String(r.referrer)) ?? '', name: shop.get(String(r.referrer)) || first.get(String(r.referrer)) || '' },
+      friend: { id: r.friend, email: mail.get(String(r.friend)) ?? '', firstName: first.get(String(r.friend)) || '' },
+      model: r.model, currency: r.currency, paid: r.paid, boughtAt: r.bought_at, creditDueAt: r.credit_due_at, creditAmount: r.credit_amount,
+      creditCurrency: r.credit_currency, creditedAt: r.credited_at, creditNote: r.credit_note, cancelReason: r.cancel_reason,
+    })) });
+  }
+
+  if (action === 'referral_add') {
+    if (!need('admin')) return no();
+    const a = str(b.referrerEmail, 160).toLowerCase(), f = str(b.friendEmail, 160).toLowerCase();
+    if (!MAIL_RE.test(a) || !MAIL_RE.test(f)) return json({ ok: false, message: 'Deux adresses e-mail : la marraine et son amie.' }, 400);
+    if (a === f) return json({ ok: false, message: 'La marraine et son amie sont la même personne.' }, 400);
+    const us = await users();
+    const ra = us.find((u) => String(u.email ?? '').toLowerCase() === a), rf = us.find((u) => String(u.email ?? '').toLowerCase() === f);
+    if (!ra) return json({ ok: false, message: 'Aucun compte Jehre à l’adresse de la marraine.' }, 404);
+    if (!rf) return json({ ok: false, message: 'Aucun compte Jehre à l’adresse de son amie.' }, 404);
+    if ((await rows('referrals?select=id&friend=eq.' + rf.id)).length) return json({ ok: false, message: 'Cette amie a déjà une marraine.' }, 400);
+    const bought = (await rows<{ id: string }>('model_purchases?select=id&amount=gt.0&model=neq.option-produits&user_id=eq.' + rf.id)).length > 0;
+    const made = Date.parse(String(rf.created_at)) || Date.now();
+    const r = await svc('/rest/v1/referrals', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
+      referrer: ra.id, friend: rf.id, source: 'atlas', expires_at: new Date(made + 30 * 864e5).toISOString(),
+    }) });
+    if (!r.ok) return json({ ok: false, message: 'Le parrainage n’a pas pu être ajouté.' }, 500);
+    await log(email, 'parrainage ajouté', f, { marraine: a });
+    return json({ ok: true, alreadyBought: bought });
+  }
+
+  if (action === 'referral_bought' || action === 'referral_note' || action === 'referral_cancel') {
+    if (!need('admin')) return no();
+    const id = str(b.id, 40);
+    if (!UUID.test(id)) return json({ ok: false, message: 'Parrainage introuvable.' }, 400);
+    const r0 = (await rows('referrals?select=*&id=eq.' + id))[0];
+    if (!r0) return json({ ok: false, message: 'Parrainage introuvable.' }, 404);
+    let patch: Obj;
+    if (action === 'referral_bought') {
+      const model = str(b.model, 20).toLowerCase(), currency = b.currency === 'cad' ? 'cad' : 'xof';
+      if (!MODELS.includes(model) || model === 'option-produits') return json({ ok: false, message: 'Choisissez le modèle acheté.' }, 400);
+      if (r0.status !== 'inscrite') return json({ ok: false, message: 'Ce parrainage n’attend plus d’achat.' }, 400);
+      patch = { status: 'achete', model, currency, session_id: 'atlas:hors-carte', bought_at: new Date().toISOString(), credit_due_at: new Date(Date.now() + 14 * 864e5).toISOString() };
+    } else if (action === 'referral_note') {
+      patch = { credit_note: str(b.note, 300) || null };
+    } else {
+      if (r0.status === 'credite') return json({ ok: false, message: 'Le crédit est déjà ajouté : il ne s’annule pas ici.' }, 400);
+      patch = { status: 'annulee', cancel_reason: str(b.reason, 300) || 'Annulé dans Atlas' };
+    }
+    const r = await svc('/rest/v1/referrals?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
+    if (!r.ok) return json({ ok: false, message: 'La modification n’a pas pu être enregistrée.' }, 500);
+    await log(email, action === 'referral_bought' ? 'parrainage : modèle payé hors carte' : action === 'referral_note' ? 'parrainage : note' : 'parrainage annulé', id, patch);
     return json({ ok: true });
   }
 
