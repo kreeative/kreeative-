@@ -27,13 +27,19 @@
    stacked fills (gradients, images with a focal point, a video behind the content), strokes (inside: a border,
    centre and outside: an outline; per side), several shadows, blur, the transforms (individual rotate / scale /
    translate, so the effects' own transform still works), the cursor, the semantic tags and aria-label, and the
-   overlays: the browser's popover (light dismiss, Échap) opened by one tiny known script (OV_JS). */
+   overlays: the browser's popover (light dismiss, Échap) opened by one tiny known script (OV_JS).
+
+   Version 6: the interactive blocks (widgets.ts): a form (<form>, its fields drawn from the widget, a honeypot, its
+   message), tabs (role tablist / tab / tabpanel), an accordion (<details> / <summary>), a carousel (a track that
+   scrolls and snaps: a swipe on a phone; its arrows and dots), a counter, social links. One known script (WIDGET_JS)
+   when a page has a form, tabs, a carousel or a counter. Inside a <button> or a <summary>, texts and containers are
+   drawn as <span> (valid HTML). In the canvas (`editor`), the tab, slide or question shown is `show` (else `open`). */
 
 import {
-  blockOf, BREAKPOINTS, EMBED_LABEL, homePage, isContainer, MAX_PAGES, pageLink, pageOf, productTemplate, resolveStyle, subtree, type Breakpoint, type SiteDoc, type SitePage, type Style, type StudioNode, type TextStyle,
+  blockOf, BREAKPOINTS, EMBED_LABEL, homePage, isContainer, MAX_PAGES, pageLink, pageOf, pathTo, productTemplate, resolveStyle, subtree, type Breakpoint, type SiteDoc, type SitePage, type Style, type StudioNode, type TextStyle,
 } from './doc';
 import { FX_JS, fxAttrs, fxCss, needsFxScript, type FxMode, type FxNode } from './fx';
-import { embedSrc, youtubeThumb } from './embed';
+import { embedSrc, IFRAME_SANDBOX, youtubeThumb } from './embed';
 import {
   blockProducts, BOOKING_SRC, cartUrl, CONNECT_SRC, currencyOf, fillPromo, formatPrice, isCatalog, productsOf, promoFor, scriptsFor, socialLinks, SOCIAL_CSS, storeAddress,
   studioFiche, whatsappNumber, whatsappUrl, type FicheProduct, type StoreData,
@@ -43,6 +49,8 @@ import { vectorPath } from './vector';
 import { cleanRich, hasBlocks, richHtml } from './rich';
 import type { Fill, Overlay, Stroke } from './doc';
 import { ICONS, type IconName } from '../../components/ui/icons';
+import { cleanFields, counterText, fieldHtml, socialIcon, socialUrl, SOCIAL_LABEL, WIDGET_JS, widgetCss, FORM_MAIL } from './widgets';
+import type { WidgetKind, WidgetPart } from './doc';
 
 /** The fonts offered in the Studio (all on Google Fonts): Poppins first, a short choice after. */
 export const STUDIO_FONT_IDS = ['poppins', 'inter', 'dm-sans', 'montserrat', 'manrope', 'space-grotesk', 'bricolage-grotesque', 'playfair', 'fraunces', 'lora', 'cormorant-garamond', 'dm-serif-display', 'caveat'];
@@ -384,6 +392,17 @@ export function css(doc: SiteDoc, pageId?: string, o: CssOpts = {}): string {
   const list = o.only ? all.filter((x) => o.only!.has(x.n.id)) : all;
   const tsUsed = new Set(list.map((x) => x.n.textStyle).filter((x): x is string => !!x));
   const at = textStyleCss(doc.textStyles ?? [], tsUsed);
+  const kinds = new Set<WidgetKind>(list.map((x) => x.n.widget?.kind).filter((k): k is WidgetKind => !!k));
+  // a carousel that shows several slides at once: their width (a computer, up to two on a tablet, one on a phone)
+  for (const { n, p } of list) {
+    if (n.part !== 'track' || p?.widget?.kind !== 'carousel') continue;
+    const pv = Math.max(1, Math.min(4, Math.round(p.widget.perView ?? 1)));
+    if (pv < 2) continue;
+    const w = (k: number, bp: Breakpoint) => { const g = resolveStyle(n, bp).gap ?? 0; return k < 2 ? '100%' : `calc((100% - ${px(g * (k - 1))}) / ${k})`; };
+    at.base.push(rule(`.${cls(n.id)}>[data-slide]`, { flex: `0 0 ${w(pv, 'base')}`, 'max-width': w(pv, 'base') }));
+    at.tablet.push(rule(`.${cls(n.id)}>[data-slide]`, { flex: `0 0 ${w(Math.min(pv, 2), 'tablet')}`, 'max-width': w(Math.min(pv, 2), 'tablet') }));
+    at.phone.push(rule(`.${cls(n.id)}>[data-slide]`, { flex: '0 0 100%', 'max-width': '100%' }));
+  }
   for (const { n, p } of list) {
     const parts: [string, (s: Style, ps: Style | undefined) => Record<string, string>][] = [[`.${cls(n.id)}`, (s, ps) => declarations(n, s, p, ps)]];
     if (n.type === 'vector') parts.push([`.${cls(n.id)}>svg>path`, (s) => vectorDeclarations(s)]);
@@ -405,7 +424,7 @@ export function css(doc: SiteDoc, pageId?: string, o: CssOpts = {}): string {
   const extra = o.only ? { imports: '', rules: '' } : customCss(doc);
   let out = extra.imports + (o.only ? '' : BASE_CSS) + (tokens.length && !o.only ? `:root{${tokens.join(';')}}` : '')
     + (list.some(({ n }) => n.block?.kind === 'social') && !o.only ? SOCIAL_CSS : '') + (list.some(({ n }) => n.role === 'gallery') && !o.only ? GALLERY_CSS : '')
-    + (!o.only && overlaysOf(doc, page.id).size ? OV_CSS : '') + at.base.join('');
+    + (!o.only && overlaysOf(doc, page.id).size ? OV_CSS : '') + (o.only ? '' : widgetCss(kinds)) + at.base.join('');
   for (const bp of BREAKPOINTS) if (bp.id !== 'base' && at[bp.id].length) out += `@media ${bp.query}{${at[bp.id].join('')}}`;
   out += fxCss(list, o.fx ?? 'publish', color);
   out += extra.rules;
@@ -434,7 +453,46 @@ interface Ctx {
   ov: Map<string, Overlay>;
   /** where a product's card leads (her product's page), when the site has a product template */
   productUrl: ((id: string) => string) | null;
+  /** the interactive block being drawn (the nearest root with `widget`) */
+  wroot?: StudioNode;
+  /** the canvas: the tab, slide or question shown, per block (else its `open`) */
+  show: Record<string, number>;
+  /** the site's id (a form sends it) */
+  site?: string;
+  /** inside a <button> or a <summary>: only phrasing content (texts and containers drawn as <span>) */
+  inline?: boolean;
+  /** the page's own address (a product's page: /produits/<id>/): what a form says it was sent from */
+  path?: string;
 }
+
+/** the parts of an interactive block, in the page's order (never inside another block's) */
+export function partsOf(doc: SiteDoc, root: StudioNode, part: WidgetPart): StudioNode[] {
+  const out: StudioNode[] = [];
+  const go = (id: string) => { const n = doc.nodes[id]; if (!n || n.hidden) return; if (n.part === part) out.push(n); if (n.id !== root.id && n.widget) return; (n.children ?? []).forEach(go); };
+  go(root.id);
+  return out;
+}
+/** The interactive block a node belongs to (itself or its nearest ancestor with `widget`), and which tab, question
+ *  or slide it is in (-1: none): the canvas shows that one when it is selected. */
+export function widgetPlace(doc: SiteDoc, id: string): { root: StudioNode; index: number } | null {
+  const path = pathTo(doc, id);
+  for (let i = path.length - 1; i >= 0; i--) {
+    const r = doc.nodes[path[i]!]; if (!r?.widget) continue;
+    let index = -1;
+    for (let j = path.length - 1; j > i; j--) {
+      const x = doc.nodes[path[j]!]!;
+      const part = x.part === 'tab' ? 'tab' : x.part === 'panel' ? 'panel' : x.part === 'item' ? 'item' : x.part === 'slide' ? 'slide' : null;
+      if (part) { index = partsOf(doc, r, part).findIndex((y) => y.id === x.id); break; }
+    }
+    return { root: r, index };
+  }
+  return null;
+}
+/** the tab, slide or question shown: in the canvas, the one chosen there; else the block's `open` */
+const shownOf = (r: StudioNode, ctx: Ctx): number => {
+  const v = ctx.editor && ctx.show[r.id] !== undefined ? ctx.show[r.id]! : r.widget?.open ?? 0;
+  return Number.isFinite(v) ? Math.round(v) : 0;
+};
 
 /** Where a link goes: a page of the site (by its id: it follows its address), or an address made safe. */
 export function linkHref(doc: SiteDoc, href: string | undefined): string | undefined {
@@ -495,6 +553,69 @@ function jehreAttrs(n: StudioNode, ctx: Ctx): string {
   return a;
 }
 
+/** The tags and attributes of an interactive block's root and parts (doc.ts › Widget). */
+function widgetTags(doc: SiteDoc, n: StudioNode, ctx: Ctx, o: { tag: string; extra: string; kids: string; setCls: (c: string) => void; itemOpen: (it: StudioNode | undefined) => boolean }): { tag: string; extra: string; kids: string } {
+  let { tag, extra, kids } = o;
+  const { editor } = ctx;
+  const w = n.widget, r = ctx.wroot, label = esc((n.aria?.trim() || n.name).slice(0, 120));
+  if (w?.kind === 'form') {
+    const st = editor ? shownOf(n, ctx) : 0;
+    const ok = w.success?.trim() || 'Merci ! Votre message est bien arrivé.', ko = w.error?.trim() || 'Envoi impossible. Réessayez.';
+    if (!editor) {
+      tag = 'form';
+      const wa = w.wa ? whatsappUrl(ctx.data?.fiche ?? null) : '';
+      extra += ` data-wf="${n.id}" novalidate${attr('data-name', (w.name || n.name).slice(0, 80))}${attr('data-page', ctx.path ?? pageOf(doc, ctx.pageId).path)}${attr('data-ok', ok)}${attr('data-err', ko)}${ctx.site && /^[0-9a-f-]{36}$/i.test(ctx.site) ? ` data-site="${ctx.site}"` : ''}`
+        + (wa ? ` data-wa="${esc(wa)}"${attr('data-wa-text', (w.waText ?? 'Bonjour !').slice(0, 300))}` : '') + (w.mail && FORM_MAIL ? ' data-mail=""' : '');
+      kids += '<input class="wf-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">';
+    } else {
+      extra += ' data-wf=""';
+      if (st === 1) o.setCls(' wf-done');
+    }
+    kids += `<p class="wf-msg" role="status"${st === 1 ? ' data-k="ok"' : st === 2 ? ' data-k="err"' : ''}>${st === 1 ? esc(ok) : st === 2 ? esc(ko) : ''}</p>`;
+  }
+  if (w?.kind === 'tabs') extra += ' data-wt=""';
+  if (w?.kind === 'accordion') extra += ' data-wa=""';
+  if (w?.kind === 'links' && !editor) extra += attr('aria-label', 'Réseaux sociaux');
+  if (w?.kind === 'carousel') {
+    extra += ' data-wc=""';
+    if (!editor) extra += ` role="region" aria-roledescription="carrousel" aria-label="${label}"${w.auto && w.auto > 0 ? ` data-auto="${Math.max(2, Math.min(30, Math.round(w.auto)))}"` : ''}`;
+  }
+  if (!r?.widget) return { tag, extra, kids };
+  const k = r.widget.kind, part = n.part;
+  if (k === 'form' && part === 'fields') extra += ' data-fields=""';
+  if (k === 'form' && part === 'submit') { if (editor) extra += ' data-submit=""'; else { tag = 'button'; extra = ' type="submit"'; } }
+  if (k === 'tabs' && part === 'tabs' && !editor) extra += ` role="tablist"${attr('aria-label', r.aria?.trim() || r.name)}`;
+  if (k === 'tabs' && part === 'panel') {
+    const panels = partsOf(doc, r, 'panel'), i = panels.findIndex((x) => x.id === n.id), on = i === shownOf(r, ctx), t = partsOf(doc, r, 'tab')[i];
+    extra += editor ? ` data-panel=""${on ? ' data-on=""' : ' style="display:none"'}` : ` role="tabpanel" id="p-${n.id}"${t ? ` aria-labelledby="t-${t.id}"` : ''} tabindex="0" data-panel=""${on ? ' data-on=""' : ''}`;
+  }
+  if (k === 'accordion' && part === 'item') {
+    const open = o.itemOpen(n);
+    if (editor) extra += ` data-item=""${open ? ' data-open=""' : ''}`;
+    else { tag = 'details'; extra += ` data-item=""${r.widget.single ? ` name="a-${r.id}"` : ''}${open ? ' open' : ''}`; }
+  }
+  if (k === 'accordion' && part === 'answer') extra += ' data-answer=""' + (editor && !o.itemOpen(ctx.parent) ? ' style="display:none"' : '');
+  if (k === 'carousel' && part === 'track') extra += ' data-track=""' + (editor ? '' : ` tabindex="0"${attr('aria-label', 'Diapositives')}`);
+  if (k === 'carousel' && part === 'slide') {
+    const slides = partsOf(doc, r, 'slide'), i = slides.findIndex((x) => x.id === n.id);
+    extra += editor ? ` data-slide=""${i < shownOf(r, ctx) ? ' style="display:none"' : ''}` : ` data-slide="" role="group" aria-roledescription="diapositive" aria-label="${i + 1} / ${slides.length}"`;
+  }
+  if (k === 'carousel' && (part === 'prev' || part === 'next')) {
+    if (editor) extra += ` data-${part}=""`;
+    else { tag = 'button'; extra = ` type="button" data-${part}="" aria-label="${part === 'prev' ? 'Précédent' : 'Suivant'}"`; }
+  }
+  if (k === 'carousel' && part === 'dots') extra += ' data-dots=""';
+  return { tag, extra, kids };
+}
+
+/** does a published page need the interactive blocks' script (a form, tabs, a carousel, a counter)? */
+export function hasWidgetScript(doc: SiteDoc, pageId?: string): boolean {
+  const list: FxNode[] = [];
+  walk(doc, pageOf(doc, pageId).root, undefined, list);
+  return list.some(({ n }) => n.widget && n.widget.kind !== 'accordion' && n.widget.kind !== 'links');
+}
+export { WIDGET_JS };
+
 function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   const n = doc.nodes[id];
   if (!n || n.hidden) return '';
@@ -515,7 +636,8 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   }
 
   const ovOf = ctx.ov.get(n.id);
-  const anchor = ovOf && !editor ? ` id="ov-${n.id}"` : n.anchor && /^[a-z0-9-]{1,60}$/.test(n.anchor) ? ` id="${n.anchor}"` : '';
+  const ownId = !editor && (n.part === 'tab' || n.part === 'panel');
+  const anchor = ownId ? '' : ovOf && !editor ? ` id="ov-${n.id}"` : n.anchor && /^[a-z0-9-]{1,60}$/.test(n.anchor) ? ` id="${n.anchor}"` : '';
   const ts = n.textStyle && /^[a-z0-9]{6}$/.test(n.textStyle) && doc.textStyles?.some((t) => t.id === n.textStyle) ? ` ts-${n.textStyle}` : '';
   const hold = n.instance?.variant === 'hover' || ctx.hold.has(n.id) ? ' fx-hold' : '';
   const fxa = fxAttrs(n, ctx.parent, ctx.index, ctx.fx);
@@ -527,9 +649,11 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   const trig = n.overlay && ctx.ov.get(n.overlay.target) && doc.nodes[n.overlay.target] ? n.overlay : undefined;
   if (trig && !editor) ova += ` data-ov="ov-${trig.target}" data-ov-on="${trig.trigger === 'hover' ? 'hover' : 'click'}" aria-haspopup="dialog" aria-controls="ov-${trig.target}"`;
   const aria = n.aria?.trim() ? ` aria-label="${esc(n.aria.trim().slice(0, 200))}"` : '';
-  const attrs = (extra = '') => `class="${cls(n.id)}${ts}${hold}${rt}${ovc}"${anchor}${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${fxa}${ova}${extra.includes('aria-label=') ? '' : aria}${extra}`;
+  let xcls = '';
+  const attrs = (extra = '') => `class="${cls(n.id)}${ts}${hold}${rt}${ovc}${xcls}"${anchor}${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${fxa}${ova}${extra.includes('aria-label=') ? '' : aria}${extra}`;
   const tab = n.newTab ? ' target="_blank" rel="noopener"' : '';
-  const inner = (c: string, i: number, x: Ctx = ctx) => nodeHtml(doc, c, { ...x, parent: n, index: i });
+  let inlineKids = !!ctx.inline;
+  const inner = (c: string, i: number, x: Ctx = ctx) => nodeHtml(doc, c, { ...x, parent: n, index: i, ...(n.widget ? { wroot: n } : {}), ...(inlineKids ? { inline: true } : {}) });
   let vi = 0;
   const kidsOf = (ids: string[], x: Ctx = ctx) => ids.map((c) => (doc.nodes[c] && !doc.nodes[c]!.hidden ? inner(c, vi++, x) : '')).join('');
   let href = linkHref(doc, n.href);
@@ -548,8 +672,25 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
     else if (p && n.role === 'desc') words = p.description || words;
     else if (n.role === 'promo') { const blk = blockOf(doc, n.id)?.block; words = fillPromo(words, blk ? promoFor(blk, data?.promos ?? []) : null, cur); }
     else if (n.role === 'address' && !editor && f) words = words || storeAddress(f);
-    const rich = !n.role ? cleanRich(n.rich) : undefined;
-    const tg = trig && !editor ? ' role="button" tabindex="0"' : '';
+    const r = ctx.wroot;
+    if (n.widget?.kind === 'counter') words = counterText(n.widget);
+    // a tab's label, a question: their own tags (a button, a summary), plain words
+    if (n.part === 'tab' && r?.widget?.kind === 'tabs') {
+      const tabs = partsOf(doc, r, 'tab'), i = tabs.findIndex((x) => x.id === n.id), on = i === shownOf(r, ctx), pan = partsOf(doc, r, 'panel')[i];
+      const body = esc(words);
+      return editor ? `<p ${attrs(` data-tab=""${on ? ' data-on=""' : ''}`)}>${body}</p>`
+        : `<button ${attrs(` type="button" role="tab" id="t-${n.id}"${pan ? ` aria-controls="p-${pan.id}"` : ''} aria-selected="${on}" tabindex="${on ? 0 : -1}" data-tab=""${on ? ' data-on=""' : ''}`)}>${body}</button>`;
+    }
+    if (n.part === 'question' && ctx.parent?.part === 'item') {
+      const body = esc(words);
+      const first = ctx.parent.children?.filter((c) => doc.nodes[c]?.part === 'question' && !doc.nodes[c]!.hidden)[0] === n.id;
+      return editor || !first ? `<p ${attrs(' data-q=""')}>${body}</p>` : `<summary ${attrs(' data-q=""')}>${body}</summary>`;
+    }
+    const cnt = n.widget?.kind === 'counter' && !editor
+      ? ` data-count="${Math.round(Number(n.widget.to) || 0)}" data-from="${Math.round(Number(n.widget.from) || 0)}" data-dur="${Math.max(200, Math.min(10000, Math.round(Number(n.widget.dur) || 1600)))}"${n.widget.prefix ? attr('data-pre', n.widget.prefix) : ''}${n.widget.suffix ? attr('data-suf', n.widget.suffix) : ''}` : '';
+    if (ctx.inline) return `<span ${attrs(cnt)}>${esc(words).replace(/\n/g, '<br>')}</span>`;
+    const rich = !n.role && !n.widget ? cleanRich(n.rich) : undefined;
+    const tg = (trig && !editor ? ' role="button" tabindex="0"' : '') + cnt;
     if (rich) {
       // her marks, lists and quotes: drawn from the data, every word escaped, every address made safe
       const body = richHtml(rich, (h) => (editor ? safeUrl(linkHref(doc, h) ?? '') ?? '#' : linkHref(doc, h)));
@@ -557,7 +698,7 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
       return `<${t2} ${attrs(tg)}>${href && !editor && !hasBlocks(rich) ? `<a href="${esc(href)}"${tab}>${body}</a>` : body}</${t2}>`;
     }
     const body = esc(words).replace(/\n/g, '<br>');
-    return `<${tag} ${attrs(href && !editor ? '' : tg)}>${href && !editor ? `<a href="${esc(href)}"${tab}>${body}</a>` : body}</${tag}>`;
+    return `<${tag} ${attrs(href && !editor ? cnt : tg)}>${href && !editor ? `<a href="${esc(href)}"${tab}>${body}</a>` : body}</${tag}>`;
   }
   if (n.type === 'image') {
     const src = p && n.role === 'photo' ? (p.image || safeUrl(n.src, 'image') || BLANK_GIF) : safeUrl(n.src, 'image');
@@ -594,12 +735,35 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
       return `<div ${attrs(` role="img" aria-label="${esc(EMBED_LABEL[kind])}"`)}>${inner}</div>`;
     }
     if (!src) return '';
-    return `<iframe ${attrs(` src="${esc(src)}" title="${esc(EMBED_LABEL[kind])}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"`)}></iframe>`;
+    const title = n.aria?.trim() || EMBED_LABEL[kind];
+    return `<iframe ${attrs(` src="${esc(src)}" title="${esc(title.slice(0, 120))}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"${kind === 'iframe' ? ` sandbox="${IFRAME_SANDBOX}"` : ''}`)}></iframe>`;
   }
 
   // containers
   let kids: string;
-  if (n.block?.kind === 'products') {
+  const w = n.widget, wr = ctx.wroot;
+  const willButton = !editor && ((wr && (n.part === 'submit' || n.part === 'prev' || n.part === 'next')) || (n.tag === 'button' && !href) || ((n.role === 'add' || n.role === 'dec' || n.role === 'inc') && !!p));
+  const itemOpen = (it: StudioNode | undefined): boolean => !!it && !!wr && partsOf(doc, wr, 'item').findIndex((x) => x.id === it.id) === shownOf(wr, ctx);
+  if (willButton) inlineKids = true;
+  if (w?.kind === 'links') {
+    const list = (Array.isArray(w.links) ? w.links : []).filter((l) => l && SOCIAL_LABEL[l.kind]);
+    kids = list.map((l) => {
+      const u = socialUrl(l.kind, l.url);
+      if (!u && !editor) return '';
+      return editor ? `<span class="wl"${u ? '' : ' data-off=""'} aria-label="${SOCIAL_LABEL[l.kind]}">${socialIcon(l.kind)}</span>`
+        : `<a class="wl" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="${SOCIAL_LABEL[l.kind]}">${socialIcon(l.kind)}</a>`;
+    }).join('');
+  } else if (n.part === 'fields' && wr?.widget?.kind === 'form') {
+    kids = cleanFields(wr.widget.fields).map((f) => fieldHtml(f, wr.id, editor)).join('');
+  } else if (n.part === 'dots' && wr?.widget?.kind === 'carousel') {
+    const count = Math.max(1, partsOf(doc, wr, 'slide').length - Math.max(1, Math.round(wr.widget.perView ?? 1)) + 1), on = editor ? Math.min(count - 1, Math.max(0, shownOf(wr, ctx))) : 0;
+    kids = Array.from({ length: count }, (_, i) => (editor ? `<span aria-current="${i === on}"></span>` : `<button type="button" aria-label="Diapositive ${i + 1}" aria-current="${i === on}"></button>`)).join('');
+  } else if (n.part === 'item' && !editor) {
+    // the question first (a <summary> is the first child of its <details>)
+    const ids = n.children ?? [];
+    const q = ids.filter((c) => doc.nodes[c]?.part === 'question');
+    kids = kidsOf([...q, ...ids.filter((c) => !q.includes(c))]);
+  } else if (n.block?.kind === 'products') {
     const list = blockProducts(n.block, f);
     kids = (n.children ?? []).map((c) => {
       const child = doc.nodes[c];
@@ -627,12 +791,14 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   if (vfill) kids = `<video class="fv" src="${esc(safeUrl(vfill.src, 'image')!)}" autoplay muted loop playsinline preload="metadata" aria-hidden="true"></video>` + kids;
 
   const isButton = (n.role === 'add' || n.role === 'dec' || n.role === 'inc') && !!p;
-  let tag = n.type === 'page' ? 'div' : href && !editor ? 'a' : /^(div|header|section|footer|nav|main|article)$/.test(n.tag ?? '') ? n.tag! : 'div';
+  let tag: string = n.type === 'page' ? 'div' : href && !editor ? 'a' : /^(div|header|section|footer|nav|main|article)$/.test(n.tag ?? '') ? n.tag! : 'div';
   if (n.type !== 'page' && !editor && !href && n.tag === 'button') tag = 'button';
   if (isButton) tag = 'button';
+  if (ctx.inline && tag !== 'a') tag = 'span';
   let extra = tag === 'a' ? ` href="${esc(href!)}"${/^https?:/.test(href!) && n.block?.kind === 'whatsapp' ? ' target="_blank" rel="noopener"' : tab}` : '';
   if (tag === 'button') extra = ' type="button"' + (n.role === 'dec' ? ' aria-label="Un de moins"' : n.role === 'inc' ? ' aria-label="Un de plus"' : '');
   else if (trig && !editor && tag !== 'a') extra += ' role="button" tabindex="0"';
+  ({ tag, extra, kids } = widgetTags(doc, n, ctx, { tag, extra, kids, setCls: (c) => { xcls += c; }, itemOpen }));
   if (n.block?.kind === 'social' && !editor && !socialLinks(f).length) extra += ' hidden';
   if (n.type === 'page' && scriptsFor(doc, ctx.pageId).connect) extra += ' data-jeere-note';
   return `<${tag} ${attrs(extra)}>${kids}</${tag}>`;
@@ -660,6 +826,12 @@ export interface RenderOpts {
   data?: StoreData | null;
   /** a product template: the product to draw (else the one chosen for the canvas, else her first) */
   product?: string;
+  /** the canvas: the tab, slide or question shown, per interactive block */
+  show?: Record<string, number>;
+  /** the site's id: a form sends its entries with it */
+  site?: string;
+  /** the page's own address (a product's page) */
+  path?: string;
 }
 /** The product a template page shows. */
 export function pageProductOf(page: SitePage, data: StoreData | null, want?: string): FicheProduct | undefined {
@@ -672,7 +844,7 @@ export function render(doc: SiteDoc, opts: RenderOpts = {}): Rendered {
   const page = pageOf(doc, opts.pageId);
   const data = opts.data ?? null;
   const fx = opts.fx ?? (opts.editor ? 'final' : 'publish');
-  const ctx: Ctx = { editor: !!opts.editor, fx, hold: new Set(opts.hold ?? []), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id) };
+  const ctx: Ctx = { editor: !!opts.editor, fx, hold: new Set(opts.hold ?? []), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id), show: opts.show ?? {}, site: opts.site, path: opts.path };
   return { html: nodeHtml(doc, page.root, ctx), css: css(doc, page.id, { fx }), fonts: fontsLink(doc) };
 }
 
@@ -726,7 +898,7 @@ export function nodeCode(doc: SiteDoc, id: string, o: { pageId?: string; data?: 
   const data = o.data ?? null;
   const n = doc.nodes[id];
   if (!n) return { html: '', css: '' };
-  const ctx: Ctx = { editor: false, fx: 'publish', hold: new Set(), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id) };
+  const ctx: Ctx = { editor: false, fx: 'publish', hold: new Set(), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id), show: {} };
   const html = nodeHtml(doc, id, ctx);
   const sheet = css(doc, page.id, { only: new Set(subtree(doc, id)) });
   return { html: prettyHtml(html), css: prettyCss(sheet) };
@@ -784,6 +956,8 @@ export interface PageOpts {
   noindex?: boolean;
   /** the tracking snippets (Google, Meta, TikTok): published pages only, never the preview */
   tracking?: boolean;
+  /** the site's id (its forms send their entries with it) */
+  site?: string;
 }
 /** The <head> a page carries: its title, description, canonical address, social cards (og:*, twitter:*), the site's
  *  icon and colour, and what search engines read (JSON-LD: her store, and her product on a product's page). */
@@ -849,12 +1023,12 @@ export function headFor(doc: SiteDoc, o: PageOpts): { lang: string; head: string
 export function renderPage(doc: SiteDoc, o: PageOpts): string {
   const { pageId, data, withStore, product } = o;
   const page = pageOf(doc, pageId);
-  const r = render(doc, { pageId: page.id, data, product });
+  const r = render(doc, { pageId: page.id, data, product, site: o.site, path: o.path });
   const h = headFor(doc, o);
   const scripts = jehreScripts(doc, data?.slug, page.id);
   // « Aperçu »: the store read by the editor comes with the page, as her address's server does it
   const store = withStore && data?.fiche && scripts ? `<script>window.__JEHRE_STORE__=${json({ slug: data.slug, fiche: studioFiche(data.fiche) })};</script>` : '';
-  const fx = (hasFxScript(doc, page.id) ? `<script>${FX_JS}</script>` : '') + (overlaysOf(doc, page.id).size ? `<script>${OV_JS}</script>` : '');
+  const fx = (hasFxScript(doc, page.id) ? `<script>${FX_JS}</script>` : '') + (overlaysOf(doc, page.id).size ? `<script>${OV_JS}</script>` : '') + (hasWidgetScript(doc, page.id) ? `<script>${WIDGET_JS}</script>` : '');
   const track = o.tracking === false ? '' : trackingScripts(doc);
   return `<!doctype html><html lang="${h.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + h.head
@@ -867,7 +1041,7 @@ export function renderPage(doc: SiteDoc, o: PageOpts): string {
  *  (her first product; ?p=<id> gives another: the connector reads it, and her address sends an unknown
  *  /produits/<id>/ there, so a product added after publishing has its page too). Over 40, only /produits/ is
  *  published and her cards link to /produits/?p=<id>. */
-export function renderSite(doc: SiteDoc, o: { title: string; data?: StoreData | null; origin?: string; withStore?: boolean }): { pages: Record<string, string>; mode: 'none' | 'each' | 'one' } {
+export function renderSite(doc: SiteDoc, o: { title: string; data?: StoreData | null; origin?: string; withStore?: boolean; site?: string }): { pages: Record<string, string>; mode: 'none' | 'each' | 'one' } {
   const data = o.data ?? null;
   const mode = productMode(doc, data);
   const pages: Record<string, string> = {};
@@ -884,7 +1058,7 @@ export function renderSite(doc: SiteDoc, o: { title: string; data?: StoreData | 
 }
 
 /** « Aperçu »: the page of an address of the site (a link followed in the preview); null: none. */
-export function pageAt(doc: SiteDoc, address: string, o0: { title: string; data?: StoreData | null; withStore?: boolean }): string | null {
+export function pageAt(doc: SiteDoc, address: string, o0: { title: string; data?: StoreData | null; withStore?: boolean; site?: string }): string | null {
   const o = { ...o0, tracking: false };
   let u: URL;
   try { u = new URL(address, 'https://site.invalid'); } catch { return null; }

@@ -1,5 +1,7 @@
 /* Jehre Studio — the embeds (« Insérer › Médias »): what she pastes (a YouTube link, an address…) becomes the address
-   of an <iframe>, only on https and only on the known hosts below. Anything else gives nothing (no iframe at all). */
+   of an <iframe>, only on https and only on the known hosts below. Anything else gives nothing (no iframe at all).
+   YouTube is always played from youtube-nocookie.com; « Intégration » takes only an address of IFRAME_HOSTS (a form,
+   a calendar, a design, a sound), never a script; every iframe is lazy, and those of « Intégration » sandboxed. */
 
 import type { EmbedKind } from './doc';
 
@@ -43,12 +45,29 @@ export function embedSrc(kind: EmbedKind, input: string | undefined): string | n
     const m = h === 'tiktok.com' ? /^\/(?:@[A-Za-z0-9._]{2,24}\/video|embed(?:\/v2)?)\/(\d{8,25})(?:\/|$)/.exec(path) : null;
     return m ? `https://www.tiktok.com/embed/v2/${m[1]}` : null;
   }
+  if (kind === 'calendly') {
+    // calendly.com/<her name>[/<an event>]: her booking page, inline
+    const m = h === 'calendly.com' ? /^\/([A-Za-z0-9_-]{2,60})(?:\/([A-Za-z0-9_-]{1,80}))?\/?$/.exec(path) : null;
+    return m ? `https://calendly.com/${m[1]}${m[2] ? '/' + m[2] : ''}?embed_type=Inline&hide_gdpr_banner=1` : null;
+  }
+  if (kind === 'iframe') {
+    if (!IFRAME_HOSTS.includes(h) || /["'<>\s\\]/.test(u.href) || u.username || u.password || u.port) return null;
+    return u.href;
+  }
   if (kind === 'spotify') {
     const m = h === 'open.spotify.com' ? /^\/(?:intl-[a-z-]+\/)?(?:embed\/)?(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]{10,40})(?:\/|$)/.exec(path) : null;
     return m ? `https://open.spotify.com/embed/${m[1]}/${m[2]}` : null;
   }
   return null;
 }
+
+/** « Intégration »: the only hosts an iframe may show (forms, calendars, designs, sounds, maps, videos) */
+export const IFRAME_HOSTS = [
+  'youtube-nocookie.com', 'player.vimeo.com', 'open.spotify.com', 'calendly.com', 'docs.google.com', 'calendar.google.com', 'google.com', 'forms.gle',
+  'tally.so', 'form.typeform.com', 'airtable.com', 'canva.com', 'w.soundcloud.com', 'widget.deezer.com', 'embed.music.apple.com', 'padlet.com',
+];
+/** the iframes of « Intégration »: what they may do (no navigation of the page, no downloads) */
+export const IFRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
 
 /** A YouTube video's picture (the canvas shows it in place of the player). */
 export function youtubeThumb(src: string | null): string | null {
@@ -63,4 +82,6 @@ export const EMBED_HINT: Record<EmbedKind, string> = {
   instagram: 'Lien d’une publication Instagram',
   tiktok: 'Lien d’une vidéo TikTok',
   spotify: 'Lien Spotify (titre, album, playlist)',
+  calendly: 'Lien de votre page Calendly',
+  iframe: 'Adresse d’une page à intégrer',
 };

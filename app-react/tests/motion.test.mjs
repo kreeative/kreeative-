@@ -350,6 +350,7 @@ await test('a section of the style panel folds: its height moves, its chevron tu
   const panel = page.locator('aside[aria-label="Style"]');
   const head = panel.getByRole('button', { name: 'Position', exact: true });
   await head.waitFor();
+  await page.waitForTimeout(400);     // the panel of the second click (the square) is the one measured, not the first one's
   const group = panel.locator('section[aria-label="Position"]');
   const h0 = (await group.boundingBox()).height;
   await head.click();

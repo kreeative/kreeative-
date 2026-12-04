@@ -60,6 +60,8 @@ interface Props {
   play?: boolean;
   /** the nodes shown in their « Survol » look (a component's « Survol » variant) */
   hold?: string[];
+  /** the tab, question or slide each interactive block shows */
+  show?: Record<string, number>;
   /** the rulers (Maj R) and their guides (kept for this site on this computer) */
   rulers: boolean; siteId: string;
   /** Alt is held: the distances show */
@@ -71,7 +73,7 @@ interface Props {
 
 /** The grey canvas: the three sizes side by side (Ordinateur 1200, Tablette 810, Téléphone 390), each in its own
  *  sandboxed iframe, panned and zoomed together; its rulers and guides; a rectangle drawn on it selects. */
-export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, rulers, siteId, alt, apiRef, selBox }: Props) {
+export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, show, rulers, siteId, alt, apiRef, selBox }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const frames = useRef<Partial<Record<Breakpoint, HTMLIFrameElement | null>>>({});
   const ready = useRef<Set<Breakpoint>>(new Set());
@@ -85,7 +87,8 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   const live = useMemo(() => (data?.slug && need.connect ? { slug: data.slug, fiche, connect: need.connect, booking: need.booking, connectSrc: CONNECT_SRC, bookingSrc: BOOKING_SRC } : null), [data, fiche, need]);
   const liveKey = useMemo(() => pageId + '|' + (need.booking ? `${data?.slug ?? ''}:${blocksOf(doc, pageId).filter((n) => ['booking', 'appointment', 'services', 'hours'].includes(n.block!.kind)).map((n) => n.id).join(',')}:${fiche ? 1 : 0}` : 'x'), [doc, need, data, fiche, pageId]);
   const holdKey = (hold ?? []).join(',');
-  const page = useMemo(() => ({ ...render(doc, { editor: true, data, pageId, fx: play ? 'play' : 'final', hold: holdKey ? holdKey.split(',') : [] }), live, fx: play, fxJs: play ? FX_JS : '', pageId }), [doc, data, live, pageId, play, holdKey]);
+  const showKey = JSON.stringify(show ?? {});
+  const page = useMemo(() => ({ ...render(doc, { editor: true, data, pageId, fx: play ? 'play' : 'final', hold: holdKey ? holdKey.split(',') : [], show: JSON.parse(showKey) }), live, fx: play, fxJs: play ? FX_JS : '', pageId }), [doc, data, live, pageId, play, holdKey, showKey]);
   useEffect(() => { ready.current.clear(); }, [liveKey]);
 
   /* the guides (in canvas pixels: x from the desktop's left edge, y from the top) */

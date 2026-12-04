@@ -103,6 +103,14 @@
 .insertTile:hover { background: var(--jk-bg-h); color: var(--jk-ink); }
 .insertTile:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 1px; }
 .insertTile span { max-width: 100%; color: var(--jk-ink); font: 400 10.5px/1.25 var(--st-font); letter-spacing: -.1px; text-align: center; overflow-wrap: normal; hyphens: manual; }
+.sectionGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sectionTile { display: grid; gap: 6px; padding: 6px 6px 8px; border: 0; border-radius: var(--jk-r-lg); background: none; color: var(--jk-ink); text-align: left; cursor: pointer;
+  transition: background-color var(--dur-instant) linear, transform var(--spring-snappy-dur) var(--spring-snappy); }
+.sectionTile:hover { background: var(--jk-bg); }
+.sectionTile:active { transform: scale(calc(1 - .03 * var(--m-k))); transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }
+.sectionTile:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 1px; }
+.sectionTile span { padding: 0 2px; font: 400 var(--jk-fs-label)/1.25 var(--st-font); }
+.sectionThumb { display: block; width: 100%; height: auto; aspect-ratio: 5 / 3; border-radius: 6px; background: #FFFFFF; box-shadow: inset 0 0 0 var(--jk-hair) var(--jk-line); color: var(--jk-ink); overflow: hidden; }
 .iconGrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
 .iconGrid button { display: grid; place-items: center; height: 32px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--jk-ink-2); cursor: pointer; }
 .iconGrid button:hover { background: var(--jk-bg); color: var(--jk-ink); }
@@ -332,3 +340,37 @@
 .twist svg { transition: transform 150ms var(--ease-out); }
 /* a shadow added: it fades in (its group's height follows with the panel) */
 .shadow { animation: m-fade-in var(--dur-base) var(--ease-out) backwards; }
+
+/* ------------------------------------------------------------ « Formulaire » (its fields), « Réseaux sociaux » */
+.fieldList { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.fieldList li { border-radius: var(--jk-r); transition: background-color var(--dur-fast) var(--ease-out); }
+.fieldList li[data-open] { background: var(--jk-bg); }
+.fieldHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: var(--jk-h); padding: 0 8px; border: 0; border-radius: var(--jk-r); background: none; color: var(--jk-ink); text-align: left; cursor: pointer;
+  transition: background-color var(--dur-instant) linear; }
+.fieldHead:hover { background: var(--jk-bg-h); }
+.fieldHead:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: -1px; }
+.fieldHead b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--jk-fs)/1 var(--st-font); }
+.fieldHead span { flex: none; color: var(--jk-ink-3); font: 400 var(--jk-fs-label)/1 var(--st-font); }
+.fieldBody { display: grid; gap: var(--jk-gap); padding: 4px 8px 8px; animation: m-fade-in var(--dur-base) var(--ease-out) backwards; }
+.fieldTools { display: flex; align-items: center; gap: 4px; }
+.linkRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+
+/* ------------------------------------------------------------ « Entrées » */
+.entries { display: grid; gap: 12px; }
+.entriesBar { display: flex; align-items: center; gap: 8px; }
+.entriesBar > :first-child { flex: 1; min-width: 0; }
+.entryList { display: grid; margin: 0; padding: 0; list-style: none; }
+.entryList li + li { border-top: var(--jk-hair) solid var(--jk-line); }
+.entryList button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; padding: 11px 6px; border: 0; border-radius: var(--jk-r); background: none; color: var(--jk-ink); text-align: left; cursor: pointer;
+  transition: background-color var(--dur-instant) linear; }
+.entryList button:hover { background: var(--jk-bg); }
+.entryList button:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: -1px; }
+.entryList b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px/1.3 var(--st-font); }
+.entryList small { grid-column: 1; color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1.3 var(--st-font); }
+.entryList time { grid-row: 1 / span 2; grid-column: 2; align-self: center; color: var(--jk-ink-3); font: 400 var(--jk-fs-label)/1 var(--st-font); font-variant-numeric: tabular-nums; }
+.entry { display: grid; gap: 14px; animation: m-fade-in var(--dur-base) var(--ease-out) backwards; }
+.entry dl { display: grid; gap: 12px; margin: 0; }
+.entry dl div { display: grid; gap: 3px; }
+.entry dt { color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1.3 var(--st-font); }
+.entry dd { margin: 0; color: var(--jk-ink); font: 400 13.5px/1.5 var(--st-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.entry dd a { color: inherit; font-weight: 500; }

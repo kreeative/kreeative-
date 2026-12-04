@@ -12,10 +12,10 @@ const SRC = new URL('../src/lib/', import.meta.url).pathname;
 const COPY = [['lib/studio/doc.ts', 'doc.ts'], ['lib/studio/history.ts', 'history.ts'], ['lib/studio/render.ts', 'render.ts'], ['lib/studio/jehre.ts', 'jehre.ts'],
   ['lib/studio/embed.ts', 'embed.ts'], ['lib/studio/blocks.ts', 'blocks.ts'], ['lib/studio/iconNames.ts', 'iconNames.ts'], ['lib/fonts.ts', 'fonts.ts'], ['components/ui/icons.ts', 'icons.ts'],
   ['lib/studio/fx.ts', 'fx.ts'], ['lib/studio/assets.ts', 'assets.ts'], ['lib/studio/vector.ts', 'vector.ts'], ['lib/studio/rich.ts', 'rich.ts'], ['lib/studio/a11y.ts', 'a11y.ts'],
-  ['lib/studio/library.ts', 'library.ts']];
+  ['lib/studio/library.ts', 'library.ts'], ['lib/studio/widgets.ts', 'widgets.ts'], ['lib/studio/sections.ts', 'sections.ts']];
 for (const [from, to] of COPY) {
   writeFileSync(join(dir, to), readFileSync(SRC + '../' + from, 'utf8')
-    .replace(/from '\.\/(doc|history|render|jehre|embed|blocks|iconNames|fx|assets|vector|rich|a11y|library)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'")
+    .replace(/from '\.\/(doc|history|render|jehre|embed|blocks|iconNames|fx|assets|vector|rich|a11y|library|widgets|sections)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'")
     .replace(/from '\.\.\/\.\.\/components\/ui\/icons'/g, "from './icons.ts'"));
 }
 const D = await import(join(dir, 'doc.ts'));
@@ -30,6 +30,8 @@ const V = await import(join(dir, 'vector.ts'));
 const RT = await import(join(dir, 'rich.ts'));
 const AY = await import(join(dir, 'a11y.ts'));
 const L = await import(join(dir, 'library.ts'));
+const W = await import(join(dir, 'widgets.ts'));
+const S = await import(join(dir, 'sections.ts'));
 
 const results = [];
 function test(name, fn) {
@@ -196,14 +198,14 @@ function withBlocks(...ids) {
   return { doc, roots };
 }
 
-test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 5', () => {
+test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 6', () => {
   const v1 = JSON.parse(JSON.stringify(D.startDoc('Awa')));
   v1.version = 1; v1.blocks = {};
   const d = D.readDoc(v1);
-  assert.equal(d.version, 5);
+  assert.equal(d.version, 6);
   assert.equal('blocks' in d, false);
   assert.deepEqual(d.nodes, v1.nodes);
-  assert.equal(D.blankDoc().version, 5);
+  assert.equal(D.blankDoc().version, 6);
   assert.equal(D.readDoc({ version: 9, pages: v1.pages, nodes: v1.nodes }).pages[0].root !== v1.pages[0].root, true, 'an unknown format: an empty page');
   for (let i = 0; i < 3000; i++) assert.doesNotMatch('n' + D.newId(), /tag|meta|promo|badge/, 'no class name the connector reads');
 });
@@ -259,7 +261,7 @@ test('product grid: one card per product (hidden left out), with the connector\'
   assert.match(pub, new RegExp(`data-jeere-product="p1"><img class="n\\w+" data-jeere-photo src="https://img\\.exemple\\.com/karite\\.jpg" alt="Beurre de karité"`));
   assert.match(pub, new RegExp(`<p class="n\\w+" data-jeere-name>Beurre de karité</p><p class="n\\w+" data-jeere-price data-jeere-amount="7000">7${NB}000${NB}FCFA</p>`));
   assert.match(pub, new RegExp(`data-jeere-amount="2500">2${NB}500${NB}FCFA`));
-  assert.match(pub, /<button class="n\w+" data-jeere-add type="button"><p class="n\w+">Ajouter<\/p><\/button>/);
+  assert.match(pub, /<button class="n\w+" data-jeere-add type="button"><span class="n\w+">Ajouter<\/span><\/button>/, 'inside a button: phrasing content only');
   assert.doesNotMatch(pub, /Caché/);
   assert.match(pub, /<script src="https:\/\/jehre\.com\/connect\/jeere-connect\.js" data-store="awa-beaute" defer><\/script><\/head>/);
   assert.doesNotMatch(pub, /jeere-booking\.js/);
@@ -341,8 +343,8 @@ test('the fiche a Studio page gives the connector leaves out her model site (its
   assert.ok(FICHE.store.slots, 'the fiche itself is not changed');
   assert.equal(J.formatPrice(24.5, 'EUR'), `24,50${NB}€`);
   assert.deepEqual(J.productsOf(FICHE).map((p) => [p.id, p.available]), [['p1', true], ['p2', true], ['p3', false]]);
-  assert.deepEqual(B.searchItems('carte').map((x) => x.label), ['Google Maps', 'Prestations']);
-  assert.deepEqual(B.searchItems('INSTA').map((x) => x.label), ['Instagram', 'Réseaux sociaux']);
+  assert.deepEqual(B.searchItems('carte').map((x) => x.label), ['Google Maps', 'Prestations', 'Contact']);
+  assert.deepEqual(B.searchItems('INSTA').map((x) => x.label), ['Réseaux sociaux', 'Instagram', 'Réseaux de la boutique']);
 });
 
 /* ------------------------------------------------------------------ chantier 3: pages, product template, page settings */
@@ -402,7 +404,7 @@ test('addresses: typed as she likes, checked (format, unique, reserved, the home
 test('format 3: a version 2 document opens unchanged (its home page kept); a version 3 one keeps its shared parts and settings', () => {
   const v2 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v2.version = 2;
   const d = D.readDoc(v2);
-  assert.equal(d.version, 5); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
+  assert.equal(d.version, 6); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
   assert.equal(d.shared, undefined); assert.equal(d.site, undefined);
   let doc = D.addPage(D.startDoc('Awa'), { title: 'Contact' }).doc;
   const header = doc.nodes[doc.pages[0].root].children[0];
@@ -514,7 +516,7 @@ test('product template: drawn once per product with its photos, name, price, des
   assert.match(html, /<div class="n\w+" data-jeere-gallery>/);
   assert.match(html, /<button class="n\w+" data-jeere-dec type="button" aria-label="Un de moins">/);
   assert.match(html, /<button class="n\w+" data-jeere-inc type="button" aria-label="Un de plus">/);
-  assert.match(html, /<button class="n\w+" data-jeere-add type="button"><p class="n\w+">Ajouter au panier<\/p><\/button>/);
+  assert.match(html, /<button class="n\w+" data-jeere-add type="button"><span class="n\w+">Ajouter au panier<\/span><\/button>/);
   assert.match(html, /jeere-connect\.js" data-store="awa-beaute"/);
   assert.match(html, /\.jeere-thumb\{/);
   // one photo: no gallery; another product: its own words
@@ -841,7 +843,7 @@ test('code: the « Code » panel gives a node\'s HTML and CSS; custom CSS is mad
 test('format 4: a version 3 document opens unchanged (no effects, no resources); a version 4 one keeps its resources', () => {
   const v3 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v3.version = 3;
   const d = D.readDoc(v3);
-  assert.equal(d.version, 5); assert.deepEqual(d.nodes, v3.nodes);
+  assert.equal(d.version, 6); assert.deepEqual(d.nodes, v3.nodes);
   assert.equal(d.components, undefined); assert.equal(d.textStyles, undefined); assert.equal(d.colors, undefined); assert.equal(d.code, undefined);
   let doc = D.startDoc('Awa');
   doc = A.createComponent(doc, [nodeOf(doc, 'Section').id], 'Bloc').doc;
@@ -1065,12 +1067,12 @@ test('media: the site\'s images, videos and files (sent here, or used), where ea
   assert.equal(L.usesOf(gone, 'https://cdn.exemple.com/c.webp'), 0);
   // the format
   const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
-  assert.equal(back.version, 5); assert.deepEqual(back.media, doc.media);
+  assert.equal(back.version, 6); assert.deepEqual(back.media, doc.media);
   assert.equal(D.readDoc({ ...JSON.parse(JSON.stringify(doc)), media: [{ id: 'x', url: 'javascript:1', kind: 'image', name: 'x' }] }).media, undefined, 'a broken media is dropped');
   const v4 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v4.version = 4;
   const up = D.readDoc(v4);
-  assert.equal(up.version, 5); assert.deepEqual(up.nodes, v4.nodes);
-  assert.equal(D.readDoc({ ...v4, version: 6 }).pages.length, 1, 'an unknown version: an empty page');
+  assert.equal(up.version, 6); assert.deepEqual(up.nodes, v4.nodes);
+  assert.equal(D.readDoc({ ...v4, version: 7 }).pages.length, 1, 'an unknown version: an empty page');
 });
 
 test('the published CSS stays clean and valid with every chantier 5 key at every size', () => {
@@ -1088,6 +1090,239 @@ test('the published CSS stays clean and valid with every chantier 5 key at every
   assert.ok(cleanCss(css), 'balanced, nothing undefined');
   assert.match(css, /@media \(max-width: 809px\)\{[^@]*\.n\w+>svg>path\{fill:#E8467C80/);
   assert.doesNotMatch(css, /token:/);
+});
+
+/* ------------------------------------------------------------------ chantier 6: insert complete */
+const STORE6 = {
+  slug: 'awa-beaute', promos: [{ code: 'BIENVENUE10', kind: 'percent', value: 10, endsAt: null }], serviceCats: ['Cils'],
+  fiche: { store: { name: 'Awa Beauté', currency: 'XOF', whatsapp: '+225 07 07 07 07 07', address: 'Cocody Riviera 3, Abidjan', social: { instagram: 'awa.beaute', tiktok: 'awabeaute' } },
+    products: [{ id: 'p1', name: 'Beurre de karité', price: 7000, image: 'https://img.exemple.com/karite.jpg', category: 'Soins' }, { id: 'p2', name: 'Savon noir', price: 2500, image: 'https://img.exemple.com/savon.jpg', category: 'Soins' }] },
+};
+const SITE6 = 'aaaaaaaa-1111-4222-8333-444444444444';
+/** a page made of what « Insérer » gives for these ids (each in its own section) */
+function inserted(ids, data = STORE6) {
+  let doc = D.blankDoc();
+  const out = {};
+  for (const id of ids) { const made = B.build(id, doc.nodes, data); doc = D.insertNodes(doc, doc.pages[0].root, made); out[id] = made[0]; }
+  return { doc, out };
+}
+const bodyOf = (html) => html.slice(html.indexOf('<body>') + 6, html.lastIndexOf('</body>'));
+const styleOf = (html) => /<style>(.*?)<\/style>/s.exec(html)[1];
+/** a tiny HTML check: every opened tag is closed in order (void elements aside), no <p>/<div> inside a <button> or <summary> */
+function validHtml(html) {
+  const VOID = new Set(['img', 'br', 'meta', 'link', 'input', 'source', 'hr']);
+  const stack = [];
+  for (const m of html.matchAll(/<(\/?)([a-z][a-z0-9]*)\b[^>]*?>/g)) {
+    const [all, close, tag] = m;
+    if (VOID.has(tag) || all.endsWith('/>')) continue;
+    if (close) { if (stack.pop() !== tag) return `closing ${tag} out of order`; continue; }
+    if ((tag === 'p' || tag === 'div' || tag === 'section' || tag === 'h2') && stack.some((t) => t === 'button' || t === 'summary')) return `<${tag}> inside a button or a summary`;
+    stack.push(tag);
+  }
+  return stack.length ? `unclosed ${stack.join(',')}` : '';
+}
+
+test('format 6: the interactive blocks (widget, part) are kept; a version 5 document opens as 6 unchanged', () => {
+  const { doc } = inserted(['form', 'tabs', 'accordion', 'carousel', 'counter', 'links']);
+  const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
+  assert.equal(back.version, 6); assert.deepEqual(back.nodes, JSON.parse(JSON.stringify(doc.nodes)));
+  const v5 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v5.version = 5;
+  const up = D.readDoc(v5);
+  assert.equal(up.version, 6); assert.deepEqual(up.nodes, v5.nodes);
+  assert.ok(Object.values(doc.nodes).some((n) => n.widget?.kind === 'form') && Object.values(doc.nodes).some((n) => n.part === 'slide'));
+});
+
+test('a form: its fields (labels tied to them, required, kinds), its button, the honeypot, its message, the site id; WhatsApp from her number; no e-mail call while FORM_MAIL is off', () => {
+  let { doc, out } = inserted(['form']);
+  const f = out.form;
+  const fields = [...f.widget.fields, W.makeField('select', f.widget.fields), W.makeField('checkbox', [...f.widget.fields, { id: 'f5' }]), W.makeField('radio', [{ id: 'f5' }, { id: 'f6' }, { id: 'f1' }, { id: 'f2' }, { id: 'f3' }, { id: 'f4' }], { required: true }), W.makeField('date', [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }, { id: 'f4' }, { id: 'f5' }, { id: 'f6' }, { id: 'f7' }]), W.makeField('file', [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }, { id: 'f4' }, { id: 'f5' }, { id: 'f6' }, { id: 'f7' }, { id: 'f8' }])];
+  assert.deepEqual(fields.map((x) => x.kind), ['text', 'email', 'tel', 'textarea', 'select', 'checkbox', 'radio', 'date', 'file']);
+  assert.equal(new Set(fields.map((x) => x.id)).size, 9, 'each field its own id');
+  doc = D.updateNode(doc, f.id, { widget: { ...f.widget, fields: [...fields, { id: '<x>', kind: 'text', label: 'junk' }, { id: 'zz', kind: 'script', label: 'x' }], wa: true, waText: 'Bonjour Awa !', mail: true } });
+  const html = R.renderPage(doc, { title: 'Awa', data: STORE6, site: SITE6 });
+  const body = bodyOf(html);
+  assert.match(body, new RegExp(`<form class="n${f.id}" data-wf="${f.id}" novalidate data-name="Contact" data-page="/" data-ok="Merci ! Votre message est bien arrivé\\." data-err="Envoi impossible\\. Réessayez\\." data-site="${SITE6}" data-wa="https://wa\\.me/2250707070707" data-wa-text="Bonjour Awa !">`));
+  assert.doesNotMatch(body, /data-mail/, 'FORM_MAIL is off: no e-mail is asked');
+  assert.match(body, /<label for="f\w+-f1">Nom<span aria-hidden="true"> \*<\/span><\/label><input id="f\w+-f1" name="f1" type="text" maxlength="200" placeholder="Votre nom" required aria-describedby="f\w+-f1-e">/);
+  assert.match(body, /type="email" autocomplete="email"/); assert.match(body, /type="tel" autocomplete="tel"/);
+  assert.match(body, /<textarea id="f\w+-f4" name="f4" rows="4" maxlength="5000"/);
+  assert.match(body, /<select id="f\w+-f5" name="f5" aria-describedby="[^"]+"><option value="">Choisir<\/option><option>Une commande<\/option>/);
+  assert.match(body, /<fieldset class="wf-f"[^>]*><legend>Vos envies<\/legend><label class="wf-c"><input type="checkbox" name="f6" value="Option 1"/);
+  assert.match(body, /<input type="radio" name="f7" value="Oui" required/);
+  assert.match(body, /type="date"/); assert.match(body, /type="file" accept="image\/jpeg,image\/png,image\/webp,application\/pdf"/);
+  assert.doesNotMatch(body, /junk|script"/, 'a broken field is left out');
+  assert.match(body, /<button class="n\w+" type="submit"><span class="n\w+">Envoyer<\/span><\/button><input class="wf-hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><p class="wf-msg" role="status"><\/p><\/form>/);
+  assert.equal(validHtml(body), '');
+  assert.match(html, /<script>\(function\(\)\{var d=document,h=d\.documentElement;h\.classList\.add\('wjs'\)/, 'the one known script');
+  assert.match(html, /rest\/v1\/rpc\/studio_form_submit/);
+  assert.match(styleOf(html), /\.wf-hp\{position:absolute!important;left:-9999px!important/);
+  assert.ok(cleanCss(styleOf(html)));
+  // without her number: no WhatsApp; in the canvas: the fields are inert, the « Envoyé » and « Erreur » looks
+  const no = R.renderPage(doc, { title: 'Awa', data: { ...STORE6, fiche: { ...STORE6.fiche, store: { name: 'Awa' } } } });
+  assert.doesNotMatch(no, /data-wa=/); assert.doesNotMatch(no, /data-site=/, 'no site id: none sent');
+  const ed = R.render(doc, { editor: true, data: STORE6 }).html;
+  assert.match(ed, /class="wf-f" data-field data-label="Nom"[^>]* inert>/);
+  assert.doesNotMatch(ed, /wf-hp|<form/);
+  assert.match(R.render(doc, { editor: true, data: STORE6, show: { [f.id]: 1 } }).html, new RegExp(`class="n${f.id} wf-done"[^>]*>[\\s\\S]*<p class="wf-msg" role="status" data-k="ok">Merci !`));
+  assert.match(R.render(doc, { editor: true, data: STORE6, show: { [f.id]: 2 } }).html, /<p class="wf-msg" role="status" data-k="err">Envoi impossible\. Réessayez\.<\/p>/);
+});
+
+test('tabs, accordion, carousel: roles and pairs (tab ↔ panel), <details> / <summary> (one open at a time), slides and dots; the canvas shows the chosen one', () => {
+  const { doc, out } = inserted(['tabs', 'accordion', 'carousel']);
+  const body = bodyOf(R.renderPage(doc, { title: 'Awa', data: STORE6 }));
+  assert.equal(validHtml(body), '');
+  // tabs
+  const tabs = [...body.matchAll(/<button class="n\w+" type="button" role="tab" id="t-(\w+)" aria-controls="p-(\w+)" aria-selected="(true|false)" tabindex="(0|-1)" data-tab=""( data-on="")?>/g)];
+  assert.equal(tabs.length, 3);
+  assert.deepEqual(tabs.map((m) => m[3]), ['true', 'false', 'false']);
+  for (const m of tabs) assert.match(body, new RegExp(`role="tabpanel" id="p-${m[2]}" aria-labelledby="t-${m[1]}" tabindex="0" data-panel=""`));
+  assert.match(body, /role="tablist" aria-label="Onglets"/);
+  assert.doesNotMatch(body, /role="tabpanel"[^>]* hidden/, 'no panel hidden without the script');
+  // accordion: native, keyboard ready, one open
+  const items = [...body.matchAll(/<details class="n\w+" data-item="" name="a-(\w+)"( open)?><summary class="n\w+" data-q="">([^<]+)<\/summary>/g)];
+  assert.equal(items.length, 4); assert.equal(items[0][2], ' open'); assert.equal(items[1][2], undefined);
+  assert.equal(items[0][3], 'Comment passer commande ?');
+  // carousel
+  assert.match(body, /data-wc="" role="region" aria-roledescription="carrousel" aria-label="Carrousel"/);
+  assert.match(body, /data-track="" tabindex="0" aria-label="Diapositives"/);
+  assert.equal((body.match(/aria-roledescription="diapositive"/g) ?? []).length, 3);
+  assert.match(body, /aria-label="1 \/ 3"/);
+  assert.match(body, /<button class="n\w+" type="button" data-prev="" aria-label="Précédent"><span class="n\w+" aria-hidden="true"><svg/);
+  assert.equal((body.match(/aria-label="Diapositive \d"/g) ?? []).length, 3);
+  assert.match(body, /src="https:\/\/img\.exemple\.com\/karite\.jpg"/, 'her photos in the slides');
+  const css = R.css(doc);
+  assert.match(css, /\[data-track\]\{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none/);
+  assert.match(css, /prefers-reduced-motion:no-preference\)\{\[data-track\]\{scroll-behavior:smooth\}/, 'a smooth slide only without reduced motion');
+  assert.match(css, /\.wjs \[data-panel\]:not\(\[data-on\]\)\{display:none!important\}/);
+  // several at once: their width, one on a phone
+  const pv = D.updateNode(doc, out.carousel.id, { widget: { ...out.carousel.widget, perView: 3, auto: 5 } });
+  const track = Object.values(pv.nodes).find((n) => n.part === 'track');
+  const css3 = R.css(pv);
+  assert.match(css3, new RegExp(`\\.n${track.id}>\\[data-slide\\]\\{flex:0 0 calc\\(\\(100% - 32px\\) / 3\\)`));
+  assert.match(media(css3, '(max-width: 809px)'), new RegExp(`\\.n${track.id}>\\[data-slide\\]\\{flex:0 0 100%`));
+  assert.match(R.renderPage(pv, { title: 'A' }), /data-auto="5"/);
+  // the canvas: the second tab, the third question, the second slide
+  const tabRoot = out.tabs.id, acc = out.accordion.id, car = out.carousel.id;
+  const ed = R.render(doc, { editor: true, show: { [tabRoot]: 1, [acc]: 2, [car]: 1 } }).html;
+  assert.equal((ed.match(/data-panel="" style="display:none"/g) ?? []).length, 2);
+  assert.match(ed, /<p class="n\w+"[^>]* data-tab=""><\/?|data-tab="" data-on="">Onglet 2/);
+  assert.equal((ed.match(/data-item="" data-open=""/g) ?? []).length, 1);
+  assert.equal((ed.match(/data-answer="" style="display:none"/g) ?? []).length, 3);
+  assert.equal((ed.match(/data-slide="" style="display:none"/g) ?? []).length, 1);
+  assert.match(ed, /<span aria-current="false"><\/span><span aria-current="true"><\/span>/);
+  assert.doesNotMatch(ed, /<details|<summary|role="tab"/, 'the canvas draws plain elements');
+});
+
+test('a counter (its final number in the page, counted once in view), social links (handles and addresses made safe, an unknown one left out), a space', () => {
+  let { doc, out } = inserted(['counter', 'links', 'spacer']);
+  doc = D.updateNode(doc, out.counter.id, { widget: { ...out.counter.widget, from: 0, to: 12500, prefix: '', suffix: ' clientes' } });
+  doc = D.updateNode(doc, out.links.id, { widget: { kind: 'links', links: [{ kind: 'instagram', url: '@awa.beaute' }, { kind: 'whatsapp', url: '+225 07 07 07 07 07' }, { kind: 'x', url: 'javascript:alert(1)' }, { kind: 'youtube', url: 'https://evil.com/x' }, { kind: 'snapchat', url: 'awa_b' }, { kind: 'facebook', url: 'https://www.facebook.com/awa.beaute' }] } });
+  const html = R.renderPage(doc, { title: 'Awa' });
+  assert.match(html, /<p class="n\w+" data-count="12500" data-from="0" data-dur="1600" data-suf=" clientes">12 500 clientes<\/p>/);
+  assert.match(html, /<a class="wl" href="https:\/\/www\.instagram\.com\/awa\.beaute\/" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><svg/);
+  assert.match(html, /href="https:\/\/wa\.me\/2250707070707"/);
+  assert.match(html, /href="https:\/\/www\.snapchat\.com\/add\/awa_b"/);
+  assert.match(html, /href="https:\/\/www\.facebook\.com\/awa\.beaute"/);
+  assert.doesNotMatch(html, /javascript:|evil\.com|aria-label="X"|aria-label="YouTube"/);
+  assert.equal(W.socialUrl('tiktok', 'https://www.tiktok.com/@awabeaute'), 'https://www.tiktok.com/@awabeaute');
+  assert.equal(W.socialUrl('x', 'twitter.com/awa'), 'https://twitter.com/awa');
+  assert.equal(W.socialUrl('youtube', '@AwaBeaute'), 'https://www.youtube.com/@AwaBeaute');
+  assert.equal(W.socialUrl('whatsapp', '123'), '');
+  assert.doesNotMatch(W.socialUrl('instagram', 'https://instagram.com/"onmouseover'), /["<>]/);
+  // her store's networks come in first
+  assert.deepEqual(B.storeLinks(STORE6).map((l) => l.kind), ['instagram', 'tiktok', 'whatsapp']);
+  const sp = Object.values(doc.nodes).find((n) => n.name === 'Espace');
+  assert.match(R.css(doc), new RegExp(`\\.n${sp.id}\\{display:block;align-self:stretch;width:auto;height:64px;flex-shrink:0\\}`), 'a space: its height, no colour');
+  assert.equal(validHtml(bodyOf(html)), '');
+});
+
+test('embeds: Calendly and « Intégration » only from known hosts (https, sandboxed, lazy); YouTube without cookies; anything else gives no iframe', () => {
+  assert.equal(E.embedSrc('calendly', 'https://calendly.com/awa-beaute/pose-de-cils'), 'https://calendly.com/awa-beaute/pose-de-cils?embed_type=Inline&hide_gdpr_banner=1');
+  assert.equal(E.embedSrc('calendly', 'calendly.com/awa'), 'https://calendly.com/awa?embed_type=Inline&hide_gdpr_banner=1');
+  assert.equal(E.embedSrc('calendly', 'https://calendly.evil.com/awa'), null);
+  assert.equal(E.embedSrc('iframe', 'https://docs.google.com/forms/d/e/1FAIpQL/viewform?embedded=true'), 'https://docs.google.com/forms/d/e/1FAIpQL/viewform?embedded=true');
+  assert.equal(E.embedSrc('iframe', 'https://tally.so/embed/w4b8'), 'https://tally.so/embed/w4b8');
+  for (const bad of ['https://evil.com/x', 'http://docs.google.com/x', 'javascript:alert(1)', 'https://docs.google.com.evil.com/x', 'https://user:pw@docs.google.com/x', 'https://docs.google.com:8443/x', 'data:text/html,<script>']) assert.equal(E.embedSrc('iframe', bad), null, bad);
+  assert.equal(E.embedSrc('youtube', 'https://youtu.be/dQw4w9WgXcQ'), 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+  let { doc, out } = inserted(['iframe', 'calendly']);
+  doc = D.updateNode(doc, out.iframe.id, { embed: { kind: 'iframe', url: 'https://tally.so/embed/w4b8' } });
+  doc = D.updateNode(doc, out.calendly.id, { embed: { kind: 'calendly', url: 'https://calendly.com/awa' } });
+  const html = R.renderPage(doc, { title: 'A' });
+  assert.match(html, /<iframe class="n\w+" src="https:\/\/tally\.so\/embed\/w4b8" title="Intégration" loading="lazy"[^>]* sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"><\/iframe>/);
+  assert.match(html, /<iframe class="n\w+" src="https:\/\/calendly\.com\/awa\?embed_type=Inline&amp;hide_gdpr_banner=1" title="Calendly" loading="lazy"/);
+  const bad = R.renderPage(D.updateNode(doc, out.iframe.id, { embed: { kind: 'iframe', url: 'https://evil.com/"><script>' } }), { title: 'A' });
+  assert.equal((bad.match(/<iframe/g) ?? []).length, 1, 'a host not in the list: no iframe at all');
+  assert.doesNotMatch(bad, /evil|<script>alert/);
+});
+
+test('« Insérer › Sections »: each of the 14 inserts real nodes (a section, short French placeholders, her store\'s data), sized for tablet and phone, valid HTML and CSS', () => {
+  assert.equal(B.SECTION_ITEMS.length, 14);
+  assert.deepEqual(B.SECTION_ITEMS.map((x) => x.label), ['Héros centré', 'Héros et photo', 'Héros plein écran', 'Produits en vedette', 'Nos prestations', 'Témoignages', 'FAQ', 'Galerie', 'Contact', 'Newsletter', 'Pied de page', 'Bandeau promo', 'À propos', 'Chiffres']);
+  for (const it of B.SECTION_ITEMS) {
+    const made = B.build(it.id, {}, STORE6);
+    assert.ok(made.length > 1 || it.id === 'promoBand', it.id);
+    const root = made[0];
+    assert.equal(new Set(made.map((n) => n.id)).size, made.length, `${it.id}: unique ids`);
+    if (it.id !== 'promoBand') assert.ok(root.tag === 'section' || root.tag === 'footer', `${it.id}: a section`);
+    if (!['promoBand'].includes(it.id)) assert.ok(made.some((n) => n.style.phone), `${it.id}: its phone size`);
+    const text = made.map((n) => n.text ?? '').join(' ');
+    assert.doesNotMatch(text, /lorem|ipsum/i, it.id);
+    for (const n of made) if (n.type === 'text' && !n.widget && !n.role) assert.ok((n.text ?? '').length <= 90, `${it.id}: a short text (${n.text})`);
+    let doc = D.blankDoc(); doc = D.insertNodes(doc, doc.pages[0].root, made);
+    const html = R.renderPage(doc, { title: 'Awa', data: STORE6 });
+    assert.equal(validHtml(bodyOf(html)), '', it.id);
+    assert.ok(cleanCss(styleOf(html)), it.id);
+  }
+  // her store in them
+  const feat = B.build('featured', {}, STORE6);
+  assert.deepEqual(feat.find((n) => n.block)?.block, { kind: 'products', source: 'all', limit: 4 });
+  const contact = B.build('contact', {}, STORE6);
+  assert.ok(contact.some((n) => n.widget?.kind === 'form') && contact.some((n) => n.block?.kind === 'whatsapp') && contact.some((n) => n.widget?.kind === 'links'));
+  assert.equal(contact.find((n) => n.type === 'embed').embed.url, 'Cocody Riviera 3, Abidjan');
+  assert.ok(B.build('heroSplit', {}, STORE6).some((n) => n.src === 'https://img.exemple.com/karite.jpg'));
+  assert.equal(B.build('promoBand', {}, STORE6)[0].block.promo, 'BIENVENUE10');
+  assert.ok(B.build('numbers', {}, STORE6).some((n) => n.widget?.kind === 'counter' && n.widget.to === 2), 'her number of products');
+  assert.ok(B.build('heroCenter', {}, STORE6).some((n) => n.text === 'Awa Beauté'));
+  assert.ok(B.build('heroCenter', {}, null).some((n) => n.text === 'Votre boutique'), 'no store: a placeholder, never a fake store');
+});
+
+test('« Exemple de site »: Accueil, Boutique, Contact from the sections, her header and footer on every page, bound to her store; its links lead to its pages', () => {
+  const doc = S.sampleDoc('Awa Beauté', STORE6);
+  assert.deepEqual(doc.pages.map((p) => [p.title, p.path]), [['Accueil', '/'], ['Boutique', '/boutique/'], ['Contact', '/contact/']]);
+  assert.equal(doc.shared.top.length, 1); assert.equal(doc.shared.bottom.length, 1);
+  for (const p of doc.pages) { const kids = doc.nodes[p.root].children; assert.equal(kids[0], doc.shared.top[0]); assert.equal(kids.at(-1), doc.shared.bottom[0]); }
+  const all = Object.values(doc.nodes);
+  assert.ok(all.some((n) => n.block?.kind === 'products' && n.block.limit === 4), 'featured on the home page');
+  assert.ok(all.some((n) => n.block?.kind === 'products' && !n.block.limit), 'her whole catalogue on Boutique');
+  assert.ok(all.some((n) => n.block?.kind === 'promo' && n.block.promo === 'BIENVENUE10'), 'her active code');
+  assert.ok(all.some((n) => n.block?.kind === 'services') && all.some((n) => n.block?.kind === 'booking'), 'she takes bookings');
+  assert.ok(all.some((n) => n.block?.kind === 'cart'));
+  assert.doesNotMatch(all.map((n) => n.text ?? '').join(' '), /lorem|ipsum|Boutique Démo|exemple de boutique/i);
+  assert.equal(D.readDoc(JSON.parse(JSON.stringify(doc))).pages.length, 3);
+  const site = R.renderSite(doc, { title: 'Awa Beauté', data: STORE6, site: SITE6 });
+  assert.deepEqual(Object.keys(site.pages), ['/', '/boutique/', '/contact/']);
+  for (const [path, html] of Object.entries(site.pages)) { assert.equal(validHtml(bodyOf(html)), '', path); assert.ok(cleanCss(styleOf(html)), path); }
+  assert.match(site.pages['/'], /<a href="\/boutique\/">Boutique<\/a>/);
+  assert.match(site.pages['/'], /href="\/contact\/#contact"/);
+  assert.match(site.pages['/contact/'], /<form class="n\w+" data-wf="\w+" novalidate data-name="Contact"[^>]* data-site="aaaaaaaa-1111-4222-8333-444444444444"/);
+  assert.match(site.pages['/contact/'], /maps\?q=Cocody%20Riviera%203%2C%20Abidjan/);
+  assert.match(site.pages['/'], /<form [^>]*data-name="Newsletter"/);
+  // without bookings nor codes: neither
+  const plain = S.sampleDoc('Awa', { ...STORE6, promos: [], serviceCats: [] });
+  assert.ok(!Object.values(plain.nodes).some((n) => n.block?.kind === 'promo' || n.block?.kind === 'booking' || n.block?.kind === 'services'));
+});
+
+test('« Entrées » exported: one line per entry, a column per question, Excel-ready (« ; », accents), formulas made harmless', () => {
+  const csv = W.entriesCsv([
+    { id: 'e1', form: 'abc123', name: 'Contact', page: '/contact/', createdAt: '2026-12-04T10:00:00Z', data: { Nom: 'Awa', 'E-mail': 'awa@exemple.com', Message: 'Bonjour ; ça va ?\nMerci' }, files: [{ label: 'Fichier', name: 'photo.jpg', type: 'image/jpeg' }] },
+    { id: 'e2', form: 'abc123', name: 'Contact', page: '/', createdAt: '2026-12-04T11:00:00Z', data: { Nom: '=HYPERLINK("x")' }, files: [] },
+  ]);
+  const lines = csv.split('\r\n');
+  assert.equal(csv[0], '﻿');
+  assert.equal(lines[0], '﻿Date;Formulaire;Page;Nom;E-mail;Message;Fichiers');
+  assert.match(lines[1], /;Contact;\/contact\/;Awa;awa@exemple\.com;"Bonjour ; ça va \? Merci";photo\.jpg$/);
+  assert.match(lines[2], /;"'=HYPERLINK\(""x""\)";;;$/);
+  assert.equal(W.entryTitle({ data: { Message: 'x', Nom: 'Awa' } }), 'Awa');
 });
 
 const failed = results.filter((r) => r[0] !== 'ok').length;

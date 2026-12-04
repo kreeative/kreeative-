@@ -1,6 +1,7 @@
 import { supabase, SUPABASE_KEY, SUPABASE_URL } from '../supabase';
 import type { SiteDoc } from './doc';
 import type { StoreData } from './jehre';
+import type { FormEntry } from './widgets';
 
 /** The session kept by supabase-js, read at once (no wait): for a save sent while the page is closing. */
 function storedSession(): { access_token?: string; user?: { id?: string } } | null {
@@ -65,6 +66,17 @@ export async function unpublishSite(id: string): Promise<boolean> { const r = aw
 export async function listVersions(id: string): Promise<StudioVersion[] | null> { const r = await rpc<StudioVersion[]>('studio_versions_list', { p_site: id }); return r.ok ? r.data ?? [] : null; }
 export async function saveVersion(id: string, label: string, doc: SiteDoc): Promise<boolean> { return (await rpc<string>('studio_version_save', { p_site: id, p_label: label, p_doc: doc })).ok; }
 export async function getVersion(id: string): Promise<unknown | null> { const r = await rpc<unknown>('studio_version_get', { p_version: id }); return r.ok ? r.data : null; }
+
+/* The entries of the site's forms (« Entrées »; migration 20261206120000_jeere_studio_forms.sql): the team reads and
+   deletes them. Nothing else writes them but a visitor's form. */
+export async function listEntries(site: string): Promise<FormEntry[] | null> {
+  const r = await rpc<FormEntry[]>('studio_form_entries', { p_site: site });
+  return r.ok ? (Array.isArray(r.data) ? r.data : []) : null;
+}
+export async function deleteEntries(ids: string[]): Promise<boolean> {
+  const r = await rpc<{ ok: boolean }>('studio_form_entries_delete', { p_ids: ids });
+  return r.ok && !!r.data?.ok;
+}
 
 /* Her store, for the Jehre blocks: the PUBLISHED fiche (as her site's visitors read it: REST with the publishable
    key, only published rows), her active promo codes (store_promos, when the team may read them) and her service
