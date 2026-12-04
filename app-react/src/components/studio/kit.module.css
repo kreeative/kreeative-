@@ -75,7 +75,7 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 .select[aria-expanded="true"] { background: var(--jk-bg-on); box-shadow: inset 0 0 0 1.5px var(--jk-focus); }
 .select > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select > svg { flex: none; width: 12px; height: 12px; color: var(--jk-ink-3); }
-.menu { position: fixed; z-index: 2147483000; box-sizing: border-box; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--jk-r-lg); background: #FFFFFF; color: var(--jk-ink);
+.menu { scrollbar-width: none; position: fixed; z-index: 2147483000; box-sizing: border-box; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--jk-r-lg); background: #FFFFFF; color: var(--jk-ink);
   box-shadow: var(--st-shadow-menu); font: 400 var(--jk-fs)/1 var(--st-font); user-select: none; animation: menuIn 110ms var(--jk-ease); }
 @keyframes menuIn { from { opacity: 0; transform: translateY(-3px); } }
 .item { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 10px 0 6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; white-space: nowrap; }
@@ -84,6 +84,7 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 .item:disabled { color: var(--jk-ink-3); cursor: default; background: none; }
 .check { flex: none; display: grid; place-items: center; width: 14px; height: 14px; }
 .check svg { width: 12px; height: 12px; }
+.sw { display: block; width: 12px; height: 12px; border-radius: 4px; box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .14); }
 .item[data-danger] { color: var(--jk-danger); }
 .item[data-danger]:disabled { color: var(--jk-ink-3); }
 
@@ -121,3 +122,7 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 /* the colour field of the app, made compact for a panel */
 .color :global(button) { font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .menu { animation: none; } }
+
+.menu::-webkit-scrollbar { display: none; }
+/* a click with the mouse never leaves a box around a button; the keyboard keeps its discreet ring (:focus-visible) */
+.root button:focus:not(:focus-visible), :global(.jk-noflash) button:focus:not(:focus-visible) { outline: none; }

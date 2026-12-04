@@ -7,13 +7,14 @@ import { Icon, Logo, type IconName } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
 import {
-  BREAKPOINTS, cloneTree, duplicateNodes, editingRoot, homePage, insertNodes, isContainer, makeNode, moveNode, pageOf, parentOf, pathTo, readDoc, removeNodes,
+  BREAKPOINTS, cloneTree, COMP_PAGE, duplicateNodes, editingRoot, homePage, insertNodes, isContainer, makeNode, moveNode, pageOf, parentOf, pathTo, readDoc, removeNodes,
   reorder, resolveStyle, setStyle, subtree, updateNode, wrapInStack, type Breakpoint, type SiteDoc, type Style, type StudioNode,
 } from '@/lib/studio/doc';
 import { build, type InsertId } from '@/lib/studio/blocks';
 import { type StoreData } from '@/lib/studio/jehre';
 import { canRedo, canUndo, createHistory, push, redo, reset, undo, type History } from '@/lib/studio/history';
-import { pageAt, renderSite } from '@/lib/studio/render';
+import { nodeCode, pageAt, renderSite } from '@/lib/studio/render';
+import { createComponent, isCompPage, makeInstance, primaryRoot, syncComponents } from '@/lib/studio/assets';
 import {
   fetchStoreData, getSite, getVersion, listVersions, publishSite, saveSite, saveSiteOnLeave, saveVersion, siteAddress, since, unpublishSite, type StudioVersion,
 } from '@/lib/studio/api';
@@ -21,8 +22,9 @@ import { AccessGate, Gate, SmallScreen, useStudioAccess, useWide } from './Gate'
 import { Canvas, type FrameMsg } from './Canvas';
 import { Layers } from './Layers';
 import { Inspector } from './Inspector';
+import { Resources } from './Resources';
 import { Insert } from './Insert';
-import { IconBtn, kit } from './Kit';
+import { IconBtn, Seg, kit } from './Kit';
 import { Pages } from './Pages';
 import { PageSettings, SiteSettings } from './PageSettings';
 import e from './editor.module.css';
@@ -49,7 +51,7 @@ export const SHORTCUTS: [string, string][] = [
   ['V', 'Sélection'], ['H · Espace', 'Main'], ['F', 'Cadre'], ['S', 'Stack'], ['Maj G', 'Grille'], ['T', 'Texte'], ['Maj I', 'Image'], ['R', 'Rectangle'],
   ['Ctrl Z', 'Annuler'], ['Ctrl Maj Z', 'Rétablir'], ['Ctrl C · Ctrl V', 'Copier, coller'], ['Ctrl D', 'Dupliquer'], ['Suppr', 'Supprimer'],
   ['Ctrl G', 'Mettre dans une stack'], [']  [', 'Avancer, reculer'], ['Flèches', 'Déplacer (Maj : 10 px)'], ['Entrée', 'Modifier le texte'],
-  ['Échap', 'Sélectionner le parent'], ['Ctrl +  Ctrl −', 'Zoom'], ['Maj 1', 'Tout voir'], ['Ctrl 0', 'Zoom 100 %'], ['?', 'Raccourcis'],
+  ['Échap', 'Sélectionner le parent'], ['Ctrl Alt K', 'Créer un composant'], ['Ctrl +  Ctrl −', 'Zoom'], ['Maj 1', 'Tout voir'], ['Ctrl 0', 'Zoom 100 %'], ['?', 'Raccourcis'],
 ];
 
 type SaveState = 'saved' | 'saving' | 'dirty' | 'conflict' | 'error';
@@ -105,7 +107,14 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const sel = useMemo(() => selRaw.filter((i) => doc.nodes[i]), [selRaw, doc]);
   const [bp, setBp] = useState<Breakpoint>('base');
   const [tool, setTool] = useState<Tool>('select');
-  const [left, setLeft] = useState<'pages' | 'layers' | 'insert'>('layers');
+  const [left, setLeft] = useState<'pages' | 'layers' | 'insert' | 'res'>('layers');
+  /* « Lire les effets »: the frames play the effects (else: their final state) */
+  const [play, setPlay] = useState(false);
+  /* a component being edited (the canvas shows its primary): the page to come back to, the variant shown */
+  const editingComp = isCompPage(pageId) ? pageId.slice(5) : null;
+  const backTo = useRef<string>(homePage(doc).id);
+  const [variant, setVariant] = useState<'default' | 'hover' | 'phone'>('default');
+  const [codeOf, setCodeOf] = useState<string | null>(null);
   /* her store (the Jehre blocks): read once, never written */
   const [data, setData] = useState<StoreData | null>(null);
   useEffect(() => { let on = true; void fetchStoreData(meta.slug, meta.storeId).then((d) => { if (on) setData(d); }); return () => { on = false; }; }, [meta.slug, meta.storeId]);
@@ -113,14 +122,15 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const [pan, setPan] = useState({ x: 40, y: 72 });
   const [editReq, setEditReq] = useState<{ id: string; bp: Breakpoint; n: number } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site'>('');
+  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site' | 'code'>('');
   const [settingsOf, setSettingsOf] = useState<string>('');
   const [save, setSave] = useState<SaveState>('saved');
   const [space, setSpace] = useState(false);
   const fitRef = useRef<() => void>(() => {});
 
+  /* every change: the instances of a changed component follow its primary */
   const change = useCallback((fn: (d: SiteDoc) => SiteDoc, key: string | null = null) => {
-    setHist((h) => (h ? push(h, fn(h.present), key) : h));
+    setHist((h) => (h ? push(h, syncComponents(fn(h.present), h.present), key) : h));
   }, [setHist]);
 
   /* ------------------------------------------------------------ autosave: 800 ms after the last change, never over someone else's */
@@ -165,9 +175,10 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   /* ------------------------------------------------------------ inserting */
   /** Puts an element (or a block) into `container`: placed freely in a free frame (at `off`), else in the flow (at
    *  `index`, the end when none). `size`: a box drawn on the canvas. */
-  const insertItem = useCallback((id: InsertId, container: string, o: { off?: [number, number]; size?: { w: number; h: number }; index?: number; icon?: string } = {}) => {
+  const insertItem = useCallback((id: InsertId, container: string, o: { off?: [number, number]; size?: { w: number; h: number }; index?: number; icon?: string; made?: StudioNode[] } = {}) => {
     const c = doc.nodes[container]; if (!c || !isContainer(c)) return;
-    const made = build(id, doc.nodes, data);
+    const made = o.made ?? build(id, doc.nodes, data);
+    if (!made.length) return;
     const top = made[0]!;
     if (o.icon) top.icon = o.icon;
     const cs = resolveStyle(c, 'base');
@@ -183,7 +194,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     }
     let nodes = made;
     // what is put straight on the page goes into a section of its own, with the page's margins
-    if (c.type === 'page' && !NO_SECTION.includes(id) && !o.size) {
+    if (c.type === 'page' && !NO_SECTION.includes(id) && !o.size && !o.made) {
       const sec = makeNode('stack', { ...doc.nodes, ...Object.fromEntries(made.map((n) => [n.id, 1])) }, { name: 'Section', tag: 'section' });
       sec.style = { base: { ...sec.style.base, padT: 64, padB: 64, padL: 40, padR: 40, gap: 16 }, phone: { padL: 20, padR: 20, padT: 48, padB: 48 } };
       sec.children = [top.id];
@@ -196,12 +207,42 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   /** where « Insérer » puts a new element: into the selected container, just after the selected element, else at the
    *  end of the page */
   const insertTarget = useCallback((): { container: string; index?: number } => {
-    const one = sel.length === 1 ? doc.nodes[sel[0]!] : undefined;
-    if (!one) return { container: root.id };
-    if (isContainer(one) && !one.block && !one.role) return { container: one.id };
+    // in a component: into its primary (never beside it on its page)
+    const home = editingComp ? primaryRoot(doc, editingComp)?.id ?? root.id : root.id;
+    let one = sel.length === 1 ? doc.nodes[sel[0]!] : undefined;
+    // inside an instance: just after the instance
+    while (one?.master && !one.instance) one = parentOf(doc, one.id);
+    if (!one || one.type === 'page') return { container: home };
+    if (isContainer(one) && !one.block && !one.role && !one.instance) return { container: one.id };
     const p = parentOf(doc, one.id);
-    return p ? { container: p.id, index: p.children!.indexOf(one.id) + 1 } : { container: root.id };
-  }, [sel, doc, root.id]);
+    return p ? { container: p.id, index: p.children!.indexOf(one.id) + 1 } : { container: home };
+  }, [sel, doc, root.id, editingComp]);
+  /** an instance of a component, where « Insérer » puts things */
+  const insertInstance = useCallback((compId: string) => {
+    if (editingComp) return;
+    const t = insertTarget();
+    insertItem('stack', t.container, { index: t.index, made: makeInstance(doc, compId) });
+  }, [editingComp, insertTarget, insertItem, doc]);
+  /** « Créer un composant » (Ctrl Alt K) */
+  const makeComponent = useCallback(() => {
+    const ids = sel.filter((i) => doc.nodes[i] && doc.nodes[i]!.type !== 'page');
+    if (!ids.length || editingComp) return;
+    const r = createComponent(doc, ids);
+    if (!r.id) return;
+    change(() => r.doc);
+    setSel([r.id]);
+    setLeft('res');
+  }, [sel, doc, editingComp, change]);
+  /** « Modifier le composant »: its primary in the canvas */
+  const editComponent = useCallback((compId: string) => {
+    if (!doc.components?.[compId]) return;
+    if (!editingComp) backTo.current = pageId;
+    setVariant('default'); setBp('base');
+    setPageWanted(COMP_PAGE + compId);
+    const pr = primaryRoot(doc, compId);
+    setSel(pr ? [pr.id] : []);
+  }, [doc, editingComp, pageId]);
+  const leaveComponent = useCallback(() => { setPageWanted(backTo.current); setSel([]); setVariant('default'); }, []);
   const insertFromPanel = useCallback((id: InsertId, icon?: string) => { const t = insertTarget(); insertItem(id, t.container, { index: t.index, icon }); }, [insertTarget, insertItem]);
   /** with an insertion tool, a click on the grey canvas: into the selected container, else the page */
   const insertHere = useCallback(() => {
@@ -301,7 +342,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   };
   const zoomBy = useCallback((k: number) => setZoom((z) => Math.min(4, Math.max(0.05, Math.round(z * k * 100) / 100))), []);
   const keyRef = useRef<(k: { key: string; code: string; ctrl: boolean; shift: boolean; alt: boolean }) => void>(() => {});
-  keyRef.current = ({ key, code, ctrl, shift }) => {
+  keyRef.current = ({ key, code, ctrl, shift, alt }) => {
     const lower = key.toLowerCase();
     if (ctrl && lower === 'z') { setHist((h) => (h ? (shift ? redo(h) : undo(h)) : h)); return; }
     if (ctrl && lower === 'y') { setHist((h) => (h ? redo(h) : h)); return; }
@@ -314,10 +355,12 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     if (ctrl && lower === 'v') { paste(); return; }
     if (ctrl && lower === 'd') { const r = duplicateNodes(doc, sel.filter((i) => doc.nodes[i]?.type !== 'page')); if (r.ids.length) { change(() => r.doc); setSel(r.ids); } return; }
     if (ctrl && lower === 'g') { const r = wrapInStack(doc, sel.filter((i) => doc.nodes[i]?.type !== 'page')); if (r.id) { change(() => r.doc); setSel([r.id]); } return; }
+    if (ctrl && alt && lower === 'k') { makeComponent(); return; }
     if (ctrl) return;
     if (key === 'Delete' || key === 'Backspace') { const ids = sel.filter((i) => doc.nodes[i]?.type !== 'page'); if (ids.length) { change((d) => removeNodes(d, ids)); setSel([]); } return; }
     if (key === 'Escape') {
       if (tool !== 'select') { setTool('select'); return; }
+      if (editingComp && (!sel.length || sel.includes(primaryRoot(doc, editingComp)?.id ?? ''))) { leaveComponent(); return; }
       const p = sel.length ? parentOf(doc, sel[0]!) : undefined;
       setSel(p ? [p.id] : []);
       return;
@@ -430,15 +473,28 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           <button type="button" role="tab" aria-selected={left === 'pages'} onClick={() => setLeft('pages')}>Pages</button>
           <button type="button" role="tab" aria-selected={left === 'layers'} onClick={() => setLeft('layers')}>Calques</button>
           <button type="button" role="tab" aria-selected={left === 'insert'} onClick={() => setLeft('insert')}>Insérer</button>
+          <button type="button" role="tab" aria-selected={left === 'res'} onClick={() => setLeft('res')}>Ressources</button>
         </div>
-        {left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} /> : left === 'pages' ? (
+        {left === 'res' ? (
+          <Resources doc={doc} change={change} sel={sel} editing={editingComp} onInsert={insertInstance} onEdit={editComponent} onCreate={makeComponent} />
+        ) : left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} /> : left === 'pages' ? (
           <Pages doc={doc} pageId={pageId} setPage={setPage} change={change} data={data}
             onSettings={(pid) => { setSettingsOf(pid); setSheet('page'); }} onSite={() => setSheet('site')} />
         ) : <Layers doc={doc} pageId={pageId} sel={sel} setSel={setSel} change={change} onHover={setHover} />}
       </aside>
 
       <Canvas doc={doc} pageId={pageId} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
-        onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { if (!insertHere()) setSel([]); }} data={data}>
+        onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { if (!insertHere()) setSel([]); }} data={data}
+        play={play} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []}>
+        {editingComp ? (
+          <div className={e.compBar} role="region" aria-label="Composant en cours">
+            <Icon name="template" size={16} />
+            <b>{doc.components?.[editingComp]?.name}</b>
+            <Seg label="Variante" value={variant} onChange={(v) => { setVariant(v); setBp(v === 'phone' ? 'phone' : 'base'); const pr = primaryRoot(doc, editingComp); if (pr) setSel([pr.id]); }}
+              options={[{ value: 'default', label: 'Défaut' }, { value: 'hover', label: 'Survol' }, { value: 'phone', label: 'Téléphone' }]} />
+            <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} onClick={leaveComponent}>Terminer</button>
+          </div>
+        ) : null}
         <div className={e.toolbar} role="toolbar" aria-label="Outils">
           {TOOLS.map((t, i) => (
             <span key={t.id} style={{ display: 'contents' }}>
@@ -446,6 +502,8 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
               <button type="button" className={e.tool} aria-pressed={tool === t.id} aria-label={t.label} title={`${t.label} (${t.key})`} onClick={() => setTool(t.id)}><Icon name={t.icon} size={18} /></button>
             </span>
           ))}
+          <span className={e.tsep} />
+          <button type="button" className={e.tool} aria-pressed={play} aria-label="Lire les effets" title="Lire les effets" onClick={() => setPlay((v) => !v)}><Icon name="sparkle" size={18} /></button>
           <span className={e.tsep} />
           <button type="button" className={e.tool} aria-label="Zoom arrière" title="Zoom arrière (Ctrl −)" onClick={() => zoomBy(0.8)}><Icon name="minus" size={18} /></button>
           <button type="button" className={e.zoom} aria-label="Tout voir" title="Tout voir (Maj 1)" onClick={() => fitRef.current()}>{Math.round(zoom * 100)} %</button>
@@ -457,12 +515,14 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       </Canvas>
 
       <aside className={e.right} aria-label="Style">
-        <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} pageId={pageId} onPageSettings={() => { setSettingsOf(pageId); setSheet('page'); }} />
+        <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} pageId={pageId} onPageSettings={() => { setSettingsOf(pageId); setSheet('page'); }}
+          onCode={() => { if (sel.length === 1) { setCodeOf(sel[0]!); setSheet('code'); } }} onEditComp={editComponent} />
       </aside>
 
       {sheet === 'publish' ? <PublishSheet id={id} doc={doc} meta={meta} data={data} onPublished={(at) => setMeta((m) => ({ ...m, publishedAt: at }))} onClose={() => setSheet('')} /> : null}
       {sheet === 'page' ? <PageSettings doc={doc} pageId={settingsOf || pageId} change={change} data={data} siteName={meta.name} address={siteAddress(meta)} onClose={() => setSheet('')} /> : null}
       {sheet === 'site' ? <SiteSettings doc={doc} change={change} onClose={() => setSheet('')} /> : null}
+      {sheet === 'code' && codeOf && doc.nodes[codeOf] ? <CodeSheet doc={doc} id={codeOf} pageId={pageId} data={data} onClose={() => setSheet('')} /> : null}
       {sheet === 'versions' ? <VersionsSheet id={id} doc={doc} onRestore={(d) => { setHist((h) => (h ? reset(h, d) : h)); setSel([]); }} onClose={() => setSheet('')} /> : null}
       {sheet === 'help' ? (
         <Sheet title="Raccourcis" onClose={() => setSheet('')}>
@@ -470,6 +530,26 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
         </Sheet>
       ) : null}
     </div>
+  );
+}
+
+/** « Code »: what an element gives once published, its HTML and its CSS; read only, to copy. */
+function CodeSheet({ doc, id, pageId, data, onClose }: { doc: SiteDoc; id: string; pageId: string; data: StoreData | null; onClose: () => void }) {
+  const code = useMemo(() => nodeCode(doc, id, { pageId, data }), [doc, id, pageId, data]);
+  const [copied, setCopied] = useState('');
+  const copy = (what: 'HTML' | 'CSS', text: string) => { void navigator.clipboard?.writeText(text).then(() => setCopied(what), () => setCopied('')); };
+  return (
+    <Sheet title="Code" sub={doc.nodes[id]?.name} onClose={onClose} expandable>
+      <div className={`${kit.root} ${e.codeSheet}`}>
+        {(['HTML', 'CSS'] as const).map((k) => (
+          <section key={k} aria-label={k}>
+            <div className={e.codeHead}><h3>{k}</h3><button type="button" className={kit.btn} onClick={() => copy(k, k === 'HTML' ? code.html : code.css)}><Icon name="copy" size={14} />{copied === k ? 'Copié' : 'Copier'}</button></div>
+            <textarea className={e.code} readOnly spellCheck={false} aria-label={`${k} généré`} value={k === 'HTML' ? code.html : code.css} rows={k === 'HTML' ? 10 : 14} />
+          </section>
+        ))}
+        <p className={kit.hint}>Lecture seule : il change avec le design.</p>
+      </div>
+    </Sheet>
   );
 }
 

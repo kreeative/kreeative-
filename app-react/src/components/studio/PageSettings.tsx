@@ -11,6 +11,7 @@ import {
 } from '@/lib/studio/doc';
 import { productsOf, type StoreData } from '@/lib/studio/jehre';
 import { fontsUsed, headFor } from '@/lib/studio/render';
+import { sanitizeCss, setCode, TRACKING } from '@/lib/studio/assets';
 import { Pick, Row, Switch, Text, kit } from './Kit';
 import e from './editor.module.css';
 
@@ -111,7 +112,37 @@ export function SiteSettings({ doc, change, onClose }: { doc: SiteDoc; change: C
           <ul className={e.fonts} aria-label="Polices Google utilisées">{fontsUsed(doc).map((f) => <li key={f.id} className={kit.tag}>{f.name}</li>)}</ul>
         </Row>
         <p className={kit.hint}>Chargées depuis Google Fonts.</p>
+        <CustomCode doc={doc} change={change} />
       </div>
     </Sheet>
+  );
+}
+
+/** « Code personnalisé »: extra CSS (made safe) and three known tracking IDs. Never any JavaScript: the pages are
+ *  served on Jehre's store hosts (doc.ts › Code). */
+function CustomCode({ doc, change }: { doc: SiteDoc; change: Change }) {
+  const c = doc.code ?? {};
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [bad, setBad] = useState<Record<string, string>>({});
+  return (
+    <section className={e.codeSite} aria-label="Code personnalisé">
+      <h3>Code personnalisé</h3>
+      <Row label="CSS"><Text area label="CSS personnalisé" placeholder=".n1abcd { … }" value={c.css ?? ''} onChange={(v) => { setRemoved(sanitizeCss(v).removed); change((d) => setCode(d, { css: v })); }} /></Row>
+      {removed.length ? <p className={e.err} role="alert">Retiré : {removed.join(', ')}.</p> : null}
+      {TRACKING.map((t) => (
+        <div key={t.key} className={e.row2}>
+          <Row label={t.label}>
+            <Text label={`Identifiant ${t.label}`} placeholder={t.hint} value={c[t.key] ?? ''} onChange={(v) => {
+              const id = v.trim().toUpperCase();
+              if (id && !t.re.test(id)) { setBad((b) => ({ ...b, [t.key]: `Format attendu : ${t.hint}.` })); return; }
+              setBad((b) => ({ ...b, [t.key]: '' }));
+              change((d) => setCode(d, { [t.key]: id }));
+            }} />
+          </Row>
+          {bad[t.key] ? <p className={e.err} role="alert">{bad[t.key]}</p> : null}
+        </div>
+      ))}
+      <p className={kit.hint}>Pas de JavaScript : seulement du CSS et ces identifiants.</p>
+    </section>
   );
 }

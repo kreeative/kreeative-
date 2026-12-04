@@ -6,7 +6,7 @@
 
    SiteDoc
      {
-       version: 3,                     // the format; readDoc() upgrades an older one (1 → 2 → 3)
+       version: 4,                     // the format; readDoc() upgrades an older one (1 → 2 → 3 → 4)
        name?: string,                  // not used: the site's name lives in studio_sites.name
        pages: SitePage[],              // in the order of « Pages »; exactly one has the path '/' (the home page)
        nodes: { [id]: StudioNode },    // every node of every page, flat, by id
@@ -17,6 +17,10 @@
                                        // so): edited on one page, changed everywhere. Only a direct child of a page.
        site?: { favicon?, themeColor?, lang? }       // « Réglages du site »: the tab's icon (an image's address),
                                        // the colour of a phone's bar, the language of every page ('fr' by default)
+       components?: { [id]: { id, name, page } },    // « Ressources › Composants » (version 4): see Components below
+       textStyles?: TextStyle[],       // « Ressources › Styles de texte » (version 4)
+       colors?: ColorToken[],          // « Ressources › Couleurs » (version 4)
+       code?: SiteCode,                // « Réglages du site › Code personnalisé » (version 4): see Code below
      }
      SitePage
        { id, path: '/' | '/a-propos/' …, title: 'Accueil', root: '<id of its page node>',
@@ -29,7 +33,9 @@
        address's cart and payment) nor /produits (her products' pages): checkPath.
      Version 1 also had `blocks: {}` (always empty): version 2 dropped it. Version 3 adds `shared`, `site`, the
      pages' `kind`, `preview` and `meta`, and the nodes' `anchor`: a version 2 document is a version 3 one without
-     them. A Jehre block is not kept apart from the page: it is a subtree of ordinary nodes (`block` and `role`).
+     them. Version 4 adds the effects (in the styles), `components`, `textStyles`, `colors`, `code`, and the nodes'
+     `instance`, `master`, `over` and `textStyle`: a version 3 document is a version 4 one without them.
+     A Jehre block is not kept apart from the page: it is a subtree of ordinary nodes (`block` and `role`).
 
    StudioNode
      {
@@ -59,7 +65,46 @@
        icon?: string,                  // an icon (type 'icon'): a name of components/ui/icons.ts (Iconly)
        block?: JehreBlock,             // the root of a Jehre block (a container): what it shows of her store
        role?: JehreRole,               // a part of a Jehre block: which data-jeere-* it carries
+       textStyle?: string,             // a text style of « Ressources » (its id): class ts-<id>; her own values win
+       instance?: { of, variant? },    // the root of an instance of a component (`of`: its id); variant 'hover':
+                                       // shown in its « Survol » look all the time
+       master?: string,                // a node of an instance: the node of the component's primary it copies
+       over?: { text?, src?, alt?, href?, hidden? }  // what this instance changes (« remplacements »)
      }
+
+   Components (« Créer un composant », Ctrl Alt K). The PRIMARY is a subtree kept once in `nodes`, under its own page
+   node (components[id].page, a node of type 'page' that no page lists: the canvas edits it like a page, pageOf
+   'comp:<id>'). An INSTANCE is a materialized copy on a page: every node carries `master` (the primary's node it
+   copies), its root `instance`. assets.ts syncComponents() redraws every instance from its primary after a change of
+   the primary, keeping per instance: the root's place and size (position, top, left, right, bottom, widthMode,
+   width, heightMode, height, min / max, visible), and `over` (texts, images, links, visibility). Inside an instance
+   nothing is added, moved, deleted (hidden instead) or restyled: updateNode / setStyle / insertNodes / moveNode
+   refuse it here, so an instance never drifts from its primary. « Détacher »: the nodes lose instance / master /
+   over and become ordinary. Variants: « Défaut »; « Survol » is the primary root's hover effect (Style.hover);
+   « Téléphone » is the primary's phone size (the breakpoints). An instance is never put inside a primary.
+
+   Reusable styles. TextStyle { id, name, font?, weight?, size?, line?, letter?, color?, tablet?: { size?, line?,
+   letter? }, phone?: { … } }: drawn as a class .ts-<id> (and its media queries) before the nodes' own rules, so
+   changing the style changes every text that uses it, and a value set on the text itself still wins (« Détacher le
+   style » copies the style's values into the text). ColorToken { id, name, value: '#hex' }: a colour field holds
+   'token:<id>'; the page carries :root { --c-<id>: value } and the field gives var(--c-<id>): changing the token
+   changes everywhere. Deleting a token writes its value back where it was used.
+
+   Effects (in Style, so the sizes work as for any value). Per size: `appear` (« Apparition »), `stagger` (« Décaler
+   les enfants »: the container's appear is played by each child, `stagger` ms apart), `scroll` (« Défilement »:
+   parallax speed, a fade or a scale linked to the scroll). The same at every size (kept in `base`): `hover`
+   (« Survol »), `press` (« Appui »), `fxDur` / `fxEase` (their transition), `loop` (« Boucle »: float, pulse,
+   spin, ticker: a marquee of its children). render.ts / fx.ts draw them as pure CSS, plus one tiny inline script
+   in a published page that has an appear or a scroll effect (IntersectionObserver; parallax). Content is never
+   hidden without it: the hidden start of an appear needs the class fx-on that the script puts on <html>, and only
+   under prefers-reduced-motion: no-preference. The canvas shows the final state unless « Lire les effets ».
+
+   Code (« Réglages du site › Code personnalisé »). SiteCode { css?, ga4?, metaPixel?, tiktokPixel? }. The pages are
+   served on Jehre's store hosts (her cart, her payments, her customers' sessions), so a site NEVER carries
+   arbitrary JavaScript: only extra CSS, made safe by sanitizeCss (no </style>, no <, no @import that is not https,
+   no expression(), no javascript:, no behavior / -moz-binding), and three known snippets written by render.ts
+   from an ID checked by its pattern (Google Analytics 4 G-XXXX, Meta Pixel digits, TikTok Pixel letters and
+   figures). The « Code » panel of an element only shows its generated HTML and CSS (read only).
 
    Jehre blocks (« Insérer › Jehre »; blocks.ts makes them, jehre.ts reads the store, render.ts writes the markup).
    A block is ordinary nodes, styled like any other; its root has `block`, some of its parts a `role`. The published
@@ -147,8 +192,22 @@ export interface Style {
   textAlign?: 'left' | 'center' | 'right' | 'justify'; color?: string;
   fit?: 'cover' | 'contain' | 'fill';
   aspect?: number;
+  // effects (version 4)
+  appear?: AppearFx; stagger?: number; scroll?: ScrollFx;
+  hover?: StateFx; press?: StateFx; fxDur?: number; fxEase?: Ease; loop?: LoopFx;
 }
+export type Ease = 'ease' | 'linear' | 'in' | 'out' | 'inOut' | 'spring';
+/** « Apparition »: how it comes in when it enters the screen (dur, delay: ms; dist: px of a slide) */
+export interface AppearFx { kind: 'none' | 'fade' | 'up' | 'down' | 'left' | 'right' | 'scale'; dur?: number; delay?: number; ease?: Ease; repeat?: boolean; dist?: number }
+/** « Survol », « Appui »: opacity and scale in %, rotate in degrees, x / y in px, shadow: its blur in px */
+export interface StateFx { opacity?: number; scale?: number; rotate?: number; x?: number; y?: number; fill?: string; color?: string; shadow?: number }
+/** « Défilement »: parallax (−100…100, % of the scroll), a fade or a scale from → to (in %) while it crosses the screen */
+export interface ScrollFx { parallax?: number; kind?: 'none' | 'fade' | 'scale'; from?: number; to?: number }
+/** « Boucle »: dur in seconds */
+export interface LoopFx { kind: 'none' | 'float' | 'pulse' | 'spin' | 'ticker'; dur?: number }
 export type StyleKey = keyof Style;
+/** the effects that are the same at every size (kept in `base`) */
+export const BASE_ONLY_FX: StyleKey[] = ['hover', 'press', 'fxDur', 'fxEase', 'loop'];
 export interface NodeStyle { base: Style; tablet?: Style; phone?: Style }
 
 export type TextTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'p';
@@ -172,19 +231,35 @@ export interface StudioNode {
   icon?: string;
   block?: JehreBlock;
   role?: JehreRole;
+  textStyle?: string;
+  instance?: { of: string; variant?: 'hover' };
+  master?: string;
+  over?: Overrides;
 }
+/** what an instance may change of its primary */
+export const OVERRIDABLE = ['text', 'src', 'alt', 'href', 'hidden'] as const;
+export type Overrides = { text?: string; src?: string; alt?: string; href?: string; hidden?: boolean };
+export interface ComponentDef { id: string; name: string; page: string }
+export interface TextSizes { size?: number; line?: number; letter?: number }
+export interface TextStyle extends TextSizes { id: string; name: string; font?: string; weight?: number; color?: string; tablet?: TextSizes; phone?: TextSizes }
+export interface ColorToken { id: string; name: string; value: string }
+export interface SiteCode { css?: string; ga4?: string; metaPixel?: string; tiktokPixel?: string }
 export type Lang = 'fr' | 'en';
 export interface PageMeta { title?: string; description?: string; image?: string; noindex?: boolean; lang?: Lang }
 export interface SitePage { id: string; path: string; title: string; root: string; kind?: 'product'; preview?: string; meta?: PageMeta }
 export interface SiteSettings { favicon?: string; themeColor?: string; lang?: Lang }
 export interface Shared { top: string[]; bottom: string[] }
-export const DOC_VERSION = 3;
+export const DOC_VERSION = 4;
 export interface SiteDoc {
-  version: 3;
+  version: 4;
   pages: SitePage[];
   nodes: Record<string, StudioNode>;
   shared?: Shared;
   site?: SiteSettings;
+  components?: Record<string, ComponentDef>;
+  textStyles?: TextStyle[];
+  colors?: ColorToken[];
+  code?: SiteCode;
 }
 
 export const CONTAINERS: NodeType[] = ['page', 'frame', 'stack', 'grid'];
@@ -216,7 +291,18 @@ export function newId(taken: Record<string, unknown> = {}): string {
 
 /* ------------------------------------------------------------------ reading */
 export const homePage = (doc: SiteDoc): SitePage => doc.pages.find((x) => x.path === '/') ?? doc.pages[0]!;
-export const pageOf = (doc: SiteDoc, pageId?: string | null): SitePage => doc.pages.find((x) => x.id === pageId) ?? homePage(doc);
+/** A component's primary, edited in the canvas as a page: 'comp:<id>' */
+export const COMP_PAGE = 'comp:';
+export function componentPage(doc: SiteDoc, compId: string): SitePage | undefined {
+  const c = doc.components?.[compId];
+  return c && doc.nodes[c.page] ? { id: COMP_PAGE + c.id, path: '/composant/', title: c.name, root: c.page } : undefined;
+}
+export const pageOf = (doc: SiteDoc, pageId?: string | null): SitePage => doc.pages.find((x) => x.id === pageId)
+  ?? (pageId?.startsWith(COMP_PAGE) ? componentPage(doc, pageId.slice(COMP_PAGE.length)) : undefined) ?? homePage(doc);
+/** a node of an instance other than its root: nothing is added, moved or restyled in it */
+export const isInstancePart = (n: StudioNode | undefined): boolean => !!n?.master && !n.instance;
+/** the root of an instance and what it keeps of its own (its place in its parent, its size) */
+export const INSTANCE_OWN: StyleKey[] = ['position', 'top', 'left', 'right', 'bottom', 'widthMode', 'width', 'heightMode', 'height', 'minW', 'maxW', 'minH', 'maxH', 'visible'];
 export const pageRoot = (doc: SiteDoc, pageId?: string | null): StudioNode => doc.nodes[pageOf(doc, pageId).root]!;
 export const productTemplate = (doc: SiteDoc): SitePage | undefined => doc.pages.find((p) => p.kind === 'product');
 
@@ -260,6 +346,15 @@ const withNodes = (doc: SiteDoc, nodes: Record<string, StudioNode>): SiteDoc => 
 
 export function updateNode(doc: SiteDoc, id: string, patch: Partial<Omit<StudioNode, 'id' | 'type' | 'children' | 'style'>>): SiteDoc {
   const n = doc.nodes[id]; if (!n) return doc;
+  if (n.master) {
+    // a node of an instance: only its overrides (and its lock, its anchor, its name, the instance's variant) change
+    const keep = ['locked', 'anchor', 'name', ...(n.instance ? ['instance'] : [])];
+    const allowed = Object.fromEntries(Object.entries(patch).filter(([k]) => (OVERRIDABLE as readonly string[]).includes(k) || keep.includes(k)));
+    if (!Object.keys(allowed).length) return doc;
+    const over: Overrides = { ...n.over };
+    for (const k of OVERRIDABLE) if (k in allowed) (over as Record<string, unknown>)[k] = k === 'hidden' ? !!allowed[k] : allowed[k] ?? '';
+    patch = { ...allowed, over } as typeof patch;
+  }
   const next = { ...n, ...patch };
   (Object.keys(patch) as (keyof typeof patch)[]).forEach((k) => { if (patch[k] === undefined) delete next[k]; });
   return withNodes(doc, { ...doc.nodes, [id]: next });
@@ -269,10 +364,13 @@ export function updateNode(doc: SiteDoc, id: string, patch: Partial<Omit<StudioN
  *  the override goes, the bigger size's value comes back). */
 export function setStyle(doc: SiteDoc, ids: string[], bp: Breakpoint, patch: Style): SiteDoc {
   const nodes = { ...doc.nodes };
+  let touched = false;
   for (const id of ids) {
-    const n = nodes[id]; if (!n) continue;
+    const n = nodes[id]; if (!n || isInstancePart(n)) continue;
     const cur: Style = { ...(n.style[bp] ?? {}) };
     (Object.keys(patch) as StyleKey[]).forEach((k) => {
+      if (n.instance && !INSTANCE_OWN.includes(k)) return;      // the rest comes from the primary
+      touched = true;
       const v = patch[k];
       if (v === undefined) delete cur[k];
       else (cur as Record<string, unknown>)[k] = v;
@@ -281,7 +379,7 @@ export function setStyle(doc: SiteDoc, ids: string[], bp: Breakpoint, patch: Sty
     if (bp !== 'base' && !Object.keys(cur).length) delete style[bp];
     nodes[id] = { ...n, style };
   }
-  return withNodes(doc, nodes);
+  return touched ? withNodes(doc, nodes) : doc;
 }
 /** « Réinitialiser »: every override of this size, or only these keys, goes. */
 export function resetStyle(doc: SiteDoc, ids: string[], bp: Exclude<Breakpoint, 'base'>, keys?: StyleKey[]): SiteDoc {
@@ -304,7 +402,7 @@ function unplace(nodes: Record<string, StudioNode>, child: string): void {
 
 /** Inserts new nodes (a node and its descendants, `root` first) into `parent`. */
 export function insertNodes(doc: SiteDoc, parent: string, made: StudioNode[], index?: number): SiteDoc {
-  if (!isContainer(doc.nodes[parent]) || !made.length) return doc;
+  if (!isContainer(doc.nodes[parent]) || !made.length || doc.nodes[parent]!.master) return doc;
   const nodes = { ...doc.nodes };
   made.forEach((n) => { nodes[n.id] = n; });
   place(nodes, parent, made[0]!.id, index);
@@ -317,7 +415,7 @@ const tidy = (doc: SiteDoc, parent: string): SiteDoc => (doc.nodes[parent]?.type
  *  into itself or one of its descendants, is refused. */
 export function moveNode(doc: SiteDoc, id: string, parent: string, index?: number): SiteDoc {
   const n = doc.nodes[id];
-  if (!n || n.type === 'page' || !isContainer(doc.nodes[parent]) || isInside(doc, parent, id)) return doc;
+  if (!n || n.type === 'page' || !isContainer(doc.nodes[parent]) || isInside(doc, parent, id) || isInstancePart(n) || doc.nodes[parent]!.master) return doc;
   if (isShared(doc, id)) return moveShared(doc, id, parent, index);
   const nodes = { ...doc.nodes };
   unplace(nodes, id);
@@ -344,6 +442,8 @@ export function removeNodes(doc: SiteDoc, ids: string[]): SiteDoc {
   let shared = doc.shared;
   for (const id of ids) {
     if (!nodes[id] || nodes[id]!.type === 'page') continue;
+    // a part of an instance is hidden there (its primary keeps it)
+    if (isInstancePart(nodes[id])) { nodes[id] = { ...nodes[id]!, hidden: true, over: { ...nodes[id]!.over, hidden: true } }; continue; }
     unplace(nodes, id);
     for (const s of subtree({ ...doc, nodes }, id)) delete nodes[s];
     if (shared && isShared(doc, id)) shared = { top: shared.top.filter((x) => x !== id), bottom: shared.bottom.filter((x) => x !== id) };
@@ -485,7 +585,7 @@ export function makeNode(type: NodeType, taken: Record<string, unknown> = {}, ov
 /* ------------------------------------------------------------------ new documents */
 export function blankDoc(): SiteDoc {
   const page = makeNode('page');
-  return { version: 3, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
+  return { version: 4, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
 }
 
 /** « Départ »: a small, clean beginning: the store's name in a header, a hero, a section, a footer. */
@@ -524,18 +624,29 @@ export function startDoc(storeName: string): SiteDoc {
   return doc;
 }
 
-/** A document read from the base: anything that is not a Studio document becomes an empty page. Versions 1 and 2
- *  are upgraded: their nodes are the same (1 also loses its empty `blocks`); 3 only adds what they did not have. */
+/** A document read from the base: anything that is not a Studio document becomes an empty page. Versions 1, 2 and 3
+ *  are upgraded: their nodes are the same (1 also loses its empty `blocks`); 3 adds `shared` and `site`, 4 the
+ *  components, styles, colours and code (and the effects, in the styles: an older document simply has none). */
 export function readDoc(v: unknown): SiteDoc {
-  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings } | null;
+  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings; components?: unknown; textStyles?: unknown; colors?: unknown; code?: unknown } | null;
   if (!d || !Array.isArray(d.pages) || !d.pages.length || !d.nodes || !d.nodes[d.pages[0]!.root]) return blankDoc();
-  if (d.version !== 1 && d.version !== 2 && d.version !== DOC_VERSION) return blankDoc();
+  if (d.version !== 1 && d.version !== 2 && d.version !== 3 && d.version !== DOC_VERSION) return blankDoc();
   let pages = d.pages.filter((p) => p && d.nodes![p.root]);
   if (!pages.some((p) => p.path === '/')) pages = [{ ...pages[0]!, path: '/' }, ...pages.slice(1)];
-  const out: SiteDoc = { version: 3, pages, nodes: d.nodes };
-  if (d.version === DOC_VERSION) {
+  const out: SiteDoc = { version: 4, pages, nodes: d.nodes };
+  if (d.version! >= 3) {
     if (d.shared && Array.isArray(d.shared.top) && Array.isArray(d.shared.bottom)) out.shared = d.shared;
     if (d.site && typeof d.site === 'object') out.site = d.site;
+  }
+  if (d.version === 4) {
+    const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+    if (obj(d.components)) {
+      const comps = Object.fromEntries(Object.entries(d.components as Record<string, ComponentDef>).filter(([k, c]) => obj(c) && c.id === k && typeof c.name === 'string' && d.nodes![c.page]?.type === 'page'));
+      if (Object.keys(comps).length) out.components = comps;
+    }
+    if (Array.isArray(d.textStyles)) { const l = (d.textStyles as TextStyle[]).filter((t) => obj(t) && typeof t.id === 'string' && typeof t.name === 'string'); if (l.length) out.textStyles = l; }
+    if (Array.isArray(d.colors)) { const l = (d.colors as ColorToken[]).filter((t) => obj(t) && typeof t.id === 'string' && typeof t.name === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.value)); if (l.length) out.colors = l; }
+    if (obj(d.code)) out.code = d.code as SiteCode;
   }
   return out.shared ? normalizeShared(out) : out;
 }

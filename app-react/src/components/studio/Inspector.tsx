@@ -1,7 +1,6 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ColorField } from '@/components/ui/ColorField';
 import { Icon } from '@/components/ui/Icon';
 import { fontById } from '@/lib/fonts';
 import { uploadPhoto, uploadVideo, UPLOAD_ERROR, VIDEO_ERROR } from '@/lib/media';
@@ -16,7 +15,12 @@ import { iconLabel, searchIcons } from '@/lib/studio/iconNames';
 import { activePromos, categoriesOf, currencyOf, productsOf, promoAmount, socialLinks, whatsappNumber, type StoreData } from '@/lib/studio/jehre';
 import type { IconName } from '@/components/ui/icons';
 import { fontFamily, STUDIO_FONTS } from '@/lib/studio/render';
+import {
+  addTextStyle, applyTextStyle, detachInstance, detachTextStyle, instanceOf, overridesOf, resetOverride, setVariant, textStyleAt, textStyleOf,
+} from '@/lib/studio/assets';
 import { Group, Num, Pick, Row, Seg, Switch, Text, kit } from './Kit';
+import { ColorPick } from './Resources';
+import { EffectsGroup } from './Effects';
 import e from './editor.module.css';
 
 const SIZE_MODES = [{ value: 'fixed', label: 'Fixe' }, { value: 'relative', label: 'Relative' }, { value: 'fill', label: 'Remplir' }, { value: 'fit', label: 'Ajuster' }];
@@ -26,9 +30,13 @@ const WEIGHT_NAME: Record<number, string> = { 300: 'Léger', 400: 'Normal', 500:
 
 /** The style of the selection, for the size being edited. A value set on Tablette or Téléphone only changes that size
  *  (a dot before its label); « Réinitialiser » brings back the bigger size's values. */
-export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, onPageSettings }: {
+export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, onPageSettings, onCode, onEditComp }: {
   doc: SiteDoc; sel: string[]; bp: Breakpoint; setBp: (b: Breakpoint) => void; change: (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void;
   data: StoreData | null; select: (ids: string[]) => void; pageId: string; onPageSettings: () => void;
+  /** « Code »: the selected element's HTML and CSS */
+  onCode: () => void;
+  /** « Modifier le composant » */
+  onEditComp: (compId: string) => void;
 }) {
   const nodes = sel.map((i) => doc.nodes[i]).filter((n): n is StudioNode => !!n);
   const n = nodes[0];
@@ -49,13 +57,20 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
       <button type="button" className={`${kit.btn} ${kit.btnBlock}`} onClick={onPageSettings}><Icon name="gear" size={14} />Réglages de la page</button>
     </Group>
   );
-  if (!n) return <div>{head}{pageBtn}<p className={e.nothing}>Sélectionnez un élément.</p></div>;
+  if (!n) return <div>{head}{pageId.startsWith('comp:') ? null : pageBtn}<p className={e.nothing}>Sélectionnez un élément.</p></div>;
 
   const s = resolveStyle(n, bp);
   const parent = parentOf(doc, n.id);
   const ps = parent ? resolveStyle(parent, bp) : undefined;
   const ids = nodes.map((x) => x.id);
   const set = (patch: Style, key?: string) => change((d) => setStyle(d, ids, bp, patch), key ?? `style-${Object.keys(patch).join(',')}-${ids.join(',')}-${bp}`);
+  const setBase = (patch: Style, key?: string) => change((d) => setStyle(d, ids, 'base', patch), key ?? `style-${Object.keys(patch).join(',')}-${ids.join(',')}-base`);
+  /* an instance follows its component: only its place and size (its root), its texts, images, links, visibility */
+  const inst = n.instance ? n : undefined;
+  const part = !n.instance && !!n.master;
+  const fixedStyle = nodes.some((x) => x.master);
+  const ts = textStyleOf(doc, n.textStyle);
+  const tsVals = ts ? textStyleAt(ts, bp) : {};
   const over = (k: StyleKey | StyleKey[]) => (Array.isArray(k) ? k : [k]).some((x) => nodes.some((m) => isOverride(m, bp, x)));
   const num = (label: string, k: StyleKey, o: { pre?: string; unit?: string; min?: number; max?: number; step?: number; ph?: string } = {}) => (
     <Num label={label} value={s[k] as number | undefined} pre={o.pre} unit={o.unit} min={o.min} max={o.max} step={o.step} placeholder={o.ph}
@@ -71,14 +86,15 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
     <div key={ids.join(',')}>
       {head}
       <div className={e.selName}>
-        <b>{nodes.length > 1 ? `${nodes.length} éléments` : n.name}</b><span>{n.block ? 'Bloc Jehre' : n.embed ? EMBED_LABEL[n.embed.kind] : TYPE_LABEL[n.type]}</span>
+        <b>{nodes.length > 1 ? `${nodes.length} éléments` : n.name}</b><span>{inst ? 'Instance' : n.block ? 'Bloc Jehre' : n.embed ? EMBED_LABEL[n.embed.kind] : TYPE_LABEL[n.type]}</span>
       </div>
+      {nodes.length === 1 && (inst || part) ? <ComponentGroup doc={doc} n={n} change={change} onEditComp={onEditComp} select={select} /> : null}
 
       {isPage ? pageBtn : null}
       {nodes.length === 1 ? <JehreGroup doc={doc} n={n} bp={bp} change={change} data={data} select={select} /> : null}
       {n.type === 'video' && nodes.length === 1 ? <VideoGroup n={n} change={change} /> : null}
       {n.type === 'embed' && nodes.length === 1 ? <EmbedGroup n={n} change={change} /> : null}
-      {n.type === 'icon' && nodes.length === 1 ? <IconGroup n={n} s={s} set={set} over={over} change={change} /> : null}
+      {n.type === 'icon' && nodes.length === 1 && !fixedStyle ? <IconGroup doc={doc} n={n} s={s} set={set} over={over} change={change} /> : null}
 
       {!isPage ? (
         <Group title="Position">
@@ -121,7 +137,7 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
         </Group>
       ) : null}
 
-      {container ? (
+      {container && !fixedStyle ? (
         <Group title="Mise en page">
           <Row label="Type" over={over('layout')}>
             <Seg label="Mise en page" value={layout} onChange={(v) => set({ layout: v, ...(v === 'grid' && !s.columns ? { columns: 2 } : {}), ...(v === 'stack' && !s.direction ? { direction: 'column' } : {}) })}
@@ -159,15 +175,15 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
         </Group>
       ) : null}
 
-      {n.type !== 'text' && n.type !== 'image' && n.type !== 'icon' && n.type !== 'embed' ? (
+      {n.type !== 'text' && n.type !== 'image' && n.type !== 'icon' && n.type !== 'embed' && !fixedStyle ? (
         <Group title="Remplissage">
-          <Row label="Couleur" over={over('fill')}><div className={e.color}><ColorField label="Remplissage" noneLabel="Aucune" value={s.fill ?? ''} onChange={(v) => set({ fill: v })} /></div></Row>
+          <Row label="Couleur" over={over('fill')}><ColorPick doc={doc} label="Remplissage" noneLabel="Aucune" value={s.fill} onChange={(v) => set({ fill: v })} /></Row>
           <Row label="Image" over={over('bgImage')}><Text label="Image de fond (adresse)" placeholder="https://…" value={s.bgImage ?? ''} onChange={(v) => set({ bgImage: v.trim() || undefined })} /></Row>
           {s.bgImage ? <Row label="Ajustement" over={over('bgSize')}><Seg label="Ajustement de l’image de fond" value={s.bgSize ?? 'cover'} onChange={(v) => set({ bgSize: v })} options={[{ value: 'cover', label: 'Couvrir' }, { value: 'contain', label: 'Contenir' }]} /></Row> : null}
         </Group>
       ) : null}
 
-      {n.type === 'image' && !(n.role === 'photo' && blockOf(doc, n.id)) ? <ImageGroup n={n} s={s} set={set} over={over} change={change} /> : null}
+      {n.type === 'image' && !(n.role === 'photo' && blockOf(doc, n.id)) && !fixedStyle ? <ImageGroup n={n} s={s} set={set} over={over} change={change} /> : null}
       {n.type === 'image' && n.role === 'photo' && blockOf(doc, n.id) ? (
         <Group title="Image">
           <p className={kit.hint}>La photo vient du produit.</p>
@@ -177,31 +193,44 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
         </Group>
       ) : null}
 
-      {n.type === 'text' || container ? (
+      {(n.type === 'text' || container) && !fixedStyle ? (
         <Group title="Texte" open={n.type === 'text' || isPage}>
+          {n.type === 'text' && nodes.length === 1 ? (
+            <Row label="Style">
+              <div className={e.tokenRow}>
+                <Pick label="Style de texte" value={n.textStyle && ts ? n.textStyle : ''} placeholder="Aucun" onChange={(v) => {
+                  if (v === '__new') { const r = addTextStyle(doc, n); change(() => applyTextStyle(r.doc, [n.id], r.id)); return; }
+                  change((d) => (v ? applyTextStyle(d, ids, v) : detachTextStyle(d, ids)));
+                }} options={[{ value: '', label: 'Aucun' }, ...(doc.textStyles ?? []).map((t) => ({ value: t.id, label: t.name, font: fontFamily(t.font) })), { value: '__new', label: 'Nouveau style depuis ce texte' }]} />
+                {ts ? <button type="button" className={kit.iconbtn} aria-label="Détacher le style" title="Détacher le style" onClick={() => change((d) => detachTextStyle(d, ids))}><Icon name="link" size={14} /></button> : null}
+              </div>
+            </Row>
+          ) : null}
           <Row label="Police" over={over('font')}>
-            <Pick label="Police" value={s.font ?? ''} placeholder="Celle du parent" onChange={(v) => set({ font: v || undefined })}
+            <Pick label="Police" value={s.font ?? ''} placeholder={ts ? STUDIO_FONTS.find((f) => f.id === tsVals.font)?.name ?? 'Du style' : 'Celle du parent'} onChange={(v) => set({ font: v || undefined })}
               options={[...(isPage ? [] : [{ value: '', label: 'Celle du parent' }]), ...STUDIO_FONTS.map((f) => ({ value: f.id, label: f.name, font: fontFamily(f.id) }))]} />
           </Row>
           <Row label="Graisse" over={over('weight')}>
             <Pick label="Graisse" value={String(s.weight ?? '')} placeholder="Normal" onChange={(v) => set({ weight: v ? Number(v) : undefined })}
               options={[{ value: '', label: 'Celle du parent' }, ...weights.map((w) => ({ value: String(w), label: `${WEIGHT_NAME[w] ?? w} · ${w}` }))]} />
           </Row>
-          <Row label="Taille" over={over('size')}>{num('Taille du texte', 'size', { pre: 'T', unit: 'px', min: 6, max: 400 })}</Row>
+          <Row label="Taille" over={over('size')}>{num('Taille du texte', 'size', { pre: 'T', unit: 'px', min: 6, max: 400, ph: tsVals.size !== undefined ? String(tsVals.size) : undefined })}</Row>
           <Row label="Lettres · Ligne" over={over(['letter', 'line'])}>
-            <div className={kit.cols}>{num('Interlettrage', 'letter', { pre: 'L', unit: 'px', min: -20, max: 40, step: 0.1, ph: '0' })}{num('Interligne', 'line', { pre: 'H', unit: '×', min: 0.5, max: 4, step: 0.05, ph: '1.5' })}</div>
+            <div className={kit.cols}>{num('Interlettrage', 'letter', { pre: 'L', unit: 'px', min: -20, max: 40, step: 0.1, ph: String(tsVals.letter ?? 0) })}{num('Interligne', 'line', { pre: 'H', unit: '×', min: 0.5, max: 4, step: 0.05, ph: String(tsVals.line ?? 1.5) })}</div>
           </Row>
           <Row label="Alignement" over={over('textAlign')}>
             <Seg label="Alignement du texte" value={s.textAlign ?? 'left'} onChange={(v) => set({ textAlign: v })}
               options={[{ value: 'left', label: 'À gauche', icon: 'alignLeft' }, { value: 'center', label: 'Centré', icon: 'alignCenter' }, { value: 'right', label: 'À droite', icon: 'alignRight' }]} />
           </Row>
-          <Row label="Couleur" over={over('color')}><div className={e.color}><ColorField label="Couleur du texte" noneLabel="Celle du parent" value={s.color ?? ''} onChange={(v) => set({ color: v })} /></div></Row>
+          <Row label="Couleur" over={over('color')}><ColorPick doc={doc} label="Couleur du texte" noneLabel={ts ? 'Celle du style' : 'Celle du parent'} value={s.color} onChange={(v) => set({ color: v })} /></Row>
+          {ts ? <p className={kit.hint}>Style « {ts.name} » : vos valeurs ici passent devant.</p> : null}
           {n.type === 'text' ? (
             <Row label="Balise"><Pick label="Balise" value={n.tag ?? 'p'} options={TAGS} onChange={(v) => change((d) => updateNode(d, n.id, { tag: v as StudioNode['tag'] }))} /></Row>
           ) : null}
         </Group>
       ) : null}
 
+      {!fixedStyle ? (
       <Group title="Apparence" open={!isPage}>
         <Row label="Coins" over={over('radius')}>{num('Coins', 'radius', { pre: '◜', unit: 'px', min: 0, ph: '0' })}</Row>
         <Row label="Bordure" over={over(['borderWidth', 'borderStyle'])}>
@@ -210,18 +239,28 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
             <Seg label="Style de la bordure" value={s.borderStyle ?? 'solid'} onChange={(v) => set({ borderStyle: v })} options={[{ value: 'solid', label: 'Plein' }, { value: 'dashed', label: 'Tirets' }]} />
           </div>
         </Row>
-        {s.borderWidth ? <Row label="Couleur" over={over('borderColor')}><div className={e.color}><ColorField label="Couleur de la bordure" noneLabel="Noir" value={s.borderColor ?? ''} onChange={(v) => set({ borderColor: v })} /></div></Row> : null}
+        {s.borderWidth ? <Row label="Couleur" over={over('borderColor')}><ColorPick doc={doc} label="Couleur de la bordure" noneLabel="Noir" value={s.borderColor} onChange={(v) => set({ borderColor: v })} /></Row> : null}
         <Row label="Ombre" over={over(['shadowX', 'shadowY', 'shadowBlur'])}>
           <div className={kit.cols4} style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>{num('Ombre X', 'shadowX', { pre: 'X', ph: '0' })}{num('Ombre Y', 'shadowY', { pre: 'Y', ph: '0' })}{num('Flou de l’ombre', 'shadowBlur', { pre: 'F', min: 0, ph: '0' })}</div>
         </Row>
-        {s.shadowBlur || s.shadowX || s.shadowY ? <Row label="Couleur" over={over('shadowColor')}><div className={e.color}><ColorField label="Couleur de l’ombre" noneLabel="Gris doux" value={s.shadowColor ?? ''} onChange={(v) => set({ shadowColor: v })} /></div></Row> : null}
+        {s.shadowBlur || s.shadowX || s.shadowY ? <Row label="Couleur" over={over('shadowColor')}><ColorPick doc={doc} label="Couleur de l’ombre" noneLabel="Gris doux" value={s.shadowColor} onChange={(v) => set({ shadowColor: v })} /></Row> : null}
         <Row label="Opacité" over={over('opacity')}>{num('Opacité', 'opacity', { pre: 'O', unit: '%', min: 0, max: 100, ph: '100' })}</Row>
         {!isPage ? <Row label="Visible" over={over('visible')}><Switch label="Visible à cette taille" on={s.visible !== false} onChange={(v) => set({ visible: v ? undefined : false })} /></Row> : null}
         {container ? <Row label="Rogner" over={over('clip')}><Switch label="Rogner ce qui dépasse" on={!!s.clip} onChange={(v) => set({ clip: v || undefined })} /></Row> : null}
       </Group>
+      ) : null}
+      {inst && !part ? <Group title="Apparence"><Row label="Visible" over={over('visible')}><Switch label="Visible à cette taille" on={s.visible !== false} onChange={(v) => set({ visible: v ? undefined : false })} /></Row></Group> : null}
 
-      {!isPage && !n.block && !n.role && nodes.length === 1 ? <LinkGroup doc={doc} n={n} pageId={pageId} change={change} container={container} /> : null}
-      {!isPage && nodes.length === 1 && !n.role ? <PlaceGroup doc={doc} n={n} pageId={pageId} change={change} /> : null}
+      {!isPage && !fixedStyle ? <EffectsGroup doc={doc} n={n} s={s} base={resolveStyle(n, 'base')} bp={bp} set={set} setBase={setBase} over={over} /> : null}
+
+      {!isPage && !n.block && !n.role && nodes.length === 1 ? <LinkGroup doc={doc} n={n} pageId={pageId} change={change} container={container && !fixedStyle} /> : null}
+      {!isPage && nodes.length === 1 && !n.role && !part ? <PlaceGroup doc={doc} n={n} pageId={pageId} change={change} /> : null}
+      {!isPage && nodes.length === 1 ? (
+        <Group title="Code" open={false}>
+          <button type="button" className={`${kit.btn} ${kit.btnBlock}`} onClick={onCode}><Icon name="text" size={14} />Voir le code</button>
+          <p className={kit.hint}>Son HTML et son CSS, en lecture seule.</p>
+        </Group>
+      ) : null}
       {parent && ps?.layout === 'none' && parent.type !== 'page' && !s.position ? <p className={e.nothing}>Astuce : dans un cadre, « Absolue » place l’élément librement.</p> : null}
     </div>
   );
@@ -471,7 +510,7 @@ function EmbedGroup({ n, change }: { n: StudioNode; change: Change }) {
   );
 }
 
-function IconGroup({ n, s, set, over, change }: { n: StudioNode; s: Style; set: (p: Style, key?: string) => void; over: (k: StyleKey | StyleKey[]) => boolean; change: Change }) {
+function IconGroup({ doc, n, s, set, over, change }: { doc: SiteDoc; n: StudioNode; s: Style; set: (p: Style, key?: string) => void; over: (k: StyleKey | StyleKey[]) => boolean; change: Change }) {
   const [q, setQ] = useState('');
   const list = searchIcons(q).slice(0, 48);
   return (
@@ -486,7 +525,49 @@ function IconGroup({ n, s, set, over, change }: { n: StudioNode; s: Style; set: 
       <Row label="Taille" over={over(['width', 'height'])}>
         <Num label="Taille de l’icône" pre="T" unit="px" min={8} max={400} value={s.width} onChange={(v, key) => set({ widthMode: 'fixed', heightMode: 'fixed', width: v, height: v }, key)} />
       </Row>
-      <Row label="Couleur" over={over('color')}><div className={e.color}><ColorField label="Couleur de l’icône" noneLabel="Celle du parent" value={s.color ?? ''} onChange={(v) => set({ color: v })} /></div></Row>
+      <Row label="Couleur" over={over('color')}><ColorPick doc={doc} label="Couleur de l’icône" noneLabel="Celle du parent" value={s.color} onChange={(v) => set({ color: v })} /></Row>
+    </Group>
+  );
+}
+
+/* ------------------------------------------------------------------ « Composant » */
+const OVER_LABEL: Record<string, string> = { text: 'texte', src: 'image', alt: 'texte alt', href: 'lien', hidden: 'visibilité' };
+/** An instance: its component, its look (« Défaut » or « Survol » held), what it changes, « Détacher ». A part of an
+ *  instance: its text, image, link and visibility of its own; the rest is the component's. */
+function ComponentGroup({ doc, n, change, onEditComp, select }: { doc: SiteDoc; n: StudioNode; change: Change; onEditComp: (id: string) => void; select: (ids: string[]) => void }) {
+  const root = instanceOf(doc, n.id);
+  if (!root?.instance) return null;
+  const comp = doc.components?.[root.instance.of];
+  const overs = overridesOf(doc, root.id);
+  const mine = n.over ? Object.keys(n.over) : [];
+  return (
+    <Group title="Composant">
+      <Row label="Composant"><span className={kit.label} style={{ color: 'var(--jk-ink)' }}>{comp?.name ?? '—'}</span></Row>
+      {n.instance ? (
+        <Row label="Variante">
+          <Seg label="Variante de l’instance" value={n.instance.variant ?? 'default'} onChange={(v) => change((d) => setVariant(d, n.id, v === 'hover' ? 'hover' : undefined))}
+            options={[{ value: 'default', label: 'Défaut' }, { value: 'hover', label: 'Survol' }]} />
+        </Row>
+      ) : null}
+      {!n.instance && n.type === 'text' ? <Row label="Texte"><Text area label="Texte de cette instance" value={n.text ?? ''} onChange={(v) => change((d) => updateNode(d, n.id, { text: v }))} /></Row> : null}
+      {!n.instance && n.type === 'image' ? <Row label="Image"><Text label="Image de cette instance" placeholder="https://…" value={n.src ?? ''} onChange={(v) => change((d) => updateNode(d, n.id, { src: v.trim() }))} /></Row> : null}
+      {!n.instance ? <Row label="Visible"><Switch label="Visible dans cette instance" on={!n.hidden} onChange={(v) => change((d) => updateNode(d, n.id, { hidden: v ? undefined : true }))} /></Row> : null}
+      {mine.length ? (
+        <div className={e.inline}>
+          <span className={kit.hint} style={{ flex: 1 }}>Remplacé : {mine.map((k) => OVER_LABEL[k] ?? k).join(', ')}.</span>
+          <button type="button" className={kit.btn} onClick={() => change((d) => resetOverride(d, n.id))}>Rétablir</button>
+        </div>
+      ) : null}
+      {n.instance && overs.length ? (
+        <ul className={e.overList} aria-label="Remplacements">
+          {overs.map((o) => <li key={o.id}><button type="button" onClick={() => select([o.id])}>{doc.nodes[o.id]?.name}</button><span>{o.keys.map((k) => OVER_LABEL[k] ?? k).join(', ')}</span></li>)}
+        </ul>
+      ) : null}
+      <div className={kit.cols}>
+        <button type="button" className={kit.btn} onClick={() => onEditComp(root.instance!.of)}><Icon name="edit" size={14} />Modifier</button>
+        <button type="button" className={kit.btn} onClick={() => { change((d) => detachInstance(d, root.id)); select([root.id]); }}><Icon name="link" size={14} />Détacher</button>
+      </div>
+      <p className={kit.hint}>{n.instance ? 'Le style vient du composant : modifié là-bas, modifié partout.' : 'Partie du composant. Texte, image, lien et visibilité : propres à cette instance.'}</p>
     </Group>
   );
 }

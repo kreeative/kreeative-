@@ -138,9 +138,9 @@ export function Pick({ label, value, options, onChange, placeholder }: { label: 
   );
 }
 
-export interface Action { label: string; icon?: IconName; onSelect: () => void; disabled?: boolean; danger?: boolean }
+export interface Action { label: string; icon?: IconName; onSelect: () => void; disabled?: boolean; danger?: boolean; /** a colour shown before the label */ swatch?: string }
 /** A small button that opens a list of actions (the house menu: arrows, Entrée, Échap). */
-export function ActionMenu({ label, icon = 'more', items, className }: { label: string; icon?: IconName; items: Action[]; className?: string }) {
+export function ActionMenu({ label, icon = 'more', items, className, text }: { label: string; icon?: IconName; items: Action[]; className?: string; /** a word instead of the icon */ text?: string }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -169,13 +169,13 @@ export function ActionMenu({ label, icon = 'more', items, className }: { label: 
   return (
     <>
       <button ref={btn} type="button" className={className ?? k.iconbtn} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
-        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}><Icon name={icon} size={16} /></button>
+        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>{text ?? <Icon name={icon} size={16} />}</button>
       {open && pos ? createPortal(
         <div ref={menu} className={`${k.root} ${k.menu}`} role="menu" aria-label={label} style={{ ...pos, minWidth: 200 }}>
           {items.map((it) => (
             <button key={it.label} type="button" role="menuitem" className={k.item} disabled={it.disabled} data-danger={it.danger || undefined}
               onClick={() => { setOpen(false); it.onSelect(); }}>
-              <span className={k.check}>{it.icon ? <Icon name={it.icon} size={14} /> : null}</span><span>{it.label}</span>
+              <span className={k.check}>{it.swatch ? <i className={k.sw} style={{ background: it.swatch }} /> : it.icon ? <Icon name={it.icon} size={14} /> : null}</span><span>{it.label}</span>
             </button>
           ))}
         </div>, document.body) : null}

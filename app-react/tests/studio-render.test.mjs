@@ -10,10 +10,11 @@ const dir = mkdtempSync(join(tmpdir(), 'studio-render-'));
 const SRC = new URL('../src/lib/', import.meta.url).pathname;
 // Node runs TypeScript by stripping its types; it only needs the files' extensions in their imports
 const COPY = [['lib/studio/doc.ts', 'doc.ts'], ['lib/studio/history.ts', 'history.ts'], ['lib/studio/render.ts', 'render.ts'], ['lib/studio/jehre.ts', 'jehre.ts'],
-  ['lib/studio/embed.ts', 'embed.ts'], ['lib/studio/blocks.ts', 'blocks.ts'], ['lib/studio/iconNames.ts', 'iconNames.ts'], ['lib/fonts.ts', 'fonts.ts'], ['components/ui/icons.ts', 'icons.ts']];
+  ['lib/studio/embed.ts', 'embed.ts'], ['lib/studio/blocks.ts', 'blocks.ts'], ['lib/studio/iconNames.ts', 'iconNames.ts'], ['lib/fonts.ts', 'fonts.ts'], ['components/ui/icons.ts', 'icons.ts'],
+  ['lib/studio/fx.ts', 'fx.ts'], ['lib/studio/assets.ts', 'assets.ts']];
 for (const [from, to] of COPY) {
   writeFileSync(join(dir, to), readFileSync(SRC + '../' + from, 'utf8')
-    .replace(/from '\.\/(doc|history|render|jehre|embed|blocks|iconNames)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'")
+    .replace(/from '\.\/(doc|history|render|jehre|embed|blocks|iconNames|fx|assets)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'")
     .replace(/from '\.\.\/\.\.\/components\/ui\/icons'/g, "from './icons.ts'"));
 }
 const D = await import(join(dir, 'doc.ts'));
@@ -22,6 +23,8 @@ const R = await import(join(dir, 'render.ts'));
 const J = await import(join(dir, 'jehre.ts'));
 const E = await import(join(dir, 'embed.ts'));
 const B = await import(join(dir, 'blocks.ts'));
+const A = await import(join(dir, 'assets.ts'));
+const F = await import(join(dir, 'fx.ts'));
 
 const results = [];
 function test(name, fn) {
@@ -188,14 +191,14 @@ function withBlocks(...ids) {
   return { doc, roots };
 }
 
-test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 3', () => {
+test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 4', () => {
   const v1 = JSON.parse(JSON.stringify(D.startDoc('Awa')));
   v1.version = 1; v1.blocks = {};
   const d = D.readDoc(v1);
-  assert.equal(d.version, 3);
+  assert.equal(d.version, 4);
   assert.equal('blocks' in d, false);
   assert.deepEqual(d.nodes, v1.nodes);
-  assert.equal(D.blankDoc().version, 3);
+  assert.equal(D.blankDoc().version, 4);
   assert.equal(D.readDoc({ version: 9, pages: v1.pages, nodes: v1.nodes }).pages[0].root !== v1.pages[0].root, true, 'an unknown format: an empty page');
   for (let i = 0; i < 3000; i++) assert.doesNotMatch('n' + D.newId(), /tag|meta|promo|badge/, 'no class name the connector reads');
 });
@@ -394,7 +397,7 @@ test('addresses: typed as she likes, checked (format, unique, reserved, the home
 test('format 3: a version 2 document opens unchanged (its home page kept); a version 3 one keeps its shared parts and settings', () => {
   const v2 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v2.version = 2;
   const d = D.readDoc(v2);
-  assert.equal(d.version, 3); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
+  assert.equal(d.version, 4); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
   assert.equal(d.shared, undefined); assert.equal(d.site, undefined);
   let doc = D.addPage(D.startDoc('Awa'), { title: 'Contact' }).doc;
   const header = doc.nodes[doc.pages[0].root].children[0];
@@ -607,6 +610,242 @@ test('the <head>: title, description, canonical, social cards, icon, colour, lan
   assert.doesNotMatch(R.renderPage(bad, { ...o, pageId: 'a-propos' }), /<script>alert/);
   // meta settings: set, then removed
   assert.equal(D.setPageMeta(D.setPageMeta(doc, 'accueil', { title: 'X' }), 'accueil', { title: undefined }).pages[0].meta, undefined);
+});
+
+/* ------------------------------------------------------------------ chantier 4: effects, components, styles, code */
+const nodeOf = (doc, name) => Object.values(doc.nodes).find((n) => n.name === name);
+const titleOf = (doc) => Object.values(doc.nodes).find((n) => n.tag === 'h1');
+
+test('effects: an appear is pure CSS behind .fx-on and prefers-reduced-motion; the page carries the tiny script; no-JS shows everything', () => {
+  let doc = D.startDoc('Awa');
+  const t = titleOf(doc);
+  doc = D.setStyle(doc, [t.id], 'base', { appear: { kind: 'up', dur: 700, delay: 100, ease: 'out' } });
+  const r = R.render(doc);
+  assert.match(r.html, new RegExp(`<h1 class="n${t.id}" data-fx="a">`));
+  assert.match(r.css, new RegExp(`@media \\(prefers-reduced-motion: no-preference\\)\\{[^@]*\\.fx-on \\.n${t.id}:not\\(\\.fx-in\\)\\{opacity:0;translate:0 24px\\}`));
+  assert.match(r.css, new RegExp(`\\.fx-on \\.n${t.id}\\.fx-in:not\\(\\.fx-done\\)\\{transition:opacity 700ms cubic-bezier\\(0,0,\\.2,1\\) 100ms`));
+  // never hidden outside .fx-on (what the script adds), never under reduced motion
+  assert.doesNotMatch(r.css.replace(/@media \(prefers-reduced-motion: no-preference\)\{[^@]*\}\}/g, ''), new RegExp(`\\.n${t.id}[^{]*\\{[^}]*opacity:0`));
+  const page = R.renderPage(doc, { title: 'Awa' });
+  assert.match(page, /<script>\(function\(\)\{var w=window,d=document,h=d\.documentElement;if\(!\('IntersectionObserver' in w\)/);
+  assert.match(page, /prefers-reduced-motion: reduce/);
+  assert.match(page, /classList\.add\('fx-on'\)/);
+  assert.ok(page.indexOf('<script>(function(){var w') < page.indexOf('<body>'), 'in the head: fx-on is set before the body is drawn');
+  // the editor shows the final state (nothing hidden, nothing marked); « Lire les effets » plays them
+  const ed = R.render(doc, { editor: true });
+  assert.doesNotMatch(ed.html, /data-fx=/); assert.doesNotMatch(ed.css, /fx-on/);
+  const play = R.render(doc, { editor: true, fx: 'play' });
+  assert.match(play.html, /data-fx="a"/); assert.match(play.css, /\.fx-on/);
+  // a page without an appear or a scroll effect has no script
+  assert.doesNotMatch(R.renderPage(D.startDoc('Awa'), { title: 'Awa' }), /<script/);
+  // per size: none on the phone
+  const ph = D.setStyle(doc, [t.id], 'phone', { appear: { kind: 'none' } });
+  assert.match(R.css(ph), new RegExp(`@media \\(max-width: 809px\\) and \\(prefers-reduced-motion: no-preference\\)\\{\\.fx-on \\.n${t.id}:not\\(\\.fx-in\\)\\{opacity:1;translate:none;scale:none\\}`));
+  // the script is valid JavaScript
+  new Function(F.FX_JS);
+});
+
+test('effects: « Décaler les enfants » plays the container\'s appear on each child, one after the other', () => {
+  let doc = D.startDoc('Awa');
+  const hero = nodeOf(doc, 'Bannière');
+  doc = D.setStyle(doc, [hero.id], 'base', { appear: { kind: 'fade', dur: 500 }, stagger: 150 });
+  const css = R.css(doc);
+  const [a, b] = hero.children;
+  assert.match(css, new RegExp(`\\.fx-on \\.n${a}\\.fx-in:not\\(\\.fx-done\\)\\{transition:opacity 500ms [^ ]+ 0ms`));
+  assert.match(css, new RegExp(`\\.fx-on \\.n${b}\\.fx-in:not\\(\\.fx-done\\)\\{transition:opacity 500ms [^ ]+ 150ms`));
+  assert.doesNotMatch(css, new RegExp(`\\.fx-on \\.n${hero.id}:not`), 'the container itself stays');
+});
+
+test('effects: hover and press (transition, transform, colours, shadow), a loop, a ticker, parallax and a scroll-linked fade', () => {
+  let doc = D.startDoc('Awa');
+  const t = titleOf(doc), hero = nodeOf(doc, 'Bannière'), head = nodeOf(doc, 'En-tête');
+  doc = D.setStyle(doc, [hero.id], 'base', { hover: { scale: 104, y: -4, fill: '#FFEEDD', shadow: 24 }, press: { scale: 97, opacity: 80 }, fxDur: 300, fxEase: 'spring' });
+  doc = D.setStyle(doc, [t.id], 'base', { loop: { kind: 'float', dur: 4 }, scroll: { parallax: 30, kind: 'fade', from: 20, to: 100 } });
+  doc = D.setStyle(doc, [head.id], 'base', { loop: { kind: 'ticker', dur: 25 } });
+  const r = R.render(doc);
+  assert.match(r.css, new RegExp(`\\.n${hero.id}:hover,\\.n${hero.id}\\.fx-hold\\{transform:translate\\(0px,-4px\\) scale\\(1\\.04\\);background-color:#FFEEDD;box-shadow:0 8px 24px rgba\\(0,0,0,\\.18\\)\\}`));
+  assert.match(r.css, new RegExp(`\\.n${hero.id}:active\\{opacity:0\\.8;transform:scale\\(0\\.97\\)\\}`));
+  assert.match(r.css, new RegExp(`\\.n${hero.id}\\{transition:opacity 300ms cubic-bezier\\(\\.34,1\\.56,\\.64,1\\)`));
+  assert.match(r.css, new RegExp(`\\.n${t.id}\\{animation:fx-float 4s ease-in-out infinite\\}`));
+  assert.match(r.css, /@keyframes fx-float\{/);
+  assert.match(r.css, new RegExp(`\\.n${t.id}\\{--fx-ps:0\\.3\\}`));
+  assert.match(r.css, new RegExp(`@supports \\(animation-timeline: view\\(\\)\\)\\{@media \\(prefers-reduced-motion: no-preference\\)\\{\\.n${t.id}\\{animation:fx-sc-${t.id}-base linear both;animation-timeline:view\\(\\)`));
+  assert.match(r.html, new RegExp(`<h1 class="n${t.id}" data-fx="s p">`));
+  // the ticker: its children twice in a track, the copy hidden from readers
+  assert.match(r.html, new RegExp(`<header class="n${head.id}"><div class="fx-track"><div class="fx-set">.*</div><div class="fx-set" aria-hidden="true">`));
+  assert.match(r.css, new RegExp(`\\.n${head.id}>\\.fx-track\\{animation:fx-ticker 25s linear infinite\\}`));
+  // every movement is under prefers-reduced-motion: no-preference
+  const motionFree = r.css.replace(/@media [^{]*prefers-reduced-motion: no-preference\)\{([^{}]*\{[^{}]*\})*\}/g, '').replace(/@supports[^]*?\}\}\}/g, '');
+  assert.doesNotMatch(motionFree, /animation:fx-|transition:/);
+  // the editor (final state): no movement, no hover; an instance in its « Survol » look keeps it (.fx-hold)
+  const ed = R.render(doc, { editor: true });
+  assert.doesNotMatch(ed.css, /:hover|animation:|transition:/);
+  assert.match(ed.css, new RegExp(`\\.n${hero.id}\\.fx-hold\\{`));
+  assert.doesNotMatch(ed.html, /fx-track/);
+  assert.match(R.render(doc, { editor: true, hold: [hero.id] }).html, new RegExp(`class="n${hero.id} fx-hold"`));
+});
+
+test('components: create (Ctrl Alt K), insert instances, edit the primary (every instance follows), overrides kept, detach', () => {
+  let doc = D.startDoc('Awa');
+  const sec = nodeOf(doc, 'Section');
+  const r0 = A.createComponent(doc, [sec.id], 'Carte');
+  doc = r0.doc;
+  const comp = doc.components[r0.compId];
+  assert.equal(comp.name, 'Carte');
+  const prim = A.primaryRoot(doc, comp.id);
+  assert.equal(doc.nodes[sec.id].instance.of, comp.id);
+  assert.equal(doc.nodes[sec.id].master, prim.id);
+  assert.equal(doc.pages.length, 1, 'the primary is not a page of the site');
+  assert.equal(D.pageOf(doc, 'comp:' + comp.id).root, comp.page);
+  // a second instance at the end of the page
+  const made = A.makeInstance(doc, comp.id);
+  doc = D.insertNodes(doc, doc.pages[0].root, made);
+  const inst2 = made[0].id;
+  assert.equal(A.instancesOf(doc, comp.id).length, 2);
+  // an override of a text in the second instance
+  const title2 = D.subtree(doc, inst2).map((x) => doc.nodes[x]).find((n) => n.tag === 'h2');
+  doc = D.updateNode(doc, title2.id, { text: 'Nos soins' });
+  assert.equal(doc.nodes[title2.id].over.text, 'Nos soins');
+  // nothing else changes in an instance: no restyle, no insert, no move, a delete hides
+  assert.equal(D.setStyle(doc, [title2.id], 'base', { size: 99 }), doc);
+  assert.equal(D.insertNodes(doc, title2.id === inst2 ? inst2 : inst2, [D.makeNode('text', doc.nodes)]), doc);
+  const hid = D.removeNodes(doc, [title2.id]);
+  assert.equal(hid.nodes[title2.id].hidden, true); assert.equal(hid.nodes[title2.id].over.hidden, true);
+  // the primary changes: its title's size and its text, a new text
+  const ph2 = D.subtree(doc, prim.id).map((x) => doc.nodes[x]).find((n) => n.tag === 'h2');
+  const before = doc;
+  doc = D.setStyle(doc, [ph2.id], 'base', { size: 44 });
+  doc = D.updateNode(doc, ph2.id, { text: 'Notre histoire' });
+  doc = D.insertNodes(doc, prim.id, [D.makeNode('text', doc.nodes, { text: 'Nouveau' })]);
+  doc = A.syncComponents(doc, before);
+  for (const i of A.instancesOf(doc, comp.id)) {
+    const kids = D.subtree(doc, i.id).map((x) => doc.nodes[x]);
+    assert.equal(kids.length, D.subtree(doc, prim.id).length, 'the new text is in every instance');
+    assert.equal(kids.find((n) => n.tag === 'h2').style.base.size, 44);
+  }
+  assert.equal(doc.nodes[title2.id].text, 'Nos soins', 'the override stays');
+  assert.equal(doc.nodes[D.subtree(doc, sec.id).map((x) => doc.nodes[x]).find((n) => n.tag === 'h2').id].text, 'Notre histoire');
+  assert.equal(A.syncComponents(doc, doc), doc, 'nothing to do: the same document');
+  // the instance's own place is kept (absolute), the rest follows the primary
+  doc = D.setStyle(doc, [inst2], 'base', { padT: 1, maxW: 500 });
+  assert.equal(doc.nodes[inst2].style.base.padT, 96, 'padding comes from the primary');
+  assert.equal(doc.nodes[inst2].style.base.maxW, 500, 'its size is its own');
+  // rendered as ordinary markup
+  const html = R.render(doc).html;
+  assert.equal((html.match(/Notre histoire/g) ?? []).length, 1); assert.match(html, /Nos soins/);
+  // reset an override, detach
+  doc = A.resetOverride(doc, title2.id, 'text');
+  assert.equal(doc.nodes[title2.id].text, 'Notre histoire');
+  doc = A.detachInstance(doc, inst2);
+  assert.equal(doc.nodes[inst2].instance, undefined); assert.equal(doc.nodes[title2.id].master, undefined);
+  assert.equal(A.instancesOf(doc, comp.id).length, 1);
+  // variant « Survol »: the primary root's hover, held by an instance
+  const pr = A.primaryRoot(doc, comp.id);
+  const b2 = doc;
+  doc = A.syncComponents(D.setStyle(doc, [pr.id], 'base', { hover: { fill: '#F5E6D3' } }), b2);
+  doc = A.setVariant(doc, sec.id, 'hover');
+  assert.match(R.render(doc).html, new RegExp(`class="n${sec.id} fx-hold"`));
+  assert.match(R.css(doc), new RegExp(`\\.n${sec.id}:hover,\\.n${sec.id}\\.fx-hold\\{background-color:#F5E6D3\\}`));
+  // delete: its instances are detached, its primary goes
+  doc = A.removeComponent(doc, comp.id);
+  assert.equal(doc.components, undefined); assert.equal(doc.nodes[pr.id], undefined); assert.equal(doc.nodes[sec.id].instance, undefined);
+  // never an instance inside a primary, never the page
+  assert.equal(A.createComponent(D.startDoc('x'), [D.startDoc('x').pages[0].root]).compId, null);
+});
+
+test('text styles and colour tokens: applied, changed everywhere (classes and CSS variables), detached; deleting writes back', () => {
+  let doc = D.startDoc('Awa');
+  const t = titleOf(doc), h2 = Object.values(doc.nodes).find((n) => n.tag === 'h2');
+  let r = A.addTextStyle(doc, t, 'Grand titre');
+  doc = r.doc; const ts = r.id;
+  assert.equal(doc.textStyles[0].size, 64); assert.equal(doc.textStyles[0].tablet.size, 52); assert.equal(doc.textStyles[0].phone.size, 38);
+  doc = A.applyTextStyle(doc, [t.id, h2.id], ts);
+  assert.equal(doc.nodes[h2.id].style.base.size, undefined, 'its own size goes: the style shows');
+  let out = R.render(doc);
+  assert.match(out.html, new RegExp(`<h2 class="n${h2.id} ts-${ts}">`));
+  assert.match(out.css, new RegExp(`\\.ts-${ts}\\{font-family:'Poppins', sans-serif;font-weight:600;font-size:64px`));
+  assert.match(out.css, new RegExp(`@media \\(max-width: 809px\\)\\{\\.ts-${ts}\\{font-size:38px`));
+  assert.ok(out.css.indexOf(`.ts-${ts}{`) < out.css.indexOf(`.n${h2.id}{`), 'the style first: her own values win');
+  doc = A.updateTextStyle(doc, ts, { size: 70 });
+  assert.match(R.css(doc), new RegExp(`\\.ts-${ts}\\{[^}]*font-size:70px`));
+  // a colour token
+  const c = A.addColor(doc, '#7A4B2A', 'Cacao');
+  doc = c.doc;
+  doc = D.setStyle(doc, [h2.id], 'base', { color: A.tokenRef(c.id) });
+  doc = D.setStyle(doc, [nodeOf(doc, 'Bannière').id], 'base', { fill: A.tokenRef(c.id), hover: { fill: A.tokenRef(c.id) } });
+  doc = A.updateTextStyle(doc, ts, { color: A.tokenRef(c.id) });
+  out = R.render(doc);
+  assert.match(out.css, new RegExp(`:root\\{--c-${c.id}:#7A4B2A\\}`));
+  assert.match(out.css, new RegExp(`\\.n${h2.id}\\{[^}]*color:var\\(--c-${c.id}\\)`));
+  assert.match(out.css, new RegExp(`\\.ts-${ts}\\{[^}]*color:var\\(--c-${c.id}\\)`));
+  doc = A.updateColor(doc, c.id, { value: '#123456' });
+  assert.match(R.css(doc), new RegExp(`--c-${c.id}:#123456`));
+  assert.equal(A.colorUses(doc, c.id), 4);
+  assert.equal(A.colorValue(doc, A.tokenRef(c.id)), '#123456');
+  // detach the text style: its values are the text's own
+  doc = A.detachTextStyle(doc, [h2.id]);
+  assert.equal(doc.nodes[h2.id].textStyle, undefined); assert.equal(doc.nodes[h2.id].style.base.size, 70); assert.equal(doc.nodes[h2.id].style.phone.size, 38);
+  // deleting the token writes its value back everywhere
+  doc = A.removeColor(doc, c.id);
+  assert.equal(doc.colors, undefined);
+  assert.equal(doc.nodes[nodeOf(doc, 'Bannière').id].style.base.fill, '#123456');
+  assert.equal(doc.nodes[nodeOf(doc, 'Bannière').id].style.base.hover.fill, '#123456');
+  assert.doesNotMatch(R.css(doc), /var\(--c-/);
+  // a deleted style: its texts keep the look
+  doc = A.removeTextStyle(doc, ts);
+  assert.equal(doc.nodes[t.id].style.base.size, 70); assert.equal(doc.textStyles, undefined);
+});
+
+test('code: the « Code » panel gives a node\'s HTML and CSS; custom CSS is made safe; tracking only from checked IDs', () => {
+  let doc = D.startDoc('Awa');
+  const hero = nodeOf(doc, 'Bannière');
+  const code = R.nodeCode(doc, hero.id);
+  assert.match(code.html, /^<section class="n\w+">\n  <h1 class="n\w+">Awa<\/h1>/);
+  assert.match(code.css, new RegExp(`^\\.n${hero.id} \\{\\n  display: flex;`));
+  assert.match(code.css, /@media \(max-width: 809px\) \{\n  \.n\w+ \{\n    padding: /);
+  assert.doesNotMatch(code.html, /data-sid/);
+  // sanitised CSS
+  const bad = 'body{color:red}</style><script>alert(1)</script>@import url("http://evil.test/x.css");@import url("https://fonts.googleapis.com/css2?family=Inter");.a{width:expression(alert(1));background:url(javascript:alert(1));behavior:url(x.htc)}';
+  const s = A.sanitizeCss(bad);
+  assert.doesNotMatch(s.css, /<|\/style|http:\/\/evil|expression\(|javascript:|behavior/i);
+  assert.match(s.css, /@import url\("https:\/\/fonts\.googleapis\.com/);
+  assert.match(s.css, /body\{color:red\}/);
+  assert.ok(s.removed.includes('</style>') && s.removed.includes('@import') && s.removed.includes('expression()'));
+  doc = A.setCode(doc, { css: bad });
+  const page = R.renderPage(doc, { title: 'Awa' });
+  assert.doesNotMatch(page, /<script>alert|http:\/\/evil|expression\(/);
+  assert.match(page, /<style>@import url\("https:\/\/fonts\.googleapis\.com\/css2\?family=Inter"\);\*,/, 'an https @import goes first');
+  assert.match(page, /body\{color:red\}[^<]*<\/style><\/head>/);
+  // even a document written by hand is cleaned when drawn
+  assert.doesNotMatch(R.renderPage({ ...doc, code: { css: 'a{}</style><script>x()</script>' } }, { title: 'Awa' }), /<script>x/);
+  // tracking: checked IDs only, never in the preview
+  assert.equal(A.validTrackingId('ga4', 'G-AB12CD34EF'), true);
+  assert.equal(A.validTrackingId('ga4', "G-1');alert(1)//"), false);
+  assert.equal(A.validTrackingId('metaPixel', '123456789012345'), true);
+  assert.equal(A.validTrackingId('tiktokPixel', 'C4ABCDEF1234567890'), true);
+  doc = A.setCode(doc, { ga4: 'g-ab12cd34ef', metaPixel: '123456789012345', tiktokPixel: 'nope<script>' });
+  assert.deepEqual([doc.code.ga4, doc.code.metaPixel, doc.code.tiktokPixel], ['G-AB12CD34EF', '123456789012345', undefined]);
+  const pub = R.renderPage(doc, { title: 'Awa' });
+  assert.match(pub, /googletagmanager\.com\/gtag\/js\?id=G-AB12CD34EF/);
+  assert.match(pub, /fbq\('init','123456789012345'\)/);
+  assert.doesNotMatch(pub, /ttq\.load/);
+  assert.doesNotMatch(R.renderPage({ ...doc, code: { ga4: "G-X');alert(1);//" } }, { title: 'Awa' }), /alert/);
+  assert.doesNotMatch(R.pageAt(doc, '/', { title: 'Awa' }), /googletagmanager|fbq/, 'never in the preview');
+});
+
+test('format 4: a version 3 document opens unchanged (no effects, no resources); a version 4 one keeps its resources', () => {
+  const v3 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v3.version = 3;
+  const d = D.readDoc(v3);
+  assert.equal(d.version, 4); assert.deepEqual(d.nodes, v3.nodes);
+  assert.equal(d.components, undefined); assert.equal(d.textStyles, undefined); assert.equal(d.colors, undefined); assert.equal(d.code, undefined);
+  let doc = D.startDoc('Awa');
+  doc = A.createComponent(doc, [nodeOf(doc, 'Section').id], 'Bloc').doc;
+  doc = A.addColor(doc, '#ABCDEF', 'Ciel').doc;
+  doc = A.addTextStyle(doc, titleOf(doc)).doc;
+  doc = A.setCode(doc, { css: '.x{color:red}' });
+  const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
+  assert.deepEqual(back.components, doc.components); assert.deepEqual(back.colors, doc.colors); assert.deepEqual(back.textStyles, doc.textStyles); assert.deepEqual(back.code, doc.code);
+  assert.equal(D.readDoc({ ...JSON.parse(JSON.stringify(doc)), colors: [{ id: 'abcdef', name: 'x', value: 'red;}' }] }).colors, undefined, 'a broken colour is dropped');
 });
 
 const failed = results.filter((r) => r[0] !== 'ok').length;

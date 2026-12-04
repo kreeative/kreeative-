@@ -62,7 +62,7 @@ export function Layers({ doc, pageId, sel, setSel, change, onHover }: {
               <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" style={{ transform: open ? undefined : 'rotate(-90deg)' }}><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
           ) : <span className={e.twist} />}
-          <Icon name={n.block ? 'store' : ICON[n.type]} size={14} />
+          <Icon name={n.instance ? 'template' : n.block ? 'store' : ICON[n.type]} size={14} />
           {renaming === id ? (
             <input className={e.rename} autoFocus defaultValue={n.name} aria-label="Nom du calque" maxLength={60}
               onClick={(ev) => ev.stopPropagation()}
