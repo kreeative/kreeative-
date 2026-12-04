@@ -33,7 +33,14 @@
    message), tabs (role tablist / tab / tabpanel), an accordion (<details> / <summary>), a carousel (a track that
    scrolls and snaps: a swipe on a phone; its arrows and dots), a counter, social links. One known script (WIDGET_JS)
    when a page has a form, tabs, a carousel or a counter. Inside a <button> or a <summary>, texts and containers are
-   drawn as <span> (valid HTML). In the canvas (`editor`), the tab, slide or question shown is `show` (else `open`). */
+   drawn as <span> (valid HTML). In the canvas (`editor`), the tab, slide or question shown is `show` (else `open`).
+
+   Version 7: the CMS (cms.ts). A « Liste CMS » draws its card once per item (published ones, filtered, sorted,
+   limited), its empty state when there is none, and its « Voir plus » or page numbers (one tiny known script, CMS_JS,
+   that only hides what is past the first page once it runs: without it every item shows). A node bound to a field
+   (`bind`) shows the item's words, picture or link. A « Page de collection » is drawn once per published item at
+   <its path><slug>/, its <head> from the item's fields; renderSite also gives the site's sitemap (every published
+   address that search engines may read) and says what could not be published (over 40 pages, over 2 Mo). */
 
 import {
   blockOf, BREAKPOINTS, EMBED_LABEL, homePage, isContainer, MAX_PAGES, pageLink, pageOf, pathTo, productTemplate, resolveStyle, subtree, type Breakpoint, type SiteDoc, type SitePage, type Style, type StudioNode, type TextStyle,
@@ -51,6 +58,8 @@ import type { Fill, Overlay, Stroke } from './doc';
 import { ICONS, type IconName } from '../../components/ui/icons';
 import { cleanFields, counterText, fieldHtml, socialIcon, socialUrl, SOCIAL_LABEL, WIDGET_JS, widgetCss, FORM_MAIL } from './widgets';
 import type { WidgetKind, WidgetPart } from './doc';
+import { cmsTemplates, isPlain, type CmsItem, type Collection } from './doc';
+import { allCollections, BUILTIN, boundHref, boundSrc, boundText, collectionOf, fieldOf, itemPages, listItems, publishedItems, type ItemCtx, type ValueCtx } from './cms';
 
 /** The fonts offered in the Studio (all on Google Fonts): Poppins first, a short choice after. */
 export const STUDIO_FONT_IDS = ['poppins', 'inter', 'dm-sans', 'montserrat', 'manrope', 'space-grotesk', 'bricolage-grotesque', 'playfair', 'fraunces', 'lora', 'cormorant-garamond', 'dm-serif-display', 'caveat'];
@@ -379,6 +388,17 @@ export const OV_JS = "(function(){var d=document;function tr(e){return e.target&
 /** her product's other photos (the same look as the connector's own row, which takes its place once it runs) */
 export const GALLERY_CSS = '.jeere-thumb{flex:none;display:block;width:64px;height:64px;border-radius:10px;overflow:hidden;opacity:.6}.jeere-thumb:first-child{opacity:1;outline:1.5px solid currentColor;outline-offset:2px}.jeere-thumb img{width:100%;height:100%;object-fit:cover}';
 
+/** a « Liste CMS »: its empty state and its « Voir plus » across a grid; a carousel that snaps (no bar seen); the
+ *  page numbers the script writes */
+export const CMS_CSS = '[data-cms]>[data-cms-empty],[data-cms]>[data-cms-more]{grid-column:1/-1}[data-cms-more][hidden]{display:none}.cms-car{scroll-snap-type:x mandatory;scrollbar-width:none}.cms-car::-webkit-scrollbar{display:none}.cms-car>[data-cms-item]{scroll-snap-align:start}'
+  + '[data-cms-pages]{gap:6px}[data-cms-pages] button{min-width:36px;height:36px;padding:0 10px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit;font:inherit;cursor:pointer;opacity:.6}[data-cms-pages] button[aria-current="page"]{opacity:1;font-weight:600}';
+/** « Voir plus » and the page numbers of a « Liste CMS »: only once it runs does it hide what is past the first page */
+export const CMS_JS = "(function(){document.querySelectorAll('[data-cms]').forEach(function(l){var per=+l.getAttribute('data-cms')||0,mode=l.getAttribute('data-cms-mode'),items=[].slice.call(l.querySelectorAll(':scope>[data-cms-item]')),more=l.querySelector(':scope>[data-cms-more]');if(!per||!more||items.length<=per)return;"
+  + "function show(a,b){items.forEach(function(it,i){it.hidden=i<a||i>=b})}"
+  + "if(mode==='pages'){var n=Math.ceil(items.length/per);var go=function(p){show(p*per,p*per+per);[].forEach.call(more.children,function(b,i){b.setAttribute('aria-current',i===p?'page':'false')})};more.innerHTML='';"
+  + "for(var i=0;i<n;i++){var b=document.createElement('button');b.type='button';b.textContent=String(i+1);b.setAttribute('aria-label','Page '+(i+1));b.onclick=(function(i){return function(){go(i);l.scrollIntoView({block:'start',behavior:'smooth'})}})(i);more.appendChild(b)}more.hidden=false;go(0);return}"
+  + "var shown=per;show(0,per);more.hidden=false;more.addEventListener('click',function(){shown+=per;show(0,shown);if(shown>=items.length)more.hidden=true})})})();";
+
 export interface CssOpts {
   /** the effects: 'publish' (a page), 'play' (the canvas, « Lire les effets »), 'final' (the canvas) */
   fx?: FxMode;
@@ -424,7 +444,7 @@ export function css(doc: SiteDoc, pageId?: string, o: CssOpts = {}): string {
   const extra = o.only ? { imports: '', rules: '' } : customCss(doc);
   let out = extra.imports + (o.only ? '' : BASE_CSS) + (tokens.length && !o.only ? `:root{${tokens.join(';')}}` : '')
     + (list.some(({ n }) => n.block?.kind === 'social') && !o.only ? SOCIAL_CSS : '') + (list.some(({ n }) => n.role === 'gallery') && !o.only ? GALLERY_CSS : '')
-    + (!o.only && overlaysOf(doc, page.id).size ? OV_CSS : '') + (o.only ? '' : widgetCss(kinds)) + at.base.join('');
+    + (!o.only && overlaysOf(doc, page.id).size ? OV_CSS : '') + (o.only ? '' : widgetCss(kinds)) + (!o.only && list.some(({ n }) => n.cmsList) ? CMS_CSS : '') + at.base.join('');
   for (const bp of BREAKPOINTS) if (bp.id !== 'base' && at[bp.id].length) out += `@media ${bp.query}{${at[bp.id].join('')}}`;
   out += fxCss(list, o.fx ?? 'publish', color);
   out += extra.rules;
@@ -463,6 +483,13 @@ interface Ctx {
   inline?: boolean;
   /** the page's own address (a product's page: /produits/<id>/): what a form says it was sent from */
   path?: string;
+  /** the CMS: every collection (hers and Jehre's), how values are written, an item's page */
+  colls: Collection[];
+  vc: ValueCtx;
+  /** the item drawn (a list's card, the item of a « Page de collection ») */
+  item?: ItemCtx;
+  /** a « Liste CMS »'s « Voir plus » being drawn: its way */
+  cmsMore?: 'more' | 'pages';
 }
 
 /** the parts of an interactive block, in the page's order (never inside another block's) */
@@ -498,7 +525,7 @@ const shownOf = (r: StudioNode, ctx: Ctx): number => {
 export function linkHref(doc: SiteDoc, href: string | undefined): string | undefined {
   const pl = pageLink(href);
   if (!pl) return safeUrl(href);
-  const pg = doc.pages.find((p) => p.id === pl.page && p.kind !== 'product');
+  const pg = doc.pages.find((p) => p.id === pl.page && isPlain(p));
   return pg ? pg.path + (pl.anchor ? `#${pl.anchor}` : '') : undefined;
 }
 /** a product id that can be a path: /produits/<id>/ */
@@ -507,9 +534,9 @@ const PATH_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
  *  40 pages, else the template alone at /produits/ (the connector shows the product of ?p=<id>). */
 export function productMode(doc: SiteDoc, data: StoreData | null): 'none' | 'each' | 'one' {
   if (!productTemplate(doc)) return 'none';
-  const plain = doc.pages.filter((p) => p.kind !== 'product').length;
+  const plain = doc.pages.filter(isPlain).length;
   const each = productsOf(data?.fiche ?? null).filter((p) => PATH_ID.test(p.id)).length;
-  return plain + 1 + each <= MAX_PAGES ? 'each' : 'one';
+  return plain + Math.min(itemPages(doc).length, MAX_PAGES) + 1 + each <= MAX_PAGES ? 'each' : 'one';
 }
 /** the address of a product's page (null: the site has no product template) */
 export function productUrlFor(doc: SiteDoc, data: StoreData | null): ((id: string) => string) | null {
@@ -650,7 +677,8 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   if (trig && !editor) ova += ` data-ov="ov-${trig.target}" data-ov-on="${trig.trigger === 'hover' ? 'hover' : 'click'}" aria-haspopup="dialog" aria-controls="ov-${trig.target}"`;
   const aria = n.aria?.trim() ? ` aria-label="${esc(n.aria.trim().slice(0, 200))}"` : '';
   let xcls = '';
-  const attrs = (extra = '') => `class="${cls(n.id)}${ts}${hold}${rt}${ovc}${xcls}"${anchor}${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${fxa}${ova}${extra.includes('aria-label=') ? '' : aria}${extra}`;
+  const cmsa = n.cmsRole === 'item' ? ' data-cms-item=""' : n.cmsRole === 'empty' ? ' data-cms-empty=""' : n.cmsRole === 'more' && ctx.cmsMore ? ` data-cms-more=""${ctx.cmsMore === 'pages' ? ' data-cms-pages=""' : ''}${editor ? '' : ' hidden'}` : '';
+  const attrs = (extra = '') => `class="${cls(n.id)}${ts}${hold}${rt}${ovc}${xcls}"${anchor}${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${cmsa}${fxa}${ova}${extra.includes('aria-label=') ? '' : aria}${extra}`;
   const tab = n.newTab ? ' target="_blank" rel="noopener"' : '';
   let inlineKids = !!ctx.inline;
   const inner = (c: string, i: number, x: Ctx = ctx) => nodeHtml(doc, c, { ...x, parent: n, index: i, ...(n.widget ? { wroot: n } : {}), ...(inlineKids ? { inline: true } : {}) });
@@ -662,6 +690,12 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   if (p0 && ctx.productUrl && (n.role === 'photo' || n.role === 'name') && !blockOf(doc, n.id)?.block?.current) href = ctx.productUrl(p0.id);
   if (n.block?.kind === 'whatsapp') href = whatsappUrl(f, n.block.message) || undefined;
   if (n.block?.kind === 'cart') href = data?.slug ? cartUrl(data.slug) : undefined;
+  // a link bound to a field of the item (its page, a link, a file); the item before / after: none, nothing published
+  if (n.bind?.href && ctx.item) {
+    const h = boundHref(ctx.item, n.bind.href);
+    if (h === null && !editor) return '';
+    href = h ? (h.startsWith('/') ? h : safeUrl(h)) : undefined;
+  }
   const p = ctx.product;
 
   if (n.type === 'text') {
@@ -672,6 +706,11 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
     else if (p && n.role === 'desc') words = p.description || words;
     else if (n.role === 'promo') { const blk = blockOf(doc, n.id)?.block; words = fillPromo(words, blk ? promoFor(blk, data?.promos ?? []) : null, cur); }
     else if (n.role === 'address' && !editor && f) words = words || storeAddress(f);
+    let boundRich: ReturnType<typeof cleanRich>;
+    if (n.bind?.text && ctx.item) {
+      const b = boundText(ctx.item, n.bind.text);
+      if (b === null) { if (!editor) return ''; } else { words = b.text; boundRich = b.rich; }
+    }
     const r = ctx.wroot;
     if (n.widget?.kind === 'counter') words = counterText(n.widget);
     // a tab's label, a question: their own tags (a button, a summary), plain words
@@ -689,7 +728,7 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
     const cnt = n.widget?.kind === 'counter' && !editor
       ? ` data-count="${Math.round(Number(n.widget.to) || 0)}" data-from="${Math.round(Number(n.widget.from) || 0)}" data-dur="${Math.max(200, Math.min(10000, Math.round(Number(n.widget.dur) || 1600)))}"${n.widget.prefix ? attr('data-pre', n.widget.prefix) : ''}${n.widget.suffix ? attr('data-suf', n.widget.suffix) : ''}` : '';
     if (ctx.inline) return `<span ${attrs(cnt)}>${esc(words).replace(/\n/g, '<br>')}</span>`;
-    const rich = !n.role && !n.widget ? cleanRich(n.rich) : undefined;
+    const rich = boundRich ?? (!n.role && !n.widget && !(n.bind?.text && ctx.item) ? cleanRich(n.rich) : undefined);
     const tg = (trig && !editor ? ' role="button" tabindex="0"' : '') + cnt;
     if (rich) {
       // her marks, lists and quotes: drawn from the data, every word escaped, every address made safe
@@ -701,8 +740,9 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
     return `<${tag} ${attrs(href && !editor ? cnt : tg)}>${href && !editor ? `<a href="${esc(href)}"${tab}>${body}</a>` : body}</${tag}>`;
   }
   if (n.type === 'image') {
-    const src = p && n.role === 'photo' ? (p.image || safeUrl(n.src, 'image') || BLANK_GIF) : safeUrl(n.src, 'image');
-    const alt = p && n.role === 'photo' ? p.name : n.alt ?? '';
+    let src = p && n.role === 'photo' ? (p.image || safeUrl(n.src, 'image') || BLANK_GIF) : safeUrl(n.src, 'image');
+    if (n.bind?.src && ctx.item) { const b = boundSrc(ctx.item, n.bind.src); src = b ? safeUrl(b, 'image') : editor ? src : undefined; }
+    const alt = p && n.role === 'photo' ? p.name : n.bind?.src && ctx.item && !n.alt ? (boundText(ctx.item, 'title')?.text ?? '') : n.alt ?? '';
     const el = !src ? `<div ${attrs(` role="img" aria-label="${esc(alt)}"`)}></div>` : `<img ${attrs(` src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async"`)}>`;
     return href && !editor ? `<a class="jl" href="${esc(href)}"${tab}>${el}</a>` : el;
   }
@@ -742,7 +782,7 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   // containers
   let kids: string;
   const w = n.widget, wr = ctx.wroot;
-  const willButton = !editor && ((wr && (n.part === 'submit' || n.part === 'prev' || n.part === 'next')) || (n.tag === 'button' && !href) || ((n.role === 'add' || n.role === 'dec' || n.role === 'inc') && !!p));
+  const willButton = !editor && ((wr && (n.part === 'submit' || n.part === 'prev' || n.part === 'next')) || (n.tag === 'button' && !href) || ((n.role === 'add' || n.role === 'dec' || n.role === 'inc') && !!p) || ctx.cmsMore === 'more');
   const itemOpen = (it: StudioNode | undefined): boolean => !!it && !!wr && partsOf(doc, wr, 'item').findIndex((x) => x.id === it.id) === shownOf(wr, ctx);
   if (willButton) inlineKids = true;
   if (w?.kind === 'links') {
@@ -772,6 +812,26 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
       if (!list.length) return editor ? inner(c, vi++, { ...ctx, product: undefined, sample: true }) : '';
       return list.map((prod) => inner(c, vi++, { ...ctx, product: prod, sample: false })).join('');
     }).join('');
+  } else if (n.cmsList) {
+    // a « Liste CMS »: its card once per item, its empty state, its « Voir plus »
+    const l = n.cmsList;
+    const c = ctx.colls.find((x) => x.id === l.coll);
+    const items = c ? listItems(c, l, ctx.vc) : [];
+    const order = c ? publishedItems(c) : [];
+    const per = l.more && l.more !== 'none' ? Math.max(1, Math.round(l.perPage ?? 6)) : 0;
+    const url = itemUrlFor(doc, ctx);
+    kids = (n.children ?? []).map((cid) => {
+      const child = doc.nodes[cid];
+      if (!child || child.hidden) return '';
+      const x: Ctx = { ...ctx, cmsMore: undefined };
+      if (child.cmsRole === 'item') {
+        if (!items.length) return editor && !c?.items.length ? inner(cid, vi++, { ...x, item: undefined }) : '';
+        return items.map((it) => inner(cid, vi++, { ...x, item: { coll: c!, item: it, order, url: (y) => url(c!, y), vc: ctx.vc } })).join('');
+      }
+      if (child.cmsRole === 'empty') return items.length ? '' : inner(cid, vi++, x);
+      if (child.cmsRole === 'more') return per && items.length > per ? inner(cid, vi++, { ...x, cmsMore: l.more as 'more' | 'pages' }) : '';
+      return inner(cid, vi++, x);
+    }).join('');
   } else if (n.block?.kind === 'social') {
     kids = socialLinks(f).map((s) => `<a class="jeere-social" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${s.svg}</svg></a>`).join('');
     if (!kids && editor) kids = '<span style="color:#8A8A8A;font-size:13px">Réseaux sociaux</span>';
@@ -793,13 +853,19 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   const isButton = (n.role === 'add' || n.role === 'dec' || n.role === 'inc') && !!p;
   let tag: string = n.type === 'page' ? 'div' : href && !editor ? 'a' : /^(div|header|section|footer|nav|main|article)$/.test(n.tag ?? '') ? n.tag! : 'div';
   if (n.type !== 'page' && !editor && !href && n.tag === 'button') tag = 'button';
-  if (isButton) tag = 'button';
+  if (isButton || (ctx.cmsMore === 'more' && n.cmsRole === 'more' && !editor)) tag = 'button';
   if (ctx.inline && tag !== 'a') tag = 'span';
   let extra = tag === 'a' ? ` href="${esc(href!)}"${/^https?:/.test(href!) && n.block?.kind === 'whatsapp' ? ' target="_blank" rel="noopener"' : tab}` : '';
   if (tag === 'button') extra = ' type="button"' + (n.role === 'dec' ? ' aria-label="Un de moins"' : n.role === 'inc' ? ' aria-label="Un de plus"' : '');
   else if (trig && !editor && tag !== 'a') extra += ' role="button" tabindex="0"';
   ({ tag, extra, kids } = widgetTags(doc, n, ctx, { tag, extra, kids, setCls: (c) => { xcls += c; }, itemOpen }));
   if (n.block?.kind === 'social' && !editor && !socialLinks(f).length) extra += ' hidden';
+  if (n.cmsList) {
+    const per = n.cmsList.more && n.cmsList.more !== 'none' ? Math.max(1, Math.round(n.cmsList.perPage ?? 6)) : 0;
+    extra += ` data-cms="${per}"${per ? ` data-cms-mode="${n.cmsList.more === 'pages' ? 'pages' : 'more'}"` : ''}`;
+    if (n.cmsList.layout === 'carousel') xcls += ' cms-car';
+  }
+  if (ctx.cmsMore === 'pages' && n.cmsRole === 'more' && !editor) { tag = 'nav'; extra += ' aria-label="Pages de la liste"'; }
   if (n.type === 'page' && scriptsFor(doc, ctx.pageId).connect) extra += ' data-jeere-note';
   return `<${tag} ${attrs(extra)}>${kids}</${tag}>`;
 }
@@ -832,6 +898,44 @@ export interface RenderOpts {
   site?: string;
   /** the page's own address (a product's page) */
   path?: string;
+  /** a « Page de collection »: the item to draw (its id or its slug; else the one chosen for the canvas, else her first) */
+  item?: string;
+}
+/** the CMS of a drawing: every collection, how values are written */
+function cmsCtx(doc: SiteDoc, data: StoreData | null): { colls: Collection[]; vc: ValueCtx } {
+  const colls = allCollections(doc, data);
+  return { colls, vc: { currency: currencyOf(data?.fiche ?? null), colls } };
+}
+/** an item's page: hers (her « Page de collection »), a product's (her product page) */
+function itemUrlFor(doc: SiteDoc, ctx: Ctx): (c: Collection, it: CmsItem) => string | undefined {
+  const tpls = cmsTemplates(doc);
+  return (c, it) => {
+    if (c.id === BUILTIN.produits) return ctx.productUrl?.(it.id);
+    const t = tpls.find((p) => p.coll === c.id);
+    return t ? `${t.path}${it.slug}/` : undefined;
+  };
+}
+/** The item a page draws: a « Page de collection »'s (the one asked, else the one chosen for the canvas, else her
+ *  first), or her product page's product as an item of « Produits » (its nodes may be bound too). */
+export function pageItemOf(doc: SiteDoc, page: SitePage, data: StoreData | null, want?: string): { coll: Collection; item: CmsItem } | undefined {
+  if (page.kind === 'cms') {
+    const c = collectionOf(doc, page.coll, data); if (!c || !c.items.length) return undefined;
+    const pub = publishedItems(c);
+    const it = want ? c.items.find((x) => x.id === want || x.slug === want) : c.items.find((x) => x.id === page.preview) ?? pub[0] ?? c.items[0];
+    return it ? { coll: c, item: it } : undefined;
+  }
+  if (page.kind === 'product') {
+    const p = pageProductOf(page, data, want); if (!p) return undefined;
+    const c = collectionOf(doc, BUILTIN.produits, data); const it = c?.items.find((x) => x.id === p.id);
+    return c && it ? { coll: c, item: it } : undefined;
+  }
+  return undefined;
+}
+function pageItemCtx(doc: SiteDoc, page: SitePage, ctx: Ctx, want?: string): ItemCtx | undefined {
+  const pi = pageItemOf(doc, page, ctx.data, page.kind === 'product' ? ctx.pageProduct?.id : want);
+  if (!pi) return undefined;
+  const url = itemUrlFor(doc, ctx);
+  return { coll: pi.coll, item: pi.item, order: publishedItems(pi.coll), url: (y) => url(pi.coll, y), vc: ctx.vc };
 }
 /** The product a template page shows. */
 export function pageProductOf(page: SitePage, data: StoreData | null, want?: string): FicheProduct | undefined {
@@ -844,7 +948,8 @@ export function render(doc: SiteDoc, opts: RenderOpts = {}): Rendered {
   const page = pageOf(doc, opts.pageId);
   const data = opts.data ?? null;
   const fx = opts.fx ?? (opts.editor ? 'final' : 'publish');
-  const ctx: Ctx = { editor: !!opts.editor, fx, hold: new Set(opts.hold ?? []), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id), show: opts.show ?? {}, site: opts.site, path: opts.path };
+  const ctx: Ctx = { editor: !!opts.editor, fx, hold: new Set(opts.hold ?? []), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id), show: opts.show ?? {}, site: opts.site, path: opts.path, ...cmsCtx(doc, data) };
+  ctx.item = pageItemCtx(doc, page, ctx, opts.item);
   return { html: nodeHtml(doc, page.root, ctx), css: css(doc, page.id, { fx }), fonts: fontsLink(doc) };
 }
 
@@ -865,6 +970,12 @@ export function overlaysOf(doc: SiteDoc, pageId?: string): Map<string, Overlay> 
   return out;
 }
 
+/** does a published page need the « Voir plus » of a « Liste CMS »? */
+export function hasCmsScript(doc: SiteDoc, pageId?: string): boolean {
+  const list: FxNode[] = [];
+  walk(doc, pageOf(doc, pageId).root, undefined, list);
+  return list.some(({ n }) => n.cmsList && n.cmsList.more && n.cmsList.more !== 'none' && n.children?.some((c) => doc.nodes[c]?.cmsRole === 'more' && !doc.nodes[c]!.hidden));
+}
 /** does the page need the effects' script? */
 export function hasFxScript(doc: SiteDoc, pageId?: string): boolean {
   const list: FxNode[] = [];
@@ -898,7 +1009,8 @@ export function nodeCode(doc: SiteDoc, id: string, o: { pageId?: string; data?: 
   const data = o.data ?? null;
   const n = doc.nodes[id];
   if (!n) return { html: '', css: '' };
-  const ctx: Ctx = { editor: false, fx: 'publish', hold: new Set(), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id), show: {} };
+  const ctx: Ctx = { editor: false, fx: 'publish', hold: new Set(), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id), show: {}, ...cmsCtx(doc, data) };
+  ctx.item = pageItemCtx(doc, page, ctx);
   const html = nodeHtml(doc, id, ctx);
   const sheet = css(doc, page.id, { only: new Set(subtree(doc, id)) });
   return { html: prettyHtml(html), css: prettyCss(sheet) };
@@ -958,6 +1070,8 @@ export interface PageOpts {
   tracking?: boolean;
   /** the site's id (its forms send their entries with it) */
   site?: string;
+  /** a « Page de collection »: its item (id or slug) */
+  item?: string;
 }
 /** The <head> a page carries: its title, description, canonical address, social cards (og:*, twitter:*), the site's
  *  icon and colour, and what search engines read (JSON-LD: her store, and her product on a product's page). */
@@ -968,9 +1082,19 @@ export function headFor(doc: SiteDoc, o: PageOpts): { lang: string; head: string
   const site = (o.title || '').trim() || 'Site';
   const fill = (s: string) => s.replace(/\{produit\}/g, prod?.name ?? '').replace(/\s+/g, ' ').trim();
   const m = page.meta ?? {};
-  const title = m.title ? fill(m.title) : prod ? `${prod.name} · ${site}` : page.path === '/' ? site : `${page.title} · ${site}`;
-  const desc = ((prod && !m.description ? prod.description : fill(m.description ?? '')) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-  const image = absolute(safeUrl(prod?.image || m.image || homePage(doc).meta?.image, 'image'), o.origin);
+  // a « Page de collection »: its title, description and image from the item's fields
+  const ci = page.kind === 'cms' ? pageItemOf(doc, page, data, o.item) : undefined;
+  const cv = ci ? (() => {
+    const colls = allCollections(doc, data), vc = { currency: currencyOf(f), colls };
+    const ic: ItemCtx = { coll: ci.coll, item: ci.item, order: [], url: () => undefined, vc };
+    const sf = page.seo ?? {};
+    const img = fieldOf(ci.coll, sf.image) ?? ci.coll.fields.find((x) => x.kind === 'image');
+    const dsc = fieldOf(ci.coll, sf.description) ?? ci.coll.fields.find((x) => x.id !== 'title' && (x.kind === 'text' || x.kind === 'rich'));
+    return { title: boundText(ic, sf.title && fieldOf(ci.coll, sf.title) ? sf.title : 'title')?.text ?? '', desc: dsc ? boundText(ic, dsc.id)?.text ?? '' : '', image: img ? boundSrc(ic, img.id) ?? '' : '' };
+  })() : undefined;
+  const title = cv ? `${cv.title || page.title} · ${site}` : m.title ? fill(m.title) : prod ? `${prod.name} · ${site}` : page.path === '/' ? site : `${page.title} · ${site}`;
+  const desc = ((cv ? cv.desc || m.description || '' : prod && !m.description ? prod.description : fill(m.description ?? '')) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const image = absolute(safeUrl(cv?.image || prod?.image || m.image || homePage(doc).meta?.image, 'image'), o.origin);
   const lang = m.lang ?? doc.site?.lang ?? 'fr';
   const path = o.path ?? page.path;
   const url = o.origin ? o.origin + path : undefined;
@@ -983,7 +1107,7 @@ export function headFor(doc: SiteDoc, o: PageOpts): { lang: string; head: string
   const icon = absolute(safeUrl(doc.site?.favicon, 'image'), o.origin);
   if (icon) out.push(`<link rel="icon" href="${esc(icon)}"><link rel="apple-touch-icon" href="${esc(icon)}">`);
   meta('theme-color', color(doc.site?.themeColor));
-  meta('og:type', prod ? 'product' : 'website', 'property');
+  meta('og:type', prod ? 'product' : cv ? 'article' : 'website', 'property');
   meta('og:site_name', site, 'property');
   meta('og:title', title, 'property');
   meta('og:description', desc, 'property');
@@ -1023,12 +1147,12 @@ export function headFor(doc: SiteDoc, o: PageOpts): { lang: string; head: string
 export function renderPage(doc: SiteDoc, o: PageOpts): string {
   const { pageId, data, withStore, product } = o;
   const page = pageOf(doc, pageId);
-  const r = render(doc, { pageId: page.id, data, product, site: o.site, path: o.path });
+  const r = render(doc, { pageId: page.id, data, product, site: o.site, path: o.path, item: o.item });
   const h = headFor(doc, o);
   const scripts = jehreScripts(doc, data?.slug, page.id);
   // « Aperçu »: the store read by the editor comes with the page, as her address's server does it
   const store = withStore && data?.fiche && scripts ? `<script>window.__JEHRE_STORE__=${json({ slug: data.slug, fiche: studioFiche(data.fiche) })};</script>` : '';
-  const fx = (hasFxScript(doc, page.id) ? `<script>${FX_JS}</script>` : '') + (overlaysOf(doc, page.id).size ? `<script>${OV_JS}</script>` : '') + (hasWidgetScript(doc, page.id) ? `<script>${WIDGET_JS}</script>` : '');
+  const fx = (hasFxScript(doc, page.id) ? `<script>${FX_JS}</script>` : '') + (overlaysOf(doc, page.id).size ? `<script>${OV_JS}</script>` : '') + (hasWidgetScript(doc, page.id) ? `<script>${WIDGET_JS}</script>` : '') + (hasCmsScript(doc, page.id) ? `<script>${CMS_JS}</script>` : '');
   const track = o.tracking === false ? '' : trackingScripts(doc);
   return `<!doctype html><html lang="${h.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + h.head
@@ -1036,25 +1160,50 @@ export function renderPage(doc: SiteDoc, o: PageOpts): string {
     + `<link rel="stylesheet" href="${esc(r.fonts)}"><style>${r.css}</style>${fx}${store}${scripts}${track}</head><body>${r.html}</body></html>`;
 }
 
-/** « Publier »: every page at once, { path: html } (what studio_publish takes, at most 40). Her product template is
- *  drawn once per product at /produits/<id>/ while the site stays within 40 pages, and always once at /produits/
- *  (her first product; ?p=<id> gives another: the connector reads it, and her address sends an unknown
+/** « Publier »: every page at once, { path: html } (what studio_publish takes: at most 40, each at most 2 Mo). Her
+ *  ordinary pages first; then a page per published item of each « Page de collection » (/blog/<slug>/); then her
+ *  product template, drawn once per product at /produits/<id>/ while the site stays within 40 pages, and always once
+ *  at /produits/ (her first product; ?p=<id> gives another: the connector reads it, and her address sends an unknown
  *  /produits/<id>/ there, so a product added after publishing has its page too). Over 40, only /produits/ is
- *  published and her cards link to /produits/?p=<id>. */
-export function renderSite(doc: SiteDoc, o: { title: string; data?: StoreData | null; origin?: string; withStore?: boolean; site?: string }): { pages: Record<string, string>; mode: 'none' | 'each' | 'one' } {
+ *  published and her cards link to /produits/?p=<id>. What cannot be published is said, never dropped silently:
+ *  `overflow` (the items of each collection left without their page), `tooBig` (a page over 2 Mo), `taken` (an
+ *  item whose address is already a page's). `sitemap`: the published addresses search engines may read. */
+export const MAX_PAGE_SIZE = 2_000_000;
+export interface SiteBuild {
+  pages: Record<string, string>; mode: 'none' | 'each' | 'one'; sitemap: string[];
+  overflow: { coll: string; name: string; count: number }[]; tooBig: string[]; taken: string[];
+}
+export function renderSite(doc: SiteDoc, o: { title: string; data?: StoreData | null; origin?: string; withStore?: boolean; site?: string }): SiteBuild {
   const data = o.data ?? null;
   const mode = productMode(doc, data);
   const pages: Record<string, string> = {};
+  const tooBig: string[] = [], taken: string[] = [];
+  const overflow = new Map<string, { coll: string; name: string; count: number }>();
+  const put = (path: string, html: string): boolean => { if (html.length > MAX_PAGE_SIZE && path !== '/') { tooBig.push(path); return false; } pages[path] = html; return true; };
   const home = homePage(doc);
   pages['/'] = renderPage(doc, { ...o, pageId: home.id });
-  for (const p of doc.pages) if (p.kind !== 'product' && p.id !== home.id && Object.keys(pages).length < MAX_PAGES) pages[p.path] = renderPage(doc, { ...o, pageId: p.id });
+  if (pages['/']!.length > MAX_PAGE_SIZE) tooBig.push('/');
+  for (const p of doc.pages) if (isPlain(p) && p.id !== home.id && Object.keys(pages).length < MAX_PAGES) put(p.path, renderPage(doc, { ...o, pageId: p.id }));
   const tpl = productTemplate(doc);
+  // her items' pages, leaving room for her products' page
+  const room = MAX_PAGES - (tpl ? 1 : 0);
+  for (const ip of itemPages(doc)) {
+    if (pages[ip.path]) { taken.push(ip.path); continue; }
+    if (Object.keys(pages).length >= room) { const ov = overflow.get(ip.coll.id) ?? { coll: ip.coll.id, name: ip.coll.name, count: 0 }; ov.count++; overflow.set(ip.coll.id, ov); continue; }
+    put(ip.path, renderPage(doc, { ...o, pageId: ip.page, item: ip.item.id, path: ip.path }));
+  }
   if (tpl && Object.keys(pages).length < MAX_PAGES) {
     const list = productsOf(data?.fiche ?? null);
-    pages['/produits/'] = renderPage(doc, { ...o, pageId: tpl.id, product: list[0]?.id, path: '/produits/', noindex: mode === 'each' });
-    if (mode === 'each') for (const p of list) if (PATH_ID.test(p.id)) pages[`/produits/${p.id}/`] = renderPage(doc, { ...o, pageId: tpl.id, product: p.id, path: `/produits/${p.id}/` });
+    put('/produits/', renderPage(doc, { ...o, pageId: tpl.id, product: list[0]?.id, path: '/produits/', noindex: mode === 'each' }));
+    if (mode === 'each') for (const p of list) if (PATH_ID.test(p.id) && Object.keys(pages).length < MAX_PAGES) put(`/produits/${p.id}/`, renderPage(doc, { ...o, pageId: tpl.id, product: p.id, path: `/produits/${p.id}/` }));
   }
-  return { pages, mode };
+  const sitemap = Object.entries(pages).filter(([, html]) => !/<meta name="robots" content="noindex">/.test(html)).map(([k]) => k);
+  return { pages, mode, sitemap, overflow: [...overflow.values()], tooBig, taken };
+}
+/** the sitemap of a published site (sitemaps.org), from its addresses */
+export function sitemapXml(origin: string, paths: string[]): string {
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    + paths.map((p) => `<url><loc>${esc(origin + p)}</loc></url>`).join('\n') + (paths.length ? '\n' : '') + '</urlset>\n';
 }
 
 /** « Aperçu »: the page of an address of the site (a link followed in the preview); null: none. */
@@ -1069,6 +1218,15 @@ export function pageAt(doc: SiteDoc, address: string, o0: { title: string; data?
     const id = u.searchParams.get('p') || m[1];
     return renderPage(doc, { ...o, pageId: tpl.id, product: id || undefined, path });
   }
-  const pg = doc.pages.find((p) => p.kind !== 'product' && p.path === path);
-  return pg ? renderPage(doc, { ...o, pageId: pg.id }) : null;
+  const pg = doc.pages.find((p) => isPlain(p) && p.path === path);
+  if (pg) return renderPage(doc, { ...o, pageId: pg.id });
+  // an item's page: /blog/<slug>/
+  for (const t of cmsTemplates(doc)) {
+    if (!path.startsWith(t.path)) continue;
+    const rest = /^([a-z0-9-]{1,80})\/$/.exec(path.slice(t.path.length));
+    const c = collectionOf(doc, t.coll, o.data ?? null);
+    const it = rest && c?.items.find((x) => x.slug === rest[1]);
+    if (it) return renderPage(doc, { ...o, pageId: t.id, item: it.id, path });
+  }
+  return null;
 }

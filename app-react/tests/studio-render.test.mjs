@@ -12,10 +12,10 @@ const SRC = new URL('../src/lib/', import.meta.url).pathname;
 const COPY = [['lib/studio/doc.ts', 'doc.ts'], ['lib/studio/history.ts', 'history.ts'], ['lib/studio/render.ts', 'render.ts'], ['lib/studio/jehre.ts', 'jehre.ts'],
   ['lib/studio/embed.ts', 'embed.ts'], ['lib/studio/blocks.ts', 'blocks.ts'], ['lib/studio/iconNames.ts', 'iconNames.ts'], ['lib/fonts.ts', 'fonts.ts'], ['components/ui/icons.ts', 'icons.ts'],
   ['lib/studio/fx.ts', 'fx.ts'], ['lib/studio/assets.ts', 'assets.ts'], ['lib/studio/vector.ts', 'vector.ts'], ['lib/studio/rich.ts', 'rich.ts'], ['lib/studio/a11y.ts', 'a11y.ts'],
-  ['lib/studio/library.ts', 'library.ts'], ['lib/studio/widgets.ts', 'widgets.ts'], ['lib/studio/sections.ts', 'sections.ts']];
+  ['lib/studio/library.ts', 'library.ts'], ['lib/studio/widgets.ts', 'widgets.ts'], ['lib/studio/sections.ts', 'sections.ts'], ['lib/studio/cms.ts', 'cms.ts']];
 for (const [from, to] of COPY) {
   writeFileSync(join(dir, to), readFileSync(SRC + '../' + from, 'utf8')
-    .replace(/from '\.\/(doc|history|render|jehre|embed|blocks|iconNames|fx|assets|vector|rich|a11y|library|widgets|sections)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'")
+    .replace(/from '\.\/(doc|history|render|jehre|embed|blocks|iconNames|fx|assets|vector|rich|a11y|library|widgets|sections|cms)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'")
     .replace(/from '\.\.\/\.\.\/components\/ui\/icons'/g, "from './icons.ts'"));
 }
 const D = await import(join(dir, 'doc.ts'));
@@ -32,6 +32,7 @@ const AY = await import(join(dir, 'a11y.ts'));
 const L = await import(join(dir, 'library.ts'));
 const W = await import(join(dir, 'widgets.ts'));
 const S = await import(join(dir, 'sections.ts'));
+const C = await import(join(dir, 'cms.ts'));
 
 const results = [];
 function test(name, fn) {
@@ -198,14 +199,14 @@ function withBlocks(...ids) {
   return { doc, roots };
 }
 
-test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 6', () => {
+test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 7', () => {
   const v1 = JSON.parse(JSON.stringify(D.startDoc('Awa')));
   v1.version = 1; v1.blocks = {};
   const d = D.readDoc(v1);
-  assert.equal(d.version, 6);
+  assert.equal(d.version, 7);
   assert.equal('blocks' in d, false);
   assert.deepEqual(d.nodes, v1.nodes);
-  assert.equal(D.blankDoc().version, 6);
+  assert.equal(D.blankDoc().version, 7);
   assert.equal(D.readDoc({ version: 9, pages: v1.pages, nodes: v1.nodes }).pages[0].root !== v1.pages[0].root, true, 'an unknown format: an empty page');
   for (let i = 0; i < 3000; i++) assert.doesNotMatch('n' + D.newId(), /tag|meta|promo|badge/, 'no class name the connector reads');
 });
@@ -404,7 +405,7 @@ test('addresses: typed as she likes, checked (format, unique, reserved, the home
 test('format 3: a version 2 document opens unchanged (its home page kept); a version 3 one keeps its shared parts and settings', () => {
   const v2 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v2.version = 2;
   const d = D.readDoc(v2);
-  assert.equal(d.version, 6); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
+  assert.equal(d.version, 7); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
   assert.equal(d.shared, undefined); assert.equal(d.site, undefined);
   let doc = D.addPage(D.startDoc('Awa'), { title: 'Contact' }).doc;
   const header = doc.nodes[doc.pages[0].root].children[0];
@@ -843,7 +844,7 @@ test('code: the « Code » panel gives a node\'s HTML and CSS; custom CSS is mad
 test('format 4: a version 3 document opens unchanged (no effects, no resources); a version 4 one keeps its resources', () => {
   const v3 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v3.version = 3;
   const d = D.readDoc(v3);
-  assert.equal(d.version, 6); assert.deepEqual(d.nodes, v3.nodes);
+  assert.equal(d.version, 7); assert.deepEqual(d.nodes, v3.nodes);
   assert.equal(d.components, undefined); assert.equal(d.textStyles, undefined); assert.equal(d.colors, undefined); assert.equal(d.code, undefined);
   let doc = D.startDoc('Awa');
   doc = A.createComponent(doc, [nodeOf(doc, 'Section').id], 'Bloc').doc;
@@ -1067,11 +1068,11 @@ test('media: the site\'s images, videos and files (sent here, or used), where ea
   assert.equal(L.usesOf(gone, 'https://cdn.exemple.com/c.webp'), 0);
   // the format
   const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
-  assert.equal(back.version, 6); assert.deepEqual(back.media, doc.media);
+  assert.equal(back.version, 7); assert.deepEqual(back.media, doc.media);
   assert.equal(D.readDoc({ ...JSON.parse(JSON.stringify(doc)), media: [{ id: 'x', url: 'javascript:1', kind: 'image', name: 'x' }] }).media, undefined, 'a broken media is dropped');
   const v4 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v4.version = 4;
   const up = D.readDoc(v4);
-  assert.equal(up.version, 6); assert.deepEqual(up.nodes, v4.nodes);
+  assert.equal(up.version, 7); assert.deepEqual(up.nodes, v4.nodes);
   assert.equal(D.readDoc({ ...v4, version: 7 }).pages.length, 1, 'an unknown version: an empty page');
 });
 
@@ -1125,10 +1126,10 @@ function validHtml(html) {
 test('format 6: the interactive blocks (widget, part) are kept; a version 5 document opens as 6 unchanged', () => {
   const { doc } = inserted(['form', 'tabs', 'accordion', 'carousel', 'counter', 'links']);
   const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
-  assert.equal(back.version, 6); assert.deepEqual(back.nodes, JSON.parse(JSON.stringify(doc.nodes)));
+  assert.equal(back.version, 7); assert.deepEqual(back.nodes, JSON.parse(JSON.stringify(doc.nodes)));
   const v5 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v5.version = 5;
   const up = D.readDoc(v5);
-  assert.equal(up.version, 6); assert.deepEqual(up.nodes, v5.nodes);
+  assert.equal(up.version, 7); assert.deepEqual(up.nodes, v5.nodes);
   assert.ok(Object.values(doc.nodes).some((n) => n.widget?.kind === 'form') && Object.values(doc.nodes).some((n) => n.part === 'slide'));
 });
 
@@ -1323,6 +1324,263 @@ test('« Entrées » exported: one line per entry, a column per question, Excel-
   assert.match(lines[1], /;Contact;\/contact\/;Awa;awa@exemple\.com;"Bonjour ; ça va \? Merci";photo\.jpg$/);
   assert.match(lines[2], /;"'=HYPERLINK\(""x""\)";;;$/);
   assert.equal(W.entryTitle({ data: { Message: 'x', Nom: 'Awa' } }), 'Awa');
+});
+
+/* ------------------------------------------------------------------ chantier 7: the CMS */
+/** a collection « Journal » with a field of each kind, and a second one (« Autrices ») it refers to */
+function cmsDoc() {
+  let doc = D.startDoc('Awa');
+  let r = C.addCollection(doc, 'Autrices'); doc = r.doc; const aut = r.id;
+  r = C.addItem(doc, aut, { title: 'Awa' }); doc = C.updateItem(r.doc, aut, r.id, { draft: false });
+  const awa = r.id;
+  r = C.addCollection(doc, 'Journal'); doc = r.doc; const j = r.id;
+  const add = (kind, name, ref) => { const x = C.addField(doc, j, kind, name, ref); doc = x.doc; return x.id; };
+  const f = {
+    num: add('number', 'Prix'), date: add('date', 'Date'), bool: add('bool', 'À la une'), color: add('color', 'Couleur'), choice: add('choice', 'Rubrique'),
+    gal: add('gallery', 'Galerie'), link: add('link', 'Lien'), file: add('file', 'Fichier'), ref: add('ref', 'Autrice', aut), refs: add('refs', 'Coautrices', aut),
+  };
+  doc = C.updateField(doc, j, f.choice, { options: ['Soins', 'Cheveux', 'Conseils'] });
+  doc = C.updateField(doc, j, f.num, { money: true });
+  const items = [
+    ['Le karité, mode d’emploi', 1500, '2026-11-02', true, 'Soins'],
+    ['Cheveux crépus : la routine', 3000, '2026-11-20', false, 'Cheveux'],
+    ['Savon noir, vrai ou faux', 500, '2026-10-05', true, 'Soins'],
+    ['Brouillon caché', 9000, '2026-12-01', true, 'Soins'],
+  ];
+  const ids = items.map(([title, prix, date, une, rub], i) => {
+    const x = C.addItem(doc, j, { title }); doc = x.doc;
+    doc = C.updateItem(doc, j, x.id, { draft: i === 3, values: { [f.num]: prix, [f.date]: date, [f.bool]: une, [f.choice]: rub, image: `https://img.exemple.com/j${i}.jpg`, resume: `Résumé ${i + 1}`, [f.ref]: awa, [f.refs]: [awa], [f.gal]: ['https://img.exemple.com/a.jpg', 'https://img.exemple.com/b.jpg'] } });
+    return x.id;
+  });
+  return { doc, j, aut, awa, f, ids };
+}
+
+test('CMS: a collection and its fields (every kind; the title stays first and cannot go); kept by readDoc; a version 6 document is a version 7 one without them', () => {
+  const { doc, j, aut, f } = cmsDoc();
+  const c = doc.cms.find((x) => x.id === j);
+  assert.equal(c.name, 'Journal'); assert.equal(c.slug, 'journal');
+  assert.deepEqual(c.fields.map((x) => x.kind), ['text', 'image', 'text', 'rich', 'number', 'date', 'bool', 'color', 'choice', 'gallery', 'link', 'file', 'ref', 'refs']);
+  assert.equal(c.fields[0].id, 'title');
+  assert.equal(C.fieldOf(c, f.ref).ref, aut);
+  assert.deepEqual(C.fieldOf(c, f.choice).options, ['Soins', 'Cheveux', 'Conseils']);
+  assert.equal(C.removeField(doc, j, 'title'), doc, 'the title never goes');
+  assert.equal(C.moveField(doc, j, 'title', 1), doc);
+  const gone = C.removeField(doc, j, f.num);
+  assert.ok(!gone.cms.find((x) => x.id === j).fields.some((x) => x.id === f.num));
+  assert.ok(gone.cms.find((x) => x.id === j).items.every((it) => !(f.num in it.values)), 'its values go with it');
+  const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
+  assert.equal(back.version, 7); assert.deepEqual(back.cms, JSON.parse(JSON.stringify(doc.cms)));
+  const v6 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v6.version = 6; v6.cms = doc.cms;
+  const up = D.readDoc(v6);
+  assert.equal(up.version, 7); assert.equal(up.cms, undefined, 'a version 6 document has no CMS'); assert.deepEqual(up.nodes, v6.nodes);
+  // a « Page de collection » whose collection is gone becomes an ordinary page
+  const t = D.addPage(doc, { title: 'Journal', root: B.cmsPageNodes(doc.nodes, c), kind: 'cms', coll: j });
+  const bad = JSON.parse(JSON.stringify(t.doc)); bad.cms = bad.cms.filter((x) => x.id !== j);
+  assert.equal(D.readDoc(bad).pages.find((p) => p.id === t.id).kind, undefined);
+  assert.equal(C.removeCollection(t.doc, j).pages.some((p) => p.id === t.id), false, 'deleting a collection deletes its page');
+});
+
+test('CMS: items — add (a draft, a free address), change, duplicate, reorder, delete; « Annuler » brings it back', () => {
+  let { doc, j, ids, f } = cmsDoc();
+  let h = H.createHistory(doc);
+  const a = C.addItem(doc, j, { title: 'Le karité, mode d’emploi' });
+  const it = a.doc.cms.find((x) => x.id === j).items.find((x) => x.id === a.id);
+  assert.equal(it.draft, true); assert.equal(it.slug, 'le-karite-mode-d-emploi-2', 'a free address');
+  doc = C.updateItem(a.doc, j, a.id, { slug: 'Savon noir, vrai ou faux', values: { [f.num]: 2500, resume: '' } });
+  const it2 = doc.cms.find((x) => x.id === j).items.find((x) => x.id === a.id);
+  assert.equal(it2.slug, 'savon-noir-vrai-ou-faux-2'); assert.equal(it2.values[f.num], 2500); assert.equal('resume' in it2.values, false);
+  const dup = C.duplicateItem(doc, j, ids[0]);
+  const list = dup.doc.cms.find((x) => x.id === j).items;
+  assert.equal(list[1].id, dup.id, 'just after it'); assert.equal(list[1].values.title, 'Le karité, mode d’emploi (copie)'); assert.equal(list[1].draft, true);
+  const moved = C.moveItem(doc, j, ids[2], -2);
+  assert.deepEqual(moved.cms.find((x) => x.id === j).items.slice(0, 3).map((x) => x.id), [ids[2], ids[0], ids[1]]);
+  h = H.push(h, doc);
+  h = H.push(h, C.removeItems(h.present, j, [ids[1]]));
+  assert.ok(!h.present.cms.find((x) => x.id === j).items.some((x) => x.id === ids[1]));
+  h = H.undo(h);
+  assert.ok(h.present.cms.find((x) => x.id === j).items.some((x) => x.id === ids[1]), '« Annuler »');
+});
+
+test('CMS: CSV — exported (« ; », every kind, formulas harmless) and imported back into an empty copy: the same items; a mapping by column name; an address updates its item', () => {
+  const { doc, j } = cmsDoc();
+  const c = doc.cms.find((x) => x.id === j);
+  let d = C.updateItem(doc, j, c.items[0].id, { values: { resume: 'Une ligne ; avec "guillemets"\net un retour', lien: '=HYPERLINK("x")' } });
+  const csv = C.toCsv(d.cms.find((x) => x.id === j), d.cms);
+  assert.ok(csv.startsWith('﻿Adresse;Statut;Titre;Image;Résumé;Contenu;Prix;'));
+  assert.match(csv, /"Une ligne ; avec ""guillemets""\net un retour"/);
+  assert.match(csv, /;"'=HYPERLINK\(""x""\)";/);
+  const rows = C.parseCsv(csv);
+  assert.equal(rows.length, 5);
+  // into an empty copy of the collection (same fields)
+  const copy = { ...d.cms.find((x) => x.id === j), id: 'zzzzzz', slug: 'copie', items: [] };
+  const d2 = { ...d, cms: [...d.cms, copy] };
+  const map = C.autoMapping(copy, rows[0]);
+  assert.deepEqual(map.slice(0, 3), ['slug', 'status', 'title']);
+  const r = C.importRows(d2, 'zzzzzz', rows.slice(1), map);
+  assert.equal(r.added, 4); assert.equal(r.updated, 0);
+  const strip = (it) => ({ slug: it.slug, draft: !!it.draft, values: Object.fromEntries(Object.entries(it.values).map(([k, v]) => [k, k === 'contenu' ? undefined : v]).filter(([, v]) => v !== undefined)) });
+  assert.deepEqual(r.doc.cms.find((x) => x.id === 'zzzzzz').items.map(strip), d.cms.find((x) => x.id === j).items.map(strip), 'the same items, values and states');
+  // again: the same addresses change their items (nothing added)
+  const again = C.importRows(r.doc, 'zzzzzz', rows.slice(1).map((x) => { const y = [...x]; y[2] = y[2] + ' !'; return y; }), map);
+  assert.equal(again.added, 0); assert.equal(again.updated, 4);
+  // a sheet of her own: « , », its own column names, French dates and numbers, a new choice
+  const own = C.parseCsv('Titre,Prix,Date,Rubrique,À la une\r\n"Huile, de coco",2 500,05/12/2026,Nouveautés,oui\r\n');
+  const m2 = C.autoMapping(copy, own[0]);
+  assert.deepEqual(m2.map((x) => !!x), [true, true, true, true, true]);
+  const r2 = C.importRows(d2, 'zzzzzz', own.slice(1), m2);
+  const got = r2.doc.cms.find((x) => x.id === 'zzzzzz');
+  const n = got.items[0];
+  assert.equal(n.values.title, 'Huile, de coco'); assert.equal(n.values[got.fields.find((x) => x.name === 'Prix').id], 2500);
+  assert.equal(n.values[got.fields.find((x) => x.name === 'Date').id], '2026-12-05');
+  assert.ok(got.fields.find((x) => x.name === 'Rubrique').options.includes('Nouveautés'), 'a new choice is added');
+  assert.equal(n.draft, undefined, 'imported without a status: published');
+});
+
+test('CMS: Jehre\'s collections (Produits, Prestations, Codes promo) come from her store and cannot be changed in the Studio', () => {
+  const data = { ...DATA, services: J.servicesOf([{ id: 's1', name: 'Pose de cils', desc: 'Volume russe.', price: 15000, duration: 90, category: 'Cils' }, { bad: true }]) };
+  const [prod, serv, promo] = C.builtinCollections(data);
+  assert.deepEqual([prod.name, serv.name, promo.name], ['Produits', 'Prestations', 'Codes promo']);
+  assert.ok(prod.builtin && prod.edit === '/admin/produits/' && serv.edit === '/admin/prestations/' && promo.edit === '/admin/promos/');
+  assert.deepEqual(prod.items.map((x) => x.id), ['p1', 'p2', 'p3'], 'her products, without the hidden one');
+  const vc = { currency: 'XOF', colls: [prod] };
+  assert.equal(C.valueText(C.fieldOf(prod, 'prix'), prod.items[1].values.prix, vc), J.formatPrice(2500, 'XOF'));
+  assert.equal(prod.items[2].values.stock, false, 'out of stock');
+  assert.deepEqual(serv.items.map((x) => [x.values.title, x.values.duree]), [['Pose de cils', '1 h 30']]);
+  assert.deepEqual(promo.items.map((x) => [x.values.title, x.values.remise]), [['BIENVENUE10', J.promoAmount(DATA.promos[0])]], 'only her active codes');
+  const doc = D.startDoc('Awa');
+  for (const id of ['@produits', '@prestations', '@promos']) {
+    assert.equal(C.updateItem(doc, id, 'p1', { values: { title: 'x' } }), doc);
+    assert.equal(C.removeItems(doc, id, ['p1']), doc);
+    assert.equal(C.addItem(doc, id).doc, doc);
+    assert.equal(C.addField(doc, id, 'text').doc, doc);
+    assert.equal(C.removeCollection(doc, id), doc);
+  }
+});
+
+test('CMS: a « Liste CMS » — bound card (title, picture, a line), sorted, filtered, limited; its empty state; « Voir plus » (one tiny script, nothing hidden without it); the products of her store', () => {
+  let { doc, j, f } = cmsDoc();
+  const c = doc.cms.find((x) => x.id === j);
+  const root = doc.pages[0].root;
+  const list = B.cmsListNodes(doc.nodes, c, false);
+  doc = D.insertNodes(doc, root, list);
+  const lid = list[0].id;
+  // sorted by price (most first), only « Soins », at most 2 (the draft is never shown)
+  doc = D.updateNode(doc, lid, { cmsList: { ...doc.nodes[lid].cmsList, sort: { field: f.num, dir: 'desc' }, filters: [{ field: f.choice, op: 'eq', value: 'Soins' }], limit: 2 } });
+  let html = R.renderPage(doc, { title: 'Awa', data: DATA });
+  const cards = html.match(/<div class="n\w+" data-cms-item="">.*?<\/div>/g) ?? [];
+  assert.equal(cards.length, 2);
+  assert.match(cards[0], /<h3 class="n\w+">Le karité, mode d’emploi<\/h3>/);
+  assert.match(cards[0], /<img class="n\w+" src="https:\/\/img\.exemple\.com\/j0\.jpg" alt="Le karité, mode d’emploi"/);
+  assert.match(cards[1], /Savon noir, vrai ou faux/);
+  assert.match(html, /<p class="n\w+">Résumé 1<\/p>/, 'the line under it: the first text field');
+  assert.doesNotMatch(html, /Brouillon caché|Cheveux crépus/);
+  assert.doesNotMatch(html, /Rien pour l’instant/, 'no empty state when there are items');
+  assert.doesNotMatch(html.split('<body>')[1], /data-cms-more|data-cms-mode|<script/);
+  // « À la une » only, a date after November
+  doc = D.updateNode(doc, lid, { cmsList: { ...doc.nodes[lid].cmsList, sort: { field: f.date, dir: 'asc' }, filters: [{ field: f.bool, op: 'yes' }, { field: f.date, op: 'gt', value: '2026-11-01' }], limit: undefined } });
+  html = R.renderPage(doc, { title: 'Awa', data: DATA });
+  assert.deepEqual((html.match(/<h3 class="n\w+">([^<]+)<\/h3>/g) ?? []).map((x) => x.replace(/<[^>]+>/g, '')), ['Le karité, mode d’emploi']);
+  // nothing matches: its empty state
+  doc = D.updateNode(doc, lid, { cmsList: { ...doc.nodes[lid].cmsList, filters: [{ field: f.choice, op: 'eq', value: 'Conseils' }] } });
+  html = R.renderPage(doc, { title: 'Awa', data: DATA });
+  assert.match(html, /data-cms-empty="">Rien pour l’instant\.<\/p>/);
+  assert.doesNotMatch(html.split('<body>')[1], /data-cms-item/);
+  // all, « Voir plus » every 2
+  doc = D.updateNode(doc, lid, { cmsList: { coll: j, layout: 'grid', more: 'more', perPage: 2 } });
+  html = R.renderPage(doc, { title: 'Awa', data: DATA });
+  assert.equal((html.match(/data-cms-item=""/g) ?? []).length, 3, 'every item is in the page (search engines, no script)');
+  assert.doesNotMatch(html, /data-cms-item="" hidden/);
+  assert.match(html, new RegExp(`class="n${lid}" data-cms="2" data-cms-mode="more"`));
+  assert.match(html, /<button class="n\w+" data-cms-more="" hidden type="button"><span class="n\w+">Voir plus<\/span><\/button>/);
+  assert.ok(html.includes(`<script>${R.CMS_JS}</script>`));
+  // pages: a <nav> the script fills
+  doc = D.updateNode(doc, lid, { cmsList: { coll: j, more: 'pages', perPage: 2 } });
+  assert.match(R.renderPage(doc, { title: 'Awa', data: DATA }), /<nav class="n\w+" data-cms-more="" data-cms-pages="" hidden aria-label="Pages de la liste">/);
+  // the canvas: the same cards, each carrying the card's id
+  const ed = R.render(doc, { editor: true, data: DATA });
+  assert.equal((ed.html.match(new RegExp(`data-sid="${list[1].id}"`, 'g')) ?? []).length, 3);
+  // her products (Jehre's « Produits »): in stock only, cheapest first; the card leads to her product page when she has one
+  let d2 = D.startDoc('Awa');
+  const prods = C.builtinCollections(DATA)[0];
+  const pl = B.cmsListNodes(d2.nodes, prods, false);
+  d2 = D.insertNodes(d2, d2.pages[0].root, pl);
+  d2 = D.addPage(d2, { title: 'Page produit', root: B.productPageNodes(d2.nodes), path: '/produits/', kind: 'product' }).doc;
+  d2 = B.setListCollection(d2, pl[0].id, prods);          // her product page now exists: the card leads there
+  d2 = D.updateNode(d2, pl[0].id, { cmsList: { ...d2.nodes[pl[0].id].cmsList, sort: { field: 'prix', dir: 'asc' }, filters: [{ field: 'stock', op: 'yes' }] } });
+  const ph = R.renderPage(d2, { title: 'Awa', data: DATA });
+  assert.deepEqual((ph.match(/<h3 class="n\w+">([^<]+)<\/h3>/g) ?? []).map((x) => x.replace(/<[^>]+>/g, '')), ['Savon noir', 'Beurre de karité']);
+  assert.match(ph, /<a class="n\w+" data-cms-item="" href="\/produits\/p2\/">/);
+  assert.ok(ph.includes(J.formatPrice(2500, 'XOF')));
+});
+
+test('CMS: a « Page de collection » — one page per published item at /journal/<slug>/, its <head> from its fields (title, description, image), the items before and after; the preview reaches it; the sitemap lists it; her store\'s model site is never touched', () => {
+  let { doc, j } = cmsDoc();
+  const c = doc.cms.find((x) => x.id === j);
+  const t = D.addPage(doc, { title: 'Journal', root: B.cmsPageNodes(doc.nodes, c), kind: 'cms', coll: j });
+  doc = t.doc;
+  const tp = doc.pages.find((p) => p.id === t.id);
+  assert.equal(tp.path, '/journal/'); assert.equal(tp.kind, 'cms');
+  // an ordinary page may share its beginning (an index page), never another template
+  const idx = D.addPage(doc, { title: 'Journal' });
+  assert.equal(doc.pages.find((p) => p.id === t.id).path, '/journal/');
+  assert.equal(idx.doc.pages.find((p) => p.id === idx.id).path, '/journal/', 'the index page /journal/');
+  doc = idx.doc;
+  // a list on the index page, its cards leading to the items' pages
+  const list = B.cmsListNodes(doc.nodes, c, B.hasItemPage(doc, j));
+  doc = D.insertNodes(doc, doc.pages.find((p) => p.id === idx.id).root, list);
+  const site = R.renderSite(doc, { title: 'Awa', data: DATA, origin: 'https://awa-beaute.store.jehre.com' });
+  const items = Object.keys(site.pages).filter((p) => p.startsWith('/journal/') && p !== '/journal/');
+  assert.deepEqual(items.sort(), ['/journal/cheveux-crepus-la-routine/', '/journal/le-karite-mode-d-emploi/', '/journal/savon-noir-vrai-ou-faux/'], 'the draft has no page');
+  assert.ok(site.pages['/journal/'], 'the index page');
+  assert.match(site.pages['/journal/'], /<a class="n\w+" data-cms-item="" href="\/journal\/le-karite-mode-d-emploi\/">/);
+  const p = site.pages['/journal/cheveux-crepus-la-routine/'];
+  assert.match(p, /<title>Cheveux crépus : la routine · Awa<\/title>/);
+  assert.match(p, /<meta name="description" content="Résumé 2">/);
+  assert.match(p, /<meta property="og:image" content="https:\/\/img\.exemple\.com\/j1\.jpg">/);
+  assert.match(p, /<meta property="og:type" content="article">/);
+  assert.match(p, /<link rel="canonical" href="https:\/\/awa-beaute\.store\.jehre\.com\/journal\/cheveux-crepus-la-routine\/">/);
+  assert.match(p, /<h1 class="n\w+">Cheveux crépus : la routine<\/h1>/);
+  assert.match(p, /<p class="n\w+"><a href="\/journal\/le-karite-mode-d-emploi\/">Le karité, mode d’emploi<\/a><\/p>/, 'the item before');
+  assert.match(p, /<a href="\/journal\/savon-noir-vrai-ou-faux\/">Savon noir, vrai ou faux<\/a>/, 'the item after');
+  const first = site.pages['/journal/le-karite-mode-d-emploi/'];
+  assert.equal(((first.split('<nav')[1] ?? '').split('</nav>')[0].match(/<a /g) ?? []).length, 1, 'the first has nothing before it');
+  // SEO from other fields
+  doc = D.updatePage(doc, t.id, { seo: { title: 'resume' } });
+  assert.match(R.renderSite(doc, { title: 'Awa', data: DATA }).pages['/journal/cheveux-crepus-la-routine/'], /<title>Résumé 2 · Awa<\/title>/);
+  // the sitemap: every published address but the noindex ones
+  assert.ok(site.sitemap.includes('/journal/savon-noir-vrai-ou-faux/') && site.sitemap.includes('/'));
+  const xml = R.sitemapXml('https://awa-beaute.store.jehre.com', site.sitemap);
+  assert.match(xml, /<loc>https:\/\/awa-beaute\.store\.jehre\.com\/journal\/savon-noir-vrai-ou-faux\/<\/loc>/);
+  // « Aperçu »: an item's address (a draft too: she checks it before publishing)
+  assert.match(R.pageAt(doc, '/journal/brouillon-cache/', { title: 'Awa', data: DATA }) ?? '', /<h1 class="n\w+">Brouillon caché<\/h1>/);
+  assert.equal(R.pageAt(doc, '/journal/inconnu/', { title: 'Awa', data: DATA }), null);
+  // valid: no link in a link, no editor attribute, every bound text escaped
+  const nested = (h) => { let depth = 0; for (const m of h.matchAll(/<a\s|<\/a>/g)) { if (m[0] === '</a>') depth--; else { if (depth > 0) return true; depth++; } } return false; };
+  for (const html of Object.values(site.pages)) { assert.equal(nested(html), false, 'no link inside a link'); assert.doesNotMatch(html, /data-sid|data-type=/); }
+  // her store's model site: the published fiche given to the connector is the Studio's, never touched here
+  assert.ok(!Object.keys(site.pages).some((k) => k.startsWith('/pages/')));
+});
+
+test('CMS: over 40 pages — the publish says which collection overflows (and how many items), never more than 40, never silently; a page over 2 Mo is said too', () => {
+  let doc = D.startDoc('Awa');
+  let r = C.addCollection(doc, 'Recettes'); doc = r.doc; const j = r.id;
+  for (let i = 0; i < 45; i++) { const x = C.addItem(doc, j, { title: `Recette ${i + 1}` }); doc = C.updateItem(x.doc, j, x.id, { draft: false }); }
+  const c = doc.cms.find((x) => x.id === j);
+  doc = D.addPage(doc, { title: 'Recettes', root: B.cmsPageNodes(doc.nodes, c), kind: 'cms', coll: j }).doc;
+  doc = D.addPage(doc, { title: 'Page produit', root: B.productPageNodes(doc.nodes), path: '/produits/', kind: 'product' }).doc;
+  const site = R.renderSite(doc, { title: 'Awa', data: DATA });
+  assert.ok(Object.keys(site.pages).length <= 40);
+  assert.equal(Object.keys(site.pages).length, 40);
+  assert.deepEqual(site.overflow, [{ coll: j, name: 'Recettes', count: 7 }], '1 home + 38 recipes + /produits/ = 40: 7 recipes left without a page');
+  assert.equal(site.mode, 'one', 'her products share one page');
+  assert.ok(site.pages['/produits/']);
+  // a huge page: said, not sent
+  const big = D.addPage(doc, { title: 'Grande' });
+  let d2 = big.doc;
+  const txt = D.makeNode('text', d2.nodes, { text: 'x'.repeat(2_100_000) });
+  d2 = D.insertNodes(d2, d2.pages.find((p) => p.id === big.id).root, [txt]);
+  const s2 = R.renderSite(d2, { title: 'Awa', data: DATA });
+  assert.deepEqual(s2.tooBig, ['/grande/']); assert.equal(s2.pages['/grande/'], undefined);
 });
 
 const failed = results.filter((r) => r[0] !== 'ok').length;

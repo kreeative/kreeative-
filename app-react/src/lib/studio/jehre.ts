@@ -27,6 +27,16 @@ export interface StoreData {
   promos: Promo[];
   /** her service categories (Jehre › Rendez-vous), when she takes bookings */
   serviceCats: string[];
+  /** her services (the CMS's « Prestations »), when she takes bookings */
+  services?: Service[];
+}
+export interface Service { id: string; name: string; desc: string; price: number | null; duration: number; category: string }
+/** her services as the `bookings` function gives them (config), only what is known */
+export function servicesOf(list: unknown): Service[] {
+  if (!Array.isArray(list)) return [];
+  return list.filter((s): s is Obj => isObj(s) && typeof s.id === 'string' && ID_RE.test(s.id)).slice(0, 200).map((s) => ({
+    id: s.id as string, name: str(s.name).trim() || 'Prestation', desc: str(s.desc).trim(), price: toPrice(s.price), duration: Math.max(0, Math.round(Number(s.duration) || 0)), category: str(s.category).trim(),
+  }));
 }
 
 /** The fiche a Studio page gives the connector: her products, stock and shop settings, WITHOUT what belongs to her

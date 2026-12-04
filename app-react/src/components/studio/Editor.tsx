@@ -33,6 +33,10 @@ import { Resources } from './Resources';
 import { Insert } from './Insert';
 import { ActionMenu, ContextMenu, IconBtn, Pick, Seg, kit, type MenuItem } from './Kit';
 import { Pages } from './Pages';
+import { CmsPanel, CollectionSheet } from './Cms';
+import { cmsPageNodes, linkCards } from '@/lib/studio/blocks';
+import { addPage, cmsTemplates, updatePage } from '@/lib/studio/doc';
+import { collectionOf, publishedItems } from '@/lib/studio/cms';
 import { PageSettings, SiteSettings } from './PageSettings';
 import { Tooltips } from './Tooltips';
 import type { Shown } from './Widgets';
@@ -56,7 +60,7 @@ export const TOOLS: { id: Tool; label: string; icon: IconName; key: string }[] =
 const INSERT: Tool[] = ['frame', 'stack', 'grid', 'text', 'image', 'rect', 'oval', 'polygon', 'star'];
 /** a text whose words come from her store (or a promo's {code}): written in the panel, not in place */
 const LIVE_ROLES = ['name', 'price', 'desc', 'count', 'promo'];
-export const editableInPlace = (n: StudioNode | undefined): boolean => n?.type === 'text' && !LIVE_ROLES.includes(n.role ?? '') && n.widget?.kind !== 'counter';
+export const editableInPlace = (n: StudioNode | undefined): boolean => n?.type === 'text' && !LIVE_ROLES.includes(n.role ?? '') && n.widget?.kind !== 'counter' && !n.bind?.text;
 /** what is put straight on the page goes into a section of its own (the page's margins), except these (and the
  *  ready-made sections) */
 const NO_SECTION: InsertId[] = ['promo', 'frame', 'stack', 'grid', 'divider', 'spacer', ...SECTION_ITEMS.map((x) => x.id)];
@@ -126,7 +130,9 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const sel = useMemo(() => selRaw.filter((i) => doc.nodes[i]), [selRaw, doc]);
   const [bp, setBp] = useState<Breakpoint>('base');
   const [tool, setTool] = useState<Tool>('select');
-  const [left, setLeft] = useState<'pages' | 'layers' | 'insert' | 'res'>('layers');
+  const [left, setLeft] = useState<'pages' | 'layers' | 'insert' | 'res' | 'cms'>('layers');
+  /* « CMS »: the collection open in its full panel */
+  const [cmsOpen, setCmsOpen] = useState<string>('');
   /* « Lire les effets »: the frames play the effects (else: their final state) */
   const [play, setPlay] = useState(false);
   /* a component being edited (the canvas shows its primary): the page to come back to, the variant shown */
@@ -141,7 +147,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const [pan, setPan] = useState({ x: 40, y: 72 });
   const [editReq, setEditReq] = useState<{ id: string; bp: Breakpoint; n: number } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site' | 'code' | 'entries'>('');
+  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site' | 'code' | 'entries' | 'cms'>('');
   /* the canvas: which tab, question or slide each interactive block shows (never saved); a part selected shows its own */
   const [shown, setShown] = useState<Shown>({});
   const showAt = useCallback((wid: string, i: number) => setShown((m) => ({ ...m, [wid]: i })), []);
@@ -236,13 +242,13 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
    *  `index`, the end when none). `size`: a box drawn on the canvas. */
   const insertItem = useCallback((id: InsertId, container: string, o: { off?: [number, number]; size?: { w: number; h: number }; index?: number; icon?: string; made?: StudioNode[] } = {}) => {
     const c = doc.nodes[container]; if (!c || !isContainer(c)) return;
-    const made = o.made ?? build(id, doc.nodes, data);
+    const made = o.made ?? build(id, doc.nodes, data, doc);
     if (!made.length) return;
     const top = made[0]!;
     if (o.icon) top.icon = o.icon;
     // a ready-made section: its links lead to this site's pages when it has them (Boutique, Contact)
     if (isSection(id)) {
-      const pg = (w: RegExp) => doc.pages.find((x) => x.kind !== 'product' && w.test(x.path))?.id;
+      const pg = (w: RegExp) => doc.pages.find((x) => !x.kind && w.test(x.path))?.id;
       const shop = pg(/^\/(boutique|produits?|shop)\//), contact = pg(/^\/contact\//);
       const fix = (h?: string) => (h === '#produits' && shop ? `page:${shop}` : h === '#contact' && contact ? `page:${contact}#contact` : h);
       made.forEach((m) => { if (m.href) m.href = fix(m.href); });
@@ -769,7 +775,8 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       w.document.body.appendChild(fr);
       old?.remove();
     };
-    show(page.kind === 'product' ? `/produits/${page.preview ? `?p=${encodeURIComponent(page.preview)}` : ''}` : page.path, '/');
+    const cmsItem = page.kind === 'cms' ? (() => { const c = collectionOf(doc, page.coll, data); return c?.items.find((x) => x.id === page.preview) ?? (c ? publishedItems(c)[0] ?? c.items[0] : undefined); })() : undefined;
+    show(page.kind === 'product' ? `/produits/${page.preview ? `?p=${encodeURIComponent(page.preview)}` : ''}` : cmsItem ? `${page.path}${cmsItem.slug}/` : page.path, '/');
   };
   const status = save === 'saving' || save === 'dirty' ? 'Enregistrement' : save === 'error' ? 'Non enregistré' : save === 'conflict' ? 'Modifié ailleurs' : 'Enregistré';
   const scope = useMemo(() => { const s = new Set<string>([root.id]); sel.forEach((i) => pathTo(doc, i).forEach((x) => s.add(x))); return [...s]; }, [sel, doc, root.id]);
@@ -838,11 +845,13 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           <button type="button" role="tab" aria-selected={left === 'layers'} onClick={() => setLeft('layers')}>Calques</button>
           <button type="button" role="tab" aria-selected={left === 'insert'} onClick={() => setLeft('insert')}>Insérer</button>
           <button type="button" role="tab" aria-selected={left === 'res'} onClick={() => setLeft('res')}>Ressources</button>
+          <button type="button" role="tab" aria-selected={left === 'cms'} onClick={() => setLeft('cms')}>CMS</button>
         </div>
         <div key={left} className={e.swap}>
         {left === 'res' ? (
           <Resources doc={doc} change={change} sel={sel} editing={editingComp} onInsert={insertInstance} onEdit={editComponent} onCreate={makeComponent} upload={upload} onReplace={replaceAsset} onPlace={placeMedia} />
-        ) : left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} /> : left === 'pages' ? (
+        ) : left === 'cms' ? <CmsPanel doc={doc} change={change} data={data} onOpen={(cid) => { setCmsOpen(cid); setSheet('cms'); }} />
+        : left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} /> : left === 'pages' ? (
           <Pages doc={doc} pageId={pageId} setPage={setPage} change={change} data={data}
             onSettings={(pid) => { setSettingsOf(pid); setSheet('page'); }} onSite={() => setSheet('site')} />
         ) : <Layers doc={doc} pageId={pageId} sel={sel} setSel={setSel} change={change} onHover={setHover} renameReq={renameReq} />}
@@ -948,6 +957,19 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       {sheet === 'site' ? <SiteSettings doc={doc} change={change} onClose={() => setSheet('')} /> : null}
       {sheet === 'code' && codeOf && doc.nodes[codeOf] ? <CodeSheet doc={doc} id={codeOf} pageId={pageId} data={data} onClose={() => setSheet('')} /> : null}
       {sheet === 'entries' ? <EntriesSheet id={id} doc={doc} onClose={() => setSheet('')} /> : null}
+      {sheet === 'cms' && cmsOpen ? (
+        <CollectionSheet key={cmsOpen} doc={doc} id={cmsOpen} change={change} data={data} upload={upload} onClose={() => setSheet('')}
+          onDeleted={(text) => setToast({ text, undo: true, n: Date.now() })}
+          onOpenPage={(pid) => { setSheet(''); setPage(pid); }}
+          onTemplate={(cid) => {
+            // « Créer la page de collection »: its page (/<collection>/:slug), shown with her first item
+            const coll = collectionOf(doc, cid, data); if (!coll) return;
+            const r = addPage(doc, { title: coll.name, root: cmsPageNodes(doc.nodes, coll), kind: 'cms', coll: cid });
+            const first = publishedItems(coll)[0] ?? coll.items[0];
+            change(() => linkCards(first ? updatePage(r.doc, r.id, { preview: first.id }) : r.doc, cid));
+            setSheet(''); setPage(r.id);
+          }} />
+      ) : null}
       {sheet === 'versions' ? <VersionsSheet id={id} doc={doc} onRestore={(d) => { setHist((h) => (h ? reset(h, d) : h)); setSel([]); }} onClose={() => setSheet('')} /> : null}
       {sheet === 'help' ? (
         <Sheet title="Raccourcis" onClose={() => setSheet('')}>
@@ -984,6 +1006,7 @@ function PublishSheet({ id, doc, meta, data, onPublished, onClose }: { id: strin
   const site = useMemo(() => renderSite(doc, { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, origin: `https://${address}`, site: id }), [doc, meta.name, meta.slug, data, address, id]);
   const count = Object.keys(site.pages).length;
   const products = Object.keys(site.pages).filter((p) => p.startsWith('/produits/') && p !== '/produits/').length;
+  const items = cmsTemplates(doc).reduce((n, t) => n + Object.keys(site.pages).filter((p) => p.startsWith(t.path) && p !== t.path && !doc.pages.some((x) => !x.kind && x.path === p)).length, 0);
   async function go() {
     setState('busy');
     const at = await publishSite(id, doc, site.pages);
@@ -1008,10 +1031,20 @@ function PublishSheet({ id, doc, meta, data, onPublished, onClose }: { id: strin
         ) : (
           <>
             <p>Ce site remplacera le modèle de la boutique à son adresse.</p>
-            <p className={e.muted}>{count} page{count > 1 ? 's' : ''}{products ? `, dont ${products} page${products > 1 ? 's' : ''} produit` : ''}.{site.mode === 'one' ? ' Plus de 40 : les produits partagent une page.' : ''}</p>
+            <p className={e.muted}>{count} page{count > 1 ? 's' : ''}{products ? `, dont ${products} page${products > 1 ? 's' : ''} produit` : ''}{items ? `, ${items} page${items > 1 ? 's' : ''} de collection` : ''}.{site.mode === 'one' ? ' Plus de 40 : les produits partagent une page.' : ''}</p>
+            {site.overflow.length || site.tooBig.length || site.taken.length ? (
+              <Notice tone="warn" title="Des pages ne seront pas publiées.">
+                <span className={e.pubWarn}>
+                  {site.overflow.map((o) => <span key={o.coll}>« {o.name} » : {o.count} élément{o.count > 1 ? 's' : ''} sans page (40 pages au plus).</span>)}
+                  {site.tooBig.map((p) => <span key={p}>{p} : plus de 2 Mo.</span>)}
+                  {site.taken.map((p) => <span key={p}>{p} : adresse déjà prise.</span>)}
+                </span>
+              </Notice>
+            ) : null}
+            <p className={e.muted}>Plan du site : {site.sitemap.length} adresse{site.sitemap.length > 1 ? 's' : ''}.</p>
             {meta.publishedAt ? <p className={e.muted}>Publié {since(meta.publishedAt)}.</p> : null}
             {state === 'error' ? <Notice tone="error">La publication n’a pas pu se faire. Réessayez.</Notice> : null}
-            <Button block busy={state === 'busy'} done={state === 'ok'} onClick={() => { if (state !== 'ok') void go(); }}>Publier maintenant</Button>
+            <Button block busy={state === 'busy'} done={state === 'ok'} disabled={site.tooBig.includes('/')} onClick={() => { if (state !== 'ok') void go(); }}>{site.overflow.length || site.tooBig.length || site.taken.length ? 'Publier quand même' : 'Publier maintenant'}</Button>
             {meta.publishedAt ? <Button variant="quiet" onClick={() => void off()}>Retirer la publication</Button> : null}
           </>
         )}

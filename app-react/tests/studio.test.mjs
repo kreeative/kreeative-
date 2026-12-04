@@ -17,12 +17,13 @@ mkdirSync(SHOTS, { recursive: true });
 // the Studio's own document functions (src/lib/studio/doc.ts), to start the sites of this test as the Studio does
 const dir = mkdtempSync(join(tmpdir(), 'studio-e2e-'));
 // (and its renderer, its blocks and sections: the published pages of the chantier 6 tests)
-for (const f of ['studio/doc.ts', 'fonts.ts', 'studio/render.ts', 'studio/jehre.ts', 'studio/embed.ts', 'studio/blocks.ts', 'studio/iconNames.ts', 'studio/fx.ts', 'studio/vector.ts', 'studio/rich.ts', 'studio/widgets.ts', 'studio/sections.ts', '../components/ui/icons.ts'])
+for (const f of ['studio/doc.ts', 'fonts.ts', 'studio/render.ts', 'studio/jehre.ts', 'studio/embed.ts', 'studio/blocks.ts', 'studio/iconNames.ts', 'studio/fx.ts', 'studio/vector.ts', 'studio/rich.ts', 'studio/widgets.ts', 'studio/sections.ts', 'studio/cms.ts', '../components/ui/icons.ts'])
   writeFileSync(join(dir, f.split('/').pop()), readFileSync(new URL(`../src/lib/${f}`, import.meta.url), 'utf8')
-    .replace(/from '\.\/(doc|render|jehre|embed|blocks|iconNames|fx|vector|rich|widgets|sections)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'").replace(/from '\.\.\/\.\.\/components\/ui\/icons'/g, "from './icons.ts'"));
+    .replace(/from '\.\/(doc|render|jehre|embed|blocks|iconNames|fx|vector|rich|widgets|sections|cms)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'").replace(/from '\.\.\/\.\.\/components\/ui\/icons'/g, "from './icons.ts'"));
 const D = await import(join(dir, 'doc.ts'));
 const R = await import(join(dir, 'render.ts'));
 const B = await import(join(dir, 'blocks.ts'));
+const CM = await import(join(dir, 'cms.ts'));
 
 const USER = { id: '11111111-2222-4333-8444-555555555555', aud: 'authenticated', role: 'authenticated', email: 'kelly@jehre.com', created_at: '2026-11-01T10:00:00Z', email_confirmed_at: '2026-11-01T10:00:00Z', user_metadata: { first_name: 'Kelly', has_password: true }, app_metadata: {} };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -223,7 +224,7 @@ await test('list: her sites (store, online or draft, last change); « Nouveau si
   await sheet.getByRole('button', { name: 'Créer le site' }).click();
   await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
   const c = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body;
-  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 6);
+  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 7);
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'header'), 'the start has a header');
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'h1' && n.text === 'Fanta Wax'));
   await frame(page, 'base').getByRole('heading', { name: 'Fanta Wax', level: 1 }).waitFor();
@@ -930,7 +931,7 @@ await test('« Pages »: add, rename, a checked address, a section on every page
   // saved: the pages, their addresses, the shared header, the link by the page's id
   await page.waitForTimeout(1200);
   const doc = saves(w).at(-1).body.p_doc;
-  assert.equal(doc.version, 6);
+  assert.equal(doc.version, 7);
   assert.deepEqual(doc.pages.map((p) => p.path), ['/', '/notre-histoire/', '/reservation/', '/produits/']);
   const header = Object.values(doc.nodes).find((n) => n.tag === 'header');
   assert.deepEqual(doc.shared, { top: [header.id], bottom: [] });
@@ -1116,7 +1117,7 @@ await test('effects: appear, hover, press, loop, scroll in « Effets »; the can
   await opt4(page, 'Boucle : Aucune', 'Flotter');
   await page.waitForTimeout(1200);
   const doc = saves(w).at(-1).body.p_doc;
-  assert.equal(doc.version, 6);
+  assert.equal(doc.version, 7);
   const heroN = Object.values(doc.nodes).find((n) => n.name === 'Bannière'), title = Object.values(doc.nodes).find((n) => n.tag === 'h1');
   assert.deepEqual(heroN.style.base.appear, { kind: 'up', dur: 700 });
   assert.equal(heroN.style.base.stagger, 120);
@@ -2044,7 +2045,7 @@ await test('« Exemple de site »: three pages bound to her store (her products,
   await sheet.getByRole('button', { name: 'Créer le site' }).click();
   await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
   const doc = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body.p_doc;
-  assert.equal(doc.version, 6);
+  assert.equal(doc.version, 7);
   assert.deepEqual(doc.pages.map((p) => p.title), ['Accueil', 'Boutique', 'Contact']);
   const all = Object.values(doc.nodes);
   assert.ok(all.some((n) => n.block?.kind === 'promo' && n.block.promo === 'BIENVENUE10'), 'her code');
@@ -2075,6 +2076,296 @@ await test('« Exemple de site »: three pages bound to her store (her products,
   await pop.waitForTimeout(500);
   await pop.screenshot({ path: `${C6}c6-06c-telephone-boutique.png` });
   await pop.close();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* ------------------------------------------------------------------ chantier 7: the CMS */
+const C7 = process.env.SHOTS_C7 ?? SHOTS;
+mkdirSync(C7, { recursive: true });
+const cmsTab = (page) => page.getByRole('tab', { name: 'CMS' });
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAFklEQVR42mN89+7dfwYGBgYmBhgAACjOBP9wGAo1AAAAAElFTkSuQmCC', 'base64');
+/** her site with a collection « Journal » (a choice, a price, a date), three published items and a draft */
+function cmsSeed(n = 0) {
+  let doc = D.startDoc('Awa Beauté');
+  let r = CM.addCollection(doc, 'Journal'); doc = r.doc; const j = r.id;
+  const add = (kind, name) => { const x = CM.addField(doc, j, kind, name); doc = x.doc; return x.id; };
+  const rub = add('choice', 'Rubrique'), prix = add('number', 'Prix'), date = add('date', 'Date');
+  doc = CM.updateField(doc, j, rub, { options: ['Soins', 'Cheveux', 'Conseils'] });
+  doc = CM.updateField(doc, j, prix, { money: true });
+  const list = n ? Array.from({ length: n }, (_, i) => [`Recette ${i + 1}`, 'Soins', 1000 + i, '2026-11-01', `Résumé ${i + 1}`, false])
+    : [['Le karité, mode d’emploi', 'Soins', 1500, '2026-11-02', 'Nourrir la peau et les cheveux, sans rien ajouter.', false],
+      ['Cheveux crépus : la routine', 'Cheveux', 3000, '2026-11-20', 'Laver, hydrater, sceller : trois gestes simples.', false],
+      ['Savon noir, vrai ou faux', 'Soins', 500, '2026-10-05', 'Comment reconnaître un vrai savon noir.', false],
+      ['Brouillon caché', 'Soins', 9000, '2026-12-01', 'Pas encore prêt.', true]];
+  const imgs = ['karite.svg', 'savon.svg', 'coco.svg', 'baume.svg'];
+  for (const [i, [title, r1, p, d, res, draft]] of list.entries()) {
+    const x = CM.addItem(doc, j, { title }); doc = x.doc;
+    doc = CM.updateItem(doc, j, x.id, { draft, values: { [rub]: r1, [prix]: p, [date]: d, resume: res, image: `https://img.exemple.com/${imgs[i % 4]}`, contenu: [{ k: 'p', s: [{ t: res }, { t: ' Un texte plus long.', b: true }] }] } });
+  }
+  return { doc, j, rub, prix, date };
+}
+
+await test('CMS: a collection made in « CMS » (its name, its fields), its items in a full panel (the editor of an item, draft or published, a picture, rich text), the table (sort, search, filter), delete with « Annuler », duplicate, CSV out and in (columns mapped)', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  await cmsTab(page).click();
+  await panel(page).getByText('Articles, recettes, réalisations…', { exact: false }).waitFor();
+  await panel(page).getByRole('heading', { name: 'Jehre' }).waitFor();
+  await panel(page).getByRole('button', { name: 'Nouvelle collection' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('heading', { name: 'Articles' }).waitFor();
+  // its fields: renamed, a choice (its options), a number (a price)
+  await sheet.getByRole('group', { name: 'Vue de la collection' }).getByRole('button', { name: 'Champs' }).click();
+  await sheet.getByLabel('Nom de la collection').fill('Journal');
+  await sheet.getByLabel('Nom de la collection').press('Enter');
+  await sheet.getByRole('heading', { name: 'Journal' }).waitFor();
+  for (const t of ['Choix', 'Nombre']) {
+    await sheet.getByRole('button', { name: 'Ajouter un champ' }).click();
+    await page.getByRole('menu', { name: 'Ajouter un champ' }).getByRole('menuitem', { name: t, exact: true }).click();
+  }
+  await sheet.getByLabel('Choix de Choix').fill('Soins, Cheveux, Conseils');
+  await sheet.getByLabel('Choix de Choix').press('Enter');
+  await sheet.getByLabel('Nom du champ Choix').fill('Rubrique'); await sheet.getByLabel('Nom du champ Choix').press('Enter');
+  await sheet.getByLabel('Nom du champ Nombre').fill('Prix'); await sheet.getByLabel('Nom du champ Nombre').press('Enter');
+  await sheet.getByRole('switch', { name: 'Prix : un prix' }).click();
+  await sheet.getByRole('button', { name: 'Supprimer Titre' }).isDisabled();
+  assert.equal(await sheet.getByRole('button', { name: 'Supprimer Titre' }).isDisabled(), true, 'the title stays');
+  // two items, each in its full editor
+  await sheet.getByRole('group', { name: 'Vue de la collection' }).getByRole('button', { name: 'Éléments' }).click();
+  for (const [title, rub, prix, res] of [['Le karité, mode d’emploi', 'Soins', '1500', 'Nourrir la peau.'], ['Cheveux crépus : la routine', 'Cheveux', '3000', 'Trois gestes simples.']]) {
+    await sheet.getByRole('button', { name: 'Nouvel élément' }).click();
+    await sheet.getByRole('button', { name: 'Tous les éléments' }).waitFor();
+    await sheet.getByLabel('Titre', { exact: true }).fill(title); await sheet.getByLabel('Titre', { exact: true }).press('Enter');
+    await sheet.getByLabel('Résumé', { exact: true }).fill(res); await sheet.getByLabel('Résumé', { exact: true }).press('Enter');
+    await sheet.getByRole('button', { name: /^Rubrique \(choix\)/ }).click();
+    await page.getByRole('option', { name: rub }).click();
+    await sheet.getByLabel('Prix (nombre)').fill(prix); await sheet.getByLabel('Prix (nombre)').press('Enter');
+    await sheet.getByRole('heading', { name: title }).waitFor();
+    if (rub === 'Soins') {
+      await sheet.getByLabel('Image (image)').setInputFiles({ name: 'karite.png', mimeType: 'image/png', buffer: PNG });
+      await until(async () => (await sheet.locator('img[src*="store-media"]').count()) === 1, 'her picture, sent');
+      const rich = sheet.getByRole('textbox', { name: 'Contenu (texte riche)' });
+      await rich.click(); await page.keyboard.type('Un beurre ');
+      await page.keyboard.press('Control+b'); await page.keyboard.type('pur'); await page.keyboard.press('Control+b');
+      await sheet.getByLabel('Adresse de l’élément').click();
+      await sheet.getByRole('group', { name: 'État de l’élément' }).getByRole('button', { name: 'Publié' }).click();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${C7}c7-02-element.png` });
+    }
+    await sheet.getByRole('button', { name: 'Tous les éléments' }).click();
+  }
+  const table = sheet.getByRole('table', { name: 'Éléments de Journal' });
+  await table.waitFor();
+  const titles = async () => (await table.locator('tbody tr td:first-child').allInnerTexts()).map((x) => x.trim());
+  assert.deepEqual(await titles(), ['Le karité, mode d’emploi', 'Cheveux crépus : la routine']);
+  await table.getByRole('row').nth(2).getByText('Brouillon').waitFor();
+  // sorted by price (most first), searched, filtered
+  await table.getByRole('button', { name: /^Prix/ }).click(); await table.getByRole('button', { name: /^Prix/ }).click();
+  assert.equal(await table.locator('th[aria-sort="descending"]').innerText().then((t) => t.trim().startsWith('Prix')), true);
+  assert.deepEqual(await titles(), ['Cheveux crépus : la routine', 'Le karité, mode d’emploi']);
+  await table.getByRole('row').nth(1).getByText(/3\s000\sFCFA/).waitFor();
+  await sheet.getByLabel('Rechercher dans la collection').fill('gestes');
+  await until(async () => (await titles()).join() === 'Cheveux crépus : la routine', 'the search');
+  await sheet.getByLabel('Rechercher dans la collection').fill('');
+  await sheet.getByRole('button', { name: /^Filtre/ }).click();
+  await page.getByRole('option', { name: 'Rubrique : Soins' }).click();
+  await until(async () => (await titles()).join() === 'Le karité, mode d’emploi', 'the filter');
+  await sheet.getByRole('button', { name: /^Filtre/ }).click();
+  await page.getByRole('option', { name: 'Tous' }).click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C7}c7-01-cms-table.png` });
+  // duplicate, then delete the copy (« Annuler » brings it back), then delete it for good
+  await table.getByRole('button', { name: 'Actions : Le karité, mode d’emploi' }).click();
+  await page.getByRole('menuitem', { name: 'Dupliquer' }).click();
+  await table.getByText('Le karité, mode d’emploi (copie)').waitFor();
+  await table.getByRole('button', { name: 'Actions : Le karité, mode d’emploi (copie)' }).click();
+  await page.getByRole('menuitem', { name: 'Supprimer' }).click();
+  await page.getByText('« Le karité, mode d’emploi (copie) » supprimé.').waitFor();
+  await until(async () => (await table.getByText('Le karité, mode d’emploi (copie)').count()) === 0, 'deleted');
+  await page.getByRole('button', { name: 'Annuler la suppression' }).evaluate((b) => b.click());
+  await table.getByText('Le karité, mode d’emploi (copie)').waitFor();
+  await table.getByRole('button', { name: 'Actions : Le karité, mode d’emploi (copie)' }).click();
+  await page.getByRole('menuitem', { name: 'Supprimer' }).click();
+  await until(async () => (await table.getByText('(copie)').count()) === 0, 'deleted again');
+  // CSV out
+  const [dl] = await Promise.all([page.waitForEvent('download'), sheet.getByRole('button', { name: 'Exporter' }).click()]);
+  assert.equal(dl.suggestedFilename(), 'journal.csv');
+  const csv = readFileSync(await dl.path(), 'utf8');
+  assert.match(csv, /^﻿Adresse;Statut;Titre;Image;Résumé;Contenu;Rubrique;Prix\r\n/);
+  assert.match(csv, /le-karite-mode-d-emploi;publié;Le karité, mode d’emploi;https:\/\/[^;]+;Nourrir la peau\.;Un beurre pur;Soins;1500/);
+  // CSV in: her own sheet, its columns mapped (one left out), a new item and the price of another changed
+  const own = 'Nom;Prix;Rubrique;Note\r\nSavon noir, vrai ou faux;500;Soins;à revoir\r\n';
+  await sheet.getByLabel('Choisir un fichier CSV').setInputFiles({ name: 'mes-articles.csv', mimeType: 'text/csv', buffer: Buffer.from(own) });
+  await sheet.getByText('1 ligne. Choisissez le champ de chaque colonne.').waitFor();
+  assert.equal(await sheet.getByRole('button', { name: 'Champ de la colonne Prix : Prix' }).count(), 1, 'found by its name');
+  assert.equal(await sheet.getByRole('button', { name: 'Champ de la colonne Note : Ignorer' }).count(), 1);
+  await sheet.getByRole('button', { name: 'Champ de la colonne Nom : Ignorer' }).click();
+  await page.getByRole('option', { name: 'Titre' }).click();
+  await sheet.getByRole('button', { name: 'Importer 1 ligne' }).click();
+  await sheet.getByText('1 élément ajouté.').waitFor();
+  await table.getByText('Savon noir, vrai ou faux').waitFor();
+  // saved as data of the site
+  await until(async () => { const d = saves(w).at(-1)?.body.p_doc; return d?.cms?.[0]?.items.length === 3; }, 'the collection saved', 8000);
+  const d = saves(w).at(-1).body.p_doc;
+  assert.equal(d.version, 7);
+  const c = d.cms[0];
+  assert.equal(c.name, 'Journal'); assert.deepEqual(c.fields.map((f) => [f.name, f.kind]), [['Titre', 'text'], ['Image', 'image'], ['Résumé', 'text'], ['Contenu', 'rich'], ['Rubrique', 'choice'], ['Prix', 'number']]);
+  const k = c.items.find((x) => x.slug === 'le-karite-mode-d-emploi');
+  assert.equal(k.draft, undefined, 'published'); assert.match(k.values.image, /store-media/);
+  assert.deepEqual(k.values.contenu, [{ k: 'p', s: [{ t: 'Un beurre ' }, { t: 'pur', b: true }] }]);
+  assert.equal(c.items.find((x) => x.slug === 'cheveux-crepus-la-routine').draft, true);
+  assert.equal(c.items.find((x) => x.slug === 'savon-noir-vrai-ou-faux').values[c.fields[5].id], 500);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('CMS: Jehre\'s collections — her products, services and active codes, read only, « Modifier dans le tableau de bord »', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  await cmsTab(page).click();
+  await panel(page).getByRole('button', { name: /^Produits/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Produits' });
+  const table = sheet.getByRole('table', { name: 'Éléments de Produits' });
+  await table.getByText('Beurre de karité').waitFor();
+  assert.deepEqual((await table.locator('tbody tr td:first-child').allInnerTexts()).map((x) => x.trim()), ['Beurre de karité', 'Savon noir', 'Huile de coco', 'Baume à lèvres']);
+  await table.getByRole('row').nth(1).getByText(/7\s000\sFCFA/).waitFor();
+  await table.getByRole('row').nth(3).getByText('Non').waitFor();      // « En stock »: her coconut oil is out
+  const link = sheet.getByRole('link', { name: 'Modifier dans le tableau de bord' });
+  assert.equal(await link.getAttribute('href'), '/admin/produits/'); assert.equal(await link.getAttribute('target'), '_blank');
+  for (const b of ['Nouvel élément', 'Importer']) assert.equal(await sheet.getByRole('button', { name: b }).count(), 0, `no « ${b} »`);
+  assert.equal(await table.getByRole('button', { name: /^Actions/ }).count(), 0, 'no item is changed here');
+  await sheet.getByRole('button', { name: /^Filtre/ }).click();
+  await page.getByRole('option', { name: 'Catégorie : Soins' }).click();
+  await until(async () => (await table.locator('tbody tr').count()) === 3, 'her « Soins »');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C7}c7-06-produits-jehre.png` });
+  await sheet.getByRole('button', { name: 'Fermer' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  await panel(page).getByRole('button', { name: /^Prestations/ }).click();
+  await page.getByRole('dialog', { name: 'Prestations' }).getByText('Pose de cils').waitFor();
+  await page.getByRole('dialog', { name: 'Prestations' }).getByText('1 h 30').waitFor();
+  await page.getByRole('dialog', { name: 'Prestations' }).getByRole('button', { name: 'Fermer' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await panel(page).getByRole('button', { name: /^Codes promo/ }).click();
+  await page.getByRole('dialog', { name: 'Codes promo' }).getByText('BIENVENUE10').waitFor();
+  assert.equal(w.calls.filter((c) => c.method !== 'GET' && /\/rest\/v1\/(stores|store_promos)/.test(c.path)).length, 0, 'her store is only read');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('CMS: a « Liste CMS » on the canvas (sorted, filtered, limited, its card bound: « relier à un champ »), a « Page de collection » (/journal/:slug, its SEO), seen in the preview (the next item), published with a page per published item and its sitemap', async () => {
+  const w = world();
+  const seed = cmsSeed();
+  w.sites[SITE].doc = seed.doc;
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  await base.getByRole('heading', { name: 'À propos' }).click();
+  await insertTab(page).click();
+  await panel(page).getByRole('heading', { name: 'CMS' }).waitFor();
+  await panel(page).getByRole('button', { name: 'Liste CMS' }).click();
+  await until(async () => (await base.locator('[data-cms-item]').count()) === 3, 'a card per published item (no draft)');
+  const insp = style(page);
+  await insp.getByRole('button', { name: 'Collection de la liste : Journal' }).waitFor();
+  // sorted by price (most first), « Soins » only, two at most
+  await insp.getByRole('button', { name: 'Trier par : Son ordre' }).click();
+  await page.getByRole('option', { name: 'Prix' }).click();
+  await insp.getByRole('group', { name: 'Sens du tri' }).getByRole('button', { name: 'Décroissant' }).click();
+  await until(async () => (await base.locator('[data-cms-item] h3').allInnerTexts()).join('|') === 'Cheveux crépus : la routine|Le karité, mode d’emploi|Savon noir, vrai ou faux', 'sorted');
+  await insp.getByRole('button', { name: 'Ajouter un filtre' }).click();
+  await insp.getByRole('button', { name: 'Filtre 1 : champ : Titre' }).click();
+  await page.getByRole('option', { name: 'Rubrique' }).click();
+  await insp.getByRole('button', { name: /^Filtre 1 : valeur/ }).click();
+  await page.getByRole('option', { name: 'Soins' }).click();
+  await until(async () => (await base.locator('[data-cms-item] h3').allInnerTexts()).join('|') === 'Le karité, mode d’emploi|Savon noir, vrai ou faux', 'filtered');
+  await insp.getByLabel('Nombre d’éléments').fill('1'); await insp.getByLabel('Nombre d’éléments').press('Enter');
+  await until(async () => (await base.locator('[data-cms-item]').count()) === 1, 'limited');
+  await insp.getByLabel('Nombre d’éléments').fill(''); await insp.getByLabel('Nombre d’éléments').press('Enter');
+  await until(async () => (await base.locator('[data-cms-item]').count()) === 2, 'all of them again');
+  await bringTo(page, -330, (await rectIn(page, '[data-cms]')).y - 160);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C7}c7-04-liste-canvas.png` });
+  // its card: a text bound to a field (« relier à un champ »), not written in place
+  await pick4(page, base.locator('[data-cms-item] h3').first(), 2);
+  const bind = insp.getByRole('button', { name: 'Relier le texte à un champ : Titre' });
+  await bind.waitFor();
+  await base.locator('[data-cms-item] h3').first().dblclick();
+  assert.equal(await base.locator('[contenteditable="true"]').count(), 0, 'a bound text is not written on the page');
+  await bind.click();
+  await page.getByRole('listbox', { name: 'Relier le texte à un champ' }).getByRole('option', { name: 'Résumé' }).waitFor();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${C7}c7-03-relier-champ.png` });
+  await page.getByRole('option', { name: 'Résumé' }).click();
+  await until(async () => (await base.locator('[data-cms-item] h3').first().innerText()) === 'Nourrir la peau et les cheveux, sans rien ajouter.', 'bound to « Résumé »');
+  await insp.getByRole('button', { name: 'Relier le texte à un champ : Résumé' }).click();
+  await page.getByRole('option', { name: 'Titre' }).click();
+  // the picture of the card: bound to « Image »
+  await pick4(page, base.locator('[data-cms-item] img').first(), 2);
+  await insp.getByRole('button', { name: 'Relier l’image à un champ : Image' }).waitFor();
+  // « Page de collection »: made from the collection's panel; its items' address
+  await cmsTab(page).click();
+  await panel(page).getByRole('button', { name: /^Journal/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Journal' });
+  await sheet.getByRole('group', { name: 'Vue de la collection' }).getByRole('button', { name: 'Champs' }).click();
+  await sheet.getByRole('button', { name: 'Créer la page de collection' }).click();
+  await base.getByRole('heading', { name: 'Le karité, mode d’emploi', level: 1 }).waitFor();
+  await base.getByText('Cheveux crépus : la routine').waitFor();      // the next item
+  await pagesTab(page).click();
+  await panel(page).getByRole('button', { name: 'Journal, /journal/:slug' }).waitFor();
+  // its card now leads to the item's page; the « Réglages de la page »: the item shown, the SEO from its fields
+  await panel(page).getByRole('button', { name: 'Actions : Journal' }).click();
+  await page.getByRole('menuitem', { name: 'Réglages de la page' }).click();
+  const ps = page.getByRole('dialog', { name: 'Réglages de la page' });
+  await ps.getByText('Une page par élément publié : /journal/:slug').waitFor();
+  await ps.getByRole('button', { name: 'Élément montré : Le karité, mode d’emploi' }).click();
+  await page.getByRole('option', { name: 'Cheveux crépus : la routine' }).click();
+  await ps.getByLabel('Aperçu Google').getByText('Cheveux crépus : la routine · Awa Beauté').waitFor();
+  await ps.getByLabel('Aperçu Google').getByText('Laver, hydrater, sceller : trois gestes simples.').waitFor();
+  await ps.getByRole('button', { name: 'Fermer' }).click();
+  await base.getByRole('heading', { name: 'Cheveux crépus : la routine', level: 1 }).waitFor();
+  // « Aperçu »: the item's page; its « next » link opens the next item
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  await pop.waitForLoadState();
+  await until(async () => /Cheveux crépus : la routine · Awa Beauté/.test(await pop.title()), 'its title');
+  const pv = pop.frameLocator('iframe[title="Aperçu"]');
+  await pv.getByRole('heading', { name: 'Cheveux crépus : la routine', level: 1 }).waitFor();
+  await pv.locator('nav a[href="/journal/savon-noir-vrai-ou-faux/"]').waitFor();
+  await pop.waitForTimeout(500);
+  await pop.screenshot({ path: `${C7}c7-05-page-element-apercu.png` });
+  await pv.locator('nav a[href="/journal/savon-noir-vrai-ou-faux/"]').click();
+  await until(async () => /Savon noir, vrai ou faux/.test(await pop.title()), 'the next item', 8000);
+  await pv.getByRole('heading', { name: 'Savon noir, vrai ou faux', level: 1 }).waitFor();
+  await pop.close();
+  // published: a page per published item (never the draft), each with its own <head>, the list linking to them
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  const pub = page.getByRole('dialog', { name: 'Publier' });
+  await pub.getByText(/3 pages de collection/).waitFor();
+  await pub.getByText(/Plan du site : \d+ adresses\./).waitFor();
+  await pub.getByRole('button', { name: 'Publier maintenant' }).click();
+  await pub.getByText('Site publié.').waitFor();
+  const pages = w.calls.find((c) => c.path === '/rest/v1/rpc/studio_publish').body.p_pages;
+  assert.deepEqual(Object.keys(pages).filter((k) => k.startsWith('/journal/')).sort(), ['/journal/cheveux-crepus-la-routine/', '/journal/le-karite-mode-d-emploi/', '/journal/savon-noir-vrai-ou-faux/']);
+  assert.match(pages['/journal/le-karite-mode-d-emploi/'], /<title>Le karité, mode d’emploi · Awa Beauté<\/title>/);
+  assert.match(pages['/journal/le-karite-mode-d-emploi/'], /<meta property="og:image" content="https:\/\/img\.exemple\.com\/karite\.svg">/);
+  assert.match(pages['/journal/le-karite-mode-d-emploi/'], /<link rel="canonical" href="https:\/\/awa-beaute\.store\.jehre\.com\/journal\/le-karite-mode-d-emploi\/">/);
+  assert.match(pages['/'], /<a class="n\w+" data-cms-item="" href="\/journal\/le-karite-mode-d-emploi\/">/);
+  assert.doesNotMatch(JSON.stringify(pages), /Brouillon caché|data-sid/);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('CMS: over 40 pages, « Publier » says which collection overflows and how many items keep no page; never more than 40 sent', async () => {
+  const w = world();
+  const seed = cmsSeed(45);
+  const c = seed.doc.cms[0];
+  w.sites[SITE].doc = D.addPage(seed.doc, { title: 'Journal', root: B.cmsPageNodes(seed.doc.nodes, c), kind: 'cms', coll: seed.j }).doc;
+  const { page, ctx, errors } = await openEditor(w);
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  const pub = page.getByRole('dialog', { name: 'Publier' });
+  await pub.getByText('Des pages ne seront pas publiées.').waitFor();
+  await pub.getByText('« Journal » : 6 éléments sans page (40 pages au plus).').waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C7}c7-07-limite-40-pages.png` });
+  await pub.getByRole('button', { name: 'Publier quand même' }).click();
+  await pub.getByText('Site publié.').waitFor();
+  const pages = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_publish').body.p_pages;
+  assert.equal(Object.keys(pages).length, 40);
   assert.deepEqual(errors, []); await ctx.close();
 });
 
