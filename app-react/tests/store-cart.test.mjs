@@ -1,0 +1,333 @@
+// End-to-end checks of the public store's cart and checkout (jehre.com/b/<boutique>/panier/ and /paiement/), in a real
+// browser, against the built app. The store's row is read on the server: this file starts the built app itself
+// (port 3191) with JEERE_SB_URL pointing at a stand-in Supabase it serves (port 3192). In the browser, the `orders` and
+// `payments` functions, the visit counter and WhatsApp are answered here: no order is sent, no e-mail leaves.
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import assert from 'node:assert/strict';
+
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+const APP = new URL('..', import.meta.url).pathname;
+const SHOTS = new URL('./shots/', import.meta.url).pathname;
+mkdirSync(SHOTS, { recursive: true });
+const PORT = 3191, SB_PORT = 3192;
+const BASE = `http://localhost:${PORT}`;
+const PHONE = { ...devices['iPhone 14'], deviceScaleFactor: 2 };
+const TOKEN = 'apercu-0123456789abcdefghijkl';
+
+/* ------------------------------------------------------------------ the stores the stand-in Supabase knows */
+
+const fiche = (o = {}) => ({
+  version: 1, template: 'cocody', theme: { palette: 'hibiscus', fonts: 'doux', radius: 'round', buttons: 'solid', intensity: 'vivid' },
+  store: { name: 'Boutique Test', city: 'Abidjan', niche: 'hair', tagline: 'Perruques et mèches', whatsapp: o.whatsapp ?? '', ...(o.store ?? {}) },
+  payments: { wave: true, orange: true, mtn: false, moov: false, cod: true, card: !!o.card },
+  sections: [
+    { id: 's1', type: 'announcement', enabled: true, settings: { text: 'Livraison offerte ce week-end' } },
+    { id: 's2', type: 'delivery', enabled: true, settings: { title: 'Livraison', text: '', zones: [{ name: 'Cocody', fee: 1500 }, { name: 'Abobo', fee: 2500 }] } },
+  ],
+  products: [
+    { id: 'p1', name: 'Perruque lisse', price: 45000, category: 'Perruques', art: 'hair', color: '#9C6B4E' },
+    { id: 'p2', name: 'Mèches ondulées', price: 12000, category: 'Mèches', art: 'hair', color: '#3B2A20' },
+    { id: 'p3', name: 'Huile légère', price: 6500, category: '', art: 'bottle', color: '#E9D8BD' },
+  ],
+  pages: [{ id: 'pg1', title: 'À propos', slug: 'a-propos', body: 'x', inMenu: true, inFooter: true }],
+});
+const row = (slug, o = {}) => ({ id: 'id-' + slug, slug, fiche: fiche(o), show_badge: true, published: true, published_at: '2026-11-01T10:00:00Z', custom_domain: null, domain_status: 'none', updated_at: '2026-11-01T10:00:00Z' });
+const STORES = {
+  'boutique-test': row('boutique-test'),
+  'boutique-wa': row('boutique-wa', { whatsapp: '07 07 12 34 56' }),
+  'boutique-promo': row('boutique-promo'),
+  'boutique-carte': row('boutique-carte', { card: true }),
+  'boutique-vide': row('boutique-vide'),
+};
+const sbCalls = [];
+const sb = createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => { body += c; });
+  req.on('end', () => {
+    const url = new URL(req.url, 'http://x');
+    sbCalls.push({ path: url.pathname, query: url.search, apikey: req.headers.apikey });
+    const send = (status, data) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (url.pathname === '/rest/v1/stores') {
+      const slug = (url.searchParams.get('slug') || '').replace(/^eq\./, '');
+      return send(200, url.searchParams.get('published') === 'is.true' && STORES[slug] ? [STORES[slug]] : []);
+    }
+    if (url.pathname === '/rest/v1/rpc/store_preview') {
+      const b = JSON.parse(body || '{}');
+      if (b.p_slug === 'pas-encore' && b.p_token === TOKEN) return send(200, { ...row('pas-encore'), published: false });
+      return send(200, null);
+    }
+    send(404, {});
+  });
+});
+await new Promise((r) => sb.listen(SB_PORT, r));
+
+/* ------------------------------------------------------------------ the built app, reading the stand-in */
+
+const app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT)], { cwd: APP, env: { ...process.env, JEERE_SB_URL: `http://127.0.0.1:${SB_PORT}` }, stdio: ['ignore', 'pipe', 'pipe'] });
+await new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(new Error('the app did not start (run npm run build first)')), 30000);
+  app.stdout.on('data', (d) => { if (/Ready|started/i.test(String(d))) { clearTimeout(t); resolve(); } });
+  app.on('exit', (c) => reject(new Error('the app stopped: ' + c)));
+});
+
+const browser = await chromium.launch();
+
+/** A page whose functions are answered by `world` (and recorded in world.calls). */
+async function open(world = {}) {
+  const ctx = await browser.newContext(PHONE);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  world.calls = [];
+  world.opened = [];
+  const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: JSON.stringify(body) });
+  await ctx.route('https://aezchxfvzfoqlvzchqyk.supabase.co/functions/v1/**', async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return json(route, 204, {});
+    const name = new URL(req.url()).pathname.split('/').pop();
+    const body = JSON.parse(req.postData() || '{}');
+    world.calls.push({ name, body, apikey: req.headers().apikey });
+    const answer = world[name] ? world[name](body) : { ok: false };
+    return json(route, 200, answer);
+  });
+  await ctx.route('https://jehre.com/api/visit', (route) => route.fulfill({ status: 204 }));
+  await ctx.route('https://js.stripe.com/**', (route) => route.abort());
+  // window.open: recorded, never opened (WhatsApp)
+  await ctx.addInitScript(() => {
+    window.__opened = [];
+    window.open = (u) => { window.__opened.push(String(u || '')); return { close() {}, location: {}, opener: null }; };
+  });
+  return { page, ctx, errors };
+}
+const fnCalls = (w, name, action) => w.calls.filter((c) => c.name === name && (!action || c.body.action === action));
+
+const results = [];
+async function test(name, fn) {
+  try { await fn(); results.push(['ok', name]); console.log('  ✓', name); }
+  catch (e) { results.push(['FAIL', name]); console.log('  ✗', name, '\n   ', String(e.message).split('\n').slice(0, 6).join(' / ')); }
+}
+
+await test('the cart from ?panier=: her products only, the quantities, the parameter leaves the address', async () => {
+  const w = {};
+  const { page, ctx, errors } = await open(w);
+  await page.goto(`${BASE}/b/boutique-test/panier/?panier=p1:2,p3:1,inconnu:4`);
+  await page.locator('.jst-line').first().waitFor();
+  assert.equal(await page.locator('.jst-line').count(), 2);
+  assert.deepEqual(await page.locator('.jst-line-name').allTextContents(), ['Perruque lisse', 'Huile légère']);
+  assert.deepEqual(await page.locator('.jst-line .jst-step-n').allTextContents(), ['2', '1']);
+  assert.equal((await page.locator('.jst-page-sub').textContent()).replace(/\s/g, ' '), '3 articles');
+  assert.equal((await page.locator('.jst-cart-summary .jst-row--total dd').textContent()).replace(/\s/g, ' '), '96 500 FCFA');
+  assert.equal(new URL(page.url()).search, '');
+  assert.equal(await page.title(), 'Panier · Boutique Test');
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'noindex, follow');
+  // the way back goes to her own site
+  assert.equal(await page.locator('.jst-back').getAttribute('href'), 'https://boutique-test.store.jehre.com/');
+  assert.equal(await page.locator('.jst-line-name').first().getAttribute('href'), 'https://boutique-test.store.jehre.com/produits/p1');
+  // the dark note, and « Fait avec Jehre »
+  assert.match(await page.locator('#jb-order').textContent(), /Commandez ici : la boutique reçoit votre commande et vous appelle/);
+  await page.locator('#jb-badge-row').waitFor();
+  await page.screenshot({ path: `${SHOTS}300-panier.png`, fullPage: true });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('+ / − / Retirer, then the empty cart', async () => {
+  const { page, ctx, errors } = await open({});
+  await page.goto(`${BASE}/b/boutique-test/panier/?panier=p1:1,p2:1`);
+  const first = page.locator('.jst-line').first();
+  await first.waitFor();
+  const minus = first.getByRole('button', { name: 'Diminuer la quantité' });
+  assert.equal(await minus.isDisabled(), true, 'never under 1');
+  await first.getByRole('button', { name: 'Augmenter la quantité' }).click();
+  await first.getByRole('button', { name: 'Augmenter la quantité' }).click();
+  assert.equal(await first.locator('.jst-step-n').textContent(), '3');
+  await minus.click();
+  assert.equal(await first.locator('.jst-step-n').textContent(), '2');
+  assert.equal((await page.locator('.jst-cart-summary .jst-row--total dd').textContent()).replace(/\s/g, ' '), '102 000 FCFA');
+  assert.equal((await page.locator('.jst-bag-n').textContent()), '3');
+  await first.getByRole('button', { name: 'Retirer' }).click();
+  assert.equal(await page.locator('.jst-line').count(), 1);
+  await page.locator('.jst-line').getByRole('button', { name: 'Retirer' }).click();
+  await page.getByText('Votre panier est vide').waitFor();
+  await page.getByText('Parcourez la boutique et ajoutez vos coups de cœur.').waitFor();
+  await page.screenshot({ path: `${SHOTS}301-panier-vide.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('a cart her site sent with none of her products is empty', async () => {
+  const { page, ctx, errors } = await open({});
+  await page.goto(`${BASE}/b/boutique-vide/panier/?panier=zz:2`);
+  await page.getByText('Votre panier est vide').waitFor();
+  assert.equal(await page.locator('.jst-line').count(), 0);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('the checkout: the cart follows, the commune is asked first, then the name and the phone', async () => {
+  const w = { orders: () => ({ ok: false }) };
+  const { page, ctx, errors } = await open(w);
+  await page.goto(`${BASE}/b/boutique-test/panier/?panier=p2:2`);
+  await page.getByRole('button', { name: 'Passer au paiement' }).click();
+  await page.waitForURL(/\/b\/boutique-test\/paiement\/$/);
+  await page.locator('.jst-co-summary .jst-mini').first().waitFor();
+  assert.equal(await page.locator('.jst-co-summary .jst-mini').count(), 1);
+  assert.equal(await page.locator('.jst-co-summary .jst-mini-q').textContent(), '2');
+  assert.equal(await page.title(), 'Commande · Boutique Test');
+  const pay = page.locator('[data-jst-action="order"]');
+  assert.match((await pay.textContent()).replace(/\s/g, ' '), /Payer 24 000 FCFA \+ livraison/);
+  await pay.click();
+  await page.locator('.jst-error').waitFor();
+  assert.match(await page.locator('.jst-error').textContent(), /Choisissez votre commune/);
+  assert.equal(await page.locator('select[data-jst-field="commune"]').evaluate((e) => e === document.activeElement), true);
+  await page.screenshot({ path: `${SHOTS}302-paiement-commune.png` });
+  await page.locator('select[data-jst-field="commune"]').selectOption('Abobo');
+  assert.equal(await page.locator('.jst-error').count(), 0);
+  assert.match((await pay.textContent()).replace(/\s/g, ' '), /Payer 26 500 FCFA/);
+  await pay.click();
+  await page.getByRole('heading', { name: 'Il manque vos coordonnées' }).waitFor();
+  assert.equal(fnCalls(w, 'orders', 'place').length, 0, 'nothing is sent without a name and a phone');
+  await page.getByRole('button', { name: 'Revenir à la boutique' }).click();
+  await page.locator('#jb-sheet').waitFor({ state: 'detached' });
+  // cash on delivery: « Confirmer la commande »
+  await page.getByRole('radio', { name: /Paiement à la livraison/ }).click();
+  assert.match(await pay.textContent(), /Confirmer la commande/);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('WhatsApp: the order written out, recorded by `orders`, then WhatsApp opens with its number', async () => {
+  const w = { orders: (b) => (b.action === 'place' ? { ok: true, number: 7, total: 61500, currency: 'XOF', orderId: 'o7' } : { ok: true }) };
+  const { page, ctx, errors } = await open(w);
+  await page.goto(`${BASE}/b/boutique-wa/paiement/?panier=p1:1,p3:2`);
+  await page.locator('.jst-co-summary .jst-mini').first().waitFor();
+  await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
+  await page.getByLabel('Prénom').fill('Awa');
+  await page.getByLabel('Numéro WhatsApp').fill('07 08 09 10 11');
+  await page.getByLabel('Numéro WhatsApp').blur();
+  await page.getByRole('radio', { name: /Orange Money/ }).click();
+  // the note under the page carries the order too
+  const bar = await page.locator('#jb-order a').getAttribute('href');
+  assert.match(bar, /^https:\/\/wa\.me\/2250707123456\?text=/);
+  const text = decodeURIComponent(bar.split('?text=')[1]);
+  assert.equal(text, [
+    'Bonjour Boutique Test, je voudrais commander :',
+    '• 1 × Perruque lisse — 45 000 FCFA',
+    '• 2 × Huile légère — 13 000 FCFA',
+    'Livraison : Cocody (1 500 FCFA)',
+    'Total : 59 500 FCFA',
+    'Paiement : Orange Money',
+    'Nom : Awa',
+    'Téléphone : 07 08 09 10 11',
+    '(Commande depuis localhost:3191/b/boutique-wa/paiement)',
+  ].join('\n'));
+  // the phone typed: her cart is kept for the shop (`draft`)
+  await page.waitForTimeout(300);
+  const draft = fnCalls(w, 'orders', 'draft')[0];
+  assert.ok(draft, 'a draft is kept');
+  assert.deepEqual(draft.body, { action: 'draft', slug: 'boutique-wa', cart: { p1: 1, p3: 2 }, customer: { name: 'Awa', phone: '07 08 09 10 11', email: '', commune: 'Cocody' } });
+  await page.locator('[data-jst-action="order"]').click();
+  await page.getByRole('heading', { name: 'Commande n° 7 envoyée !' }).waitFor();
+  const place = fnCalls(w, 'orders', 'place')[0];
+  assert.deepEqual(place.body, { action: 'place', slug: 'boutique-wa', cart: { p1: 1, p3: 2 }, payment: 'Orange Money', source: 'boutique', promo: '',
+    customer: { name: 'Awa', phone: '07 08 09 10 11', email: '', commune: 'Cocody', address: '' } });
+  assert.equal(place.apikey, 'sb_publishable_w0gqMepSQZn-DWRboBOR1w_rh6-jg_w');
+  const send = decodeURIComponent((await page.locator('[data-jb="wa-send"]').getAttribute('href')).split('?text=')[1]);
+  assert.match(send, /\nCommande n° 7\n\(Commande depuis/);
+  await page.screenshot({ path: `${SHOTS}303-commande-envoyee.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('a store without a WhatsApp number: « Commander sur WhatsApp » says what it does', async () => {
+  const { page, ctx, errors } = await open({});
+  await page.goto(`${BASE}/b/boutique-test/paiement/`);
+  await page.locator('.jst-co-summary .jst-mini').first().waitFor();
+  assert.equal(await page.locator('#jb-order a').count(), 0);
+  await page.locator('[data-jst-action="wa"]').click();
+  await page.locator('.jst-toast').waitFor();
+  assert.match(await page.locator('.jst-toast').textContent(), /ce bouton ouvre WhatsApp/);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('the promo code: checked by `orders` (action promo), with the cart and the commune', async () => {
+  const w = { orders: (b) => (b.action === 'promo' ? (b.code === 'NOEL10' ? { ok: true, code: 'NOEL10', discount: 4500 } : { ok: false, message: 'Ce code a expiré.' }) : { ok: false }) };
+  const { page, ctx, errors } = await open(w);
+  await page.goto(`${BASE}/b/boutique-promo/paiement/?panier=p1:1`);
+  await page.locator('#jb-promo').waitFor();
+  await page.locator('select[data-jst-field="commune"]').selectOption('Abobo');
+  await page.locator('#jb-promo-in').fill('noel 10!');
+  await page.getByRole('button', { name: 'Appliquer' }).click();
+  await page.getByText('Code NOEL10 : -4 500 FCFA sur votre commande.').waitFor();
+  const call = fnCalls(w, 'orders', 'promo')[0];
+  assert.deepEqual(call.body, { action: 'promo', slug: 'boutique-promo', code: 'NOEL10', cart: { p1: 1 }, commune: 'Abobo' });
+  await page.locator('#jb-promo-in').fill('VIEUX');
+  await page.getByRole('button', { name: 'Appliquer' }).click();
+  await page.getByText('Ce code a expiré.').waitFor();
+  await page.screenshot({ path: `${SHOTS}304-code-promo.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('the card: `payments` available, the order recorded, then the card form; a refusal is said', async () => {
+  const w = {
+    payments: (b) => (b.action === 'available' ? { card: true } : b.action === 'intent' ? { ok: false } : { ok: false, message: 'Le paiement par carte est en pause.' }),
+    orders: (b) => (b.action === 'place' ? { ok: true, number: 12, total: 51000, orderId: 'o12' } : { ok: false }),
+  };
+  const { page, ctx, errors } = await open(w);
+  await page.goto(`${BASE}/b/boutique-carte/paiement/?panier=p1:1`);
+  await page.getByText('Payez par carte bancaire').waitFor();
+  assert.deepEqual(fnCalls(w, 'payments', 'available')[0].body, { action: 'available', slug: 'boutique-carte' });
+  await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
+  await page.getByLabel('Prénom').fill('Fatou');
+  await page.getByLabel('Numéro WhatsApp').fill('0102030405');
+  await page.getByRole('radio', { name: /Carte bancaire/ }).click();
+  await page.locator('[data-jst-action="order"]').click();
+  await page.getByRole('heading', { name: 'Le paiement par carte n’a pas pu s’ouvrir' }).waitFor();
+  assert.deepEqual(fnCalls(w, 'orders', 'place')[0].body, { action: 'place', slug: 'boutique-carte', cart: { p1: 1 }, payment: 'Carte bancaire', source: 'boutique', promo: '',
+    customer: { name: 'Fatou', phone: '0102030405', email: '', commune: 'Cocody', address: '' } });
+  assert.deepEqual(fnCalls(w, 'payments', 'intent')[0].body, { action: 'intent', orderId: 'o12' });
+  assert.deepEqual(fnCalls(w, 'payments', 'checkout')[0].body, { action: 'checkout', orderId: 'o12', returnUrl: `${BASE}/b/boutique-carte/paiement/` });
+  assert.match(await page.locator('#jb-sheet p').first().textContent(), /Le paiement par carte est en pause\. Réessayez dans un instant\./);
+  await page.screenshot({ path: `${SHOTS}305-carte-refusee.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('back from Stripe: « payée » only once `payments` confirms it', async () => {
+  const w = { payments: (b) => (b.action === 'confirm' ? { paid: true } : { card: false }) };
+  const { page, ctx, errors } = await open(w);
+  await page.goto(`${BASE}/b/boutique-test/paiement/?paiement=ok&commande=31`);
+  await page.getByRole('heading', { name: 'Paiement reçu, merci !' }).waitFor();
+  assert.deepEqual(fnCalls(w, 'payments', 'confirm')[0].body, { action: 'confirm', slug: 'boutique-test', number: 31 });
+  assert.equal(new URL(page.url()).search, '');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('an unknown store: « Boutique introuvable », kept out of search engines', async () => {
+  const { page, ctx, errors } = await open({});
+  await page.goto(`${BASE}/b/nexiste-pas/panier/`);
+  await page.getByRole('heading', { name: 'Boutique introuvable' }).waitFor();
+  await page.getByText('nexiste-pas.store.jehre.com').waitFor();
+  assert.equal(await page.title(), 'Boutique introuvable · Jehre');
+  assert.match(await page.locator('meta[name="robots"]').getAttribute('content'), /noindex/);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('a private preview (?apercu=): the store not yet online, its bar, noindex', async () => {
+  const w = {};
+  const { page, ctx, errors } = await open(w);
+  await page.goto(`${BASE}/b/pas-encore/panier/?apercu=${TOKEN}`);
+  await page.getByText('Aperçu privé : cette boutique n’est pas encore en ligne.', { exact: false }).waitFor();
+  assert.match(await page.locator('meta[name="robots"]').getAttribute('content'), /noindex, nofollow/);
+  assert.equal(fnCalls(w, 'payments').length + fnCalls(w, 'orders').length, 0, 'a preview never calls the functions');
+  assert.ok(sbCalls.some((c) => c.path === '/rest/v1/rpc/store_preview'));
+  // the published store is never read without its token
+  await page.goto(`${BASE}/b/pas-encore/panier/`);
+  await page.getByRole('heading', { name: 'Boutique introuvable' }).waitFor();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await browser.close();
+app.kill();
+sb.close();
+const failed = results.filter((r) => r[0] !== 'ok').length;
+console.log(`\n${results.length - failed} / ${results.length} tests passés`);
+process.exit(failed ? 1 : 0);
