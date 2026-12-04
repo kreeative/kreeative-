@@ -1,5 +1,6 @@
 import { supabase, SUPABASE_KEY, SUPABASE_URL } from '../supabase';
 import type { SiteDoc } from './doc';
+import type { StoreData } from './jehre';
 
 /** The session kept by supabase-js, read at once (no wait): for a save sent while the page is closing. */
 function storedSession(): { access_token?: string; user?: { id?: string } } | null {
@@ -64,6 +65,33 @@ export async function unpublishSite(id: string): Promise<boolean> { const r = aw
 export async function listVersions(id: string): Promise<StudioVersion[] | null> { const r = await rpc<StudioVersion[]>('studio_versions_list', { p_site: id }); return r.ok ? r.data ?? [] : null; }
 export async function saveVersion(id: string, label: string, doc: SiteDoc): Promise<boolean> { return (await rpc<string>('studio_version_save', { p_site: id, p_label: label, p_doc: doc })).ok; }
 export async function getVersion(id: string): Promise<unknown | null> { const r = await rpc<unknown>('studio_version_get', { p_version: id }); return r.ok ? r.data : null; }
+
+/* Her store, for the Jehre blocks: the PUBLISHED fiche (as her site's visitors read it: REST with the publishable
+   key, only published rows), her active promo codes (store_promos, when the team may read them) and her service
+   categories (the `bookings` function, as jeere-booking.js asks). Nothing is ever written. */
+export async function fetchStoreData(slug: string, storeId: string): Promise<StoreData> {
+  const out: StoreData = { slug, fiche: null, promos: [], serviceCats: [] };
+  if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)) return out;
+  const headers = { apikey: SUPABASE_KEY, authorization: `Bearer ${SUPABASE_KEY}`, accept: 'application/json' };
+  const fiche = fetch(`${SUPABASE_URL}/rest/v1/stores?slug=eq.${encodeURIComponent(slug)}&published=is.true&select=fiche`, { headers })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((rows: unknown) => { const f = Array.isArray(rows) ? (rows[0] as { fiche?: unknown } | undefined)?.fiche : null; if (f && typeof f === 'object') out.fiche = f as Record<string, unknown>; })
+    .catch(() => { /* no store to show: the blocks show their example */ });
+  const promos = (async () => {
+    if (!storeId) return;
+    try {
+      const { data } = await supabase().from('store_promos').select('code,kind,value,ends_at,active').eq('store_id', storeId).eq('active', true);
+      out.promos = ((data ?? []) as { code: string; kind: 'percent' | 'amount'; value: number; ends_at: string | null }[])
+        .map((p) => ({ code: p.code, kind: p.kind, value: Number(p.value) || 0, endsAt: p.ends_at }));
+    } catch { /* no codes */ }
+  })();
+  const services = fetch(`${SUPABASE_URL}/functions/v1/bookings`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify({ action: 'config', slug }) })
+    .then((r) => r.json())
+    .then((j: { ok?: boolean; services?: { category?: string }[] }) => { if (j?.ok && Array.isArray(j.services)) out.serviceCats = [...new Set(j.services.map((s) => String(s.category ?? '').trim()).filter(Boolean))]; })
+    .catch(() => { /* she takes no bookings */ });
+  await Promise.all([fiche, promos, services]);
+  return out;
+}
 
 /** Her address: her domain once verified, else <slug>.store.jehre.com. */
 export const siteAddress = (s: { slug: string; customDomain?: string | null }): string => s.customDomain || `${s.slug}.store.jehre.com`;

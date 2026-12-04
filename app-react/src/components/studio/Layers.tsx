@@ -5,7 +5,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { isContainer, isInside, moveNode, pageRoot, parentOf, updateNode, type NodeType, type SiteDoc } from '@/lib/studio/doc';
 import e from './editor.module.css';
 
-const ICON: Record<NodeType, IconName> = { page: 'pages', frame: 'frame', stack: 'stackRows', grid: 'gridCells', text: 'type', image: 'image', rect: 'square' };
+const ICON: Record<NodeType, IconName> = { page: 'pages', frame: 'frame', stack: 'stackRows', grid: 'gridCells', text: 'type', image: 'image', rect: 'square', video: 'desktop', embed: 'globe', icon: 'sparkle' };
 type Drop = { id: string; where: 'before' | 'after' | 'inside' } | null;
 
 /** « Calques »: the page's tree. A click selects (Maj: several), a double click renames, a drag moves before,
@@ -62,7 +62,7 @@ export function Layers({ doc, sel, setSel, change, onHover }: {
               <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" style={{ transform: open ? undefined : 'rotate(-90deg)' }}><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
           ) : <span className={e.twist} />}
-          <Icon name={ICON[n.type]} size={14} />
+          <Icon name={n.block ? 'store' : ICON[n.type]} size={14} />
           {renaming === id ? (
             <input className={e.rename} autoFocus defaultValue={n.name} aria-label="Nom du calque" maxLength={60}
               onClick={(ev) => ev.stopPropagation()}

@@ -39,6 +39,30 @@ async function hash20(blob: Blob): Promise<string> {
   return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 20);
 }
 
+/* A video for a Studio page (mp4 or webm, 50 MB at most), as it is, in the same bucket and the same folder:
+   store-media/<her user id>/<sha-256 of the file, 20 hex>.<mp4|webm> */
+export const MAX_VIDEO = 50 * 1024 * 1024;
+export const VIDEO_ERROR: Record<UploadError, string> = {
+  type: 'Choisissez une vidéo MP4 ou WebM.',
+  size: 'Cette vidéo est trop lourde (50 Mo au plus).',
+  read: 'Cette vidéo n’a pas pu être lue. Essayez-en une autre.',
+  upload: 'La vidéo n’a pas pu être envoyée. Vérifiez votre connexion, puis réessayez.',
+};
+export async function uploadVideo(file: File, userId: string): Promise<UploadResult> {
+  const ext = file.type === 'video/mp4' ? 'mp4' : file.type === 'video/webm' ? 'webm' : '';
+  if (!ext) return { ok: false, error: 'type' };
+  if (file.size > MAX_VIDEO) return { ok: false, error: 'size' };
+  if (!userId) return { ok: false, error: 'upload' };
+  try {
+    const name = await hash20(file);
+    const store = supabase().storage.from(BUCKET);
+    const path = `${userId}/${name}.${ext}`;
+    const { error } = await store.upload(path, file, { upsert: true, contentType: file.type, cacheControl: '31536000' });
+    if (error) return { ok: false, error: 'upload' };
+    return { ok: true, url: store.getPublicUrl(path).data.publicUrl };
+  } catch { return { ok: false, error: 'upload' }; }
+}
+
 export async function uploadPhoto(file: File, userId: string): Promise<UploadResult> {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return { ok: false, error: 'type' };
   if (file.size > MAX_FILE) return { ok: false, error: 'size' };

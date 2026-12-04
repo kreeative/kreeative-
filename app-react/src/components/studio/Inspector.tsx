@@ -4,12 +4,16 @@ import { useRef, useState } from 'react';
 import { ColorField } from '@/components/ui/ColorField';
 import { Icon } from '@/components/ui/Icon';
 import { fontById } from '@/lib/fonts';
-import { uploadPhoto, UPLOAD_ERROR } from '@/lib/media';
+import { uploadPhoto, uploadVideo, UPLOAD_ERROR, VIDEO_ERROR } from '@/lib/media';
 import { myUserId } from '@/lib/studio/api';
 import {
-  BREAKPOINTS, isContainer, isOverride, parentOf, resetStyle, resolveStyle, setStyle, TYPE_LABEL, updateNode,
-  type Breakpoint, type SiteDoc, type Style, type StyleKey, type StudioNode,
+  blockOf, BREAKPOINTS, EMBED_LABEL, isContainer, isOverride, JEHRE_LABEL, parentOf, resetStyle, resolveStyle, setStyle, subtree, TYPE_LABEL, updateNode,
+  type Breakpoint, type JehreBlock, type JehreRole, type SiteDoc, type Style, type StyleKey, type StudioNode,
 } from '@/lib/studio/doc';
+import { EMBED_HINT, embedSrc } from '@/lib/studio/embed';
+import { iconLabel, searchIcons } from '@/lib/studio/iconNames';
+import { activePromos, categoriesOf, currencyOf, productsOf, promoAmount, socialLinks, whatsappNumber, type StoreData } from '@/lib/studio/jehre';
+import type { IconName } from '@/components/ui/icons';
 import { fontFamily, STUDIO_FONTS } from '@/lib/studio/render';
 import { Group, Num, Pick, Row, Seg, Switch, Text, kit } from './Kit';
 import e from './editor.module.css';
@@ -21,8 +25,9 @@ const WEIGHT_NAME: Record<number, string> = { 300: 'Léger', 400: 'Normal', 500:
 
 /** The style of the selection, for the size being edited. A value set on Tablette or Téléphone only changes that size
  *  (a dot before its label); « Réinitialiser » brings back the bigger size's values. */
-export function Inspector({ doc, sel, bp, setBp, change }: {
+export function Inspector({ doc, sel, bp, setBp, change, data, select }: {
   doc: SiteDoc; sel: string[]; bp: Breakpoint; setBp: (b: Breakpoint) => void; change: (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void;
+  data: StoreData | null; select: (ids: string[]) => void;
 }) {
   const nodes = sel.map((i) => doc.nodes[i]).filter((n): n is StudioNode => !!n);
   const n = nodes[0];
@@ -59,8 +64,13 @@ export function Inspector({ doc, sel, bp, setBp, change }: {
     <div key={ids.join(',')}>
       {head}
       <div className={e.selName}>
-        <b>{nodes.length > 1 ? `${nodes.length} éléments` : n.name}</b><span>{TYPE_LABEL[n.type]}</span>
+        <b>{nodes.length > 1 ? `${nodes.length} éléments` : n.name}</b><span>{n.block ? 'Bloc Jehre' : n.embed ? EMBED_LABEL[n.embed.kind] : TYPE_LABEL[n.type]}</span>
       </div>
+
+      {nodes.length === 1 ? <JehreGroup doc={doc} n={n} bp={bp} change={change} data={data} select={select} /> : null}
+      {n.type === 'video' && nodes.length === 1 ? <VideoGroup n={n} change={change} /> : null}
+      {n.type === 'embed' && nodes.length === 1 ? <EmbedGroup n={n} change={change} /> : null}
+      {n.type === 'icon' && nodes.length === 1 ? <IconGroup n={n} s={s} set={set} over={over} change={change} /> : null}
 
       {!isPage ? (
         <Group title="Position">
@@ -141,7 +151,7 @@ export function Inspector({ doc, sel, bp, setBp, change }: {
         </Group>
       ) : null}
 
-      {n.type !== 'text' && n.type !== 'image' ? (
+      {n.type !== 'text' && n.type !== 'image' && n.type !== 'icon' && n.type !== 'embed' ? (
         <Group title="Remplissage">
           <Row label="Couleur" over={over('fill')}><div className={e.color}><ColorField label="Remplissage" noneLabel="Aucune" value={s.fill ?? ''} onChange={(v) => set({ fill: v })} /></div></Row>
           <Row label="Image" over={over('bgImage')}><Text label="Image de fond (adresse)" placeholder="https://…" value={s.bgImage ?? ''} onChange={(v) => set({ bgImage: v.trim() || undefined })} /></Row>
@@ -149,7 +159,15 @@ export function Inspector({ doc, sel, bp, setBp, change }: {
         </Group>
       ) : null}
 
-      {n.type === 'image' ? <ImageGroup n={n} s={s} set={set} over={over} change={change} /> : null}
+      {n.type === 'image' && !(n.role === 'photo' && blockOf(doc, n.id)) ? <ImageGroup n={n} s={s} set={set} over={over} change={change} /> : null}
+      {n.type === 'image' && n.role === 'photo' && blockOf(doc, n.id) ? (
+        <Group title="Image">
+          <p className={kit.hint}>La photo vient du produit.</p>
+          <Row label="Ajustement" over={over('fit')}>
+            <Seg label="Ajustement de l’image" value={s.fit ?? 'cover'} onChange={(v) => set({ fit: v })} options={[{ value: 'cover', label: 'Couvrir' }, { value: 'contain', label: 'Contenir' }]} />
+          </Row>
+        </Group>
+      ) : null}
 
       {n.type === 'text' || container ? (
         <Group title="Texte" open={n.type === 'text' || isPage}>
@@ -194,7 +212,7 @@ export function Inspector({ doc, sel, bp, setBp, change }: {
         {container ? <Row label="Rogner" over={over('clip')}><Switch label="Rogner ce qui dépasse" on={!!s.clip} onChange={(v) => set({ clip: v || undefined })} /></Row> : null}
       </Group>
 
-      {!isPage ? (
+      {!isPage && !n.block && !n.role ? (
         <Group title="Lien" open={!!n.href}>
           <Row label="Adresse"><Text label="Lien (adresse)" placeholder="https://… ou #section" value={n.href ?? ''} onChange={(v) => change((d) => updateNode(d, n.id, { href: v.trim() || undefined }))} /></Row>
           {container ? <Row label="Balise"><Pick label="Balise" value={n.tag ?? 'div'} options={BOX_TAGS} onChange={(v) => change((d) => updateNode(d, n.id, { tag: v as StudioNode['tag'] }))} /></Row> : null}
@@ -228,6 +246,185 @@ function ImageGroup({ n, s, set, over, change }: { n: StudioNode; s: Style; set:
       <Row label="Ajustement" over={over('fit')}>
         <Seg label="Ajustement de l’image" value={s.fit ?? 'cover'} onChange={(v) => set({ fit: v })} options={[{ value: 'cover', label: 'Couvrir' }, { value: 'contain', label: 'Contenir' }, { value: 'fill', label: 'Étirer' }]} />
       </Row>
+    </Group>
+  );
+}
+
+/* ------------------------------------------------------------------ « Bloc Jehre » */
+type Change = (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void;
+const RATIOS = [{ value: '1', label: '1:1' }, { value: '0.8', label: '4:5' }, { value: '0.75', label: '3:4' }, { value: '1.7778', label: '16:9' }];
+const PARTS: { role: JehreRole; label: string }[] = [{ role: 'photo', label: 'Photo' }, { role: 'name', label: 'Nom' }, { role: 'price', label: 'Prix' }, { role: 'desc', label: 'Description' }, { role: 'add', label: 'Bouton' }];
+
+/** What a block shows of her store. Her products, prices, photos and services are never changed here: they come from
+ *  her dashboard. */
+function JehreGroup({ doc, n, bp, change, data, select }: { doc: SiteDoc; n: StudioNode; bp: Breakpoint; change: Change; data: StoreData | null; select: (ids: string[]) => void }) {
+  const blk = blockOf(doc, n.id);
+  if (!blk?.block) return null;
+  const b = blk.block;
+  if (blk.id !== n.id) {
+    return (
+      <Group title="Bloc Jehre">
+        <p className={kit.hint}>Partie du bloc « {JEHRE_LABEL[b.kind]} ».{n.role === 'name' || n.role === 'price' || n.role === 'desc' ? ' Ce texte vient du produit.' : ''}</p>
+        <button type="button" className={`${kit.btn} ${kit.btnBlock}`} onClick={() => select([blk.id])}>Sélectionner le bloc</button>
+      </Group>
+    );
+  }
+  const f = data?.fiche ?? null;
+  const setBlock = (patch: Partial<JehreBlock>) => change((d) => updateNode(d, blk.id, { block: { ...b, ...patch } }));
+  const parts = subtree(doc, blk.id).map((i) => doc.nodes[i]!).filter((x) => x.role && x.id !== blk.id);
+  const partOf = (r: JehreRole) => parts.filter((x) => x.role === r);
+  const toggle = (r: JehreRole, on: boolean) => change((d) => partOf(r).reduce((acc, x) => updateNode(acc, x.id, { hidden: on ? undefined : true }), d));
+  const products = productsOf(f);
+  const store = !data ? 'Lecture de la boutique…' : f ? `${data.slug} · ${products.length} produit${products.length > 1 ? 's' : ''}` : `${data.slug} · non publiée`;
+  const cards = b.kind === 'products' || b.kind === 'product';
+  const photo = partOf('photo')[0];
+  return (
+    <Group title="Bloc Jehre">
+      <Row label="Bloc"><span className={kit.label} style={{ color: 'var(--jk-ink)' }}>{JEHRE_LABEL[b.kind]}</span></Row>
+      <Row label="Boutique"><span className={kit.label} title={store}>{store}</span></Row>
+      {b.kind === 'products' ? (
+        <>
+          <Row label="Produits">
+            <Pick label="Produits" value={b.source ?? 'all'} onChange={(v) => setBlock({ source: v as JehreBlock['source'], ...(v === 'category' && !b.category ? { category: categoriesOf(f)[0] ?? '' } : {}) })}
+              options={[{ value: 'all', label: 'Tous les produits' }, { value: 'category', label: 'Une catégorie' }]} />
+          </Row>
+          {b.source === 'category' ? (
+            <Row label="Catégorie">
+              {categoriesOf(f).length
+                ? <Pick label="Catégorie" value={b.category ?? ''} onChange={(v) => setBlock({ category: v })} options={categoriesOf(f).map((c) => ({ value: c, label: c }))} />
+                : <Text label="Catégorie" placeholder="Nom de la catégorie" value={b.category ?? ''} onChange={(v) => setBlock({ category: v.trim() })} />}
+            </Row>
+          ) : null}
+          <Row label="Nombre"><Num label="Nombre de produits" value={b.limit || undefined} min={0} max={60} placeholder="Tous" onChange={(v) => setBlock({ limit: v || undefined })} /></Row>
+          <Row label="Colonnes">
+            <div className={kit.cols4} style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+              {BREAKPOINTS.map((x) => (
+                <Num key={x.id} label={`Colonnes : ${x.label}`} pre={x.id === 'base' ? 'O' : x.id === 'tablet' ? 'Ta' : 'Té'} value={resolveStyle(blk, x.id).columns} min={1} max={8}
+                  onChange={(v, key) => change((d) => setStyle(d, [blk.id], x.id, { columns: v }), key ?? `cols-${x.id}`)} />
+              ))}
+            </div>
+          </Row>
+        </>
+      ) : null}
+      {b.kind === 'product' ? (
+        <Row label="Produit">
+          {products.length
+            ? <Pick label="Produit" value={b.product ?? ''} placeholder="Choisir" onChange={(v) => setBlock({ product: v })} options={products.map((p) => ({ value: p.id, label: p.name }))} />
+            : <span className={kit.label}>Aucun produit publié</span>}
+        </Row>
+      ) : null}
+      {cards ? (
+        <>
+          {photo ? (
+            <Row label="Format">
+              <Seg label="Format de la photo" value={String(resolveStyle(photo, bp).aspect ?? '')} onChange={(v) => change((d) => setStyle(d, partOf('photo').map((x) => x.id), 'base', { aspect: Number(v), heightMode: 'fit' }))} options={RATIOS} />
+            </Row>
+          ) : null}
+          {PARTS.filter((x) => partOf(x.role).length).map((x) => (
+            <Row key={x.role} label={x.label}><Switch label={`Afficher : ${x.label}`} on={!partOf(x.role)[0]!.hidden} onChange={(v) => toggle(x.role, v)} /></Row>
+          ))}
+          <p className={kit.hint}>Les produits se gèrent dans le tableau de bord.</p>
+        </>
+      ) : null}
+      {b.kind === 'cart' ? <p className={kit.hint}>Ouvre le panier Jehre de la boutique.</p> : null}
+      {b.kind === 'booking' ? <p className={kit.hint}>Les étapes de réservation. Prestations et horaires : Jehre › Rendez-vous.</p> : null}
+      {b.kind === 'appointment' ? <p className={kit.hint}>Le rendez-vous de la cliente, ouvert depuis son e-mail : voir, déplacer, annuler.</p> : null}
+      {b.kind === 'hours' ? <p className={kit.hint}>Horaires et adresse : Jehre › Rendez-vous.</p> : null}
+      {b.kind === 'services' ? (
+        <Row label="Catégorie">
+          <Pick label="Catégorie de prestations" value={b.category ?? ''} onChange={(v) => setBlock({ category: v || undefined })}
+            options={[{ value: '', label: 'Toutes' }, ...[...new Set([...(data?.serviceCats ?? []), ...(b.category ? [b.category] : [])])].map((c) => ({ value: c, label: c }))]} />
+        </Row>
+      ) : null}
+      {b.kind === 'promo' ? <PromoRows b={b} blk={blk} doc={doc} change={change} data={data} setBlock={setBlock} /> : null}
+      {b.kind === 'reviews' ? <p className={kit.hint}>Les avis sont des textes de la page : modifiez-les sur la page.</p> : null}
+      {b.kind === 'social' ? <p className={kit.hint}>{socialLinks(f).length ? socialLinks(f).map((x) => x.label).join(' · ') : 'Aucun réseau : le bloc reste caché.'} Réglage : Paramètres › Boutique.</p> : null}
+      {b.kind === 'whatsapp' ? (
+        <>
+          <Row label="Numéro"><span className={kit.label}>{whatsappNumber(f) ? `+${whatsappNumber(f)}` : 'Aucun numéro'}</span></Row>
+          <Row label="Message"><Text label="Premier message" placeholder="Bonjour !" value={b.message ?? ''} onChange={(v) => setBlock({ message: v.trim() || undefined })} /></Row>
+          {!whatsappNumber(f) ? <p className={kit.hint}>Sans numéro, le bouton n’est pas publié.</p> : null}
+        </>
+      ) : null}
+    </Group>
+  );
+}
+
+function PromoRows({ b, blk, doc, change, data, setBlock }: { b: JehreBlock; blk: StudioNode; doc: SiteDoc; change: Change; data: StoreData | null; setBlock: (p: Partial<JehreBlock>) => void }) {
+  const list = activePromos(data?.promos ?? []);
+  const cur = currencyOf(data?.fiche ?? null);
+  const text = subtree(doc, blk.id).map((i) => doc.nodes[i]!).find((x) => x.role === 'promo');
+  return (
+    <>
+      <Row label="Code">
+        {list.length
+          ? <Pick label="Code promo" value={b.promo ?? ''} placeholder="Choisir" onChange={(v) => setBlock({ promo: v })} options={list.map((p) => ({ value: p.code, label: `${p.code} · ${promoAmount(p, cur)}` }))} />
+          : <span className={kit.label}>Aucun code actif</span>}
+      </Row>
+      {text ? <Row label="Texte"><Text label="Texte du bandeau" value={text.text ?? ''} onChange={(v) => change((d) => updateNode(d, text.id, { text: v }))} /></Row> : null}
+      <p className={kit.hint}>{'{remise}'} et {'{code}'} sont remplacés. Sans code actif, le bandeau n’est pas publié.</p>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ a video, an embed, an icon */
+function VideoGroup({ n, change }: { n: StudioNode; change: Change }) {
+  const file = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const o = n.video ?? {};
+  const setO = (patch: Partial<NonNullable<StudioNode['video']>>) => change((d) => updateNode(d, n.id, { video: { ...o, ...patch } }));
+  async function send(f: File) {
+    setBusy(true); setErr('');
+    const r = await uploadVideo(f, myUserId());
+    setBusy(false);
+    if (r.ok) change((d) => updateNode(d, n.id, { src: r.url }));
+    else setErr(VIDEO_ERROR[r.error]);
+  }
+  return (
+    <Group title="Vidéo">
+      <Row label="Source"><Text label="Adresse de la vidéo (mp4)" placeholder="https://….mp4" value={n.src ?? ''} onChange={(v) => change((d) => updateNode(d, n.id, { src: v.trim() }))} /></Row>
+      <Row label="">
+        <button type="button" className={`${kit.btn} ${kit.btnBlock}`} disabled={busy} onClick={() => file.current?.click()}><Icon name="upload" size={14} />{busy ? 'Envoi…' : 'Envoyer une vidéo'}</button>
+        <input ref={file} type="file" accept="video/mp4,video/webm" hidden aria-label="Choisir une vidéo" onChange={(ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (f) void send(f); }} />
+      </Row>
+      {err ? <p className={kit.hint} role="alert">{err}</p> : null}
+      <Row label="Lecture auto"><Switch label="Lecture automatique" on={!!o.autoplay} onChange={(v) => setO({ autoplay: v || undefined, ...(v ? { muted: true } : {}) })} /></Row>
+      <Row label="En boucle"><Switch label="En boucle" on={!!o.loop} onChange={(v) => setO({ loop: v || undefined })} /></Row>
+      <Row label="Sans le son"><Switch label="Sans le son" on={!!o.muted || !!o.autoplay} onChange={(v) => setO({ muted: v || undefined })} /></Row>
+      <Row label="Commandes"><Switch label="Commandes" on={!!o.controls} onChange={(v) => setO({ controls: v || undefined })} /></Row>
+    </Group>
+  );
+}
+
+function EmbedGroup({ n, change }: { n: StudioNode; change: Change }) {
+  const kind = n.embed?.kind ?? 'youtube';
+  const url = n.embed?.url ?? '';
+  const ok = !!embedSrc(kind, url);
+  return (
+    <Group title={EMBED_LABEL[kind]}>
+      <Row label="Lien"><Text label={EMBED_HINT[kind]} placeholder={kind === 'maps' ? 'Adresse ou lien' : 'https://…'} value={url} onChange={(v) => change((d) => updateNode(d, n.id, { embed: { kind, url: v.trim() } }))} /></Row>
+      <p className={kit.hint} role="status">{!url ? EMBED_HINT[kind] + '.' : ok ? 'Lien reconnu.' : 'Lien non reconnu.'}</p>
+    </Group>
+  );
+}
+
+function IconGroup({ n, s, set, over, change }: { n: StudioNode; s: Style; set: (p: Style, key?: string) => void; over: (k: StyleKey | StyleKey[]) => boolean; change: Change }) {
+  const [q, setQ] = useState('');
+  const list = searchIcons(q).slice(0, 48);
+  return (
+    <Group title="Icône">
+      <input className={kit.input} type="search" aria-label="Rechercher une icône" placeholder="Rechercher" value={q} onChange={(ev) => setQ(ev.target.value)} spellCheck={false} />
+      <div className={e.iconGrid} role="group" aria-label="Icônes">
+        {list.map((name) => (
+          <button key={name} type="button" aria-label={`Icône ${iconLabel(name)}`} title={iconLabel(name)} aria-pressed={n.icon === name}
+            onClick={() => change((d) => updateNode(d, n.id, { icon: name as IconName }))}><Icon name={name} size={18} /></button>
+        ))}
+      </div>
+      <Row label="Taille" over={over(['width', 'height'])}>
+        <Num label="Taille de l’icône" pre="T" unit="px" min={8} max={400} value={s.width} onChange={(v, key) => set({ widthMode: 'fixed', heightMode: 'fixed', width: v, height: v }, key)} />
+      </Row>
+      <Row label="Couleur" over={over('color')}><div className={e.color}><ColorField label="Couleur de l’icône" noneLabel="Celle du parent" value={s.color ?? ''} onChange={(v) => set({ color: v })} /></div></Row>
     </Group>
   );
 }
