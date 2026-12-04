@@ -17,7 +17,7 @@ const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !
 const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' && isFinite(v) ? String(v) : '');
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
-export interface FicheProduct { id: string; name: string; price: number | null; description: string; image: string; category: string; available: boolean }
+export interface FicheProduct { id: string; name: string; price: number | null; description: string; image: string; images: string[]; category: string; available: boolean }
 export interface Promo { code: string; kind: 'percent' | 'amount'; value: number; endsAt: string | null }
 export interface StoreData {
   slug: string;
@@ -64,9 +64,12 @@ export function productsOf(f: Obj | null): FicheProduct[] {
     seen.add(p.id);
     const st = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && /\d/.test(v) ? Number(v.replace(/\D/g, '')) : null);
     const off = p.available === false || p.soldOut === true || st(p.stock) === 0 || (stock ? st(stock[p.id]) === 0 : false);
+    // her photos, as the connector reads them (its gallery on a product's page): `images`, else the one `image`
+    let images = (Array.isArray(p.images) ? (p.images as unknown[]) : []).map(https).filter(Boolean).slice(0, 8);
+    if (!images.length && https(p.image)) images = [https(p.image)];
     out.push({
       id: p.id, name: str(p.name).trim() || 'Produit', price: toPrice(p.price), description: str(p.description).trim(),
-      image: https(p.image) || (Array.isArray(p.images) ? https(p.images[0]) : ''), category: str(p.category).trim(), available: !off,
+      image: https(p.image) || images[0] || '', images, category: str(p.category).trim(), available: !off,
     });
   }
   return out;
@@ -140,15 +143,17 @@ export function reviewsOf(f: unknown): { name: string; text: string }[] {
 
 /* ------------------------------------------------------------------ which scripts a page needs */
 const BOOKING_KINDS = ['booking', 'appointment', 'services', 'hours'];
-/** The visible Jehre blocks of a document (a hidden one is not published). */
-export function blocksOf(doc: SiteDoc): StudioNode[] {
+/** The visible Jehre blocks of a page (of every page when none is given; a hidden one is not published). */
+export function blocksOf(doc: SiteDoc, pageId?: string): StudioNode[] {
   const out: StudioNode[] = [];
-  const walk = (id: string) => { const n = doc.nodes[id]; if (!n || n.hidden) return; if (n.block) out.push(n); (n.children ?? []).forEach(walk); };
-  doc.pages.forEach((p) => walk(p.root));
+  const seen = new Set<string>();
+  const walk = (id: string) => { const n = doc.nodes[id]; if (!n || n.hidden || seen.has(id)) return; seen.add(id); if (n.block) out.push(n); (n.children ?? []).forEach(walk); };
+  doc.pages.filter((p) => !pageId || p.id === pageId).forEach((p) => walk(p.root));
   return out;
 }
-export function scriptsFor(doc: SiteDoc): { connect: boolean; booking: boolean } {
-  const kinds = blocksOf(doc).map((n) => n.block!.kind);
+/** The store's scripts a page needs (a page without Jehre blocks has none). */
+export function scriptsFor(doc: SiteDoc, pageId?: string): { connect: boolean; booking: boolean } {
+  const kinds = blocksOf(doc, pageId).map((n) => n.block!.kind);
   const booking = kinds.some((k) => BOOKING_KINDS.includes(k));
   return { connect: kinds.some((k) => k !== 'reviews' && k !== 'promo' && k !== 'whatsapp') || booking, booking };
 }

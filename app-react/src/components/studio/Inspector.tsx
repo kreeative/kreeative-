@@ -7,7 +7,8 @@ import { fontById } from '@/lib/fonts';
 import { uploadPhoto, uploadVideo, UPLOAD_ERROR, VIDEO_ERROR } from '@/lib/media';
 import { myUserId } from '@/lib/studio/api';
 import {
-  blockOf, BREAKPOINTS, EMBED_LABEL, isContainer, isOverride, JEHRE_LABEL, parentOf, resetStyle, resolveStyle, setStyle, subtree, TYPE_LABEL, updateNode,
+  anchorsOf, blockOf, BREAKPOINTS, EMBED_LABEL, isContainer, isOverride, isShared, JEHRE_LABEL, pageLink, pageOf, pageRoot, parentOf, resetStyle, resolveStyle, setShared, setStyle, slugify,
+  subtree, TYPE_LABEL, updateNode,
   type Breakpoint, type JehreBlock, type JehreRole, type SiteDoc, type Style, type StyleKey, type StudioNode,
 } from '@/lib/studio/doc';
 import { EMBED_HINT, embedSrc } from '@/lib/studio/embed';
@@ -25,9 +26,9 @@ const WEIGHT_NAME: Record<number, string> = { 300: 'Léger', 400: 'Normal', 500:
 
 /** The style of the selection, for the size being edited. A value set on Tablette or Téléphone only changes that size
  *  (a dot before its label); « Réinitialiser » brings back the bigger size's values. */
-export function Inspector({ doc, sel, bp, setBp, change, data, select }: {
+export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, onPageSettings }: {
   doc: SiteDoc; sel: string[]; bp: Breakpoint; setBp: (b: Breakpoint) => void; change: (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void;
-  data: StoreData | null; select: (ids: string[]) => void;
+  data: StoreData | null; select: (ids: string[]) => void; pageId: string; onPageSettings: () => void;
 }) {
   const nodes = sel.map((i) => doc.nodes[i]).filter((n): n is StudioNode => !!n);
   const n = nodes[0];
@@ -42,7 +43,13 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select }: {
       </p>
     </div>
   );
-  if (!n) return <div>{head}<p className={e.nothing}>Sélectionnez un élément.</p></div>;
+  const pageBtn = (
+    <Group title="Page">
+      <Row label="Page"><span className={kit.label} style={{ color: 'var(--jk-ink)' }}>{pageOf(doc, pageId).title}</span></Row>
+      <button type="button" className={`${kit.btn} ${kit.btnBlock}`} onClick={onPageSettings}><Icon name="gear" size={14} />Réglages de la page</button>
+    </Group>
+  );
+  if (!n) return <div>{head}{pageBtn}<p className={e.nothing}>Sélectionnez un élément.</p></div>;
 
   const s = resolveStyle(n, bp);
   const parent = parentOf(doc, n.id);
@@ -67,6 +74,7 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select }: {
         <b>{nodes.length > 1 ? `${nodes.length} éléments` : n.name}</b><span>{n.block ? 'Bloc Jehre' : n.embed ? EMBED_LABEL[n.embed.kind] : TYPE_LABEL[n.type]}</span>
       </div>
 
+      {isPage ? pageBtn : null}
       {nodes.length === 1 ? <JehreGroup doc={doc} n={n} bp={bp} change={change} data={data} select={select} /> : null}
       {n.type === 'video' && nodes.length === 1 ? <VideoGroup n={n} change={change} /> : null}
       {n.type === 'embed' && nodes.length === 1 ? <EmbedGroup n={n} change={change} /> : null}
@@ -212,14 +220,67 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select }: {
         {container ? <Row label="Rogner" over={over('clip')}><Switch label="Rogner ce qui dépasse" on={!!s.clip} onChange={(v) => set({ clip: v || undefined })} /></Row> : null}
       </Group>
 
-      {!isPage && !n.block && !n.role ? (
-        <Group title="Lien" open={!!n.href}>
-          <Row label="Adresse"><Text label="Lien (adresse)" placeholder="https://… ou #section" value={n.href ?? ''} onChange={(v) => change((d) => updateNode(d, n.id, { href: v.trim() || undefined }))} /></Row>
-          {container ? <Row label="Balise"><Pick label="Balise" value={n.tag ?? 'div'} options={BOX_TAGS} onChange={(v) => change((d) => updateNode(d, n.id, { tag: v as StudioNode['tag'] }))} /></Row> : null}
-        </Group>
-      ) : null}
+      {!isPage && !n.block && !n.role && nodes.length === 1 ? <LinkGroup doc={doc} n={n} pageId={pageId} change={change} container={container} /> : null}
+      {!isPage && nodes.length === 1 && !n.role ? <PlaceGroup doc={doc} n={n} pageId={pageId} change={change} /> : null}
       {parent && ps?.layout === 'none' && parent.type !== 'page' && !s.position ? <p className={e.nothing}>Astuce : dans un cadre, « Absolue » place l’élément librement.</p> : null}
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ « Lien », « Section » */
+/** A link: to a page of the site (and a section of it: « faire défiler jusqu’à »), or to an address. */
+function LinkGroup({ doc, n, pageId, change, container }: { doc: SiteDoc; n: StudioNode; pageId: string; change: Change; container: boolean }) {
+  const pl = pageLink(n.href);
+  const [mode, setMode] = useState<'page' | 'url'>(n.href && !pl ? 'url' : 'page');
+  const setHref = (v: string) => change((d) => updateNode(d, n.id, { href: v || undefined }));
+  const pages = doc.pages.filter((p) => p.kind !== 'product');
+  const target = pl && doc.pages.some((p) => p.id === pl.page) ? pl.page : '';
+  const anchors = target ? anchorsOf(doc, target) : [];
+  return (
+    <Group title="Lien" open={!!n.href}>
+      <Row label="Vers">
+        <Seg label="Type de lien" value={mode} onChange={(m) => { setMode(m); if ((m === 'page') !== !!pl && n.href) setHref(''); }}
+          options={[{ value: 'page', label: 'Page' }, { value: 'url', label: 'Adresse' }]} />
+      </Row>
+      {mode === 'page' ? (
+        <>
+          <Row label="Page">
+            <Pick label="Page du lien" value={target} placeholder="Aucune" onChange={(v) => setHref(v ? `page:${v}` : '')}
+              options={[{ value: '', label: 'Aucune' }, ...pages.map((p) => ({ value: p.id, label: `${p.title}${p.id === pageId ? ' (cette page)' : ''}` }))]} />
+          </Row>
+          {target ? (
+            <Row label="Section">
+              <Pick label="Section du lien" value={pl?.anchor ?? ''} onChange={(v) => setHref(`page:${target}${v ? `#${v}` : ''}`)}
+                options={[{ value: '', label: 'Haut de page' }, ...anchors.map((a) => ({ value: a.anchor, label: `${a.name} · #${a.anchor}` }))]} />
+            </Row>
+          ) : null}
+          {target && !anchors.length ? <p className={kit.hint}>Une section : donnez-lui une ancre.</p> : null}
+        </>
+      ) : (
+        <Row label="Adresse"><Text label="Lien (adresse)" placeholder="https://…" value={pl ? '' : n.href ?? ''} onChange={(v) => setHref(v.trim())} /></Row>
+      )}
+      {container ? <Row label="Balise"><Pick label="Balise" value={n.tag ?? 'div'} options={BOX_TAGS} onChange={(v) => change((d) => updateNode(d, n.id, { tag: v as StudioNode['tag'] }))} /></Row> : null}
+    </Group>
+  );
+}
+
+/** Its anchor (where a link « vers une section » goes) and, for a section of the page, « Sur toutes les pages ». */
+function PlaceGroup({ doc, n, pageId, change }: { doc: SiteDoc; n: StudioNode; pageId: string; change: Change }) {
+  const onPage = !!pageRoot(doc, pageId).children?.includes(n.id);
+  const shared = isShared(doc, n.id);
+  const setAnchor = (v: string) => {
+    const base = slugify(v);
+    const others = new Set(anchorsOf(doc, pageId).filter((a) => a.id !== n.id).map((a) => a.anchor));
+    let a = base, i = 2;
+    while (a && others.has(a)) a = `${base}-${i++}`;
+    change((d) => updateNode(d, n.id, { anchor: a || undefined }));
+  };
+  return (
+    <Group title="Ancre" open={!!n.anchor || shared}>
+      <Row label="Nom"><Text label="Ancre de la section" placeholder="contact" value={n.anchor ?? ''} onChange={setAnchor} /></Row>
+      {onPage ? <Row label="Partout"><Switch label="Sur toutes les pages" on={shared} onChange={(v) => change((d) => setShared(d, n.id, v, pageId))} /></Row> : null}
+      {shared ? <p className={kit.hint}>Sur toutes les pages : modifié ici, modifié partout.</p> : null}
+    </Group>
   );
 }
 
@@ -253,7 +314,7 @@ function ImageGroup({ n, s, set, over, change }: { n: StudioNode; s: Style; set:
 /* ------------------------------------------------------------------ « Bloc Jehre » */
 type Change = (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void;
 const RATIOS = [{ value: '1', label: '1:1' }, { value: '0.8', label: '4:5' }, { value: '0.75', label: '3:4' }, { value: '1.7778', label: '16:9' }];
-const PARTS: { role: JehreRole; label: string }[] = [{ role: 'photo', label: 'Photo' }, { role: 'name', label: 'Nom' }, { role: 'price', label: 'Prix' }, { role: 'desc', label: 'Description' }, { role: 'add', label: 'Bouton' }];
+const PARTS: { role: JehreRole; label: string }[] = [{ role: 'photo', label: 'Photo' }, { role: 'name', label: 'Nom' }, { role: 'price', label: 'Prix' }, { role: 'desc', label: 'Description' }, { role: 'gallery', label: 'Galerie' }, { role: 'add', label: 'Bouton' }];
 
 /** What a block shows of her store. Her products, prices, photos and services are never changed here: they come from
  *  her dashboard. */
@@ -306,7 +367,8 @@ function JehreGroup({ doc, n, bp, change, data, select }: { doc: SiteDoc; n: Stu
           </Row>
         </>
       ) : null}
-      {b.kind === 'product' ? (
+      {b.kind === 'product' && b.current ? <p className={kit.hint}>Le produit de chaque page. Celui montré ici : Réglages de la page.</p> : null}
+      {b.kind === 'product' && !b.current ? (
         <Row label="Produit">
           {products.length
             ? <Pick label="Produit" value={b.product ?? ''} placeholder="Choisir" onChange={(v) => setBlock({ product: v })} options={products.map((p) => ({ value: p.id, label: p.name }))} />

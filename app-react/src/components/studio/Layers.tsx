@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Icon, type IconName } from '@/components/ui/Icon';
-import { isContainer, isInside, moveNode, pageRoot, parentOf, updateNode, type NodeType, type SiteDoc } from '@/lib/studio/doc';
+import { isContainer, isInside, isShared, moveNode, pageRoot, parentOf, updateNode, type NodeType, type SiteDoc } from '@/lib/studio/doc';
 import e from './editor.module.css';
 
 const ICON: Record<NodeType, IconName> = { page: 'pages', frame: 'frame', stack: 'stackRows', grid: 'gridCells', text: 'type', image: 'image', rect: 'square', video: 'desktop', embed: 'globe', icon: 'sparkle' };
@@ -10,11 +10,11 @@ type Drop = { id: string; where: 'before' | 'after' | 'inside' } | null;
 
 /** « Calques »: the page's tree. A click selects (Maj: several), a double click renames, a drag moves before,
  *  after or into a container; the eye hides, the lock keeps it from the canvas. */
-export function Layers({ doc, sel, setSel, change, onHover }: {
-  doc: SiteDoc; sel: string[]; setSel: (ids: string[] | ((s: string[]) => string[])) => void;
+export function Layers({ doc, pageId, sel, setSel, change, onHover }: {
+  doc: SiteDoc; pageId: string; sel: string[]; setSel: (ids: string[] | ((s: string[]) => string[])) => void;
   change: (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void; onHover: (id: string | null) => void;
 }) {
-  const root = pageRoot(doc);
+  const root = pageRoot(doc, pageId);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
@@ -69,6 +69,7 @@ export function Layers({ doc, sel, setSel, change, onHover }: {
               onBlur={(ev) => { const v = ev.target.value.trim(); if (v && v !== n.name) change((d) => updateNode(d, id, { name: v })); setRenaming(null); }}
               onKeyDown={(ev) => { if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur(); if (ev.key === 'Escape') setRenaming(null); }} />
           ) : <span className={e.layerName} onDoubleClick={(ev) => { ev.stopPropagation(); setRenaming(id); }}>{n.type === 'text' && n.name === 'Texte' && n.text ? n.text.slice(0, 40) : n.name}</span>}
+          {isShared(doc, id) ? <span className={e.everywhere} title="Sur toutes les pages" aria-label="Sur toutes les pages"><Icon name="globe" size={12} /></span> : null}
           {n.type !== 'page' ? (
             <span className={e.layerTools} data-keep={n.hidden || n.locked || undefined}>
               <button type="button" aria-label={n.locked ? `Déverrouiller ${n.name}` : `Verrouiller ${n.name}`} aria-pressed={!!n.locked} onClick={(ev) => { ev.stopPropagation(); change((d) => updateNode(d, id, { locked: n.locked ? undefined : true })); }}><Icon name={n.locked ? 'lock' : 'unlock'} size={13} /></button>

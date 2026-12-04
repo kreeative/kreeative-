@@ -26,7 +26,7 @@ const B = await import(join(dir, 'blocks.ts'));
 const results = [];
 function test(name, fn) {
   try { fn(); results.push(['ok', name]); console.log('  ✓', name); }
-  catch (e) { results.push(['FAIL', name]); console.log('  ✗', name, '\n   ', String(e.message).split('\n')[0]); }
+  catch (e) { results.push(["FAIL", name]); console.log("  ✗", name, "\n   ", String(e.message).split("\n").slice(0, process.env.VERBOSE ? 14 : 1).join("\n    ")); }
 }
 const media = (css, q) => { const i = css.indexOf(`@media ${q}{`); if (i < 0) return ''; let depth = 0, j = i; for (; j < css.length; j++) { if (css[j] === '{') depth++; if (css[j] === '}') { depth--; if (!depth) break; } } return css.slice(i, j + 1); };
 
@@ -188,14 +188,14 @@ function withBlocks(...ids) {
   return { doc, roots };
 }
 
-test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 2', () => {
+test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 3', () => {
   const v1 = JSON.parse(JSON.stringify(D.startDoc('Awa')));
   v1.version = 1; v1.blocks = {};
   const d = D.readDoc(v1);
-  assert.equal(d.version, 2);
+  assert.equal(d.version, 3);
   assert.equal('blocks' in d, false);
   assert.deepEqual(d.nodes, v1.nodes);
-  assert.equal(D.blankDoc().version, 2);
+  assert.equal(D.blankDoc().version, 3);
   assert.equal(D.readDoc({ version: 9, pages: v1.pages, nodes: v1.nodes }).pages[0].root !== v1.pages[0].root, true, 'an unknown format: an empty page');
   for (let i = 0; i < 3000; i++) assert.doesNotMatch('n' + D.newId(), /tag|meta|promo|badge/, 'no class name the connector reads');
 });
@@ -319,7 +319,7 @@ test('booking, my appointment, services: their areas, and the booking script wit
   // a hidden block asks for nothing
   let only = withBlocks('reviews').doc;
   assert.deepEqual(J.scriptsFor(only), { connect: false, booking: false });
-  assert.doesNotMatch(R.renderPage(only, { title: 'T', data: DATA }), /<script|data-jeere-note/);
+  assert.doesNotMatch(R.renderPage(only, { title: 'T', data: DATA }), /<script src|data-jeere-note/);
   only = withBlocks('booking').doc;
   const b = Object.values(only.nodes).find((n) => n.block);
   assert.deepEqual(J.scriptsFor(D.updateNode(only, b.id, { hidden: true })), { connect: false, booking: false });
@@ -335,6 +335,278 @@ test('the fiche a Studio page gives the connector leaves out her model site (its
   assert.deepEqual(J.productsOf(FICHE).map((p) => [p.id, p.available]), [['p1', true], ['p2', true], ['p3', false]]);
   assert.deepEqual(B.searchItems('carte').map((x) => x.label), ['Google Maps', 'Prestations']);
   assert.deepEqual(B.searchItems('INSTA').map((x) => x.label), ['Instagram', 'Réseaux sociaux']);
+});
+
+/* ------------------------------------------------------------------ chantier 3: pages, product template, page settings */
+const ownKids = (doc, pageId) => doc.nodes[D.pageOf(doc, pageId).root].children.filter((c) => !D.isShared(doc, c));
+const allIds = (doc, pageId) => { const out = []; const w = (id) => { out.push(id); (doc.nodes[id].children ?? []).forEach(w); }; w(D.pageOf(doc, pageId).root); return out; };
+
+test('pages: add (empty, with the home page\'s look), duplicate (new ids), rename, reorder, set as home, delete (never the home page)', () => {
+  let doc = D.startDoc('Awa');
+  const home = doc.pages[0];
+  let r = D.addPage(doc, { title: 'À propos' });
+  doc = r.doc;
+  const about = doc.pages.find((p) => p.id === r.id);
+  assert.equal(about.path, '/a-propos/'); assert.equal(about.id, 'a-propos');
+  assert.deepEqual(doc.nodes[about.root].style, doc.nodes[home.root].style, 'its background and font are the home page\'s');
+  assert.deepEqual(doc.nodes[about.root].children, []);
+  r = D.addPage(doc, { from: home.id });
+  doc = r.doc;
+  const copy = doc.pages.find((p) => p.id === r.id);
+  assert.equal(copy.title, 'Accueil copie'); assert.equal(copy.path, '/accueil-copie/');
+  assert.deepEqual(doc.pages.map((p) => p.id), ['accueil', 'accueil-copie', 'a-propos'], 'a copy comes just after its page');
+  assert.equal(ownKids(doc, copy.id).length, 4);
+  assert.equal(allIds(doc, copy.id).filter((id) => allIds(doc, home.id).includes(id)).length, 0, 'every node of the copy is its own');
+  assert.equal(R.render(doc, { pageId: copy.id }).html.replace(/n[a-z0-9]{6}/g, 'X'), R.render(doc, { pageId: home.id }).html.replace(/n[a-z0-9]{6}/g, 'X'));
+  // a second « À propos »: its own address
+  assert.equal(D.addPage(doc, { title: 'À propos' }).doc.pages.at(-1).path, '/a-propos-2/');
+  doc = D.updatePage(doc, about.id, { title: 'Notre histoire' });
+  assert.equal(doc.pages.find((p) => p.id === about.id).title, 'Notre histoire');
+  doc = D.movePage(doc, about.id, -1);
+  assert.deepEqual(doc.pages.map((p) => p.id), ['accueil', 'a-propos', 'accueil-copie']);
+  doc = D.setHome(doc, about.id);
+  assert.equal(doc.pages.find((p) => p.id === about.id).path, '/');
+  assert.equal(doc.pages.find((p) => p.id === 'accueil').path, '/ancien-accueil/');
+  assert.equal(D.homePage(doc).id, about.id);
+  assert.equal(D.removePage(doc, about.id), doc, 'the home page stays');
+  const gone = D.removePage(doc, 'accueil-copie');
+  assert.equal(gone.pages.length, 2);
+  for (const id of allIds(doc, 'accueil-copie')) assert.equal(gone.nodes[id], undefined, 'its nodes go with it');
+});
+
+test('addresses: typed as she likes, checked (format, unique, reserved, the home page and the product page fixed)', () => {
+  let doc = D.addPage(D.startDoc('Awa'), { title: 'Contact' }).doc;
+  assert.equal(D.toPath('À propos d’Awa'), '/a-propos-d-awa/');
+  assert.equal(D.toPath(' boutique/Soins du Visage '), '/boutique/soins-du-visage/');
+  const set = (p) => { const r = D.setPagePath(doc, 'contact', p); return typeof r === 'string' ? r : r.pages.find((x) => x.id === 'contact').path; };
+  assert.equal(set('Nous écrire'), '/nous-ecrire/');
+  assert.equal(set('/'), 'taken');
+  assert.equal(set(''), 'taken');
+  for (const p of ['panier', 'paiement/x', 'confirmation', 'produits', 'produits/p1']) assert.equal(set(p), 'reserved', p);
+  doc = D.addPage(doc, { title: 'Équipe' }).doc;
+  assert.equal(set('équipe'), 'taken');
+  assert.equal(D.checkPath(doc, '/A-B/', 'contact'), 'format');
+  assert.equal(D.checkPath(doc, '/a_b/', 'contact'), 'format');
+  assert.equal(D.setPagePath(doc, 'accueil', '/autre/'), 'fixed');
+  for (const k of ['format', 'reserved', 'taken', 'fixed']) assert.ok(D.PATH_ERROR[k]);
+});
+
+test('format 3: a version 2 document opens unchanged (its home page kept); a version 3 one keeps its shared parts and settings', () => {
+  const v2 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v2.version = 2;
+  const d = D.readDoc(v2);
+  assert.equal(d.version, 3); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
+  assert.equal(d.shared, undefined); assert.equal(d.site, undefined);
+  let doc = D.addPage(D.startDoc('Awa'), { title: 'Contact' }).doc;
+  const header = doc.nodes[doc.pages[0].root].children[0];
+  doc = D.setSite(D.setShared(doc, header, true, 'accueil'), { favicon: 'https://img.exemple.com/f.png' });
+  const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
+  assert.deepEqual(back.shared, { top: [header], bottom: [] });
+  assert.equal(back.site.favicon, 'https://img.exemple.com/f.png');
+  // no home page: the first page becomes it
+  const odd = JSON.parse(JSON.stringify(doc)); odd.pages[0].path = '/x/';
+  assert.equal(D.readDoc(odd).pages[0].path, '/');
+});
+
+test('« Sur toutes les pages »: kept once, on every page (new ones too), changed everywhere; detached: each page keeps its copy', () => {
+  let doc = D.addPage(D.startDoc('Awa'), { title: 'Contact' }).doc;
+  const root = doc.pages[0].root;
+  const [header, , , footer] = doc.nodes[root].children;
+  doc = D.setShared(doc, header, true, 'accueil');
+  doc = D.setShared(doc, footer, true, 'accueil');
+  assert.deepEqual(doc.shared, { top: [header], bottom: [footer] });
+  const contact = D.pageOf(doc, 'contact');
+  assert.deepEqual(doc.nodes[contact.root].children, [header, footer]);
+  // a page made after: it has them too, around its own content
+  let r = D.addPage(doc, { title: 'Soins' }); doc = r.doc;
+  assert.deepEqual(doc.nodes[D.pageOf(doc, r.id).root].children, [header, footer]);
+  // what is put at the top of a page goes after the header; at the end, before the footer
+  const t = D.makeNode('text', doc.nodes, { text: 'Bonjour' });
+  doc = D.insertNodes(doc, contact.root, [t], 0);
+  assert.deepEqual(doc.nodes[contact.root].children, [header, t.id, footer]);
+  // changed on the contact page: changed on the home page
+  const name = doc.nodes[header].children[0];
+  doc = D.updateNode(doc, name, { text: 'Awa Beauté Paris' });
+  assert.match(R.render(doc, { pageId: 'accueil' }).html, /<header class="n\w+"><p class="n\w+">Awa Beauté Paris<\/p>/);
+  assert.match(R.render(doc, { pageId: 'contact' }).html, /Awa Beauté Paris/);
+  assert.match(R.css(doc, 'contact'), new RegExp(`\\.n${header}\\{`), 'its style comes with it');
+  // its parent is the page being edited
+  D.editingRoot(contact.root); assert.equal(D.parentOf(doc, header).id, contact.root);
+  D.editingRoot(root); assert.equal(D.parentOf(doc, header).id, root);
+  // moved to the bottom: everywhere
+  const moved = D.moveNode(doc, header, contact.root, 3);
+  assert.deepEqual(moved.shared, { top: [], bottom: [footer, header] });
+  assert.deepEqual(moved.nodes[root].children.slice(-2), [footer, header]);
+  assert.deepEqual(D.moveNode(doc, header, contact.root, 1).shared, { top: [], bottom: [header, footer] }, 'just before the footer');
+  assert.equal(D.moveNode(doc, header, doc.nodes[root].children[1]), doc, 'never into a section');
+  assert.equal(D.wrapInStack(doc, [header]).id, null);
+  // duplicating a page keeps them (not copied)
+  r = D.addPage(doc, { from: 'contact' });
+  assert.deepEqual([r.doc.nodes[D.pageOf(r.doc, r.id).root].children[0], r.doc.nodes[D.pageOf(r.doc, r.id).root].children.at(-1)], [header, footer]);
+  // deleted: from every page
+  const del = D.removeNodes(doc, [footer]);
+  assert.deepEqual(del.shared.bottom, []);
+  for (const p of del.pages) assert.ok(!del.nodes[p.root].children.includes(footer));
+  // deleting a page keeps them
+  assert.ok(D.removePage(doc, 'contact').nodes[header]);
+  // detached on the contact page: it keeps the header; the others get their own copy
+  D.editingRoot(contact.root);
+  const off = D.setShared(doc, header, false, 'contact');
+  assert.deepEqual(off.shared.top, []);
+  assert.equal(off.nodes[off.pages.find((p) => p.id === 'contact').root].children[0], header);
+  const homeFirst = off.nodes[root].children[0];
+  assert.notEqual(homeFirst, header);
+  assert.equal(off.nodes[off.nodes[homeFirst].children[0]].text, 'Awa Beauté Paris');
+  D.editingRoot(null);
+});
+
+test('links: to a page (it follows its address) and a section of it (its anchor); to an address; to a page gone: none', () => {
+  let doc = D.addPage(D.startDoc('Awa'), { title: 'À propos' }).doc;
+  const about = D.pageOf(doc, 'a-propos');
+  const sec = D.makeNode('stack', doc.nodes, { name: 'Contact', anchor: 'contact' });
+  doc = D.insertNodes(doc, about.root, [sec]);
+  assert.deepEqual(D.anchorsOf(doc, 'a-propos').map((a) => a.anchor), ['contact']);
+  const btn = Object.values(doc.nodes).find((n) => n.text === 'Contact');
+  doc = D.updateNode(doc, btn.id, { href: 'page:a-propos#contact' });
+  assert.match(R.render(doc).html, /<a href="\/a-propos\/#contact">Contact<\/a>/);
+  assert.match(R.render(doc, { pageId: 'a-propos' }).html, /<div class="n\w+" id="contact">/);
+  doc = D.setPagePath(doc, 'a-propos', 'notre-histoire');
+  assert.match(R.render(doc).html, /<a href="\/notre-histoire\/#contact">/, 'the link follows the page');
+  assert.equal(R.linkHref(doc, 'page:accueil'), '/');
+  assert.equal(R.linkHref(doc, 'https://wa.me/225'), 'https://wa.me/225');
+  assert.equal(R.linkHref(doc, 'javascript:alert(1)'), undefined);
+  assert.doesNotMatch(R.render(D.removePage(doc, 'a-propos')).html, /<a /, 'a page gone: no link');
+  assert.deepEqual(D.pageLink('page:a-propos#x'), { page: 'a-propos', anchor: 'x' });
+  assert.equal(D.pageLink('/a-propos/'), null);
+  // an anchor is not copied with Ctrl D (it is one place of the page)
+  const dup = D.duplicateNodes(doc, [sec.id]);
+  assert.equal(dup.doc.nodes[dup.ids[0]].anchor, undefined);
+});
+
+const FICHE3 = { ...FICHE, products: [
+  { id: 'p1', name: 'Beurre de karité', price: 7000, description: 'Pur, non raffiné, du Burkina.', images: ['https://img.exemple.com/karite.jpg', 'https://img.exemple.com/karite-2.jpg', 'https://img.exemple.com/karite-3.jpg'], category: 'Soins' },
+  ...FICHE.products.slice(1),
+] };
+const DATA3 = { ...DATA, fiche: FICHE3 };
+function withTemplate(doc = D.startDoc('Awa Beauté')) {
+  const r = D.addPage(doc, { title: 'Page produit', root: B.productPageNodes(doc.nodes), path: '/produits/', kind: 'product' });
+  return r.doc;
+}
+
+test('product template: drawn once per product with its photos, name, price, description, one less / one more, add to the cart', () => {
+  const doc = withTemplate();
+  const tpl = D.productTemplate(doc);
+  assert.equal(tpl.path, '/produits/'); assert.equal(D.pageOf(doc, tpl.id).kind, 'product');
+  const html = R.renderPage(doc, { title: 'Awa Beauté', pageId: tpl.id, data: DATA3, product: 'p1', origin: 'https://awa-beaute.store.jehre.com', path: '/produits/p1/' });
+  assert.match(html, /<div class="n\w+" data-jeere-product="p1" data-jeere-page>/);
+  assert.match(html, /<h1 class="n\w+" data-jeere-name>Beurre de karité<\/h1>/);
+  assert.match(html, new RegExp(`data-jeere-price data-jeere-amount="7000">7${NB}000${NB}FCFA<`));
+  assert.match(html, /data-jeere-desc>Pur, non raffiné, du Burkina\.</);
+  assert.match(html, /<img class="n\w+" data-jeere-photo src="https:\/\/img\.exemple\.com\/karite\.jpg" alt="Beurre de karité"/);
+  assert.equal((html.match(/class="jeere-thumb"/g) ?? []).length, 3, 'her three photos, small');
+  assert.match(html, /<div class="n\w+" data-jeere-gallery>/);
+  assert.match(html, /<button class="n\w+" data-jeere-dec type="button" aria-label="Un de moins">/);
+  assert.match(html, /<button class="n\w+" data-jeere-inc type="button" aria-label="Un de plus">/);
+  assert.match(html, /<button class="n\w+" data-jeere-add type="button"><p class="n\w+">Ajouter au panier<\/p><\/button>/);
+  assert.match(html, /jeere-connect\.js" data-store="awa-beaute"/);
+  assert.match(html, /\.jeere-thumb\{/);
+  // one photo: no gallery; another product: its own words
+  const p2 = R.renderPage(doc, { title: 'Awa Beauté', pageId: tpl.id, data: DATA3, product: 'p2' });
+  assert.match(p2, /data-jeere-product="p2" data-jeere-page/); assert.match(p2, />Savon noir</);
+  assert.doesNotMatch(p2, /class="jeere-thumb"/);
+  // the canvas: the product chosen for it, else her first; no store: the example
+  assert.match(R.render(D.updatePage(doc, tpl.id, { preview: 'p2' }), { editor: true, pageId: tpl.id, data: DATA3 }).html, />Savon noir</);
+  assert.match(R.render(doc, { editor: true, pageId: tpl.id, data: DATA3 }).html, />Beurre de karité</);
+  const ex = R.render(doc, { editor: true, pageId: tpl.id }).html;
+  assert.match(ex, />Nom du produit</); assert.equal((ex.match(/class="jeere-thumb"/g) ?? []).length, 3);
+  // a product gone: the block is left out
+  assert.doesNotMatch(R.renderPage(doc, { title: 'A', pageId: tpl.id, data: DATA3, product: 'zz' }), /data-jeere-product/);
+});
+
+test('product cards lead to the product\'s page; publish: every page at once, one page per product (40 at most, else one page and ?p=)', () => {
+  let doc = withTemplate();
+  const made = B.build('products', doc.nodes, DATA3);
+  doc = D.insertNodes(doc, doc.pages[0].root, made);
+  const about = D.addPage(doc, { title: 'À propos' }); doc = about.doc;
+  const home = R.render(doc, { data: DATA3 }).html;
+  assert.match(home, /<a class="jl" href="\/produits\/p1\/"><img class="n\w+" data-jeere-photo src="https:\/\/img\.exemple\.com\/karite\.jpg"/);
+  assert.match(home, /<p class="n\w+" data-jeere-name><a href="\/produits\/p2\/">Savon noir<\/a><\/p>/);
+  assert.doesNotMatch(R.render(doc, { editor: true, data: DATA3 }).html, /href=/, 'the canvas follows no link');
+  const site = R.renderSite(doc, { title: 'Awa Beauté', data: DATA3, origin: 'https://awa-beaute.store.jehre.com' });
+  assert.equal(site.mode, 'each');
+  assert.deepEqual(Object.keys(site.pages), ['/', '/a-propos/', '/produits/', '/produits/p1/', '/produits/p2/', '/produits/p3/']);
+  for (const [path, html] of Object.entries(site.pages)) {
+    assert.match(html, /^<!doctype html><html lang="fr">/, path);
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://awa-beaute\\.store\\.jehre\\.com${path.replace(/\//g, '\\/')}">`), path);
+  }
+  assert.match(site.pages['/produits/p3/'], /data-jeere-product="p3" data-jeere-page/);
+  assert.match(site.pages['/produits/'], /<meta name="robots" content="noindex">/, 'the shared page is not indexed when each product has its own');
+  assert.doesNotMatch(site.pages['/produits/p1/'], /noindex/);
+  assert.doesNotMatch(site.pages['/a-propos/'], /<script src/, 'a page with no Jehre block carries no script');
+  // more than 40: the template alone, and the cards give the product with ?p=
+  const many = { ...DATA3, fiche: { ...FICHE3, products: Array.from({ length: 45 }, (_, i) => ({ id: `p${i + 1}`, name: `Produit ${i + 1}`, price: 1000 })) } };
+  const big = R.renderSite(doc, { title: 'Awa', data: many });
+  assert.equal(big.mode, 'one');
+  assert.deepEqual(Object.keys(big.pages), ['/', '/a-propos/', '/produits/']);
+  assert.match(big.pages['/'], /href="\/produits\/\?p=p45"/);
+  assert.doesNotMatch(big.pages['/produits/'], /noindex/);
+  // a product id that cannot be a path: ?p= too
+  const odd = { ...DATA3, fiche: { ...FICHE3, products: [{ id: 'P_1', name: 'Pagne', price: 9000 }] } };
+  const o = R.renderSite(doc, { title: 'Awa', data: odd });
+  assert.deepEqual(Object.keys(o.pages), ['/', '/a-propos/', '/produits/']);
+  assert.match(o.pages['/'], /href="\/produits\/\?p=P_1"/);
+  // the preview: any address of the site
+  assert.match(R.pageAt(doc, '/produits/?p=p2', { title: 'A', data: DATA3 }), /data-jeere-product="p2" data-jeere-page/);
+  assert.match(R.pageAt(doc, '/produits/p3/', { title: 'A', data: DATA3 }), /data-jeere-product="p3"/);
+  assert.match(R.pageAt(doc, '/a-propos/', { title: 'A', data: DATA3 }), /<title>À propos · A<\/title>/);
+  assert.equal(R.pageAt(doc, '/nulle-part/', { title: 'A', data: DATA3 }), null);
+  // no template: cards are not links
+  assert.doesNotMatch(R.render(D.removePage(doc, D.productTemplate(doc).id), { data: DATA3 }).html, /href="\/produits/);
+});
+
+test('the <head>: title, description, canonical, social cards, icon, colour, language, noindex; JSON-LD Store and Product', () => {
+  let doc = withTemplate();
+  doc = D.addPage(doc, { title: 'À propos' }).doc;
+  doc = D.setPageMeta(doc, 'a-propos', { title: 'Notre histoire', description: 'Awa fait ses soins à la main, à Abidjan.', image: 'https://img.exemple.com/atelier.jpg', noindex: true, lang: 'en' });
+  doc = D.setSite(doc, { favicon: 'https://img.exemple.com/fav.png', themeColor: '#F3E9DC' });
+  const o = { title: 'Awa Beauté', data: DATA3, origin: 'https://awa-beaute.store.jehre.com' };
+  const a = R.renderPage(doc, { ...o, pageId: 'a-propos' });
+  assert.match(a, /^<!doctype html><html lang="en">/);
+  assert.match(a, /<title>Notre histoire<\/title><meta name="description" content="Awa fait ses soins à la main, à Abidjan\.">/);
+  assert.match(a, /<meta name="robots" content="noindex">/);
+  assert.match(a, /<link rel="canonical" href="https:\/\/awa-beaute\.store\.jehre\.com\/a-propos\/">/);
+  assert.match(a, /<link rel="icon" href="https:\/\/img\.exemple\.com\/fav\.png">/);
+  assert.match(a, /<meta name="theme-color" content="#F3E9DC">/);
+  for (const [k, v] of [['og:type', 'website'], ['og:title', 'Notre histoire'], ['og:url', 'https://awa-beaute.store.jehre.com/a-propos/'], ['og:image', 'https://img.exemple.com/atelier.jpg'], ['og:site_name', 'Awa Beauté'], ['og:locale', 'en_US']]) {
+    assert.match(a, new RegExp(`<meta property="${k}" content="${v.replace(/[./]/g, '\\$&')}">`), k);
+  }
+  assert.match(a, /<meta name="twitter:card" content="summary_large_image">/);
+  const ld = [...a.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  assert.deepEqual(ld[0], { '@context': 'https://schema.org', '@type': 'Store', name: 'Awa Beauté', url: 'https://awa-beaute.store.jehre.com/', image: 'https://img.exemple.com/atelier.jpg', address: 'Cocody, Abidjan', telephone: '+2250707070707' });
+  // the home page: the site's name; no description: none
+  const h = R.renderPage(doc, { ...o, pageId: 'accueil' });
+  assert.match(h, /<title>Awa Beauté<\/title>/); assert.doesNotMatch(h, /name="description"|noindex/);
+  assert.match(h, /<html lang="fr">/);
+  // a product's page: its name, its description, its photo, and the Product
+  const p = R.renderPage(doc, { ...o, pageId: D.productTemplate(doc).id, product: 'p1', path: '/produits/p1/' });
+  assert.match(p, /<title>Beurre de karité · Awa Beauté<\/title><meta name="description" content="Pur, non raffiné, du Burkina\.">/);
+  assert.match(p, /<meta property="og:type" content="product">/);
+  assert.match(p, /<meta property="og:image" content="https:\/\/img\.exemple\.com\/karite\.jpg">/);
+  const pl = [...p.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  assert.deepEqual(pl[1], {
+    '@context': 'https://schema.org', '@type': 'Product', name: 'Beurre de karité', sku: 'p1', description: 'Pur, non raffiné, du Burkina.',
+    image: ['https://img.exemple.com/karite.jpg', 'https://img.exemple.com/karite-2.jpg', 'https://img.exemple.com/karite-3.jpg'], category: 'Soins',
+    offers: { '@type': 'Offer', price: '7000', priceCurrency: 'XOF', availability: 'https://schema.org/InStock', url: 'https://awa-beaute.store.jehre.com/produits/p1/' },
+  });
+  const out = R.renderPage(doc, { ...o, pageId: D.productTemplate(doc).id, product: 'p3' });
+  assert.match(out, /"availability":"https:\/\/schema\.org\/OutOfStock"/);
+  // the template's title with {produit}
+  const t2 = D.setPageMeta(doc, D.productTemplate(doc).id, { title: '{produit} — fait main' });
+  assert.match(R.renderPage(t2, { ...o, pageId: D.productTemplate(t2).id, product: 'p2' }), /<title>Savon noir — fait main<\/title>/);
+  // never a script in a value
+  const bad = D.setPageMeta(doc, 'a-propos', { title: '</title><script>alert(1)</script>' });
+  assert.doesNotMatch(R.renderPage(bad, { ...o, pageId: 'a-propos' }), /<script>alert/);
+  // meta settings: set, then removed
+  assert.equal(D.setPageMeta(D.setPageMeta(doc, 'accueil', { title: 'X' }), 'accueil', { title: undefined }).pages[0].meta, undefined);
 });
 
 const failed = results.filter((r) => r[0] !== 'ok').length;

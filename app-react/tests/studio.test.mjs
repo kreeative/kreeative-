@@ -33,7 +33,7 @@ const FICHE = {
     slots: { p1: 'p3' }, site: { t: { '/|t|0': 'Texte du modèle' } },
   },
   products: [
-    { id: 'p1', name: 'Beurre de karité', price: 7000, image: 'https://img.exemple.com/karite.svg', category: 'Soins' },
+    { id: 'p1', name: 'Beurre de karité', price: 7000, image: 'https://img.exemple.com/karite.svg', images: ['https://img.exemple.com/karite.svg', 'https://img.exemple.com/karite-2.svg', 'https://img.exemple.com/karite-3.svg'], category: 'Soins', description: 'Pur et non raffiné, pressé à la main au Burkina Faso. Il nourrit la peau et les cheveux, sans parfum ajouté.' },
     { id: 'p2', name: 'Savon noir', price: 2500, image: 'https://img.exemple.com/savon.svg', category: 'Soins' },
     { id: 'p3', name: 'Huile de coco', price: 4500, image: 'https://img.exemple.com/coco.svg', category: 'Huiles', stock: 0 },
     { id: 'p4', name: 'Baume à lèvres', price: 3000, image: 'https://img.exemple.com/baume.svg', category: 'Soins' },
@@ -53,7 +53,7 @@ const BOOKING = {
 };
 /** a product photo: a soft background and a pot, in the product's own colours */
 function productSvg(path) {
-  const c = { '/karite.svg': ['#F3E9DC', '#E2C9A6', '#8A5A3B'], '/savon.svg': ['#E9ECE6', '#3B3A36', '#6B6B62'], '/coco.svg': ['#EEF2EC', '#F7F4EC', '#7C9A6B'], '/baume.svg': ['#F6E7E6', '#D98C8C', '#9E4F55'] }[path] ?? ['#EEE', '#CCC', '#999'];
+  const c = { '/karite.svg': ['#F3E9DC', '#E2C9A6', '#8A5A3B'], '/karite-2.svg': ['#EADBC8', '#8A5A3B', '#E2C9A6'], '/karite-3.svg': ['#F7F1E8', '#C9A27E', '#5C3A24'], '/savon.svg': ['#E9ECE6', '#3B3A36', '#6B6B62'], '/coco.svg': ['#EEF2EC', '#F7F4EC', '#7C9A6B'], '/baume.svg': ['#F6E7E6', '#D98C8C', '#9E4F55'] }[path] ?? ['#EEE', '#CCC', '#999'];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000"><rect width="800" height="1000" fill="${c[0]}"/><ellipse cx="400" cy="760" rx="230" ry="26" fill="#000" opacity=".08"/><rect x="220" y="430" width="360" height="330" rx="60" fill="${c[1]}"/><rect x="200" y="360" width="400" height="110" rx="34" fill="${c[2]}"/><rect x="290" y="540" width="220" height="120" rx="18" fill="#fff" opacity=".7"/></svg>`;
 }
 
@@ -209,7 +209,7 @@ await test('list: her sites (store, online or draft, last change); « Nouveau si
   await sheet.getByRole('button', { name: 'Créer le site' }).click();
   await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
   const c = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body;
-  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 2);
+  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 3);
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'header'), 'the start has a header');
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'h1' && n.text === 'Fanta Wax'));
   await frame(page, 'base').getByRole('heading', { name: 'Fanta Wax', level: 1 }).waitFor();
@@ -413,9 +413,10 @@ await test('publish: her address, the sentence, then the full page (text, media 
   // « Aperçu »: the drawn page in a new tab
   const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
   await pop.waitForLoadState();
-  await pop.getByRole('heading', { name: 'Soins naturels' }).waitFor();
+  const pv = pop.frameLocator('iframe[title="Aperçu"]');
+  await pv.getByRole('heading', { name: 'Soins naturels' }).waitFor();
   assert.equal(await pop.title(), 'Awa Beauté');
-  assert.equal(await pop.locator('[data-sid]').count(), 0);
+  assert.equal(await pv.locator('[data-sid]').count(), 0);
   await pop.setViewportSize({ width: 1440, height: 900 });
   await pop.screenshot({ path: `${SHOTS}studio-09-apercu.png` });
   await pop.close();
@@ -438,7 +439,7 @@ await test('publish: her address, the sentence, then the full page (text, media 
   assert.match(html, /<h1 class="n\w+">Soins naturels<\/h1>/);
   assert.match(html, /@media \(max-width: 1199px\)\{/);
   assert.match(html, /@media \(max-width: 809px\)\{/);
-  assert.doesNotMatch(html, /data-sid|data-type|<script/);
+  assert.doesNotMatch(html, /data-sid|data-type|<script(?! type="application\/ld\+json")/);
   assert.ok(textNode(pub.p_doc, 'Soins naturels'));
   await sheet.getByRole('button', { name: 'Fermer' }).click();
   await sheet.waitFor({ state: 'detached' });
@@ -676,13 +677,15 @@ await test('media: a YouTube link checked in the panel, its picture in the canva
   const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
   await pop.waitForLoadState();
   await pop.setViewportSize({ width: 1440, height: 900 });
-  assert.equal(await pop.locator('iframe[src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"]').count(), 1);
-  assert.equal(await pop.locator('iframe[src^="https://www.google.com/maps?q=Cocody%20Riviera%203%2C%20Abidjan"]').count(), 1);
-  assert.equal(await pop.locator('a[href="https://wa.me/2250707070707?text=Bonjour%20!"]').count(), 1);
-  await until(async () => (await pop.locator('[data-jeere-product="p3"] button').innerText()) === 'Épuisé', 'the connector in the preview');
-  await pop.locator('[data-jeere-product="p1"] button').click();
-  await until(async () => (await pop.locator('[data-jeere-product]').count()) === 4, 'her four products');
-  await pop.locator('[data-catalog]').scrollIntoViewIfNeeded();
+  const pv2 = pop.frameLocator('iframe[title="Aperçu"]');
+  await pv2.locator('[data-jeere-product]').first().waitFor();
+  assert.equal(await pv2.locator('iframe[src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"]').count(), 1);
+  assert.equal(await pv2.locator('iframe[src^="https://www.google.com/maps?q=Cocody%20Riviera%203%2C%20Abidjan"]').count(), 1);
+  assert.equal(await pv2.locator('a[href="https://wa.me/2250707070707?text=Bonjour%20!"]').count(), 1);
+  await until(async () => (await pv2.locator('[data-jeere-product="p3"] button').innerText()) === 'Épuisé', 'the connector in the preview');
+  await pv2.locator('[data-jeere-product="p1"] button').click();
+  await until(async () => (await pv2.locator('[data-jeere-product]').count()) === 4, 'her four products');
+  await pv2.locator('[data-catalog]').scrollIntoViewIfNeeded();
   await pop.mouse.wheel(0, -200);
   await pop.waitForTimeout(400);
   await pop.screenshot({ path: `${C2}c2-06-apercu-blocs.png` });
@@ -791,6 +794,220 @@ await test('canvas: equal gaps between siblings are offered while moving', async
   const doc2 = await (async () => { await page.waitForTimeout(1200); return saves(w).at(-1).body.p_doc; })();
   const bNode = Object.values(doc2.nodes).find((n) => n.name === 'B');
   assert.equal(bNode.style.base.left, 370);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* ------------------------------------------------------------------ chantier 3: pages, links, product pages, settings */
+const C3 = process.env.SHOTS_C3 ?? SHOTS;
+mkdirSync(C3, { recursive: true });
+const pagesTab = (page) => page.getByRole('tab', { name: 'Pages' });
+const pageList = (page) => panel(page).getByRole('list', { name: 'Pages' });
+const pageRow = (page, title) => pageList(page).locator('li', { has: page.getByRole('button', { name: new RegExp(`^${title}, `) }) });
+async function addPageItem(page, item) {
+  await panel(page).getByRole('button', { name: 'Ajouter une page' }).click();
+  await page.getByRole('menu', { name: 'Ajouter une page' }).getByRole('menuitem', { name: item }).click();
+}
+async function rowAction(page, title, item) {
+  const li = pageRow(page, title);
+  await li.hover();
+  await li.getByRole('button', { name: `Actions : ${title}` }).click();
+  await page.getByRole('menu', { name: `Actions : ${title}` }).getByRole('menuitem', { name: item }).click();
+}
+async function pick(scope, label, option) {
+  await scope.getByRole('button', { name: new RegExp(`^${label} :`) }).click();
+  await scope.page().getByRole('listbox', { name: label }).getByRole('option', { name: option }).click();
+}
+const layer = (page, name) => page.getByRole('tree', { name: 'Calques' }).getByText(name, { exact: true }).first();
+
+await test('« Pages »: add, rename, a checked address, a section on every page (changed everywhere), duplicate, delete; a link to a page and its section', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  await pagesTab(page).click();
+  assert.equal(await pageList(page).locator('li').count(), 1);
+  assert.match(await pageList(page).locator('li').first().innerText(), /Accueil\s*\//);
+  // a new page: empty, open in the canvas
+  await addPageItem(page, 'Page vide');
+  await until(async () => (await pageList(page).locator('li').count()) === 2, 'the new page');
+  assert.match(await pageList(page).locator('li[aria-current="page"]').innerText(), /Nouvelle page\s*\/nouvelle-page\//);
+  await until(async () => (await frame(page, 'base').locator('[data-type="page"] > *').count()) === 0, 'an empty page in the canvas');
+  // renamed (double click); its address, checked, in its settings
+  await pageRow(page, 'Nouvelle page').getByRole('button', { name: /^Nouvelle page, / }).dblclick();
+  await panel(page).getByLabel('Nom de la page').fill('À propos');
+  await page.keyboard.press('Enter');
+  await pageRow(page, 'À propos').waitFor();
+  await rowAction(page, 'À propos', 'Réglages de la page');
+  const sheet = page.getByRole('dialog', { name: 'Réglages de la page' });
+  await sheet.getByLabel('Adresse de la page').fill('panier');
+  await sheet.getByLabel('Adresse de la page').press('Enter');
+  await sheet.getByText('Cette adresse est réservée.').waitFor();
+  await sheet.getByLabel('Adresse de la page').fill('Notre histoire');
+  await sheet.getByLabel('Adresse de la page').press('Enter');
+  await until(async () => /\/notre-histoire\//.test(await pageRow(page, 'À propos').innerText()), 'the new address');
+  await sheet.getByRole('button', { name: 'Fermer' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  // a section with an anchor on « À propos »
+  await insertTab(page).click();
+  await panel(page).getByRole('button', { name: 'Texte', exact: true }).first().click();
+  await until(async () => frame(page, 'base').locator('[contenteditable]').count().then((n) => n === 1), 'writing');
+  await page.keyboard.type('Écrivez-nous sur WhatsApp.');
+  await page.keyboard.press('Enter');
+  await page.getByRole('tab', { name: 'Calques' }).click();
+  await layer(page, 'Section').click();
+  await style(page).getByRole('button', { name: 'Ancre', exact: true }).click();
+  await style(page).getByLabel('Ancre de la section').fill('Contact');
+  await style(page).getByLabel('Ancre de la section').press('Enter');
+  await until(async () => (await frame(page, 'base').locator('#contact').count()) === 1, 'the anchor');
+  // the home page's header: on every page
+  await pagesTab(page).click();
+  await pageRow(page, 'Accueil').click();
+  await frame(page, 'base').locator('h1').waitFor();
+  await page.getByRole('tab', { name: 'Calques' }).click();
+  await layer(page, 'En-tête').click();
+  await style(page).getByRole('button', { name: 'Ancre', exact: true }).click();
+  await style(page).getByRole('switch', { name: 'Sur toutes les pages' }).click();
+  await style(page).getByText('Sur toutes les pages : modifié ici, modifié partout.').waitFor();
+  await page.getByRole('tree', { name: 'Calques' }).getByLabel('Sur toutes les pages').waitFor();
+  // on « À propos », the header is there; changed there, it changes on the home page
+  await pagesTab(page).click();
+  await pageRow(page, 'À propos').click();
+  const base = frame(page, 'base');
+  await base.locator('header').getByText('Awa Beauté').dblclick();
+  await until(async () => base.locator('[contenteditable]').count().then((n) => n === 1), 'writing in the header');
+  await page.keyboard.type('Awa Beauté Paris');
+  await page.keyboard.press('Enter');
+  await base.locator('header').getByText('Awa Beauté Paris').waitFor();
+  assert.equal(await base.locator('header ~ section, header + *').count() >= 1, true, 'its own section after the header');
+  await pageRow(page, 'Accueil').click();
+  await base.locator('header').getByText('Awa Beauté Paris').waitFor();
+  // a link: « Contact » of the header → « À propos », its section « contact »
+  await page.getByRole('tab', { name: 'Calques' }).click();
+  await layer(page, 'Contact').click();
+  const lien = style(page).locator('section[aria-label="Lien"]');
+  await lien.getByRole('group', { name: 'Type de lien' }).getByRole('button', { name: 'Page' }).click();
+  await pick(lien, 'Page du lien', 'À propos');
+  await lien.getByRole('button', { name: /^Section du lien :/ }).click();
+  await page.getByRole('listbox', { name: 'Section du lien' }).getByRole('option', { name: 'Section · #contact' }).waitFor();
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: `${C3}c3-02-lien.png` });
+  await page.getByRole('listbox', { name: 'Section du lien' }).getByRole('option', { name: 'Section · #contact' }).click();
+  // duplicate, delete, then a booking page and her products' page
+  await pagesTab(page).click();
+  await rowAction(page, 'À propos', 'Dupliquer');
+  await pageRow(page, 'À propos copie').waitFor();
+  assert.match(await pageRow(page, 'À propos copie').innerText(), /\/a-propos-copie\//);
+  await rowAction(page, 'À propos copie', 'Supprimer');
+  await until(async () => (await pageRow(page, 'À propos copie').count()) === 0, 'deleted');
+  assert.equal(await pageRow(page, 'Accueil').getByRole('button', { name: 'Actions : Accueil' }).count(), 1);
+  await addPageItem(page, 'Page réservation');
+  await pageRow(page, 'Réservation').waitFor();
+  await addPageItem(page, 'Page produit');
+  await pageRow(page, 'Page produit').waitFor();
+  await base.locator('[data-jeere-page] h1').getByText('Beurre de karité').waitFor();
+  await pageRow(page, 'À propos').click();
+  await base.locator('header').waitFor();
+  await panel(page).getByRole('button', { name: 'Ajouter une page' }).click();
+  await page.getByRole('menu', { name: 'Ajouter une page' }).waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C3}c3-01-pages.png` });
+  await page.keyboard.press('Escape');
+  // saved: the pages, their addresses, the shared header, the link by the page's id
+  await page.waitForTimeout(1200);
+  const doc = saves(w).at(-1).body.p_doc;
+  assert.equal(doc.version, 3);
+  assert.deepEqual(doc.pages.map((p) => p.path), ['/', '/notre-histoire/', '/reservation/', '/produits/']);
+  const header = Object.values(doc.nodes).find((n) => n.tag === 'header');
+  assert.deepEqual(doc.shared, { top: [header.id], bottom: [] });
+  for (const p of doc.pages) assert.equal(doc.nodes[p.root].children[0], header.id, p.path);
+  const about = doc.pages.find((p) => p.path === '/notre-histoire/');
+  assert.equal(doc.nodes[header.children[1]].href, `page:${about.id}#contact`);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('her products\' page: one design, her real product in the canvas (photos, price, quantity); page and site settings; publish every page; the preview\'s links work', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  // a product grid on the home page
+  await insertTab(page).click();
+  await panel(page).getByRole('button', { name: 'Grille de produits' }).click();
+  const base = frame(page, 'base');
+  await base.locator('[data-jeere-product="p2"]').getByText('Savon noir').waitFor();
+  // « Page produit »: her first product, its three photos (the connector's gallery), her price
+  await pagesTab(page).click();
+  await addPageItem(page, 'Page produit');
+  const card = base.locator('[data-jeere-page]');
+  await card.locator('h1').getByText('Beurre de karité').waitFor();
+  await card.getByText('7 000 FCFA').waitFor();
+  await until(async () => (await card.locator('[data-jeere-gallery] button').count()) === 3, 'her three photos');
+  await card.getByRole('button', { name: 'Ajouter au panier' }).waitFor();
+  await card.getByRole('button', { name: 'Un de plus' }).waitFor();
+  assert.match(await pageList(page).locator('li[aria-current="page"]').innerText(), /Page produit\s*\/produits\/…/);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${C3}c3-03-page-produit.png` });
+  // the product shown in the canvas, chosen in its settings
+  await style(page).getByRole('button', { name: 'Réglages de la page' }).click();
+  let sheet = page.getByRole('dialog', { name: 'Réglages de la page' });
+  await pick(sheet, 'Produit montré', 'Savon noir');
+  await card.locator('h1').getByText('Savon noir').waitFor();
+  await sheet.getByText('awa-beaute.store.jehre.com › produits › p2').waitFor();
+  await sheet.getByRole('button', { name: 'Fermer' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  // the home page's settings: what Google and the networks show
+  await pageRow(page, 'Accueil').click();
+  await style(page).getByRole('button', { name: 'Réglages de la page' }).click();
+  sheet = page.getByRole('dialog', { name: 'Réglages de la page' });
+  await sheet.getByLabel('Titre (référencement)').fill('Awa Beauté · Soins naturels à Abidjan');
+  await sheet.getByLabel('Titre (référencement)').press('Enter');
+  await sheet.getByLabel('Description (référencement)').fill('Beurre de karité, savon noir, huiles : des soins faits main, livrés à Abidjan.');
+  await sheet.getByLabel('Titre (référencement)').click();
+  await sheet.getByLabel('Aperçu Google').getByText('des soins faits main', { exact: false }).waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C3}c3-04-reglages-page.png` });
+  await sheet.getByRole('button', { name: 'Fermer' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  await panel(page).getByRole('button', { name: 'Réglages du site' }).click();
+  sheet = page.getByRole('dialog', { name: 'Réglages du site' });
+  await sheet.getByLabel('Polices Google utilisées').getByText('Poppins').waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C3}c3-04b-reglages-site.png` });
+  await sheet.getByRole('button', { name: 'Fermer' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  // « Publier »: every page at once, one per product
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  sheet = page.getByRole('dialog', { name: 'Publier' });
+  await sheet.getByText('6 pages, dont 4 pages produit.').waitFor();
+  await sheet.getByRole('button', { name: 'Publier maintenant' }).click();
+  await sheet.getByText('Site publié.').waitFor();
+  const pub = w.calls.find((c) => c.path === '/rest/v1/rpc/studio_publish').body;
+  assert.deepEqual(Object.keys(pub.p_pages), ['/', '/produits/', '/produits/p1/', '/produits/p2/', '/produits/p3/', '/produits/p4/']);
+  const home = pub.p_pages['/'];
+  assert.match(home, /<title>Awa Beauté · Soins naturels à Abidjan<\/title><meta name="description" content="Beurre de karité, savon noir, huiles : des soins faits main, livrés à Abidjan\.">/);
+  assert.match(home, /<link rel="canonical" href="https:\/\/awa-beaute\.store\.jehre\.com\/">/);
+  assert.match(home, /<meta property="og:title" content="Awa Beauté · Soins naturels à Abidjan">/);
+  assert.match(home, /"@type":"Store","name":"Awa Beauté","url":"https:\/\/awa-beaute\.store\.jehre\.com\/"/);
+  assert.match(home, /<a class="jl" href="\/produits\/p2\/"><img/);
+  const p1 = pub.p_pages['/produits/p1/'];
+  assert.match(p1, /<title>Beurre de karité · Awa Beauté<\/title>/);
+  assert.match(p1, /data-jeere-product="p1" data-jeere-page/);
+  assert.match(p1, /"@type":"Product","name":"Beurre de karité","sku":"p1"/);
+  assert.match(p1, /<link rel="canonical" href="https:\/\/awa-beaute\.store\.jehre\.com\/produits\/p1\/">/);
+  await sheet.getByRole('button', { name: 'Fermer' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  // « Aperçu »: a click on a product leads to its page
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  await pop.waitForLoadState();
+  await pop.setViewportSize({ width: 1440, height: 900 });
+  const pv = () => pop.frameLocator('iframe[title="Aperçu"]');
+  await pv().locator('[data-jeere-product="p2"]').getByText('Savon noir').waitFor();
+  assert.equal(await pop.title(), 'Awa Beauté · Soins naturels à Abidjan');
+  await pv().locator('[data-jeere-product="p1"] [data-jeere-name] a').click();
+  await until(async () => (await pop.title()) === 'Beurre de karité · Awa Beauté', 'the product\'s page');
+  await pv().locator('[data-jeere-page] h1').getByText('Beurre de karité').waitFor();
+  await until(async () => (await pv().locator('[data-jeere-gallery] button').count()) === 3, 'its photos in the preview');
+  await pv().getByRole('button', { name: 'Ajouter au panier' }).click();
+  await until(async () => (await pv().locator('[data-jeere-page] [data-jeere-count]').innerText()) === '1', 'one in the cart');
+  await pop.waitForTimeout(400);
+  await pop.screenshot({ path: `${C3}c3-05-apercu-navigation.png` });
+  await pop.close();
   assert.deepEqual(errors, []); await ctx.close();
 });
 

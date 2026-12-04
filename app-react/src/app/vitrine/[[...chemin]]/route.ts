@@ -6,6 +6,8 @@ import { catalogueResponse, fetchPreview, fetchRow, JEHRE_HOST, modelPage, ownOr
    - her site: the model she bought, or the site made for her, with her store in it (lib/storeServer modelPage);
    - /catalogue.csv: her products for Meta;
    - /panier, /paiement, /confirmation: the cart and the payment, on jehre.com/b/<slug>/ (as her site's buttons do);
+   - her Studio site: any page it published (one page per path, up to 40); /produits/<id>/ that it did not publish
+     goes to /produits/?p=<id> (her product template); any other unknown path to her home page;
    - no site to show, or no store: jehre.com/b/<slug>/ says which (« Boutique en préparation » / « introuvable »). */
 
 export const dynamic = 'force-dynamic';
@@ -48,6 +50,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ chemin?:
   if (!site) return go('https://jehre.com/b/' + row.slug + '/', 302);
   const html = site === STUDIO ? withStudioStore(await studioPage(row.slug, rest), row) : await modelPage(site, rest, row, ownOrigin(row));
   if (html) return page(html, row.preview ? 'private, no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
+  // her Studio site: a product with no page of its own (added since, or a site of more than 40 pages) is shown by
+  // her product template, /produits/?p=<id> (its connector reads the product there)
+  const product = site === STUDIO ? /^produits\/([A-Za-z0-9_-]{1,64})\/?$/.exec(rest) : null;
+  if (product) {
+    query.set('p', product[1]!);
+    return go('/produits/?' + query.toString(), 302, 'public, max-age=0, s-maxage=60');
+  }
   // a page her site does not have: her home page; her home page out of reach: try again in a moment
   if (rest) return go('/' + qs, 302);
   return unreachable();

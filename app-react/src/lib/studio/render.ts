@@ -1,7 +1,12 @@
 /* Jehre Studio — the renderer: ONE pure function, document → clean semantic HTML + CSS.
    The canvas draws each size with it (with `editor: true`: every element carries data-sid="<id>"), and
-   « Publier » builds the full page with it (renderPage: no editor attribute; no script of its own, only, when the
-   page has Jehre blocks, the store's two known scripts: connect/jeere-connect.js and connect/jeere-booking.js).
+   « Publier » builds every page with it (renderSite → renderPage: no editor attribute; no script of its own, only,
+   when the page has Jehre blocks, the store's two known scripts: connect/jeere-connect.js and connect/jeere-booking.js,
+   and the JSON-LD search engines read). Each page's <head> (headFor): title, description, canonical address (her
+   store's own), og:* and twitter:*, the site's icon and colour, noindex, language. Links to a page are written by its
+   id ('page:<id>#ancre' → its path). Her product template is drawn once per product (/produits/<id>/) while the
+   site stays within the base's 40 pages, plus /produits/ (?p=<id> picks the product; the connector reads it);
+   over 40, only /produits/ and the cards link to /produits/?p=<id>. « Aperçu » asks pageAt for any address.
 
    The CSS is desktop first: every element has its class `n<id>`, its desktop rules, then only what changes in
    @media (max-width: 1199px) (tablet) and @media (max-width: 809px) (phone).
@@ -13,11 +18,13 @@
    skips what is inside such an element, so it never touches a Studio page; its product, cart and network work does
    not look at it. */
 
-import { blockOf, BREAKPOINTS, EMBED_LABEL, isContainer, resolveStyle, type Breakpoint, type SiteDoc, type Style, type StudioNode } from './doc';
+import {
+  blockOf, BREAKPOINTS, EMBED_LABEL, homePage, isContainer, MAX_PAGES, pageLink, pageOf, productTemplate, resolveStyle, type Breakpoint, type SiteDoc, type SitePage, type Style, type StudioNode,
+} from './doc';
 import { embedSrc, youtubeThumb } from './embed';
 import {
-  blockProducts, BOOKING_SRC, cartUrl, CONNECT_SRC, currencyOf, fillPromo, formatPrice, isCatalog, promoFor, scriptsFor, socialLinks, SOCIAL_CSS, storeAddress,
-  studioFiche, whatsappUrl, type FicheProduct, type StoreData,
+  blockProducts, BOOKING_SRC, cartUrl, CONNECT_SRC, currencyOf, fillPromo, formatPrice, isCatalog, productsOf, promoFor, scriptsFor, socialLinks, SOCIAL_CSS, storeAddress,
+  studioFiche, whatsappNumber, whatsappUrl, type FicheProduct, type StoreData,
 } from './jehre';
 import { fontById, fontsUrl, type SiteFont } from '../fonts';
 import { ICONS, type IconName } from '../../components/ui/icons';
@@ -151,9 +158,12 @@ function walk(doc: SiteDoc, id: string, parent: StudioNode | undefined, out: { n
   (n.children ?? []).forEach((c) => walk(doc, c, n, out));
 }
 
-export const BASE_CSS = '*,*::before,*::after{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{margin:0;-webkit-font-smoothing:antialiased}'
+export const BASE_CSS = '*,*::before,*::after{box-sizing:border-box}html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-behavior:smooth}body{margin:0;-webkit-font-smoothing:antialiased}'
   + 'h1,h2,h3,h4,h5,h6,p{margin:0;font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:none}img,video{display:block;max-width:100%}iframe{display:block;border:0;max-width:100%}'
-  + 'button{margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:inherit;cursor:pointer}button:disabled{cursor:default;opacity:.55}';
+  + 'button{margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:inherit;cursor:pointer}button:disabled{cursor:default;opacity:.55}'
+  + 'a.jl{display:contents}';
+/** her product's other photos (the same look as the connector's own row, which takes its place once it runs) */
+export const GALLERY_CSS = '.jeere-thumb{flex:none;display:block;width:64px;height:64px;border-radius:10px;overflow:hidden;opacity:.6}.jeere-thumb:first-child{opacity:1;outline:1.5px solid currentColor;outline-offset:2px}.jeere-thumb img{width:100%;height:100%;object-fit:cover}';
 
 export function css(doc: SiteDoc, pageId?: string): string {
   const page = doc.pages.find((p) => p.id === pageId) ?? doc.pages[0]!;
@@ -173,7 +183,7 @@ export function css(doc: SiteDoc, pageId?: string): string {
       prev = d;
     }
   }
-  let out = BASE_CSS + (list.some(({ n }) => n.block?.kind === 'social') ? SOCIAL_CSS : '') + at.base.join('');
+  let out = BASE_CSS + (list.some(({ n }) => n.block?.kind === 'social') ? SOCIAL_CSS : '') + (list.some(({ n }) => n.role === 'gallery') ? GALLERY_CSS : '') + at.base.join('');
   for (const bp of BREAKPOINTS) if (bp.id !== 'base' && at[bp.id].length) out += `@media ${bp.query}{${at[bp.id].join('')}}`;
   return out;
 }
@@ -186,6 +196,36 @@ interface Ctx {
   product?: FicheProduct;
   /** inside a product card with no product (the editor's sample) */
   sample?: boolean;
+  /** a product template: the product of the page (none: her store has no products, or was not read) */
+  pageProduct?: FicheProduct;
+  /** the page being drawn (its Jehre blocks decide its scripts) */
+  pageId: string;
+  /** where a product's card leads (her product's page), when the site has a product template */
+  productUrl: ((id: string) => string) | null;
+}
+
+/** Where a link goes: a page of the site (by its id: it follows its address), or an address made safe. */
+export function linkHref(doc: SiteDoc, href: string | undefined): string | undefined {
+  const pl = pageLink(href);
+  if (!pl) return safeUrl(href);
+  const pg = doc.pages.find((p) => p.id === pl.page && p.kind !== 'product');
+  return pg ? pg.path + (pl.anchor ? `#${pl.anchor}` : '') : undefined;
+}
+/** a product id that can be a path: /produits/<id>/ */
+const PATH_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
+/** How her products' pages are published: one page each (/produits/<id>/) while the site stays within the base's
+ *  40 pages, else the template alone at /produits/ (the connector shows the product of ?p=<id>). */
+export function productMode(doc: SiteDoc, data: StoreData | null): 'none' | 'each' | 'one' {
+  if (!productTemplate(doc)) return 'none';
+  const plain = doc.pages.filter((p) => p.kind !== 'product').length;
+  const each = productsOf(data?.fiche ?? null).filter((p) => PATH_ID.test(p.id)).length;
+  return plain + 1 + each <= MAX_PAGES ? 'each' : 'one';
+}
+/** the address of a product's page (null: the site has no product template) */
+export function productUrlFor(doc: SiteDoc, data: StoreData | null): ((id: string) => string) | null {
+  const mode = productMode(doc, data);
+  if (mode === 'none') return null;
+  return (id: string) => (mode === 'each' && PATH_ID.test(id) ? `/produits/${id}/` : `/produits/?p=${encodeURIComponent(id)}`);
 }
 const BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const attr = (k: string, v: string | undefined | null): string => (v === undefined || v === null ? '' : v === '' ? ` ${k}` : ` ${k}="${esc(v)}"`);
@@ -213,6 +253,10 @@ function jehreAttrs(n: StudioNode, ctx: Ctx): string {
   if (n.role === 'desc' && p) a += ' data-jeere-desc';
   if (n.role === 'price' && p) a += ' data-jeere-price' + (p.price !== null ? attr('data-jeere-amount', String(p.price)) : '');
   if (n.role === 'add' && p) a += ' data-jeere-add';
+  if (n.role === 'dec' && p) a += ' data-jeere-dec';
+  if (n.role === 'inc' && p) a += ' data-jeere-inc';
+  if (n.role === 'gallery') a += ' data-jeere-gallery';
+  if (b?.kind === 'product' && b.current && p) a += ' data-jeere-page';
   if (n.role === 'count') a += ' data-jeere-count';
   if (n.role === 'hours') a += ' data-jeere-hours';
   if (n.role === 'address') a += ' data-jeere-address';
@@ -229,17 +273,21 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   // a block that has nothing to show on the published page is left out
   if (n.block && !editor) {
     const b = n.block;
-    if (b.kind === 'product' && !blockProducts(b, f).length) return '';
+    if (b.kind === 'product' && !(b.current ? ctx.pageProduct : blockProducts(b, f).length)) return '';
     if (b.kind === 'promo' && !promoFor(b, data?.promos ?? [])) return '';
     if (b.kind === 'whatsapp' && !whatsappUrl(f, b.message)) return '';
   }
   if (n.block?.kind === 'product') {
-    const p = blockProducts(n.block, f)[0];
+    const p = n.block.current ? ctx.pageProduct : blockProducts(n.block, f)[0];
     if (p) ctx = { ...ctx, product: p, sample: false }; else ctx = { ...ctx, product: undefined, sample: true };
   }
 
-  const attrs = (extra = '') => `class="${cls(n.id)}"${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${extra}`;
-  let href = safeUrl(n.href);
+  const anchor = n.anchor && /^[a-z0-9-]{1,60}$/.test(n.anchor) ? ` id="${n.anchor}"` : '';
+  const attrs = (extra = '') => `class="${cls(n.id)}"${anchor}${editor ? ` data-sid="${n.id}" data-type="${n.type}"` : ''}${jehreAttrs(n, ctx)}${extra}`;
+  let href = linkHref(doc, n.href);
+  // a card's photo and name lead to her product's page (the connector keeps them on the product it shows)
+  const p0 = ctx.product;
+  if (p0 && ctx.productUrl && (n.role === 'photo' || n.role === 'name') && !blockOf(doc, n.id)?.block?.current) href = ctx.productUrl(p0.id);
   if (n.block?.kind === 'whatsapp') href = whatsappUrl(f, n.block.message) || undefined;
   if (n.block?.kind === 'cart') href = data?.slug ? cartUrl(data.slug) : undefined;
   const p = ctx.product;
@@ -258,8 +306,8 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   if (n.type === 'image') {
     const src = p && n.role === 'photo' ? (p.image || safeUrl(n.src, 'image') || BLANK_GIF) : safeUrl(n.src, 'image');
     const alt = p && n.role === 'photo' ? p.name : n.alt ?? '';
-    if (!src) return `<div ${attrs(` role="img" aria-label="${esc(alt)}"`)}></div>`;
-    return `<img ${attrs(` src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async"`)}>`;
+    const el = !src ? `<div ${attrs(` role="img" aria-label="${esc(alt)}"`)}></div>` : `<img ${attrs(` src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async"`)}>`;
+    return href && !editor ? `<a class="jl" href="${esc(href)}">${el}</a>` : el;
   }
   if (n.type === 'rect') return `<div ${attrs(' aria-hidden="true"')}></div>`;
   if (n.type === 'icon') return `<span ${attrs(' aria-hidden="true"')}>${iconSvg(n.icon)}</span>`;
@@ -299,15 +347,19 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   } else if (n.block?.kind === 'social') {
     kids = socialLinks(f).map((s) => `<a class="jeere-social" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s.label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${s.svg}</svg></a>`).join('');
     if (!kids && editor) kids = '<span style="color:#8A8A8A;font-size:13px">Réseaux sociaux</span>';
+  } else if (n.role === 'gallery') {
+    // her product's photos, small (the connector puts its own, clickable, in their place); none under two
+    const imgs = p ? (p.images.length > 1 ? p.images : []) : editor ? ['', '', ''] : [];
+    kids = imgs.map((src) => (src ? `<span class="jeere-thumb"><img src="${esc(src)}" alt="" loading="lazy"></span>` : '<span class="jeere-thumb" style="background:#EBEBEB"></span>')).join('');
   } else kids = (n.children ?? []).map((c) => nodeHtml(doc, c, ctx)).join('');
 
-  const isAdd = n.role === 'add' && !!p;
+  const isButton = (n.role === 'add' || n.role === 'dec' || n.role === 'inc') && !!p;
   let tag = n.type === 'page' ? 'div' : href && !editor ? 'a' : /^(div|header|section|footer|nav|main)$/.test(n.tag ?? '') ? n.tag! : 'div';
-  if (isAdd) tag = 'button';
+  if (isButton) tag = 'button';
   let extra = tag === 'a' ? ` href="${esc(href!)}"${/^https?:/.test(href!) && n.block?.kind === 'whatsapp' ? ' target="_blank" rel="noopener"' : ''}` : '';
-  if (tag === 'button') extra = ' type="button"';
+  if (tag === 'button') extra = ' type="button"' + (n.role === 'dec' ? ' aria-label="Un de moins"' : n.role === 'inc' ? ' aria-label="Un de plus"' : '');
   if (n.block?.kind === 'social' && !editor && !socialLinks(f).length) extra += ' hidden';
-  if (n.type === 'page' && scriptsFor(doc).connect) extra += ' data-jeere-note';
+  if (n.type === 'page' && scriptsFor(doc, ctx.pageId).connect) extra += ' data-jeere-note';
   return `<${tag} ${attrs(extra)}>${kids}</${tag}>`;
 }
 
@@ -327,29 +379,159 @@ export interface RenderOpts {
   pageId?: string;
   /** her store (the Jehre blocks): what shows before the connector runs, and in the canvas */
   data?: StoreData | null;
+  /** a product template: the product to draw (else the one chosen for the canvas, else her first) */
+  product?: string;
+}
+/** The product a template page shows. */
+export function pageProductOf(page: SitePage, data: StoreData | null, want?: string): FicheProduct | undefined {
+  if (page.kind !== 'product') return undefined;
+  const list = productsOf(data?.fiche ?? null);
+  return list.find((p) => p.id === (want ?? page.preview)) ?? (want ? undefined : list[0]);
 }
 /** The page's body and its stylesheet. */
 export function render(doc: SiteDoc, opts: RenderOpts = {}): Rendered {
-  const page = doc.pages.find((p) => p.id === opts.pageId) ?? doc.pages[0]!;
-  return { html: nodeHtml(doc, page.root, { editor: !!opts.editor, data: opts.data ?? null }), css: css(doc, page.id), fonts: fontsLink(doc) };
+  const page = pageOf(doc, opts.pageId);
+  const data = opts.data ?? null;
+  const ctx: Ctx = { editor: !!opts.editor, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data) };
+  return { html: nodeHtml(doc, page.root, ctx), css: css(doc, page.id), fonts: fontsLink(doc) };
 }
 
 /** The scripts of a published page that has Jehre blocks: the store's connector (and the booking one), with her
  *  store's address. Her address's server gives them her published fiche at once (lib/storeServer). */
-export function jehreScripts(doc: SiteDoc, slug: string | undefined): string {
+export function jehreScripts(doc: SiteDoc, slug: string | undefined, pageId?: string): string {
   if (!slug || !/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)) return '';
-  const s = scriptsFor(doc);
+  const s = scriptsFor(doc, pageOf(doc, pageId).id);
   return (s.connect ? `<script src="${CONNECT_SRC}" data-store="${slug}" defer></script>` : '')
     + (s.booking ? `<script src="${BOOKING_SRC}" data-store="${slug}" defer></script>` : '');
 }
 
+const json = (v: unknown): string => JSON.stringify(v).replace(/</g, '\\u003c');
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v);
+const absolute = (u: string | undefined, origin: string | undefined): string | undefined => (u && u.startsWith('/') ? (origin ? origin + u : undefined) : u);
+
+export interface PageOpts {
+  /** the site's name (studio_sites.name): the home page's title, and the end of the others' */
+  title: string;
+  pageId?: string;
+  data?: StoreData | null;
+  /** « Aperçu »: her store comes with the page (as her address's server gives it) */
+  withStore?: boolean;
+  /** a product template: the product of this page */
+  product?: string;
+  /** her address (https://<slug>.store.jehre.com or her domain): the canonical address, og:url, the JSON-LD */
+  origin?: string;
+  /** the page's own path (a product's page: /produits/<id>/); else the page's */
+  path?: string;
+  noindex?: boolean;
+}
+/** The <head> a page carries: its title, description, canonical address, social cards (og:*, twitter:*), the site's
+ *  icon and colour, and what search engines read (JSON-LD: her store, and her product on a product's page). */
+export function headFor(doc: SiteDoc, o: PageOpts): { lang: string; head: string } {
+  const page = pageOf(doc, o.pageId);
+  const data = o.data ?? null, f = data?.fiche ?? null;
+  const prod = pageProductOf(page, data, o.product);
+  const site = (o.title || '').trim() || 'Site';
+  const fill = (s: string) => s.replace(/\{produit\}/g, prod?.name ?? '').replace(/\s+/g, ' ').trim();
+  const m = page.meta ?? {};
+  const title = m.title ? fill(m.title) : prod ? `${prod.name} · ${site}` : page.path === '/' ? site : `${page.title} · ${site}`;
+  const desc = ((prod && !m.description ? prod.description : fill(m.description ?? '')) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const image = absolute(safeUrl(prod?.image || m.image || homePage(doc).meta?.image, 'image'), o.origin);
+  const lang = m.lang ?? doc.site?.lang ?? 'fr';
+  const path = o.path ?? page.path;
+  const url = o.origin ? o.origin + path : undefined;
+  const st = isObj(f?.store) ? (f!.store as Obj) : {};
+  const out: string[] = [`<title>${esc(title)}</title>`];
+  const meta = (k: string, v: string | undefined, by = 'name') => { if (v) out.push(`<meta ${by}="${k}" content="${esc(v)}">`); };
+  meta('description', desc);
+  if (m.noindex || o.noindex) meta('robots', 'noindex');
+  if (url) out.push(`<link rel="canonical" href="${esc(url)}">`);
+  const icon = absolute(safeUrl(doc.site?.favicon, 'image'), o.origin);
+  if (icon) out.push(`<link rel="icon" href="${esc(icon)}"><link rel="apple-touch-icon" href="${esc(icon)}">`);
+  meta('theme-color', color(doc.site?.themeColor));
+  meta('og:type', prod ? 'product' : 'website', 'property');
+  meta('og:site_name', site, 'property');
+  meta('og:title', title, 'property');
+  meta('og:description', desc, 'property');
+  meta('og:url', url, 'property');
+  meta('og:image', image, 'property');
+  meta('og:locale', lang === 'en' ? 'en_US' : 'fr_FR', 'property');
+  meta('twitter:card', image ? 'summary_large_image' : 'summary');
+  meta('twitter:title', title);
+  meta('twitter:description', desc);
+  meta('twitter:image', image);
+  // what search engines read: her store; on a product's page, her product
+  if (f || o.origin) {
+    const num = whatsappNumber(f);
+    const store: Obj = { '@context': 'https://schema.org', '@type': 'Store', name: (typeof st.name === 'string' && st.name.trim()) || site };
+    if (o.origin) store.url = o.origin + '/';
+    if (image && !prod) store.image = image;
+    if (storeAddress(f)) store.address = storeAddress(f);
+    if (num.length >= 8) store.telephone = '+' + num;
+    out.push(`<script type="application/ld+json">${json(store)}</script>`);
+  }
+  if (prod) {
+    const item: Obj = { '@context': 'https://schema.org', '@type': 'Product', name: prod.name, sku: prod.id };
+    if (prod.description) item.description = prod.description;
+    if (prod.images.length) item.image = prod.images;
+    if (prod.category) item.category = prod.category;
+    if (prod.price !== null) {
+      const offer: Obj = { '@type': 'Offer', price: String(prod.price), priceCurrency: currencyOf(f), availability: `https://schema.org/${prod.available ? 'InStock' : 'OutOfStock'}` };
+      if (url) offer.url = url;
+      item.offers = offer;
+    }
+    out.push(`<script type="application/ld+json">${json(item)}</script>`);
+  }
+  return { lang, head: out.join('') };
+}
+
 /** The whole published page: what studio_publish keeps and what her address serves. */
-export function renderPage(doc: SiteDoc, { title, pageId, data, withStore }: { title: string; pageId?: string; data?: StoreData | null; withStore?: boolean }): string {
-  const r = render(doc, { pageId, data });
+export function renderPage(doc: SiteDoc, o: PageOpts): string {
+  const { pageId, data, withStore, product } = o;
+  const page = pageOf(doc, pageId);
+  const r = render(doc, { pageId: page.id, data, product });
+  const h = headFor(doc, o);
+  const scripts = jehreScripts(doc, data?.slug, page.id);
   // « Aperçu »: the store read by the editor comes with the page, as her address's server does it
-  const store = withStore && data?.fiche && jehreScripts(doc, data.slug) ? `<script>window.__JEHRE_STORE__=${JSON.stringify({ slug: data.slug, fiche: studioFiche(data.fiche) }).replace(/</g, '\\u003c')};</script>` : '';
-  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-    + `<title>${esc(title || 'Site')}</title>`
+  const store = withStore && data?.fiche && scripts ? `<script>window.__JEHRE_STORE__=${json({ slug: data.slug, fiche: studioFiche(data.fiche) })};</script>` : '';
+  return `<!doctype html><html lang="${h.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
+    + h.head
     + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    + `<link rel="stylesheet" href="${esc(r.fonts)}"><style>${r.css}</style>${store}${jehreScripts(doc, data?.slug)}</head><body>${r.html}</body></html>`;
+    + `<link rel="stylesheet" href="${esc(r.fonts)}"><style>${r.css}</style>${store}${scripts}</head><body>${r.html}</body></html>`;
+}
+
+/** « Publier »: every page at once, { path: html } (what studio_publish takes, at most 40). Her product template is
+ *  drawn once per product at /produits/<id>/ while the site stays within 40 pages, and always once at /produits/
+ *  (her first product; ?p=<id> gives another: the connector reads it, and her address sends an unknown
+ *  /produits/<id>/ there, so a product added after publishing has its page too). Over 40, only /produits/ is
+ *  published and her cards link to /produits/?p=<id>. */
+export function renderSite(doc: SiteDoc, o: { title: string; data?: StoreData | null; origin?: string; withStore?: boolean }): { pages: Record<string, string>; mode: 'none' | 'each' | 'one' } {
+  const data = o.data ?? null;
+  const mode = productMode(doc, data);
+  const pages: Record<string, string> = {};
+  const home = homePage(doc);
+  pages['/'] = renderPage(doc, { ...o, pageId: home.id });
+  for (const p of doc.pages) if (p.kind !== 'product' && p.id !== home.id && Object.keys(pages).length < MAX_PAGES) pages[p.path] = renderPage(doc, { ...o, pageId: p.id });
+  const tpl = productTemplate(doc);
+  if (tpl && Object.keys(pages).length < MAX_PAGES) {
+    const list = productsOf(data?.fiche ?? null);
+    pages['/produits/'] = renderPage(doc, { ...o, pageId: tpl.id, product: list[0]?.id, path: '/produits/', noindex: mode === 'each' });
+    if (mode === 'each') for (const p of list) if (PATH_ID.test(p.id)) pages[`/produits/${p.id}/`] = renderPage(doc, { ...o, pageId: tpl.id, product: p.id, path: `/produits/${p.id}/` });
+  }
+  return { pages, mode };
+}
+
+/** « Aperçu »: the page of an address of the site (a link followed in the preview); null: none. */
+export function pageAt(doc: SiteDoc, address: string, o: { title: string; data?: StoreData | null; withStore?: boolean }): string | null {
+  let u: URL;
+  try { u = new URL(address, 'https://site.invalid'); } catch { return null; }
+  const path = u.pathname.endsWith('/') ? u.pathname : u.pathname + '/';
+  const tpl = productTemplate(doc);
+  const m = /^\/produits\/(?:([A-Za-z0-9_-]{1,64})\/)?$/.exec(path);
+  if (tpl && m) {
+    const id = u.searchParams.get('p') || m[1];
+    return renderPage(doc, { ...o, pageId: tpl.id, product: id || undefined, path });
+  }
+  const pg = doc.pages.find((p) => p.kind !== 'product' && p.path === path);
+  return pg ? renderPage(doc, { ...o, pageId: pg.id }) : null;
 }
