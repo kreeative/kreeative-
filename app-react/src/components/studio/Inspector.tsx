@@ -648,7 +648,13 @@ function LinkGroup({ doc, n, pageId, change, upload, reveal, bind }: { doc: Site
         <Row label="Numéro"><Text label="Numéro de téléphone du lien" placeholder="+225 07 00 00 00 00" value={raw.replace(/^tel:/i, '')} onChange={(v) => setHref(v.trim() ? `tel:${v.replace(/[^\d+]/g, '')}` : '')} /></Row>
       ) : mode === 'file' ? (
         <>
-          <Row label="Fichier"><Text label="Adresse du fichier" placeholder="https://….pdf" value={raw} onChange={(v) => setHref(v.trim())} /></Row>
+          {doc.media?.some((m) => m.kind === 'file') ? (
+            <Row label="Fichier">
+              <Pick label="Fichier du site" value={doc.media.some((m) => m.kind === 'file' && m.url === raw) ? raw : ''} placeholder="Choisir"
+                options={[{ value: '', label: 'Choisir' }, ...doc.media.filter((m) => m.kind === 'file').map((m) => ({ value: m.url, label: m.name }))]} onChange={(v) => { if (v) setHref(v); }} />
+            </Row>
+          ) : null}
+          <Row label="Adresse"><Text label="Adresse du fichier" placeholder="https://….pdf" value={raw} onChange={(v) => setHref(v.trim())} /></Row>
           <button type="button" className={`${kit.btn} ${kit.btnBlock}`} disabled={busy} onClick={() => file.current?.click()}><Icon name="file" size={14} />{busy ? 'Envoi…' : 'Envoyer un PDF'}</button>
           <input ref={file} type="file" hidden accept="application/pdf" aria-label="Choisir un fichier" onChange={async (ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return; setBusy(true); const u = await upload(f, 'file'); setBusy(false); if (u) setHref(u); }} />
         </>

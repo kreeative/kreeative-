@@ -6,11 +6,11 @@ import { CloudLoader } from '@/components/ui/CloudLoader';
 import { Icon, Logo, type IconName } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
-import { Toast } from '@/components/ui/Toast';
-import { DUR, reduced, tween, useLatched, usePill } from '@/lib/motion';
+import { ToastStack } from '@/components/ui/Toast';
+import { DUR, easeInOut, reduced, tween, useLatched, usePill } from '@/lib/motion';
 import {
   BREAKPOINTS, cloneTree, COMP_PAGE, duplicateNodes, editingRoot, homePage, insertNodes, isContainer, makeNode, moveNode, pageOf, parentOf, pathTo, readDoc, removeNodes,
-  reorder, resolveStyle, setStyle, subtree, toEdge, updateNode, wrapInStack, type Breakpoint, type Fill, type SiteDoc, type Style, type StudioNode,
+  reorder, resolveStyle, setGuides, setStyle, subtree, toEdge, updateNode, wrapInStack, type Breakpoint, type Fill, type Guides, type SiteDoc, type Style, type StudioNode,
 } from '@/lib/studio/doc';
 import { build, SECTION_ITEMS, type InsertId } from '@/lib/studio/blocks';
 import { entriesCsv, entryTitle, type FormEntry } from '@/lib/studio/widgets';
@@ -39,7 +39,7 @@ import { ActionMenu, ContextMenu, IconBtn, Pick, Seg, kit, type MenuItem } from 
 import { Pages } from './Pages';
 import { CmsPanel, CollectionSheet } from './Cms';
 import { cmsPageNodes, linkCards } from '@/lib/studio/blocks';
-import { addPage, updatePage } from '@/lib/studio/doc';
+import { addPage, isShared, updatePage } from '@/lib/studio/doc';
 import { collectionOf, publishedItems } from '@/lib/studio/cms';
 import { PageSettings } from './PageSettings';
 import { SiteSettings, type SettingsSection } from './Settings';
@@ -50,6 +50,7 @@ import { StatsSheet } from './Stats';
 import { coverage, defaultLang, isMissing, localize, pageTexts, setNodeText, siteLangs } from '@/lib/studio/i18n';
 import { pageOfNode, type Warning } from '@/lib/studio/checks';
 import { Tooltips } from './Tooltips';
+import { Palette, type PaletteItem } from './Palette';
 import type { Shown } from './Widgets';
 import e from './editor.module.css';
 
@@ -85,7 +86,7 @@ export const SHORTCUTS: [string, string][] = [
   ['Ctrl Z', 'Annuler'], ['Ctrl Maj Z', 'Rétablir'], ['Ctrl X · C · V', 'Couper, copier, coller'], ['Ctrl D', 'Dupliquer'], ['Suppr', 'Supprimer'],
   ['Ctrl G', 'Mettre dans une stack'], [']  [', 'Avancer, reculer'], ['Ctrl ]  Ctrl [', 'Premier plan, arrière-plan'], ['Flèches', 'Déplacer (Maj : 10 px)'], ['Entrée', 'Modifier le texte'],
   ['Ctrl B · I · U', 'Gras, italique, souligné (en écrivant)'], ['Échap', 'Sélectionner le parent'], ['Ctrl Alt K', 'Créer un composant'], ['Clic droit', 'Menu de l’élément'],
-  ['Alt', 'Distances'], ['Alt + poignée', 'Depuis le centre'], ['Maj + poignée', 'Garder les proportions'],
+  ['Ctrl K', 'Rechercher une action, une page, un calque'], ['Alt', 'Distances'], ['Alt + poignée', 'Depuis le centre'], ['Maj + poignée', 'Garder les proportions'],
   ['Ctrl +  Ctrl −', 'Zoom'], ['Maj 1', 'Tout voir'], ['Maj 2', 'Zoom sur la sélection'], ['Ctrl 0', 'Zoom 100 %'], ['Maj R', 'Règles'], ['Ctrl \\', 'Masquer les panneaux'], ['?', 'Raccourcis'],
 ];
 
@@ -94,6 +95,13 @@ interface Meta { name: string; slug: string; storeId: string; customDomain: stri
 interface Clip { roots: string[]; nodes: Record<string, StudioNode> }
 const CLIP_KEY = 'jehre-studio-clipboard';
 const RULERS_KEY = 'jehre-studio-rulers';
+const NO_GUIDES: Guides = { x: [], y: [] };
+/** a link to a file sent here (a PDF): its name, opened in a new tab */
+const fileLink = (doc: SiteDoc, url: string, name: string): StudioNode => {
+  const n = makeNode('text', doc.nodes, { name: 'Lien du fichier', text: (name.replace(/\.pdf$/i, '') || 'Télécharger').slice(0, 80), href: url, newTab: true });
+  n.style = { base: { ...n.style.base, weight: 600 } };
+  return n;
+};
 type Marks = { b: boolean; i: boolean; u: boolean; s: boolean; ul: boolean; ol: boolean; q: boolean };
 
 /** /studio/<id>/: the editor. */
@@ -208,9 +216,16 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(''), 5000); return () => window.clearTimeout(t); }, [note]);
   const shownNote = useLatched(note || null);
   /* motion on the canvas: what goes fades out where it was (a copy, 140 ms), what comes fades in (after its render) */
-  const [toast, setToast] = useState<{ text: string; undo: boolean; n: number } | null>(null);
+  /* the toasts (« Élément supprimé. Annuler »): several stack, the newest at the bottom */
+  const [toasts, setToasts] = useState<{ id: number; text: string; undo: boolean }[]>([]);
+  const toastN = useRef(0);
+  const toast = useCallback((text: string, undo = false) => setToasts((l) => [...l.slice(-2), { id: ++toastN.current, text, undo }]), []);
+  const dropToast = useCallback((tid: number) => setToasts((l) => l.filter((x) => x.id !== tid)), []);
   const [appearing, setAppearing] = useState<{ ids: string[]; how: 'fade' | 'drop'; n: number } | null>(null);
   const [bare, setBare] = useState(false);
+  /* Ctrl K: the palette (an action, a page, a layer) */
+  const [pal, setPal] = useState(false);
+  const palShown = useLatched(pal ? true : null);
 
   /* ------------------------------------------------------------ chantier 9: together (the others here, the comments) */
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -242,6 +257,16 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   const busy = useRef(false);
   const latest = useRef({ doc, name: meta.name });
   latest.current = { doc, name: meta.name };
+  /* the guides were once kept on this computer only: they move into the site's document (once, then forgotten here) */
+  useEffect(() => {
+    if (readOnly) return;
+    const key = `jehre-studio-guides:${id}`;
+    try {
+      const v = JSON.parse(window.localStorage.getItem(key) ?? 'null');
+      window.localStorage.removeItem(key);
+      if (v && !latest.current.doc.guides && (v.x?.length || v.y?.length)) change((d) => setGuides(d, v));
+    } catch { /* nothing kept */ }
+  }, [id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = doc !== saved.current.doc || meta.name !== saved.current.name;
   const flush = useCallback(async () => {
     window.clearTimeout(timer.current);
@@ -296,7 +321,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
     return r.url;
   }, [change]);
   const replaceAsset = useCallback(async (from: string, f: File) => {
-    const kind = f.type.startsWith('video/') ? 'video' : 'image';
+    const kind = f.type === 'application/pdf' ? 'file' : f.type.startsWith('video/') ? 'video' : 'image';
     const url = await upload(f, kind);
     if (url) change((d) => replaceMedia(d, from, { url, kind, name: f.name || 'Fichier', size: f.size || undefined }));
   }, [upload, change]);
@@ -363,8 +388,9 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   }, [editingComp, insertTarget, insertItem, doc]);
   /** a media of « Ressources », where « Insérer » puts things */
   const placeMedia = useCallback((m: MediaItem) => {
-    if (m.kind === 'file') return;
     const t = insertTarget();
+    // a file (a PDF): a link to it, opened in a new tab
+    if (m.kind === 'file') { insertItem('text', t.container, { index: t.index, made: [fileLink(doc, m.url, m.name)] }); return; }
     const n = m.kind === 'video' ? makeNode('video', doc.nodes, { src: m.url, video: { autoplay: true, loop: true, muted: true } }) : makeNode('image', doc.nodes, { src: m.url, alt: '' });
     insertItem(m.kind === 'video' ? 'video' : 'image', t.container, { index: t.index, made: [n] });
   }, [insertTarget, insertItem, doc]);
@@ -417,9 +443,9 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   /** files (or a media of « Ressources ») dropped on the canvas: on an image, it replaces it; on an image fill, it
    *  replaces that fill; else a new image or video where it was dropped */
   const dropMedia = useCallback(async (fbp: Breakpoint, m: Extract<FrameMsg, { t: 'drop' }>) => {
-    let items: { url: string; kind: 'image' | 'video' }[] = [];
-    if (m.url) { const k = kindOf(m.url); if (k !== 'file') items = [{ url: m.url, kind: k }]; }
-    else for (const f of m.files) { const kind = f.type.startsWith('video/') ? 'video' : 'image'; const url = await upload(f, kind); if (url) items.push({ url, kind }); }
+    let items: { url: string; kind: 'image' | 'video' | 'file'; name?: string }[] = [];
+    if (m.url) { const k = kindOf(m.url); items = [{ url: m.url, kind: k, name: doc.media?.find((x) => x.url === m.url)?.name }]; }
+    else for (const f of m.files) { const kind = f.type === 'application/pdf' ? 'file' : f.type.startsWith('video/') ? 'video' : 'image'; const url = await upload(f, kind); if (url) items.push({ url, kind, name: f.name }); }
     if (!items.length) return;
     const deep = m.path[m.path.length - 1]!;
     const made: string[] = [];
@@ -441,7 +467,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
       const free = (resolveStyle(cont, 'base').layout ?? 'none') === 'none' && cont.type !== 'page';
       let x = d;
       items.forEach((it, k) => {
-        const n = it.kind === 'video' ? makeNode('video', x.nodes, { src: it.url, video: { autoplay: true, loop: true, muted: true } }) : makeNode('image', x.nodes, { src: it.url, alt: '' });
+        const n = it.kind === 'file' ? fileLink(x, it.url, it.name || 'Fichier') : it.kind === 'video' ? makeNode('video', x.nodes, { src: it.url, video: { autoplay: true, loop: true, muted: true } }) : makeNode('image', x.nodes, { src: it.url, alt: '' });
         if (free) n.style.base = { ...n.style.base, position: 'absolute', left: Math.max(0, (m.offs[ci]?.[0] ?? 20) + k * 24), top: Math.max(0, (m.offs[ci]?.[1] ?? 20) + k * 24) };
         x = insertNodes(x, cont.id, [n]);
         made.push(n.id);
@@ -449,7 +475,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
       return x;
     });
     window.setTimeout(() => { if (made.length) { setSel(made.slice(0, 1)); setBp(fbp); setAppearing({ ids: made, how: 'drop', n: Date.now() }); } }, 0);
-  }, [upload, change]);
+  }, [upload, change, doc]);
 
   /* ------------------------------------------------------------ what the canvas says */
   const onFrame = useCallback((fbp: Breakpoint, m: FrameMsg) => {
@@ -636,7 +662,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
     if (!ids.length) return;
     fx({ t: 'ghost', ids });
     change((d) => removeNodes(d, ids)); setSel([]);
-    setToast({ text: ids.length > 1 ? `${ids.length} éléments supprimés.` : 'Élément supprimé.', undo: true, n: Date.now() });
+    toast(ids.length > 1 ? `${ids.length} éléments supprimés.` : 'Élément supprimé.', true);
   };
   const dup = () => { const r = duplicateNodes(doc, sel.filter((i) => doc.nodes[i]?.type !== 'page')); if (r.ids.length) { change(() => r.doc); setSel(r.ids); setAppearing({ ids: r.ids, how: 'fade', n: Date.now() }); } };
   /** undo, redo: what goes fades out, what comes back fades in (120 ms) */
@@ -656,15 +682,15 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   /* a zoom by a button, a key or the menu moves (200 ms, ease-out) toward the pointer (else the middle between the
      panels); the wheel and a pinch stay 1:1 (Canvas) */
   const stopView = useRef<() => void>(() => {});
-  const animateView = useCallback((z1: number, p1: { x: number; y: number }) => {
+  const animateView = useCallback((z1: number, p1: { x: number; y: number }, ms = 200, curve?: (t: number) => number) => {
     stopView.current();
     const { zoom: z0, pan: p0 } = view.current;
-    stopView.current = tween(200, (t) => {
+    stopView.current = tween(ms, (t) => {
       // the zoom moves geometrically, the pan so that the aimed point stays put along the way
       const z = z0 * Math.pow(z1 / z0, t);
       const k = z1 === z0 ? t : (z - z0) / (z1 - z0);
       setZoom(z); setPan({ x: p0.x + (p1.x - p0.x) * k, y: p0.y + (p1.y - p0.y) * k });
-    }, () => { setZoom(z1); setPan(p1); }, 'view');
+    }, () => { setZoom(z1); setPan(p1); }, 'view', curve);
   }, []);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const zoomBy = useCallback((k: number, at?: { x: number; y: number } | null) => {
@@ -687,6 +713,29 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   }, [animateView]);
   const selRef = useRef<{ box: Rect | null; bp: Breakpoint } | null>(null);
   selRef.current = { box: selBox, bp };
+  /** a layer chosen in « Calques » that is out of view (or only partly in it): the canvas moves to show it (320 ms,
+   *  ease-in-out), at the same zoom when it fits, else zoomed out just enough */
+  const revealNode = useCallback(async (nid: string) => {
+    const api = apiRef.current; if (!api || !doc.nodes[nid] || doc.nodes[nid]!.type === 'page') return;
+    const at = bp;
+    const r = (await api.measure(at, [nid]))[nid];
+    if (!r || (!r.w && !r.h)) return;
+    const { L, R, T, W, H } = roomOf();
+    const B = 72;   // the tool bar at the bottom
+    const { zoom: z, pan: p } = view.current;
+    const sx = p.x + (X[at] + r.x) * z, sy = p.y + r.y * z, sw = r.w * z, sh = r.h * z;
+    const aw = W - L - R, ah = H - T - B;
+    const fits = sw <= aw - 48 && sh <= ah - 48;
+    const inView = fits ? sx >= L + 8 && sx + sw <= W - R - 8 && sy >= T + 8 && sy + sh <= H - B - 8 : sx < W - R - 40 && sx + sw > L + 40 && sy < H - B - 40 && sy + sh > T + 40;
+    if (inView) return;
+    const z1 = fits ? z : Math.round(Math.max(0.05, Math.min(z, (aw - 96) / Math.max(1, r.w), (ah - 96) / Math.max(1, r.h))) * 1000) / 1000;
+    const cx = L + aw / 2, cy = T + ah / 2;
+    // a very tall element: its top shows (it is read from there)
+    const tall = r.h * z1 > ah - 48;
+    animateView(z1, { x: cx - (X[at] + r.x + r.w / 2) * z1, y: tall ? T + 32 - r.y * z1 : cy - (r.y + r.h / 2) * z1 }, DUR.page, easeInOut);
+  }, [bp, doc, animateView]);
+  const revealRef = useRef(revealNode);
+  revealRef.current = revealNode;
   const zoomToSel = useCallback(() => {
     if (!selBox || !selBox.w) { fitRef.current(); return; }
     const { L, R, T, W, H } = roomOf();
@@ -727,6 +776,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
     if (ctrl && lower === 'd') { dup(); return; }
     if (ctrl && lower === 'g') { group(); return; }
     if (ctrl && altKey && lower === 'k') { makeComponent(); return; }
+    if (ctrl && lower === 'k') { setMenu(null); setPal(true); return; }
     if (ctrl && (key === ']' || key === '[')) { edge(key === ']'); return; }
     if (ctrl) return;
     if (key === 'Delete' || key === 'Backspace') { del(); return; }
@@ -875,6 +925,64 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
     ] : []),
   ];
 
+  /* the palette's list: the actions (what the bar, the menus and the keys do), the pages, the layers of every page */
+  const palItems = (): PaletteItem[] => {
+    const A = (id: string, label: string, icon: IconName, run: () => void, o: Partial<PaletteItem> = {}): PaletteItem => ({ id, group: 'Actions', label, icon, run, ...o });
+    const edit = !readOnly;
+    const out: PaletteItem[] = [
+      A('preview', 'Aperçu', 'eye', () => preview()),
+      ...(edit ? [A('publish', 'Publier', 'upload', () => setSheet('publish'))] : []),
+      A('fit', 'Tout voir', 'expand', () => fitRef.current(), { kbd: 'Maj 1', words: 'zoom' }),
+      A('zoomsel', 'Zoom sur la sélection', 'target', zoomToSel, { kbd: 'Maj 2', disabled: !selBox }),
+      A('zoom100', 'Zoom 100 %', 'search', () => zoomTo(1), { kbd: 'Ctrl 0' }),
+      A('rulers', rulers ? 'Masquer les règles' : 'Afficher les règles', 'ruler', toggleRulers, { kbd: 'Maj R', words: 'repères guides' }),
+      ...(edit ? [
+        A('undo', 'Annuler', 'undo', () => step(true), { kbd: 'Ctrl Z', disabled: !canUndo(hist) }),
+        A('redo', 'Rétablir', 'redo', () => step(false), { kbd: 'Ctrl Maj Z', disabled: !canRedo(hist) }),
+        A('dup', 'Dupliquer', 'layers', dup, { kbd: 'Ctrl D', disabled: !nonPage.length }),
+        A('del', 'Supprimer la sélection', 'trash', del, { kbd: 'Suppr', disabled: !nonPage.length }),
+        A('group', 'Grouper dans une stack', 'stackRows', group, { kbd: 'Ctrl G', disabled: !nonPage.length }),
+        A('comp', 'Créer un composant', 'component', makeComponent, { kbd: 'Ctrl Alt K', disabled: !nonPage.length || !!editingComp }),
+        A('newpage', 'Nouvelle page', 'plus', () => { const r = addPage(doc); change(() => r.doc); setPage(r.id); setLeft('pages'); }, { words: 'ajouter page' }),
+      ] : []),
+      ...BREAKPOINTS.map((b) => A(`bp-${b.id}`, `Taille : ${b.label}`, b.id === 'base' ? 'desktop' : b.id === 'tablet' ? 'tablet' : 'phone', () => setBp(b.id), { words: 'ordinateur tablette téléphone breakpoint' })),
+      ...TOOLS.filter((t) => !readOnly || READ_TOOLS.includes(t.id)).map((t) => A(`tool-${t.id}`, `Outil : ${t.label}`, t.icon, () => setTool(t.id), { kbd: t.key })),
+      A('play', play ? 'Arrêter les effets' : 'Lire les effets', 'sparkle', () => setPlay((v) => !v), { words: 'animations' }),
+      A('bare', bare ? 'Afficher les panneaux' : 'Masquer les panneaux', 'shrink', toggleBare, { kbd: 'Ctrl \\' }),
+      ...([['pages', 'Pages', 'pages'], ['layers', 'Calques', 'layers'], ['insert', 'Insérer', 'plus'], ['res', 'Ressources', 'template'], ['cms', 'CMS', 'pages']] as const).map(([k, l, ic]) => A(`left-${k}`, `Panneau : ${l}`, ic as IconName, () => { setLeft(k); if (bare) toggleBare(); })),
+      A('site', 'Réglages du site', 'gear', () => { setSiteSection(undefined); setSheet('site'); }, { words: 'référencement domaine langues redirections' }),
+      A('page', 'Réglages de la page', 'gear', () => { setSettingsOf(pageId); setSheet('page'); }),
+      A('versions', 'Versions', 'refresh', () => setSheet('versions')),
+      A('entries', 'Entrées des formulaires', 'mail', () => setSheet('entries')),
+      A('stats', 'Statistiques', 'chart', () => setSheet('stats')),
+      A('share', 'Partager', 'users', () => setSheet('share')),
+      A('help', 'Raccourcis', 'help', () => setSheet('help'), { kbd: '?' }),
+    ];
+    for (const pg of doc.pages) out.push({ id: pg.id, group: 'Pages', label: pg.title, icon: 'pages', hint: pg.kind === 'product' ? 'Produits' : pg.kind === 'cms' ? `${pg.path}…` : pg.path, words: pg.path, run: () => setPage(pg.id) });
+    // the layers: this page's first, then the other pages'
+    const ordered = [page, ...doc.pages.filter((x) => x.id !== pageId)];
+    for (const pg of ordered) {
+      const walk = (nid: string) => {
+        const n = doc.nodes[nid]; if (!n) return;
+        if (n.type !== 'page') {
+          const label = n.type === 'text' && n.name === 'Texte' && n.text ? n.text.slice(0, 60) : n.name;
+          out.push({
+            id: `${pg.id}:${nid}`, group: 'Calques', label, icon: n.type === 'text' ? 'type' : n.type === 'image' ? 'image' : n.block ? 'store' : 'layers', hint: pg.id === pageId ? undefined : pg.title, words: n.text?.slice(0, 120),
+            run: () => {
+              setLeft('layers');
+              if (pg.id === pageId) { setSel([nid]); void revealNode(nid); return; }
+              setPageWanted(pg.id); setSel([nid]);
+              window.setTimeout(() => void revealRef.current(nid), 450);
+            },
+          });
+        }
+        (n.children ?? []).forEach((c) => { if (!(pg.id !== pageId && isShared(doc, c))) walk(c); });
+      };
+      walk(pg.root);
+    }
+    return out;
+  };
+
   return (
     <div ref={shell} className={`${kit.root} ${e.shell}`} data-m="" data-bare={bare || undefined} data-preview={pv.open || undefined}>
       <Tooltips root={shell} />
@@ -929,13 +1037,13 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
         : left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} /> : left === 'pages' ? (
           <Pages doc={doc} pageId={pageId} setPage={setPage} change={change} data={data}
             onSettings={(pid) => { setSettingsOf(pid); setSheet('page'); }} onSite={() => { setSiteSection(undefined); setSheet('site'); }} />
-        ) : <Layers doc={doc} pageId={pageId} sel={sel} setSel={setSel} change={change} onHover={setHover} renameReq={renameReq} />}
+        ) : <Layers doc={doc} pageId={pageId} sel={sel} setSel={setSel} change={change} onHover={setHover} renameReq={renameReq} onPick={(nid) => void revealNode(nid)} />}
         </div>
       </aside>
 
       <Canvas doc={canvasDoc} mark={missing} pageId={pageId} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
         onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { setMenu(null); setDraft(null); setOpenThread(null); if (tool === 'comment') return; if (!insertHere()) setSel([]); }} data={data}
-        play={play} show={shown} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []} rulers={rulers} siteId={id} alt={alt} apiRef={apiRef} selBox={selBox}
+        play={play} show={shown} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []} rulers={rulers} siteId={id} guides={doc.guides ?? NO_GUIDES} onGuides={(g) => change((d) => setGuides(d, g))} alt={alt} apiRef={apiRef} selBox={selBox}
         onPointer={live.pointer}
         overlay={<RemoteLayer live={live} doc={doc} pageId={pageId} bp={bp} apiRef={apiRef} threads={threads} open={openThread} setOpen={setOpenThread} draft={draft} setDraft={setDraft}
           team={mentionable} role={role} siteId={id} reload={loadComments} showResolved={tool === 'comment' && cFilter.status === 'resolved'} />}>
@@ -1017,11 +1125,12 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
         ) : null}
         {shownNote.value ? <div className={e.note} role="status" data-closing={shownNote.closing || undefined}>{shownNote.value}</div> : null}
       </Canvas>
+      {palShown.value ? <Palette items={palItems()} onClose={() => setPal(false)} closing={palShown.closing} /> : null}
       {menuShown.value ? <ContextMenu x={menuShown.value.x} y={menuShown.value.y} items={menuItems} onClose={() => setMenu(null)} label="Menu de l’élément" closing={menuShown.closing} /> : null}
-      {toast ? (
-        <Toast key={toast.n} onDone={() => setToast(null)} ms={toast.undo ? 6000 : 4000} className={e.toast}
-          action={toast.undo ? <button type="button" aria-label="Annuler la suppression" onClick={() => { step(true); setToast(null); }}>Annuler</button> : undefined}>{toast.text}</Toast>
-      ) : null}
+      <ToastStack className={e.toast} onDone={dropToast} items={toasts.map((t) => ({
+        id: t.id, text: t.text, ms: t.undo ? 6000 : 4000,
+        action: t.undo ? <button type="button" aria-label="Annuler la suppression" onClick={() => { step(true); dropToast(t.id); }}>Annuler</button> : undefined,
+      }))} />
 
       <aside ref={rightRef} className={e.right} aria-label="Style" inert={pv.open || undefined} aria-hidden={pv.open || undefined} data-agent={(tool !== 'comment' && rtab === 'agent') || undefined}>
         {tool === 'comment' ? (
@@ -1071,7 +1180,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
       {sheet === 'entries' ? <EntriesSheet id={id} doc={doc} onClose={() => setSheet('')} /> : null}
       {sheet === 'cms' && cmsOpen ? (
         <CollectionSheet key={cmsOpen} doc={doc} id={cmsOpen} change={change} data={data} upload={upload} onClose={() => setSheet('')}
-          onDeleted={(text) => setToast({ text, undo: true, n: Date.now() })}
+          onDeleted={(text) => toast(text, true)}
           onOpenPage={(pid) => { setSheet(''); setPage(pid); }}
           onTemplate={(cid) => {
             // « Créer la page de collection »: its page (/<collection>/:slug), shown with her first item

@@ -40,6 +40,10 @@
        tr?: Record<string, LocaleTr>,  // the translations, by language: { nodes?: { [node id]: text }, rich?: { [node id]:
                                        // RichBlock[] }, cms?: { ['<coll>/<item>/<field>']: text }, pages?: { [page id]:
                                        // { title?, description? } } }. What is not translated shows the default text.
+       guides?: { x: number[], y: number[] }   // the rulers' guides (still version 8: an optional part, a document
+                                       // without it simply has none): x in canvas pixels from the computer size's left
+                                       // edge, y from the top; kept with the site, so they survive a reload and are
+                                       // the same for everyone on the site. Never published.
      }
      SitePage
        { id, path: '/' | '/a-propos/' …, title: 'Accueil', root: '<id of its page node>',
@@ -423,6 +427,25 @@ export interface SiteDoc {
   forms?: { mail?: boolean; wa?: boolean };
   locales?: Locale[];
   tr?: Record<string, LocaleTr>;
+  guides?: Guides;
+}
+/** the rulers' guides (see SiteDoc) */
+export interface Guides { x: number[]; y: number[] }
+export const MAX_GUIDES = 60;
+/** guides as read: figures only (rounded, within the canvas), each axis at most 60 */
+export function cleanGuides(v: unknown): Guides | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const g = v as { x?: unknown; y?: unknown };
+  const axis = (a: unknown) => (Array.isArray(a) ? a.filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 100000).map((n) => Math.round(n)).slice(0, MAX_GUIDES) : []);
+  const out = { x: axis(g.x), y: axis(g.y) };
+  return out.x.length || out.y.length ? out : undefined;
+}
+/** the guides changed (none: the part goes) */
+export function setGuides(doc: SiteDoc, g: Guides): SiteDoc {
+  const clean = cleanGuides(g);
+  const next: SiteDoc = { ...doc };
+  if (clean) next.guides = clean; else delete next.guides;
+  return next;
 }
 
 export const CONTAINERS: NodeType[] = ['page', 'frame', 'stack', 'grid'];
@@ -831,7 +854,7 @@ export function cleanCollections(v: unknown): Collection[] {
  *  components, styles, colours and code (and the effects, in the styles: an older document simply has none), 5 the
  *  vectors, the rich text, the overlays and the media (an older document has none; its old style keys still draw). */
 export function readDoc(v: unknown): SiteDoc {
-  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings; components?: unknown; textStyles?: unknown; colors?: unknown; code?: unknown; media?: unknown; cms?: unknown; redirects?: unknown; seo?: unknown; social?: unknown; forms?: unknown; locales?: unknown; tr?: unknown } | null;
+  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings; components?: unknown; textStyles?: unknown; colors?: unknown; code?: unknown; media?: unknown; cms?: unknown; redirects?: unknown; seo?: unknown; social?: unknown; forms?: unknown; locales?: unknown; tr?: unknown; guides?: unknown } | null;
   if (!d || !Array.isArray(d.pages) || !d.pages.length || !d.nodes || !d.nodes[d.pages[0]!.root]) return blankDoc();
   if (![1, 2, 3, 4, 5, 6, 7, DOC_VERSION].includes(d.version as number)) return blankDoc();
   let pages = d.pages.filter((p) => p && d.nodes![p.root]);
@@ -841,7 +864,7 @@ export function readDoc(v: unknown): SiteDoc {
   pages = pages.map((p) => (p.kind === 'cms' && !cms.some((c) => c.id === p.coll) ? plainPage(p) : p));
   const out: SiteDoc = { version: 8, pages, nodes: d.nodes };
   if (cms.length) out.cms = cms;
-  if (d.version === 8) Object.assign(out, cleanSettings(d));
+  if (d.version === 8) { Object.assign(out, cleanSettings(d)); const g = cleanGuides(d.guides); if (g) out.guides = g; }
   if (d.version! >= 3) {
     if (d.shared && Array.isArray(d.shared.top) && Array.isArray(d.shared.bottom)) out.shared = d.shared;
     if (d.site && typeof d.site === 'object') out.site = d.site;
@@ -991,6 +1014,25 @@ export function addPage(doc: SiteDoc, o: { title?: string; from?: string; root?:
   } else {
     const home = pageRoot(doc);
     root = { ...makeNode('page', nodes), style: JSON.parse(JSON.stringify(home.style)), children: [...top, ...bottom] };
+  }
+  // a « Page de collection » looks like the others: the home page's own header and footer come with it (a copy; when
+  // they are « Sur toutes les pages » they are there already)
+  if (o.kind === 'cms') {
+    const own = ownChildren(doc, pageRoot(doc));
+    const has = (tag: string) => root.children!.some((c) => nodes[c]?.tag === tag);
+    const head = own[0] && doc.nodes[own[0]]?.tag === 'header' && !has('header') ? own[0] : undefined;
+    const foot = own.length && doc.nodes[own[own.length - 1]!]?.tag === 'footer' && !has('footer') ? own[own.length - 1] : undefined;
+    const copy = (id: string | undefined): string[] => {
+      if (!id) return [];
+      const made = cloneTree({ ...doc, nodes }, id, nodes);
+      made.forEach((x) => { nodes[x.id] = x; });
+      return [made[0]!.id];
+    };
+    const h = copy(head), f = copy(foot);
+    if (h.length || f.length) {
+      const kids = root.children!.filter((c) => !top.includes(c) && !bottom.includes(c));
+      root = { ...root, children: [...top, ...h, ...kids, ...f, ...bottom] };
+    }
   }
   nodes[root.id] = root;
   const title = (o.title ?? (src ? `${src.title} copie` : 'Nouvelle page')).trim().slice(0, 60) || 'Page';

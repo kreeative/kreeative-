@@ -11,11 +11,13 @@ type Drop = { id: string; where: 'before' | 'after' | 'inside' } | null;
 
 /** « Calques »: the page's tree. A click selects (Maj: several), a double click renames, a drag moves before,
  *  after or into a container; the eye hides, the lock keeps it from the canvas. */
-export function Layers({ doc, pageId, sel, setSel, change, onHover, renameReq }: {
+export function Layers({ doc, pageId, sel, setSel, change, onHover, renameReq, onPick }: {
   doc: SiteDoc; pageId: string; sel: string[]; setSel: (ids: string[] | ((s: string[]) => string[])) => void;
   change: (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void; onHover: (id: string | null) => void;
   /** « Renommer » (the canvas' menu): this layer's name, ready to be written */
   renameReq?: { id: string; n: number } | null;
+  /** a layer chosen here: the canvas moves to show it when it is out of view */
+  onPick?: (id: string) => void;
 }) {
   const root = pageRoot(doc, pageId);
   const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -83,7 +85,7 @@ export function Layers({ doc, pageId, sel, setSel, change, onHover, renameReq }:
           onDrop={(ev) => { ev.preventDefault(); doDrop(); setDrag(null); setDrop(null); }}
           onDragEnd={() => { setDrag(null); setDrop(null); }}
           onMouseEnter={() => onHover(id)} onMouseLeave={() => onHover(null)}
-          onClick={(ev) => { mine.current = true; if (ev.shiftKey) setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])); else setSel([id]); }}>
+          onClick={(ev) => { mine.current = true; if (ev.shiftKey) setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])); else { setSel([id]); onPick?.(id); } }}>
           {kids.length ? (
             <button type="button" className={e.twist} aria-label={open ? 'Replier' : 'Déplier'} onClick={(ev) => { ev.stopPropagation(); setClosed((c) => { const x = new Set(c); if (x.has(id)) x.delete(id); else x.add(id); return x; }); }}>
               <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" style={{ transform: open ? undefined : 'rotate(-90deg)' }}><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>

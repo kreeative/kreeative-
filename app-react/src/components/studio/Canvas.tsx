@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { BREAKPOINTS, type Breakpoint, type PathPoint, type SiteDoc } from '@/lib/studio/doc';
+import { BREAKPOINTS, type Breakpoint, type Guides, type PathPoint, type SiteDoc } from '@/lib/studio/doc';
 import { BOOKING_SRC, blocksOf, CONNECT_SRC, scriptsFor, studioFiche, type StoreData } from '@/lib/studio/jehre';
 import { FX_JS, render } from '@/lib/studio/render';
 import { frameDoc } from '@/lib/studio/frame';
@@ -42,7 +42,7 @@ export const X: Record<Breakpoint, number> = { base: 0, tablet: 1200 + GAP, phon
 const TOTAL_W = 1200 + GAP + 810 + GAP + 390;
 const RULER = 20;
 
-export interface Guides { x: number[]; y: number[] }
+export type { Guides };
 /** what the editor asks the frames */
 export interface FrameApi {
   send: (b: Breakpoint, m: object) => void;
@@ -63,8 +63,9 @@ interface Props {
   hold?: string[];
   /** the tab, question or slide each interactive block shows */
   show?: Record<string, number>;
-  /** the rulers (Maj R) and their guides (kept for this site on this computer) */
+  /** the rulers (Maj R) and their guides (kept in the site's document: doc.guides) */
   rulers: boolean; siteId: string;
+  guides: Guides; onGuides: (g: Guides) => void;
   /** Alt is held: the distances show */
   alt: boolean;
   apiRef: React.MutableRefObject<FrameApi | null>;
@@ -80,7 +81,7 @@ interface Props {
 
 /** The grey canvas: the three sizes side by side (Ordinateur 1200, Tablette 810, Téléphone 390), each in its own
  *  sandboxed iframe, panned and zoomed together; its rulers and guides; a rectangle drawn on it selects. */
-export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, show, rulers, siteId, alt, apiRef, selBox, mark, overlay, onPointer }: Props) {
+export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, show, rulers, guides, onGuides, alt, apiRef, selBox, mark, overlay, onPointer }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const frames = useRef<Partial<Record<Breakpoint, HTMLIFrameElement | null>>>({});
   const ready = useRef<Set<Breakpoint>>(new Set());
@@ -104,11 +105,8 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   }, [doc, data, live, pageId, play, holdKey, showKey, markKey]);
   useEffect(() => { ready.current.clear(); }, [liveKey]);
 
-  /* the guides (in canvas pixels: x from the desktop's left edge, y from the top) */
-  const gKey = `jehre-studio-guides:${siteId}`;
-  const [guides, setGuides] = useState<Guides>({ x: [], y: [] });
-  useEffect(() => { try { const v = JSON.parse(window.localStorage.getItem(gKey) ?? 'null'); if (v && Array.isArray(v.x) && Array.isArray(v.y)) setGuides({ x: v.x.filter(Number.isFinite), y: v.y.filter(Number.isFinite) }); } catch { /* none */ } }, [gKey]);
-  const keepGuides = (g: Guides) => { setGuides(g); try { window.localStorage.setItem(gKey, JSON.stringify(g)); } catch { /* this visit only */ } };
+  /* the guides (in canvas pixels: x from the desktop's left edge, y from the top): the document's (doc.guides) */
+  const keepGuides = (g: Guides) => onGuides(g);
   const guidesFor = useCallback((b: Breakpoint, g: Guides) => ({ x: g.x.map((x) => x - X[b]), y: g.y }), []);
 
   const send = (b: Breakpoint, m: object) => frames.current[b]?.contentWindow?.postMessage(m, '*');
@@ -280,7 +278,9 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   const dragGuide = (ev: React.PointerEvent<HTMLElement>, axis: 'x' | 'y', i: number) => {
     ev.preventDefault(); ev.stopPropagation();
     const ar = area.current!.getBoundingClientRect();
-    const el = ev.currentTarget; el.setPointerCapture(ev.pointerId);
+    // (captured, so the frames do not take the pointer; the window listens: the guide being dragged is not drawn
+    // while it is over a ruler, so its element may go, and the events still come)
+    ev.currentTarget.setPointerCapture(ev.pointerId);
     const world = (m: { clientX: number; clientY: number }) => { const { zoom: z, pan: p } = latest.current; return Math.round(axis === 'x' ? (m.clientX - ar.left - p.x) / z : (m.clientY - ar.top - p.y) / z); };
     const g0 = latest.current.guides;
     const list = [...g0[axis]];
@@ -288,14 +288,14 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
     setGDrag({ axis, i: idx, v: world(ev), out: false });
     const move = (m: PointerEvent) => setGDrag({ axis, i: idx, v: world(m), out: !onRuler(m.clientX - ar.left, m.clientY - ar.top) });
     const up = (m: PointerEvent) => {
-      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up);
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
       setGDrag(null);
       const next = [...latest.current.guides[axis]];
       if (i >= 0) next.splice(i, 1);
       if (!onRuler(m.clientX - ar.left, m.clientY - ar.top)) next.push(world(m));
       keepGuides({ ...latest.current.guides, [axis]: next });
     };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
   };
   const ox = pan.x + X[bp] * zoom, oy = pan.y;   // the edited size's top left corner on the screen
   const ticks = (len: number, origin: number, start: number) => {

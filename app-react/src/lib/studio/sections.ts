@@ -285,3 +285,90 @@ export function sampleDoc(name: string, data: StoreData | null): SiteDoc {
   return normalizeShared({ ...doc, nodes, shared: { top: [header.id], bottom: [footer[0]!.id] } });
 }
 const subtreeIds = (doc: SiteDoc, id: string): string[] => { const n = doc.nodes[id]; return n ? [id, ...(n.children ?? []).flatMap((c) => subtreeIds(doc, c))] : []; };
+
+/** « Services »: a one-page site for her services (a beautician, a hairdresser, a coach): a short welcome, her
+ *  services (her real ones when she takes bookings in Jehre; else three to fill in), how it goes in three steps,
+ *  her clients' words, questions, her contact and her booking. A header and a footer on every page. Neutral words
+ *  she replaces; never a price written here (hers come from her store). */
+export function servicesDoc(name: string, data: StoreData | null): SiteDoc {
+  const storeData: StoreData | null = data ? { ...data, fiche: data.fiche ? { ...data.fiche, store: { ...((data.fiche.store as Record<string, unknown>) ?? {}), name: name || storeName(data) } } : { store: { name } } } : { slug: '', fiche: { store: { name } }, promos: [], serviceCats: [] };
+  const books = !!data?.serviceCats.length;
+  const L: SectionLinks = { home: 'page:accueil', shop: '#prestations', contact: '#contact', booking: books ? '#reserver' : '#contact' };
+  let doc: SiteDoc = blankDoc();
+  const rootId = doc.pages[0]!.root;
+  const t = new Tree(doc.nodes);
+  const sections: StudioNode[] = [];
+  const title = name || storeName(data);
+  // the welcome
+  {
+    const s = sec(t, 'Accueil', { align: 'center', gap: 24, padT: 128, padB: 128, fill: '#F5F5F3' });
+    s.style.phone = { ...s.style.phone, padT: 80, padB: 80 };
+    kicker(t, s, 'Prestations sur rendez-vous');
+    const h = t.add('text', { name: 'Titre', text: title, tag: 'h1' }, { size: 68, weight: 600, line: 1.05, letter: -1.5, textAlign: 'center', widthMode: 'fill', maxW: 900, balance: true }, s);
+    h.style.tablet = { size: 54 }; h.style.phone = { size: 40, letter: -0.8 };
+    t.add('text', { name: 'Sous-titre', text: 'Des prestations soignées, dans un cadre où l’on prend le temps.' }, { size: 19, line: 1.55, color: '#5E5E5E', textAlign: 'center', widthMode: 'fill', maxW: 560 }, s);
+    const row = t.add('stack', { name: 'Boutons' }, { direction: 'row', gap: 12, wrap: true, distribute: 'center', widthMode: 'fit', ...NO_PAD, padT: 8 }, s);
+    primary(t, row, 'Réserver', L.booking!);
+    outline(t, row, 'Voir les prestations', '#prestations');
+    sections.push(s);
+  }
+  // her services: hers from her store, else three cards to fill in
+  if (books) {
+    const made = buildSection('prestations', { ...t.taken, ...Object.fromEntries(t.out.map((x) => [x.id, 1])) }, storeData, L);
+    t.out.push(...made); sections.push(made[0]!);
+  } else {
+    const s = sec(t, 'Prestations', {}, { anchor: 'prestations' });
+    head(t, s, 'Nos prestations', 'Ce que nous proposons, en quelques mots.');
+    const g = t.add('grid', { name: 'Prestations' }, { columns: 3, gap: 20, ...NO_PAD }, s);
+    g.style.tablet = { columns: 2 }; g.style.phone = { columns: 1, gap: 14 };
+    ([['Prestation 1', 'Décrivez-la en une phrase.', '1 h'], ['Prestation 2', 'Ce qu’elle apporte, pour qui.', '45 min'], ['Prestation 3', 'Ce qui la rend unique.', '1 h 30']] as const).forEach(([n, d, dur]) => {
+      const card = t.add('stack', { name: n, tag: 'article' }, { gap: 10, widthMode: 'fill', padT: 28, padB: 28, padL: 24, padR: 24, radius: 20, fill: '#F5F5F3' }, g);
+      t.add('text', { name: 'Nom', text: n, tag: 'h3' }, { size: 21, weight: 600, line: 1.25 }, card);
+      t.add('text', { name: 'Description', text: d }, { size: 15, line: 1.55, color: '#5E5E5E', widthMode: 'fill' }, card);
+      t.add('text', { name: 'Durée', text: dur }, { size: 14, weight: 500, color: '#3D3D3D' }, card);
+    });
+    primary(t, s, 'Réserver', L.booking!, { widthMode: 'fit' });
+    sections.push(s);
+  }
+  // how it goes
+  {
+    const s = sec(t, 'Déroulé', {}, { anchor: 'deroule' });
+    head(t, s, 'Comment ça se passe', undefined);
+    const g = t.add('grid', { name: 'Étapes' }, { columns: 3, gap: 32, ...NO_PAD }, s);
+    g.style.phone = { columns: 1, gap: 24 };
+    ([['1', 'Vous choisissez', 'La prestation qui vous convient.'], ['2', 'Vous réservez', 'Le jour et l’heure, en ligne ou par message.'], ['3', 'On s’occupe de vous', 'Il ne vous reste qu’à venir.']] as const).forEach(([k, n, d]) => {
+      const st = t.add('stack', { name: `Étape ${k}` }, { gap: 10, widthMode: 'fill', ...NO_PAD }, g);
+      t.add('text', { name: 'Numéro', text: k }, { size: 40, weight: 600, line: 1, color: '#BDBDBD' }, st);
+      t.add('text', { name: 'Titre', text: n, tag: 'h3' }, { size: 20, weight: 600, line: 1.3 }, st);
+      t.add('text', { name: 'Texte', text: d }, { size: 15, line: 1.55, color: '#5E5E5E', widthMode: 'fill' }, st);
+    });
+    sections.push(s);
+  }
+  for (const id of ['testimonials', 'faq', 'contact'] as SectionId[]) {
+    const made = buildSection(id, { ...t.taken, ...Object.fromEntries(t.out.map((x) => [x.id, 1])) }, storeData, L);
+    t.out.push(...made); sections.push(made[0]!);
+  }
+  // her booking, at the end (the « Réserver » buttons lead there)
+  if (books) {
+    const s = sec(t, 'Réservation', {}, { anchor: 'reserver' });
+    head(t, s, 'Réserver');
+    put(t, s, build('booking', taken(t), storeData), { widthMode: 'fill', ...NO_PAD });
+    sections.push(s);
+  }
+  // the header and the footer (on every page)
+  const header = t.add('stack', { name: 'En-tête', tag: 'header' }, { direction: 'row', distribute: 'between', align: 'center', gap: 24, widthMode: 'fill', padT: 20, padB: 20, padL: 40, padR: 40, fill: '#FFFFFF' });
+  header.style.phone = { padL: 20, padR: 20, padT: 14, padB: 14 };
+  t.add('text', { name: 'Nom', text: title, href: 'page:accueil' }, { size: 20, weight: 600 }, header);
+  const nav = t.add('stack', { name: 'Menu', tag: 'nav' }, { direction: 'row', align: 'center', gap: 28, widthMode: 'fit', ...NO_PAD }, header);
+  nav.style.phone = { gap: 14 };
+  ([['Prestations', '#prestations'], ['Déroulé', '#deroule'], ['Contact', '#contact']] as const).forEach(([w, h]) => { const x = t.add('text', { name: w, text: w, href: h }, { size: 15, weight: 500 }, nav); x.style.phone = { visible: false }; });
+  primary(t, nav, 'Réserver', L.booking!, { padT: 10, padB: 10, padL: 20, padR: 20 });
+  const footer = buildSection('footer', taken(t), storeData, L);
+  // the footer's links: this page's sections
+  for (const n of footer) if (n.href === '#prestations' && n.text === 'Boutique') { n.text = 'Prestations'; n.name = 'Prestations'; }
+  const nodes = { ...doc.nodes };
+  [...t.out, ...footer].forEach((n) => { nodes[n.id] = n; });
+  nodes[rootId] = { ...nodes[rootId]!, children: [header.id, ...sections.map((x) => x.id), footer[0]!.id] };
+  doc = { ...doc, nodes, pages: doc.pages.map((p) => (p.root === rootId ? { ...p, meta: { ...p.meta, description: 'Nos prestations, sur rendez-vous.' } } : p)) };
+  return normalizeShared({ ...doc, shared: { top: [header.id], bottom: [footer[0]!.id] } });
+}

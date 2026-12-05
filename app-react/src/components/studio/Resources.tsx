@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Sheet } from '@/components/ui/Sheet';
 import {
@@ -180,32 +180,41 @@ function Media({ doc, change, upload, onReplace, onPlace }: { doc: SiteDoc; chan
   const [over, setOver] = useState(false);
   const [ask, setAsk] = useState<string | null>(null);
   const [swapping, setSwapping] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
+  const [copied, setCopied] = useState('');
+  useEffect(() => { if (!copied) return; const t = window.setTimeout(() => setCopied(''), 2000); return () => window.clearTimeout(t); }, [copied]);
   const send = async (files: File[]) => {
-    const ok = files.filter((f) => /^(image\/(jpeg|png|webp)|video\/(mp4|webm))$/.test(f.type));
-    if (!ok.length) return;
+    const ok = files.filter((f) => /^(image\/(jpeg|png|webp)|video\/(mp4|webm)|application\/pdf)$/.test(f.type));
+    if (!ok.length) { if (files.length) setRefused(true); return; }
+    setRefused(false);
     setBusy((b) => b + ok.length);
-    for (const f of ok) { await upload(f, f.type.startsWith('video/') ? 'video' : 'image'); setBusy((b) => b - 1); }
+    for (const f of ok) { await upload(f, f.type === 'application/pdf' ? 'file' : f.type.startsWith('video/') ? 'video' : 'image'); setBusy((b) => b - 1); }
   };
   return (
     <section className={e.resSec} aria-label="Médias" data-over={over || undefined}
       onDragOver={(ev) => { if (ev.dataTransfer.types.includes('Files')) { ev.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(ev) => { ev.preventDefault(); setOver(false); void send([...ev.dataTransfer.files]); }}>
       <div className={e.resHead}><h3>Médias</h3>
-        <button type="button" className={kit.iconbtn} aria-label="Envoyer des médias" title="Envoyer des images ou des vidéos" onClick={() => file.current?.click()}><Icon name="upload" size={16} /></button>
-        <input ref={file} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" aria-label="Choisir des médias" onChange={(ev) => { const fs = [...(ev.target.files ?? [])]; ev.target.value = ''; void send(fs); }} />
-        <input ref={swap} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" aria-label="Choisir le nouveau média" onChange={async (ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; const u = swapping; setSwapping(null); if (f && u) { setBusy((b) => b + 1); await onReplace(u, f); setBusy((b) => b - 1); } }} />
+        <button type="button" className={kit.iconbtn} aria-label="Envoyer des médias" title="Envoyer des images, des vidéos ou des PDF" onClick={() => file.current?.click()}><Icon name="upload" size={16} /></button>
+        <input ref={file} type="file" hidden multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,application/pdf" aria-label="Choisir des médias" onChange={(ev) => { const fs = [...(ev.target.files ?? [])]; ev.target.value = ''; void send(fs); }} />
+        <input ref={swap} type="file" hidden accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,application/pdf" aria-label="Choisir le nouveau média" onChange={async (ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; const u = swapping; setSwapping(null); if (f && u) { setBusy((b) => b + 1); await onReplace(u, f); setBusy((b) => b - 1); } }} />
       </div>
       {busy ? <div className={e.rainbowBar} role="progressbar" aria-label="Envoi en cours" /> : null}
-      {!list.length ? <p className={e.resNote}>Glissez des images ou des vidéos ici.</p> : (
+      {refused ? <p className={e.resNote} role="status">Images, vidéos ou PDF seulement.</p> : null}
+      {!list.length ? <p className={e.resNote}>Glissez des images, des vidéos ou des PDF ici.</p> : (
         <ul className={e.mediaList} aria-label="Médias du site">
           {list.map((m) => (
             <li key={m.url} className={e.mediaItem} draggable onDragStart={(ev) => { ev.dataTransfer.effectAllowed = 'copy'; ev.dataTransfer.setData('application/x-jehre-media', m.url); ev.dataTransfer.setData('text/uri-list', m.url); }}>
               <div className={e.mediaRow}>
-                <button type="button" className={e.mediaThumb} aria-label={`Placer ${m.name}`} title="Placer sur la page (ou glisser sur le canevas)" onClick={() => onPlace(m)}>
-                  {m.kind === 'image' ? <img src={m.url} alt="" loading="lazy" draggable={false} /> : <Icon name={m.kind === 'video' ? 'video' : 'file'} size={16} />}
+                <button type="button" className={e.mediaThumb} data-kind={m.kind} aria-label={`Placer ${m.name}`} title={m.kind === 'file' ? 'Placer un lien vers ce fichier sur la page' : 'Placer sur la page (ou glisser sur le canevas)'} onClick={() => onPlace(m)}>
+                  {m.kind === 'image' ? <img src={m.url} alt="" loading="lazy" draggable={false} /> : m.kind === 'file' ? <span className={e.pdfBadge} aria-hidden="true">PDF</span> : <Icon name="video" size={16} />}
                 </button>
                 <span className={e.resName} style={{ cursor: 'default' }}><b title={m.name}>{m.name}</b><small>{[weight(m.size), m.uses ? `utilisé ${m.uses} fois` : 'pas utilisé'].filter(Boolean).join(' · ')}</small></span>
                 <ActionMenu label={`Menu du média ${m.name}`} items={[
+                  ...(m.kind === 'file' ? [
+                    { label: 'Ouvrir', icon: 'external' as const, onSelect: () => { window.open(m.url, '_blank', 'noopener'); } },
+                    { label: copied === m.url ? 'Lien copié' : 'Copier le lien', icon: 'link' as const, onSelect: () => { void navigator.clipboard?.writeText(m.url).then(() => setCopied(m.url), () => setCopied('')); } },
+                  ] : []),
                   { label: 'Remplacer', icon: 'refresh', onSelect: () => { setSwapping(m.url); swap.current?.click(); } },
                   { label: 'Supprimer', icon: 'trash', danger: true, onSelect: () => { if (m.uses) setAsk(m.url); else change((d) => removeMedia(d, m.url)); } },
                 ]} />

@@ -1390,8 +1390,8 @@ await test('canvas: rulers (on and off), guides dragged out of them and back, th
   const g2 = await page.locator('[data-guide-x]').nth(1).boundingBox();
   await dragScreen(page, { x: g2.x + 3, y: g2.y + 300 }, { x: by.x + 10, y: g2.y + 300 });
   await until(async () => (await page.locator('[data-guide-x]').count()) === 1, 'the guide dragged back is gone');
-  // kept for this site (this computer)
-  assert.equal(JSON.parse(await page.evaluate((k) => localStorage.getItem(k), `jehre-studio-guides:${SITE}`)).y.length, 1);
+  // kept in the site's document (finitions: they survive a reload, for everyone on the site)
+  await until(() => { const l = saves(w); const g = l.length ? l[l.length - 1].body.p_doc.guides : null; return !!g && g.y.length === 1 && g.x.length === 1; }, 'the guides saved with the site', 6000);
   // the title, and the distances to its parent with Alt
   await pick4(page, base.locator('h1'), 2);
   await style(page).getByText('Titre', { exact: true }).waitFor();
@@ -1763,7 +1763,7 @@ await test('accessibility warnings live (low contrast, an image without its word
   const ask = media.getByRole('alertdialog', { name: 'Utilisé ailleurs' });
   await ask.getByText('Utilisé ailleurs (2 fois). Il disparaîtra de ces endroits.').waitFor();
   await ask.getByRole('button', { name: 'Supprimer' }).click();
-  await media.getByText('Glissez des images ou des vidéos ici.').waitFor();
+  await media.getByText('Glissez des images, des vidéos ou des PDF ici.').waitFor();
   const doc = await lastDoc(page, w);
   assert.equal(doc.media, undefined);
   assert.equal(Object.values(doc.nodes).filter((n) => n.type === 'image' && n.src === src).length, 0);
@@ -2171,7 +2171,8 @@ await test('CMS: a collection made in « CMS » (its name, its fields), its item
   }
   const table = sheet.getByRole('table', { name: 'Éléments de Journal' });
   await table.waitFor();
-  const titles = async () => (await table.locator('tbody tr td:first-child').allInnerTexts()).map((x) => x.trim());
+  // (the first cell of a row: its title; a handle to reorder comes before it when the order is hers)
+  const titles = async () => (await table.locator('tbody tr').evaluateAll((rs) => rs.map((r) => [...r.cells].find((c) => !c.querySelector('[aria-label^="Déplacer"]'))?.innerText ?? ''))).map((x) => x.trim());
   assert.deepEqual(await titles(), ['Le karité, mode d’emploi', 'Cheveux crépus : la routine']);
   await table.getByRole('row').nth(2).getByText('Brouillon').waitFor();
   // sorted by price (most first), searched, filtered

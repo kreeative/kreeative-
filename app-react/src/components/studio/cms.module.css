@@ -122,3 +122,12 @@
   .field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .fieldList li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 8px 0; }
 }
+
+/* « Glisser-déposer »: the handle, the row taken (a little lifted), where it goes (a 2 px line, black: blue is the canvas') */
+.gripCell { width: 26px; padding: 0 0 0 4px !important; }
+.grip { display: grid; place-items: center; width: 20px; height: 28px; border-radius: 5px; color: var(--jk-ink-3); cursor: grab; }
+.table tbody tr:hover .grip { color: var(--jk-ink-2); }
+.table tbody tr[draggable] { cursor: grab; }
+.table tbody tr[data-dragging] { opacity: .5; }
+.table tbody tr[data-drop="before"] td { box-shadow: inset 0 2px 0 var(--jk-ink); }
+.table tbody tr[data-drop="after"] td { box-shadow: inset 0 -2px 0 var(--jk-ink); }

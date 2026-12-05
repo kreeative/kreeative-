@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFlip } from '@/lib/motion';
 import { ColorField } from '@/components/ui/ColorField';
 import { Icon } from '@/components/ui/Icon';
 import { Sheet } from '@/components/ui/Sheet';
 import type { CmsField, CmsFieldKind, CmsItem, CmsValue, Collection, RichBlock, SiteDoc } from '@/lib/studio/doc';
 import {
   addCollection, addField, addItem, allCollections, autoMapping, builtinCollections, duplicateItem, FIELD_KINDS, FIELD_LABEL, importRows, itemTitle, itemWords,
-  moveField, moveItem, parseCsv, removeCollection, removeField, removeItems, sortItems, templateOf, toCsv, updateCollection, updateField, updateItem, userCollections,
+  moveField, moveItem, moveItemTo, parseCsv, removeCollection, removeField, removeItems, sortItems, templateOf, toCsv, updateCollection, updateField, updateItem, userCollections,
   valueText, type ValueCtx,
 } from '@/lib/studio/cms';
 import { currencyOf, type StoreData } from '@/lib/studio/jehre';
@@ -70,6 +71,11 @@ export function CollectionSheet({ doc, id, change, data, upload, onClose, onDele
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!msg) return; const t = window.setTimeout(() => setMsg(''), 5000); return () => window.clearTimeout(t); }, [msg]);
   const vc = useMemo(() => vcOf(doc, data), [doc, data]);
+  /* « Glisser-déposer »: a row taken by its handle, dropped before or after another (the others glide to their place) */
+  const [drag, setDrag] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null);
+  const body = useRef<HTMLTableSectionElement>(null);
+  useFlip(body);
   if (!coll) return null;
   const ro = !!coll.builtin;
   const item = open ? coll.items.find((x) => x.id === open) : undefined;
@@ -94,6 +100,13 @@ export function CollectionSheet({ doc, id, change, data, upload, onClose, onDele
   const cols = coll.fields.filter((f) => f.kind !== 'rich' && f.kind !== 'gallery').slice(0, ro ? 6 : 5);
   const sortBy = (field: string) => setSort((s) => (s.field === field ? (s.dir === 'asc' ? { field, dir: 'desc' } : { field: '', dir: 'asc' }) : { field, dir: 'asc' }));
   const manual = !sort.field && !words && !flt;
+  const canDrag = manual && !ro && coll.items.length > 1;
+  const dropRow = () => {
+    if (!drag || !dropAt || drag === dropAt.id) return;
+    const others = coll.items.filter((x) => x.id !== drag);
+    const k = others.findIndex((x) => x.id === dropAt.id);
+    if (k >= 0) change((d) => moveItemTo(d, coll.id, drag, k + (dropAt.after ? 1 : 0)));
+  };
 
   const exportCsv = () => {
     const blob = new Blob([toCsv(coll, vc.colls)], { type: 'text/csv;charset=utf-8' });
@@ -159,6 +172,7 @@ export function CollectionSheet({ doc, id, change, data, upload, onClose, onDele
                     <table className={c.table} aria-label={`Éléments de ${coll.name}`}>
                       <thead>
                         <tr>
+                          {canDrag ? <th className={c.gripCell} aria-label="Ordre" /> : null}
                           {cols.map((f) => (
                             <th key={f.id} aria-sort={sort.field === f.id ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                               <button type="button" onClick={() => sortBy(f.id)}>{f.name}<i aria-hidden="true">{sort.field === f.id ? (sort.dir === 'asc' ? '↑' : '↓') : ''}</i></button>
@@ -168,9 +182,16 @@ export function CollectionSheet({ doc, id, change, data, upload, onClose, onDele
                           {!ro ? <th aria-label="Actions" /> : null}
                         </tr>
                       </thead>
-                      <tbody>
+                      <tbody ref={body}>
                         {rows.map((it, i) => (
-                          <tr key={it.id} data-draft={it.draft || undefined} onClick={ro ? undefined : (ev) => { if (!(ev.target as HTMLElement).closest('button,a,[role="menu"]')) setOpen(it.id); }}>
+                          <tr key={it.id} data-flip={it.id} data-draft={it.draft || undefined} data-dragging={drag === it.id || undefined} data-drop={dropAt?.id === it.id && drag && drag !== it.id ? (dropAt.after ? 'after' : 'before') : undefined}
+                            draggable={canDrag || undefined}
+                            onDragStart={canDrag ? (ev) => { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', it.id); setDrag(it.id); } : undefined}
+                            onDragOver={canDrag ? (ev) => { if (!drag) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; const r = ev.currentTarget.getBoundingClientRect(); const after = ev.clientY > r.top + r.height / 2; setDropAt((x) => (x?.id === it.id && x.after === after ? x : { id: it.id, after })); } : undefined}
+                            onDrop={canDrag ? (ev) => { ev.preventDefault(); dropRow(); setDrag(null); setDropAt(null); } : undefined}
+                            onDragEnd={canDrag ? () => { setDrag(null); setDropAt(null); } : undefined}
+                            onClick={ro ? undefined : (ev) => { if (!(ev.target as HTMLElement).closest('button,a,[role="menu"]')) setOpen(it.id); }}>
+                            {canDrag ? <td className={c.gripCell}><span className={c.grip} title="Glisser pour changer l’ordre" aria-label={`Déplacer ${itemTitle(it)}`}><Icon name="grip" size={14} /></span></td> : null}
                             {cols.map((f, k) => (
                               <td key={f.id}>
                                 {k === 0 && !ro ? <button type="button" className={c.open} onClick={() => setOpen(it.id)}>{itemTitle(it)}</button>
@@ -187,7 +208,7 @@ export function CollectionSheet({ doc, id, change, data, upload, onClose, onDele
                     </table>
                   </div>
                 )}
-                <p className={c.count}>{rows.length === coll.items.length ? count(coll.items.length, 'élément') : `${rows.length} sur ${coll.items.length}`}{!ro && !manual && coll.items.length > 1 ? ' · triés : l’ordre se change sans tri' : ''}</p>
+                <p className={c.count}>{rows.length === coll.items.length ? count(coll.items.length, 'élément') : `${rows.length} sur ${coll.items.length}`}{!ro && !manual && coll.items.length > 1 ? ' · triés : l’ordre se change sans tri' : canDrag ? ' · glissez pour changer l’ordre' : ''}</p>
               </>
             )}
           </>

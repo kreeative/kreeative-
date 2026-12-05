@@ -43,7 +43,7 @@
                                                                 stays a 'down': the element at its default size)
                     { t: 'menu', id, x, y }                     a right click (the editor opens its menu there)
                     { t: 'picked', ids, add } · { t: 'rects', req, rects }
-                    { t: 'drop', files, url, path, offs }       images or videos dropped from the computer (File objects),
+                    { t: 'drop', files, url, path, offs }       images, videos or PDF dropped from the computer (File objects),
                                                                 or a media of « Ressources » (its address)
                     { t: 'pen', parent, left, top, w, h, pts, closed }   a path drawn with the pen (P): click a corner,
                                                                 drag a curve, click the first point to close; Entrée ends
@@ -746,7 +746,7 @@ addEventListener('drop', function(e){
   var dt = e.dataTransfer, path = pathOf(e.target); draw();
   if (!path.length) return;
   var offs = path.map(function(p){ var b = q(p).getBoundingClientRect(); return [Math.round(e.clientX - b.left), Math.round(e.clientY - b.top)]; });
-  var files = [].filter.call(dt.files || [], function(f){ return /^(image|video)\//.test(f.type); });
+  var files = [].filter.call(dt.files || [], function(f){ return /^(image|video)\//.test(f.type) || f.type === 'application/pdf'; });
   var url = ''; try { url = dt.getData('application/x-jehre-media') || ''; } catch (x) {}
   if (!files.length && !url) return;
   post({ t: 'drop', files: files, url: url, path: path, offs: offs });
