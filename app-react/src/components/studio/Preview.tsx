@@ -69,6 +69,8 @@ export function drawInto(host: HTMLElement, src: PreviewSource, address: string,
     const cd = fr.contentDocument;
     if (!cd || cd === bound || cd.readyState === 'loading' || cd.URL !== 'about:srcdoc') return;
     bound = cd;
+    // no scroll bar in the preview (the page still scrolls): the published page keeps the visitor's own
+    try { const st = cd.createElement('style'); st.textContent = 'html,body{scrollbar-width:none}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}'; cd.head.appendChild(st); } catch { /* the bar stays */ }
     if (u.hash) cd.getElementById(u.hash.slice(1))?.scrollIntoView();
     cd.addEventListener('click', (ev) => {
       const a = (ev.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
