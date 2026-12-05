@@ -73,7 +73,7 @@ const world = (over = {}) => ({
   ],
   sites: {
     [SITE]: { id: SITE, name: 'Awa Beauté', storeId: 's1', slug: 'awa-beaute', storeName: 'Awa Beauté', customDomain: null, doc: D.startDoc('Awa Beauté'), publishedDoc: null, publishedAt: ago(30), updatedAt: '2026-12-04T09:00:00.000Z' },
-    'bbbbbbbb-1111-4222-8333-444444444444': { id: 'bbbbbbbb-1111-4222-8333-444444444444', name: 'Maison Ébène', storeId: 's4', slug: 'maison-ebene', storeName: 'Maison Ébène', customDomain: null, doc: D.blankDoc(), publishedDoc: null, publishedAt: null, updatedAt: ago(26) },
+    'bbbbbbbb-1111-4222-8333-444444444444': { id: 'bbbbbbbb-1111-4222-8333-444444444444', name: 'Maison Ébène', storeId: 's4', slug: 'maison-ebene', storeName: 'Maison Ébène', customDomain: null, doc: D.blankDoc(), publishedDoc: null, publishedAt: null, updatedAt: '2026-12-03T09:00:00.000Z' },
   },
   versions: [{ id: 'v1', label: 'Avant les soldes', createdAt: ago(48), doc: D.blankDoc() }],
   fiche: FICHE, promos: PROMOS, booking: BOOKING,
