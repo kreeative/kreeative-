@@ -139,10 +139,11 @@ const CSS: Record<WidgetKind, string> = {
     + '[data-dots] [aria-current=true]{width:20px;opacity:1}html:not(.wjs) [data-wc] [data-prev],html:not(.wjs) [data-wc] [data-next],html:not(.wjs) [data-wc] [data-dots]{visibility:hidden}',
   counter: '[data-count]{font-variant-numeric:tabular-nums}',
   links: '.wl{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;border:1px solid currentColor;color:inherit;opacity:.85;transition:opacity .2s}.wl:hover{opacity:1}.wl svg{width:19px;height:19px}.wl[data-off]{opacity:.3}',
+  langs: '.wlg{color:inherit;text-decoration:none;opacity:.6;transition:opacity .2s}.wlg:hover,.wlg[aria-current=page]{opacity:1}.wlg[aria-current=page]{font-weight:600}',
 };
 /** the CSS of the interactive blocks a page has (before the nodes' own rules) */
 export function widgetCss(kinds: Set<WidgetKind>): string {
-  return (['form', 'tabs', 'accordion', 'carousel', 'counter', 'links'] as WidgetKind[]).filter((k) => kinds.has(k)).map((k) => CSS[k]).join('');
+  return (['form', 'tabs', 'accordion', 'carousel', 'counter', 'links', 'langs'] as WidgetKind[]).filter((k) => kinds.has(k)).map((k) => CSS[k]).join('');
 }
 
 /* ------------------------------------------------------------------ the one script (published pages only) */

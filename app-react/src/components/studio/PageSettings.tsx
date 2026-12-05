@@ -1,26 +1,26 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ColorField } from '@/components/ui/ColorField';
 import { Icon } from '@/components/ui/Icon';
 import { Sheet } from '@/components/ui/Sheet';
 import { uploadPhoto, UPLOAD_ERROR } from '@/lib/media';
 import { myUserId } from '@/lib/studio/api';
 import {
-  PATH_ERROR, setPageMeta, setPagePath, setSite, updatePage, type Lang, type SiteDoc,
+  PATH_ERROR, setPageMeta, setPagePath, updatePage, type Lang, type SiteDoc,
 } from '@/lib/studio/doc';
 import { productsOf, type StoreData } from '@/lib/studio/jehre';
 import { collectionOf, itemTitle } from '@/lib/studio/cms';
-import { fontsUsed, headFor } from '@/lib/studio/render';
+import { headFor } from '@/lib/studio/render';
 import { sanitizeCss, setCode, TRACKING } from '@/lib/studio/assets';
+import { KNOWN_LANGS } from '@/lib/studio/i18n';
 import { Pick, Row, Switch, Text, kit } from './Kit';
 import e from './editor.module.css';
 
 type Change = (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void;
-const LANGS = [{ value: 'fr', label: 'Français' }, { value: 'en', label: 'Anglais' }];
+const langOptions = (doc: SiteDoc) => KNOWN_LANGS.map((l) => ({ value: l.code, label: l.name })).concat((doc.locales ?? []).filter((l) => !KNOWN_LANGS.some((k) => k.code === l.code)).map((l) => ({ value: l.code, label: l.name })));
 
 /** An image sent to her photos (the share image, the site's icon): its picture, « Envoyer », « Retirer ». */
-function ImagePick({ label, value, onChange, fav }: { label: string; value: string | undefined; onChange: (v: string | undefined) => void; fav?: boolean }) {
+export function ImagePick({ label, value, onChange, fav }: { label: string; value: string | undefined; onChange: (v: string | undefined) => void; fav?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -106,7 +106,7 @@ export function PageSettings({ doc, pageId, change, data, siteName, address, onC
         <Row label="Description"><Text area label="Description (référencement)" value={m.description ?? ''} placeholder={page.kind === 'product' ? 'Celle du produit' : 'Une phrase sur la page'} onChange={(v) => meta({ description: v.trim() || undefined })} /></Row>
         <Row label="Image"><ImagePick label="Image de partage" value={m.image} onChange={(v) => meta({ image: v })} /></Row>
         </>}
-        <Row label="Langue"><Pick label="Langue de la page" value={m.lang ?? ''} onChange={(v) => meta({ lang: (v || undefined) as Lang | undefined })} options={[{ value: '', label: 'Celle du site' }, ...LANGS]} /></Row>
+        <Row label="Langue"><Pick label="Langue de la page" value={m.lang ?? ''} onChange={(v) => meta({ lang: (v || undefined) as Lang | undefined })} options={[{ value: '', label: 'Celle du site' }, ...langOptions(doc)]} /></Row>
         <Row label="Masquer"><div className={e.line}><span>Ne pas référencer</span><Switch label="Ne pas référencer" on={!!m.noindex} onChange={(v) => meta({ noindex: v || undefined })} /></div></Row>
         <div className={e.serp} aria-label="Aperçu Google">
           <small>{address}{shownPath === '/' ? '' : shownPath.replace(/\/$/, '').replace(/\//g, ' › ')}</small>
@@ -118,29 +118,9 @@ export function PageSettings({ doc, pageId, change, data, siteName, address, onC
   );
 }
 
-/** « Réglages du site »: its icon, its colour, its language, the fonts it loads. */
-export function SiteSettings({ doc, change, onClose }: { doc: SiteDoc; change: Change; onClose: () => void }) {
-  const s = doc.site ?? {};
-  return (
-    <Sheet title="Réglages du site" onClose={onClose}>
-      <div className={`${kit.root} ${e.settings}`}>
-        <Row label="Favicon"><ImagePick label="Icône de l’onglet" value={s.favicon} fav onChange={(v) => change((d) => setSite(d, { favicon: v }))} /></Row>
-        <Row label="Couleur"><div className={e.color}><ColorField label="Couleur du thème" noneLabel="Aucune" value={s.themeColor ?? ''} onChange={(v) => change((d) => setSite(d, { themeColor: v }))} /></div></Row>
-        <p className={kit.hint}>La barre du navigateur sur téléphone.</p>
-        <Row label="Langue"><Pick label="Langue du site" value={s.lang ?? 'fr'} onChange={(v) => change((d) => setSite(d, { lang: v === 'fr' ? undefined : (v as Lang) }))} options={LANGS} /></Row>
-        <Row label="Polices">
-          <ul className={e.fonts} aria-label="Polices Google utilisées">{fontsUsed(doc).map((f) => <li key={f.id} className={kit.tag}>{f.name}</li>)}</ul>
-        </Row>
-        <p className={kit.hint}>Chargées depuis Google Fonts.</p>
-        <CustomCode doc={doc} change={change} />
-      </div>
-    </Sheet>
-  );
-}
-
 /** « Code personnalisé »: extra CSS (made safe) and three known tracking IDs. Never any JavaScript: the pages are
  *  served on Jehre's store hosts (doc.ts › Code). */
-function CustomCode({ doc, change }: { doc: SiteDoc; change: Change }) {
+export function CustomCode({ doc, change }: { doc: SiteDoc; change: Change }) {
   const c = doc.code ?? {};
   const [removed, setRemoved] = useState<string[]>([]);
   const [bad, setBad] = useState<Record<string, string>>({});

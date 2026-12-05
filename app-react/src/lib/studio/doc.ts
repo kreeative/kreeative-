@@ -6,7 +6,7 @@
 
    SiteDoc
      {
-       version: 7,                     // the format; readDoc() upgrades an older one (1 → 2 → … → 6 → 7)
+       version: 8,                     // the format; readDoc() upgrades an older one (1 → 2 → … → 7 → 8)
        name?: string,                  // not used: the site's name lives in studio_sites.name
        pages: SitePage[],              // in the order of « Pages »; exactly one has the path '/' (the home page)
        nodes: { [id]: StudioNode },    // every node of every page, flat, by id
@@ -26,6 +26,20 @@
        cms?: Collection[],             // « CMS » (version 7): her collections and their items (cms.ts), kept in the
                                        // document; published, a page holds what it shows (the base is never read
                                        // for them: only published pages are public)
+       redirects?: Redirect[],         // « Réglages du site › Redirections » (version 8, redirects.ts): { id, from, to,
+                                       // code: 301 | 302 }; `from` may end with * (/blog/* → /journal/*); served by her
+                                       // address (the vitrine route) for a Studio site only
+       seo?: SiteSeo,                  // « Référencement » (version 8): { template?: '%s — Awa' (a page's title; %s: its
+                                       // name), description?, image? (the defaults), noindex? (the whole site), sitemap?
+                                       // (false: none), canonical? (an https origin: the address search engines keep) }
+       social?: SocialLink[],          // « Réseaux » (version 8): her networks by default (the « Réseaux sociaux » block)
+       forms?: { mail?: boolean; wa?: boolean },   // « Formulaires » (version 8): a new form's default destination
+       locales?: Locale[],             // « Langues » (version 8, i18n.ts): the languages besides the default one (site.lang,
+                                       // 'fr' by default) { code: 'en' | 'wo' | …, name: 'English' }; each published
+                                       // under /<code>/… (her product pages stay in the default language)
+       tr?: Record<string, LocaleTr>,  // the translations, by language: { nodes?: { [node id]: text }, rich?: { [node id]:
+                                       // RichBlock[] }, cms?: { ['<coll>/<item>/<field>']: text }, pages?: { [page id]:
+                                       // { title?, description? } } }. What is not translated shows the default text.
      }
      SitePage
        { id, path: '/' | '/a-propos/' …, title: 'Accueil', root: '<id of its page node>',
@@ -50,6 +64,9 @@
      (Calendly, an iframe of a known host): a version 5 document is a version 6 one without them.
      Version 7 adds the CMS (`cms`, the pages of kind 'cms', the nodes' `cmsList`, `cmsRole` and `bind`): a version 6
      document is a version 7 one without them.
+     Version 8 adds the site's settings (`redirects`, `seo`, `social`, `forms`), its languages (`locales`, `tr`, the
+     block 'langs') and lets site.lang / meta.lang be any language code: a version 7 document is a version 8 one
+     without them.
      A Jehre block is not kept apart from the page: it is a subtree of ordinary nodes (`block` and `role`).
 
    StudioNode
@@ -229,8 +246,10 @@ export type EmbedKind = 'youtube' | 'vimeo' | 'maps' | 'instagram' | 'tiktok' | 
      'carousel'   a container: part 'track' (its slides: containers with part 'slide'), part 'prev', 'next' (buttons),
                   'dots'. `auto`: seconds between slides (0: none), `perView`: slides seen at once on a computer
      'counter'    a text: it counts from `from` to `to` when it comes into view (`dur` ms, `prefix`, `suffix`)
-     'links'      a container: her networks, `links` [{ kind, url }] (a handle or an address, made safe)  */
-export type WidgetKind = 'form' | 'tabs' | 'accordion' | 'carousel' | 'counter' | 'links';
+     'links'      a container: her networks, `links` [{ kind, url }] (a handle or an address, made safe); none: the
+                  site's own (« Réglages du site › Réseaux »)
+     'langs'      a container (version 8): a link to the page in each language of the site (i18n.ts)  */
+export type WidgetKind = 'form' | 'tabs' | 'accordion' | 'carousel' | 'counter' | 'links' | 'langs';
 export type WidgetPart = 'fields' | 'submit' | 'tabs' | 'tab' | 'panels' | 'panel' | 'item' | 'question' | 'answer' | 'track' | 'slide' | 'prev' | 'next' | 'dots';
 export type FieldKind = 'text' | 'email' | 'tel' | 'textarea' | 'select' | 'checkbox' | 'radio' | 'date' | 'file';
 export interface FormField { id: string; kind: FieldKind; label: string; placeholder?: string; required?: boolean; options?: string[] }
@@ -373,14 +392,21 @@ export interface TextSizes { size?: number; line?: number; letter?: number }
 export interface TextStyle extends TextSizes { id: string; name: string; font?: string; weight?: number; color?: string; tablet?: TextSizes; phone?: TextSizes }
 export interface ColorToken { id: string; name: string; value: string }
 export interface SiteCode { css?: string; ga4?: string; metaPixel?: string; tiktokPixel?: string }
-export type Lang = 'fr' | 'en';
+/** a language: its code ('fr', 'en', 'wo', 'bm', 'pt-BR'…) */
+export type Lang = string;
+export const LANG_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
+export interface Locale { code: string; name: string }
+export interface LocaleTr { nodes?: Record<string, string>; rich?: Record<string, RichBlock[]>; cms?: Record<string, string>; pages?: Record<string, { title?: string; description?: string }> }
+export interface Redirect { id: string; from: string; to: string; code: 301 | 302 }
+export interface SiteSeo { template?: string; description?: string; image?: string; noindex?: boolean; sitemap?: boolean; canonical?: string }
+export interface SocialLink { kind: SocialKind; url: string }
 export interface PageMeta { title?: string; description?: string; image?: string; noindex?: boolean; lang?: Lang }
 export interface SitePage { id: string; path: string; title: string; root: string; kind?: 'product' | 'cms'; preview?: string; meta?: PageMeta; coll?: string; seo?: { title?: string; description?: string; image?: string } }
 export interface SiteSettings { favicon?: string; themeColor?: string; lang?: Lang }
 export interface Shared { top: string[]; bottom: string[] }
-export const DOC_VERSION = 7;
+export const DOC_VERSION = 8;
 export interface SiteDoc {
-  version: 7;
+  version: 8;
   pages: SitePage[];
   nodes: Record<string, StudioNode>;
   shared?: Shared;
@@ -391,6 +417,12 @@ export interface SiteDoc {
   code?: SiteCode;
   media?: MediaAsset[];
   cms?: Collection[];
+  redirects?: Redirect[];
+  seo?: SiteSeo;
+  social?: SocialLink[];
+  forms?: { mail?: boolean; wa?: boolean };
+  locales?: Locale[];
+  tr?: Record<string, LocaleTr>;
 }
 
 export const CONTAINERS: NodeType[] = ['page', 'frame', 'stack', 'grid'];
@@ -398,7 +430,7 @@ export const isContainer = (n: StudioNode | undefined): boolean => !!n && CONTAI
 export const TYPE_LABEL: Record<NodeType, string> = { page: 'Page', frame: 'Cadre', stack: 'Stack', grid: 'Grille', text: 'Texte', image: 'Image', rect: 'Rectangle', video: 'Vidéo', embed: 'Intégration', icon: 'Icône', vector: 'Forme' };
 export const VECTOR_LABEL: Record<VectorKind, string> = { oval: 'Ovale', polygon: 'Polygone', star: 'Étoile', path: 'Tracé' };
 export const EMBED_LABEL: Record<EmbedKind, string> = { youtube: 'YouTube', vimeo: 'Vimeo', maps: 'Google Maps', instagram: 'Instagram', tiktok: 'TikTok', spotify: 'Spotify', calendly: 'Calendly', iframe: 'Intégration' };
-export const WIDGET_LABEL: Record<WidgetKind, string> = { form: 'Formulaire', tabs: 'Onglets', accordion: 'Accordéon', carousel: 'Carrousel', counter: 'Compteur', links: 'Réseaux sociaux' };
+export const WIDGET_LABEL: Record<WidgetKind, string> = { form: 'Formulaire', tabs: 'Onglets', accordion: 'Accordéon', carousel: 'Carrousel', counter: 'Compteur', links: 'Réseaux sociaux', langs: 'Langue' };
 export const JEHRE_LABEL: Record<JehreKind, string> = {
   products: 'Grille de produits', product: 'Produit', cart: 'Panier', booking: 'Réservation', appointment: 'Mon rendez-vous', services: 'Prestations',
   hours: 'Horaires et adresse', promo: 'Code promo', reviews: 'Avis', social: 'Réseaux de la boutique', whatsapp: 'Bouton WhatsApp',
@@ -737,7 +769,7 @@ export function makeNode(type: NodeType, taken: Record<string, unknown> = {}, ov
 /* ------------------------------------------------------------------ new documents */
 export function blankDoc(): SiteDoc {
   const page = makeNode('page');
-  return { version: 7, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
+  return { version: 8, pages: [{ id: 'accueil', path: '/', title: 'Accueil', root: page.id }], nodes: { [page.id]: page } };
 }
 
 /** « Départ »: a small, clean beginning: the store's name in a header, a hero, a section, a footer. */
@@ -799,16 +831,17 @@ export function cleanCollections(v: unknown): Collection[] {
  *  components, styles, colours and code (and the effects, in the styles: an older document simply has none), 5 the
  *  vectors, the rich text, the overlays and the media (an older document has none; its old style keys still draw). */
 export function readDoc(v: unknown): SiteDoc {
-  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings; components?: unknown; textStyles?: unknown; colors?: unknown; code?: unknown; media?: unknown; cms?: unknown } | null;
+  const d = v as { version?: number; pages?: SitePage[]; nodes?: Record<string, StudioNode>; shared?: Shared; site?: SiteSettings; components?: unknown; textStyles?: unknown; colors?: unknown; code?: unknown; media?: unknown; cms?: unknown; redirects?: unknown; seo?: unknown; social?: unknown; forms?: unknown; locales?: unknown; tr?: unknown } | null;
   if (!d || !Array.isArray(d.pages) || !d.pages.length || !d.nodes || !d.nodes[d.pages[0]!.root]) return blankDoc();
-  if (![1, 2, 3, 4, 5, 6, DOC_VERSION].includes(d.version as number)) return blankDoc();
+  if (![1, 2, 3, 4, 5, 6, 7, DOC_VERSION].includes(d.version as number)) return blankDoc();
   let pages = d.pages.filter((p) => p && d.nodes![p.root]);
   if (!pages.some((p) => p.path === '/')) pages = [{ ...pages[0]!, path: '/' }, ...pages.slice(1)];
   // version 7: her collections; a « Page de collection » whose collection is gone becomes an ordinary page
-  const cms = d.version === 7 ? cleanCollections(d.cms) : [];
+  const cms = d.version! >= 7 ? cleanCollections(d.cms) : [];
   pages = pages.map((p) => (p.kind === 'cms' && !cms.some((c) => c.id === p.coll) ? plainPage(p) : p));
-  const out: SiteDoc = { version: 7, pages, nodes: d.nodes };
+  const out: SiteDoc = { version: 8, pages, nodes: d.nodes };
   if (cms.length) out.cms = cms;
+  if (d.version === 8) Object.assign(out, cleanSettings(d));
   if (d.version! >= 3) {
     if (d.shared && Array.isArray(d.shared.top) && Array.isArray(d.shared.bottom)) out.shared = d.shared;
     if (d.site && typeof d.site === 'object') out.site = d.site;
@@ -828,6 +861,68 @@ export function readDoc(v: unknown): SiteDoc {
     if (l.length) out.media = l.slice(0, 500);
   }
   return out.shared ? normalizeShared(out) : out;
+}
+
+/** version 8: the site's settings and languages, as read (only what has the right shape is kept) */
+const isObj8 = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const SOCIAL8: SocialKind[] = ['instagram', 'tiktok', 'whatsapp', 'facebook', 'snapchat', 'youtube', 'x'];
+export function cleanSettings(d: { redirects?: unknown; seo?: unknown; social?: unknown; forms?: unknown; locales?: unknown; tr?: unknown }): Partial<SiteDoc> {
+  const out: Partial<SiteDoc> = {};
+  if (Array.isArray(d.redirects)) {
+    const l = d.redirects.filter((r): r is Redirect => isObj8(r) && typeof r.id === 'string' && typeof r.from === 'string' && typeof r.to === 'string' && (r.code === 301 || r.code === 302)).slice(0, 200)
+      .map((r) => ({ id: r.id, from: r.from.slice(0, 200), to: r.to.slice(0, 500), code: r.code }));
+    if (l.length) out.redirects = l;
+  }
+  if (isObj8(d.seo)) {
+    const s = d.seo, seo: SiteSeo = {};
+    if (typeof s.template === 'string' && s.template.includes('%s')) seo.template = s.template.slice(0, 120);
+    if (typeof s.description === 'string' && s.description) seo.description = s.description.slice(0, 300);
+    if (typeof s.image === 'string' && /^https:\/\//.test(s.image)) seo.image = s.image;
+    if (s.noindex === true) seo.noindex = true;
+    if (s.sitemap === false) seo.sitemap = false;
+    if (typeof s.canonical === 'string' && /^https:\/\/[a-z0-9.-]+$/.test(s.canonical)) seo.canonical = s.canonical;
+    if (Object.keys(seo).length) out.seo = seo;
+  }
+  if (Array.isArray(d.social)) {
+    const l = d.social.filter((x): x is SocialLink => isObj8(x) && SOCIAL8.includes(x.kind as SocialKind) && typeof x.url === 'string').slice(0, 7);
+    if (l.length) out.social = l;
+  }
+  if (isObj8(d.forms)) { const f = { ...(d.forms.mail === true ? { mail: true } : {}), ...(d.forms.wa === true ? { wa: true } : {}) }; if (Object.keys(f).length) out.forms = f; }
+  if (Array.isArray(d.locales)) {
+    const l = d.locales.filter((x): x is Locale => isObj8(x) && typeof x.code === 'string' && LANG_RE.test(x.code) && typeof x.name === 'string')
+      .filter((x, i, a) => a.findIndex((y) => y.code === x.code) === i).slice(0, 12).map((x) => ({ code: x.code, name: x.name.slice(0, 40) || x.code }));
+    if (l.length) out.locales = l;
+  }
+  if (isObj8(d.tr) && out.locales) {
+    const tr: Record<string, LocaleTr> = {};
+    const strings = (m: unknown) => (isObj8(m) ? Object.fromEntries(Object.entries(m).filter(([, v]) => typeof v === 'string' && v).map(([k, v]) => [k, (v as string).slice(0, 5000)])) : undefined);
+    for (const loc of out.locales) {
+      const t = d.tr[loc.code]; if (!isObj8(t)) continue;
+      const x: LocaleTr = {};
+      const nodes = strings(t.nodes); if (nodes && Object.keys(nodes).length) x.nodes = nodes;
+      const cms = strings(t.cms); if (cms && Object.keys(cms).length) x.cms = cms;
+      if (isObj8(t.rich)) { const r = Object.fromEntries(Object.entries(t.rich).filter(([, v]) => Array.isArray(v))) as Record<string, RichBlock[]>; if (Object.keys(r).length) x.rich = r; }
+      if (isObj8(t.pages)) {
+        const p = Object.fromEntries(Object.entries(t.pages).filter(([, v]) => isObj8(v)).map(([k, v]) => {
+          const o = v as Record<string, unknown>;
+          return [k, { ...(typeof o.title === 'string' && o.title ? { title: o.title.slice(0, 120) } : {}), ...(typeof o.description === 'string' && o.description ? { description: o.description.slice(0, 300) } : {}) }];
+        }).filter(([, v]) => Object.keys(v as object).length));
+        if (Object.keys(p).length) x.pages = p;
+      }
+      if (Object.keys(x).length) tr[loc.code] = x;
+    }
+    if (Object.keys(tr).length) out.tr = tr;
+  }
+  return out;
+}
+/** « Réglages du site »: the settings of version 8 (undefined removes one) */
+export function setSettings(doc: SiteDoc, patch: Partial<Pick<SiteDoc, 'redirects' | 'seo' | 'social' | 'forms' | 'locales' | 'tr'>>): SiteDoc {
+  const next: SiteDoc = { ...doc, ...patch };
+  (Object.keys(patch) as (keyof typeof patch)[]).forEach((k) => {
+    const v = next[k];
+    if (v === undefined || (Array.isArray(v) && !v.length) || (isObj8(v) && !Object.keys(v).length)) delete next[k];
+  });
+  return next;
 }
 
 /* ------------------------------------------------------------------ pages (« Pages », « Réglages de la page ») */

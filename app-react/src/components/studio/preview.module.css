@@ -1,0 +1,37 @@
+/* Jehre Studio — « Aperçu »: the bar slides down from the top while the editor's chrome slides away, the page settles
+   in (from .98, ease-in-out, the page duration); closing plays it all back. Light, black and white, hairlines. */
+
+.wrap { position: fixed; inset: 0; z-index: 40; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--st-canvas); animation: m-fade-in var(--dur-panel) var(--ease-out) both; }
+.wrap[data-closing] { animation: m-fade-out var(--dur-panel) var(--ease-in-out) both; pointer-events: none; }
+
+.bar { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 52px; margin: 10px 10px 0; padding: 0 10px; border-radius: 14px; background: #FFFFFF;
+  box-shadow: var(--st-bar-shadow); animation: pv-bar-in var(--dur-panel) var(--ease-out) both; }
+.wrap[data-closing] .bar { animation: pv-bar-out var(--dur-panel) var(--ease-in-out) both; }
+@keyframes pv-bar-in { from { opacity: 0; transform: translateY(calc(-64px * var(--m-k))); } }
+@keyframes pv-bar-out { to { opacity: 0; transform: translateY(calc(-64px * var(--m-k))); } }
+
+.group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.page { width: 240px; }
+.sizes { width: 330px; }
+.width { width: 96px; }
+.px { min-width: 64px; color: var(--jk-ink-2); font: 400 var(--jk-fs)/1 var(--st-font); font-variant-numeric: tabular-nums; }
+.sep { width: 1px; height: 20px; margin: 0 4px; background: var(--jk-line); }
+.version { display: inline-flex; align-items: center; gap: 6px; height: var(--jk-h); padding: 0 10px; border-radius: var(--jk-r); background: var(--jk-bg); font: 500 var(--jk-fs)/1 var(--st-font); white-space: nowrap; }
+
+.qrWrap { position: relative; display: inline-flex; }
+.qr { position: absolute; right: 0; top: calc(100% + 8px); z-index: 3; display: grid; justify-items: center; gap: 8px; width: 200px; padding: 16px; border-radius: 12px; background: #FFFFFF; box-shadow: var(--st-shadow-menu); --m-dir: -4px; }
+.qr img { display: block; width: 168px; height: 168px; }
+.qr small { color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1.4 var(--st-font); text-align: center; }
+.qrWait { width: 168px; height: 168px; border-radius: 8px; background: var(--jk-bg); }
+
+.stage { position: relative; display: flex; justify-content: center; align-items: flex-start; min-height: 0; padding: 12px 24px; overflow: hidden; }
+.frame { flex: none; height: calc(100% - 0px); border-radius: 12px; overflow: hidden; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 8px 28px rgba(0, 0, 0, .08); transform-origin: top center;
+  transition: width var(--dur-page) var(--ease-in-out); animation: pv-page-in var(--dur-page) var(--ease-in-out) both; }
+.wrap[data-closing] .frame { animation: pv-page-out var(--dur-panel) var(--ease-in-out) both; }
+@keyframes pv-page-in { from { opacity: 0; transform: scale(calc(1 - .02 * var(--m-k))); } }
+@keyframes pv-page-out { to { opacity: 0; transform: scale(calc(1 - .02 * var(--m-k))); } }
+.frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+
+/* the page of its own (/studio/<id>/apercu/): the site, the whole tab */
+.tab { position: fixed; inset: 0; background: #FFFFFF; }
+.tab iframe { display: block; width: 100%; height: 100%; border: 0; animation: pv-page-in var(--dur-page) var(--ease-in-out) backwards; }

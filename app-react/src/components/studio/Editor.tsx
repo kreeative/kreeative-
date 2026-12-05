@@ -16,14 +16,14 @@ import { build, SECTION_ITEMS, type InsertId } from '@/lib/studio/blocks';
 import { entriesCsv, entryTitle, type FormEntry } from '@/lib/studio/widgets';
 import { type StoreData } from '@/lib/studio/jehre';
 import { canRedo, canUndo, createHistory, push, redo, reset, undo, type History } from '@/lib/studio/history';
-import { nodeCode, pageAt, renderSite, widgetPlace } from '@/lib/studio/render';
+import { nodeCode, widgetPlace } from '@/lib/studio/render';
 import { createComponent, detachInstance, instanceOf, isCompPage, makeInstance, primaryRoot, syncComponents } from '@/lib/studio/assets';
 import { cleanRich, isRich, richText } from '@/lib/studio/rich';
 import { toPathPoints } from '@/lib/studio/vector';
 import { addMedia, kindOf, replaceMedia, type MediaItem } from '@/lib/studio/library';
 import { FILE_ERROR, UPLOAD_ERROR, uploadFile, uploadPhoto, uploadVideo, VIDEO_ERROR } from '@/lib/media';
 import {
-  deleteEntries, fetchStoreData, getSite, getVersion, listEntries, listVersions, myUserId, publishSite, saveSite, saveSiteOnLeave, saveVersion, siteAddress, since, unpublishSite, type StudioVersion,
+  deleteEntries, fetchStoreData, getSite, getVersion, listEntries, listVersions, myUserId, saveSite, saveSiteOnLeave, saveVersion, siteAddress, type StudioVersion,
 } from '@/lib/studio/api';
 import { AccessGate, Gate, SmallScreen, useStudioAccess, useWide } from './Gate';
 import { Canvas, X, type FrameApi, type FrameMsg, type Rect } from './Canvas';
@@ -35,9 +35,16 @@ import { ActionMenu, ContextMenu, IconBtn, Pick, Seg, kit, type MenuItem } from 
 import { Pages } from './Pages';
 import { CmsPanel, CollectionSheet } from './Cms';
 import { cmsPageNodes, linkCards } from '@/lib/studio/blocks';
-import { addPage, cmsTemplates, updatePage } from '@/lib/studio/doc';
+import { addPage, updatePage } from '@/lib/studio/doc';
 import { collectionOf, publishedItems } from '@/lib/studio/cms';
-import { PageSettings, SiteSettings } from './PageSettings';
+import { PageSettings } from './PageSettings';
+import { SiteSettings, type SettingsSection } from './Settings';
+import { PublishSheet } from './Publish';
+import { exposeDoc, PreviewBar, type PreviewSource } from './Preview';
+import { Translations } from './Languages';
+import { StatsSheet } from './Stats';
+import { coverage, defaultLang, isMissing, localize, pageTexts, setNodeText, siteLangs } from '@/lib/studio/i18n';
+import { pageOfNode, type Warning } from '@/lib/studio/checks';
 import { Tooltips } from './Tooltips';
 import type { Shown } from './Widgets';
 import e from './editor.module.css';
@@ -147,7 +154,16 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const [pan, setPan] = useState({ x: 40, y: 72 });
   const [editReq, setEditReq] = useState<{ id: string; bp: Breakpoint; n: number } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site' | 'code' | 'entries' | 'cms'>('');
+  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site' | 'code' | 'entries' | 'cms' | 'stats' | 'tr'>('');
+  /* « Réglages du site »: the section to open; « Traductions »: the language */
+  const [siteSection, setSiteSection] = useState<SettingsSection | undefined>(undefined);
+  /* the language shown in the canvas (the default one: her own words) */
+  const [langWanted, setLang] = useState<string>('');
+  const lang = langWanted && doc.locales?.some((l) => l.code === langWanted) ? langWanted : defaultLang(doc);
+  const foreign = lang !== defaultLang(doc);
+  const [trCode, setTrCode] = useState('');
+  /* « Aperçu »: the bar over the editor (its document: this one, or a published version) */
+  const [pv, setPv] = useState<{ open: boolean; src: PreviewSource | null; version?: string; start: string; n: number }>({ open: false, src: null, start: '/', n: 0 });
   /* the canvas: which tab, question or slide each interactive block shows (never saved); a part selected shows its own */
   const [shown, setShown] = useState<Shown>({});
   const showAt = useCallback((wid: string, i: number) => setShown((m) => ({ ...m, [wid]: i })), []);
@@ -422,6 +438,8 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       const rich = cleanRich(m.rich);
       const keep = isRich(rich) ? rich : undefined;
       const text = keep ? richText(keep) : m.text;
+      // another language in the canvas: her words go to its translation (the default ones stay)
+      if (foreign) { const cur = doc.tr?.[lang]?.nodes?.[m.id] ?? ''; if (text !== cur && text !== n.text) change((d) => setNodeText(d, lang, m.id, text, keep)); return; }
       if (n.text !== text || JSON.stringify(n.rich ?? null) !== JSON.stringify(keep ?? null)) change((d) => updateNode(d, m.id, { text, rich: keep }));
     } else if (m.t === 'resize') {
       const patch: Record<string, unknown> = {};
@@ -485,7 +503,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     } else if (m.t === 'drop') {
       void dropMedia(fbp, m);
     } else if (m.t === 'key') keyRef.current({ key: m.key, code: m.code, ctrl: m.ctrl, shift: m.shift, alt: m.alt });
-  }, [tool, doc, insertItem, change, flowAt, dropMedia]);
+  }, [tool, doc, insertItem, change, flowAt, dropMedia, foreign, lang]);
   const view = useRef({ pan, zoom });
   view.current = { pan, zoom };
 
@@ -727,59 +745,35 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     if (pl && pl.index >= 0 && pl.root.widget?.kind !== 'form' && shown[pl.root.id] !== pl.index) showAt(pl.root.id, pl.index);
   }, [selKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   /* ------------------------------------------------------------ the bar */
-  /* « Aperçu »: a new tab showing the page being edited; its links between pages work (each page is drawn when it
-     is asked, in a fresh frame, as her address would serve it), an address of the web opens in another tab */
-  const preview = () => {
-    const w = window.open('', '_blank');
-    if (!w) return;
-    const o = { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, withStore: true, site: id };
-    const d0 = doc;
-    w.document.write('<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aperçu</title>'
-      + '<style>html,body{margin:0;height:100%;background:#fff}iframe{display:block;width:100%;height:100%;border:0}'
-      // the preview comes in: the site settles from .98 (320 ms, ease-in-out); a fade only when motion is reduced
-      + 'iframe{animation:pv 320ms cubic-bezier(.65,0,.35,1) backwards}@keyframes pv{from{opacity:0;transform:scale(.98)}}'
-      + '@media (prefers-reduced-motion:reduce){iframe{animation-duration:120ms}@keyframes pv{from{opacity:0}}}</style></head><body></body></html>');
-    w.document.close();
-    const show = (address: string, current: string) => {
-      const u = new URL(address, 'https://site.invalid' + current);
-      const html = pageAt(d0, u.pathname + u.search, o) ?? pageAt(d0, '/', o)!;
-      const path = pageAt(d0, u.pathname + u.search, o) ? u.pathname : '/';
-      const t = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '';
-      w.document.title = t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
-      const old = w.document.querySelector('iframe');
-      const fr = w.document.createElement('iframe');
-      fr.title = 'Aperçu';
-      fr.srcdoc = html;
-      // its links are followed here as soon as the page is read (not at its load: a map or a video may take long)
-      let bound: Document | null = null;
-      const bind = () => {
-        const cd = fr.contentDocument;
-        if (!cd || cd === bound || cd.readyState === 'loading' || cd.URL !== 'about:srcdoc') return;
-        bound = cd;
-        if (u.hash) cd.getElementById(u.hash.slice(1))?.scrollIntoView();
-        cd.addEventListener('click', (ev) => {
-          const a = (ev.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-          if (!a || ev.defaultPrevented) return;
-          const href = a.getAttribute('href') ?? '';
-          if (href.startsWith('#')) return;
-          ev.preventDefault();
-          if (/^(https?:|mailto:|tel:)/i.test(href)) { w.open(href, '_blank', 'noopener'); return; }
-          const to = new URL(href, 'https://site.invalid' + path);
-          if (to.pathname === path && !to.search && to.hash) { cd.getElementById(to.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }); return; }
-          show(href, path);
-        });
-      };
-      fr.addEventListener('load', bind);
-      const poll = w.setInterval(() => { bind(); if (bound || !fr.isConnected) w.clearInterval(poll); }, 40);
-      w.setTimeout(() => w.clearInterval(poll), 15000);
-      w.document.body.appendChild(fr);
-      old?.remove();
-    };
+  /* « Aperçu »: the bar over the editor, on the page being edited (an item's page: her first item; her product page:
+     the product shown); the tabs it opens read this document (exposeDoc) */
+  const latestSrc = useRef<PreviewSource>({ doc, title: meta.name, data, site: id });
+  latestSrc.current = { doc, title: meta.name, data, site: id };
+  useEffect(() => exposeDoc(id, () => latestSrc.current), [id]);
+  const startPath = () => {
     const cmsItem = page.kind === 'cms' ? (() => { const c = collectionOf(doc, page.coll, data); return c?.items.find((x) => x.id === page.preview) ?? (c ? publishedItems(c)[0] ?? c.items[0] : undefined); })() : undefined;
-    show(page.kind === 'product' ? `/produits/${page.preview ? `?p=${encodeURIComponent(page.preview)}` : ''}` : cmsItem ? `${page.path}${cmsItem.slug}/` : page.path, '/');
+    const pth = page.kind === 'product' ? `/produits/${page.preview ? `?p=${encodeURIComponent(page.preview)}` : ''}` : cmsItem ? `${page.path}${cmsItem.slug}/` : page.kind === 'cms' ? '/' : page.path;
+    return foreign && !page.kind?.startsWith('product') ? `/${lang}${pth}` : pth;
+  };
+  const preview = (src?: PreviewSource, version?: string) => { setMenu(null); setPv((v) => ({ open: true, src: src ?? null, version, start: src ? '/' : startPath(), n: v.n + 1 })); };
+  const closePreview = useCallback(() => setPv((v) => ({ ...v, open: false })), []);
+  /* « Voir » of a warning: the element selected on its page, the page's settings, the redirections */
+  const see = (w: Warning) => {
+    setSheet('');
+    if (w.where === 'redirects') { setSiteSection('redirects'); window.setTimeout(() => setSheet('site'), 200); return; }
+    if (w.node && doc.nodes[w.node]) {
+      const pid = pageOfNode(doc, w.node) ?? pageId;
+      setPageWanted(pid); setSel([w.node]); setLeft('layers');
+      return;
+    }
+    if (w.page) { setPage(w.page); setSettingsOf(w.page); window.setTimeout(() => setSheet('page'), 200); }
   };
   const status = save === 'saving' || save === 'dirty' ? 'Enregistrement' : save === 'error' ? 'Non enregistré' : save === 'conflict' ? 'Modifié ailleurs' : 'Enregistré';
   const scope = useMemo(() => { const s = new Set<string>([root.id]); sel.forEach((i) => pathTo(doc, i).forEach((x) => s.add(x))); return [...s]; }, [sel, doc, root.id]);
+  /* another language in the canvas: the page in it (what is not translated: the default words, marked) */
+  const canvasDoc = useMemo(() => (foreign ? localize(doc, lang) : doc), [doc, lang, foreign]);
+  const missing = useMemo(() => (foreign ? pageTexts(doc, pageId).filter((n) => isMissing(doc, lang, n.id)).map((n) => n.id) : []), [doc, lang, foreign, pageId]);
+  const langCov = useMemo(() => (foreign ? coverage(doc, lang) : null), [doc, lang, foreign]);
 
   /* ------------------------------------------------------------ the bar above the selection, the right-click menu */
   const one = sel.length === 1 ? doc.nodes[sel[0]!] : undefined;
@@ -812,9 +806,9 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   ];
 
   return (
-    <div ref={shell} className={`${kit.root} ${e.shell}`} data-m="" data-bare={bare || undefined}>
+    <div ref={shell} className={`${kit.root} ${e.shell}`} data-m="" data-bare={bare || undefined} data-preview={pv.open || undefined}>
       <Tooltips root={shell} />
-      <header className={e.bar}>
+      <header className={e.bar} inert={pv.open || undefined} aria-hidden={pv.open || undefined}>
         <div className={e.barLeft}>
           <a href="/studio/" className={e.home} aria-label="Les sites" title="Les sites"><Logo height={22} rainbow /></a>
           <span className={e.sep} />
@@ -828,17 +822,25 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
         <div className={e.barMid}>
           <IconBtn icon="undo" label="Annuler" kbd="Ctrl Z" disabled={!canUndo(hist)} onClick={() => step(true)} />
           <IconBtn icon="redo" label="Rétablir" kbd="Ctrl Maj Z" disabled={!canRedo(hist)} onClick={() => step(false)} />
+          {doc.locales?.length ? (
+            <>
+              <span className={e.sep} />
+              <div className={e.langPick}><Pick label="Langue du canevas" value={lang} options={siteLangs(doc).map((l) => ({ value: l.code, label: l.isDefault ? l.name : `${l.name}${coverage(doc, l.code).missingNodes.length + coverage(doc, l.code).missingCms.length ? ' ·' : ''}` }))} onChange={(v) => setLang(v)} /></div>
+              {foreign && langCov ? <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => { setTrCode(lang); setSheet('tr'); }} title="Traductions">{missing.length ? <span className={e.todo}>{missing.length} à traduire</span> : 'Traduire'}</button> : null}
+            </>
+          ) : null}
         </div>
         <div className={e.barRight}>
           <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => setSheet('entries')}><Icon name="mail" size={14} />Entrées</button>
           <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => setSheet('versions')}><Icon name="refresh" size={14} />Versions</button>
-          <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={preview}><Icon name="eye" size={14} />Aperçu</button>
+          <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => setSheet('stats')}><Icon name="chart" size={14} />Statistiques</button>
+          <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => preview()}><Icon name="eye" size={14} />Aperçu</button>
           <Button className={e.publish} onClick={() => setSheet('publish')}>Publier</Button>
           <IconBtn icon="help" label="Raccourcis" kbd="?" onClick={() => setSheet('help')} />
         </div>
       </header>
 
-      <aside className={e.left} aria-label="Pages et calques">
+      <aside className={e.left} aria-label="Pages et calques" inert={pv.open || undefined} aria-hidden={pv.open || undefined}>
         <div ref={tabsRef} className={e.tabs} role="tablist">
           <span data-pill="" className={e.tabPill} aria-hidden="true" />
           <button type="button" role="tab" aria-selected={left === 'pages'} onClick={() => setLeft('pages')}>Pages</button>
@@ -853,12 +855,12 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
         ) : left === 'cms' ? <CmsPanel doc={doc} change={change} data={data} onOpen={(cid) => { setCmsOpen(cid); setSheet('cms'); }} />
         : left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} /> : left === 'pages' ? (
           <Pages doc={doc} pageId={pageId} setPage={setPage} change={change} data={data}
-            onSettings={(pid) => { setSettingsOf(pid); setSheet('page'); }} onSite={() => setSheet('site')} />
+            onSettings={(pid) => { setSettingsOf(pid); setSheet('page'); }} onSite={() => { setSiteSection(undefined); setSheet('site'); }} />
         ) : <Layers doc={doc} pageId={pageId} sel={sel} setSel={setSel} change={change} onHover={setHover} renameReq={renameReq} />}
         </div>
       </aside>
 
-      <Canvas doc={doc} pageId={pageId} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
+      <Canvas doc={canvasDoc} mark={missing} pageId={pageId} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
         onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { setMenu(null); if (!insertHere()) setSel([]); }} data={data}
         play={play} show={shown} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []} rulers={rulers} siteId={id} alt={alt} apiRef={apiRef} selBox={selBox}>
         {editingComp ? (
@@ -945,16 +947,27 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           action={toast.undo ? <button type="button" aria-label="Annuler la suppression" onClick={() => { step(true); setToast(null); }}>Annuler</button> : undefined}>{toast.text}</Toast>
       ) : null}
 
-      <aside ref={rightRef} className={e.right} aria-label="Style">
+      <aside ref={rightRef} className={e.right} aria-label="Style" inert={pv.open || undefined} aria-hidden={pv.open || undefined}>
         <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} pageId={pageId} onPageSettings={() => { setSettingsOf(pageId); setSheet('page'); }}
           onCode={() => { if (sel.length === 1) { setCodeOf(sel[0]!); setSheet('code'); } }} onEditComp={editComponent}
           upload={upload} selBox={selBox} reveal={reveal} onAlign={(how) => void align(how)} onEditPath={editPath}
           show={shown} setShow={showAt} onEntries={() => setSheet('entries')} />
       </aside>
 
-      {sheet === 'publish' ? <PublishSheet id={id} doc={doc} meta={meta} data={data} onPublished={(at) => setMeta((m) => ({ ...m, publishedAt: at }))} onClose={() => setSheet('')} /> : null}
+      {sheet === 'publish' ? (
+        <PublishSheet id={id} doc={doc} meta={meta} data={data} onPublished={(at) => setMeta((m) => ({ ...m, publishedAt: at }))} onClose={() => setSheet('')} onSee={see}
+          onPreview={(d, label) => { setSheet(''); preview({ doc: d, title: meta.name, data, site: id }, label); }}
+          onRestore={(d) => { setHist((h) => (h ? push(h, d) : h)); setSel([]); setPageWanted(homePage(d).id); }} />
+      ) : null}
+      {sheet === 'stats' ? <StatsSheet id={id} doc={doc} onClose={() => setSheet('')} /> : null}
+      {sheet === 'tr' && doc.locales?.length ? (
+        <Translations doc={doc} change={change} code={trCode || lang} setCode={(c) => { setTrCode(c); setLang(c); }} pageId={pageId} onClose={() => setSheet('')}
+          onSee={(nid) => { setSheet(''); setLang(trCode || lang); const pid = pageOfNode(doc, nid); if (pid) setPageWanted(pid); setSel([nid]); }} />
+      ) : null}
+      <PreviewBar key={pv.n} open={pv.open} src={pv.src ?? { doc, title: meta.name, data, site: id }} start={pv.start} siteId={id} version={pv.version} onClose={closePreview} />
       {sheet === 'page' ? <PageSettings doc={doc} pageId={settingsOf || pageId} change={change} data={data} siteName={meta.name} address={siteAddress(meta)} onClose={() => setSheet('')} /> : null}
-      {sheet === 'site' ? <SiteSettings doc={doc} change={change} onClose={() => setSheet('')} /> : null}
+      {sheet === 'site' ? <SiteSettings doc={doc} change={change} onClose={() => setSheet('')} name={meta.name} onRename={(v) => setMeta((m) => ({ ...m, name: v }))} slug={meta.slug} section={siteSection}
+        onTranslate={(c) => { setTrCode(c); setSheet('tr'); }} /> : null}
       {sheet === 'code' && codeOf && doc.nodes[codeOf] ? <CodeSheet doc={doc} id={codeOf} pageId={pageId} data={data} onClose={() => setSheet('')} /> : null}
       {sheet === 'entries' ? <EntriesSheet id={id} doc={doc} onClose={() => setSheet('')} /> : null}
       {sheet === 'cms' && cmsOpen ? (
@@ -995,59 +1008,6 @@ function CodeSheet({ doc, id, pageId, data, onClose }: { doc: SiteDoc; id: strin
           </section>
         ))}
         <p className={kit.hint}>Lecture seule : il change avec le design.</p>
-      </div>
-    </Sheet>
-  );
-}
-
-function PublishSheet({ id, doc, meta, data, onPublished, onClose }: { id: string; doc: SiteDoc; meta: Meta; data: StoreData | null; onPublished: (at: string | null) => void; onClose: () => void }) {
-  const [state, setState] = useState<'ask' | 'busy' | 'ok' | 'done' | 'error'>('ask');
-  const address = siteAddress(meta);
-  const site = useMemo(() => renderSite(doc, { title: meta.name, data: data ?? { slug: meta.slug, fiche: null, promos: [], serviceCats: [] }, origin: `https://${address}`, site: id }), [doc, meta.name, meta.slug, data, address, id]);
-  const count = Object.keys(site.pages).length;
-  const products = Object.keys(site.pages).filter((p) => p.startsWith('/produits/') && p !== '/produits/').length;
-  const items = cmsTemplates(doc).reduce((n, t) => n + Object.keys(site.pages).filter((p) => p.startsWith(t.path) && p !== t.path && !doc.pages.some((x) => !x.kind && x.path === p)).length, 0);
-  async function go() {
-    setState('busy');
-    const at = await publishSite(id, doc, site.pages);
-    if (!at) { setState('error'); return; }
-    // the button shows its check (the bouncy spring), held 900 ms, then the result
-    onPublished(at); setState('ok');
-    window.setTimeout(() => setState('done'), 900);
-  }
-  async function off() {
-    if (!window.confirm('Retirer ce site ? Le modèle de la boutique revient à son adresse.')) return;
-    if (await unpublishSite(id)) onPublished(null);
-  }
-  return (
-    <Sheet title="Publier" onClose={onClose}>
-      <div className={e.sheetBody}>
-        <p className={e.address}><Icon name="globe" size={18} /><b>{address}</b></p>
-        {state === 'done' ? (
-          <>
-            <Notice tone="ok" title="Site publié.">Il est en ligne à son adresse.</Notice>
-            <ButtonLink href={`https://${address}/`} target="_blank" rel="noopener" icon="external">Voir le site</ButtonLink>
-          </>
-        ) : (
-          <>
-            <p>Ce site remplacera le modèle de la boutique à son adresse.</p>
-            <p className={e.muted}>{count} page{count > 1 ? 's' : ''}{products ? `, dont ${products} page${products > 1 ? 's' : ''} produit` : ''}{items ? `, ${items} page${items > 1 ? 's' : ''} de collection` : ''}.{site.mode === 'one' ? ' Plus de 40 : les produits partagent une page.' : ''}</p>
-            {site.overflow.length || site.tooBig.length || site.taken.length ? (
-              <Notice tone="warn" title="Des pages ne seront pas publiées.">
-                <span className={e.pubWarn}>
-                  {site.overflow.map((o) => <span key={o.coll}>« {o.name} » : {o.count} élément{o.count > 1 ? 's' : ''} sans page (40 pages au plus).</span>)}
-                  {site.tooBig.map((p) => <span key={p}>{p} : plus de 2 Mo.</span>)}
-                  {site.taken.map((p) => <span key={p}>{p} : adresse déjà prise.</span>)}
-                </span>
-              </Notice>
-            ) : null}
-            <p className={e.muted}>Plan du site : {site.sitemap.length} adresse{site.sitemap.length > 1 ? 's' : ''}.</p>
-            {meta.publishedAt ? <p className={e.muted}>Publié {since(meta.publishedAt)}.</p> : null}
-            {state === 'error' ? <Notice tone="error">La publication n’a pas pu se faire. Réessayez.</Notice> : null}
-            <Button block busy={state === 'busy'} done={state === 'ok'} disabled={site.tooBig.includes('/')} onClick={() => { if (state !== 'ok') void go(); }}>{site.overflow.length || site.tooBig.length || site.taken.length ? 'Publier quand même' : 'Publier maintenant'}</Button>
-            {meta.publishedAt ? <Button variant="quiet" onClick={() => void off()}>Retirer la publication</Button> : null}
-          </>
-        )}
       </div>
     </Sheet>
   );

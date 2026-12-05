@@ -17,9 +17,9 @@ mkdirSync(SHOTS, { recursive: true });
 // the Studio's own document functions (src/lib/studio/doc.ts), to start the sites of this test as the Studio does
 const dir = mkdtempSync(join(tmpdir(), 'studio-e2e-'));
 // (and its renderer, its blocks and sections: the published pages of the chantier 6 tests)
-for (const f of ['studio/doc.ts', 'fonts.ts', 'studio/render.ts', 'studio/jehre.ts', 'studio/embed.ts', 'studio/blocks.ts', 'studio/iconNames.ts', 'studio/fx.ts', 'studio/vector.ts', 'studio/rich.ts', 'studio/widgets.ts', 'studio/sections.ts', 'studio/cms.ts', '../components/ui/icons.ts'])
+for (const f of ['studio/doc.ts', 'fonts.ts', 'studio/render.ts', 'studio/jehre.ts', 'studio/embed.ts', 'studio/blocks.ts', 'studio/iconNames.ts', 'studio/fx.ts', 'studio/vector.ts', 'studio/rich.ts', 'studio/widgets.ts', 'studio/sections.ts', 'studio/cms.ts', 'studio/i18n.ts', 'studio/redirects.ts', '../components/ui/icons.ts'])
   writeFileSync(join(dir, f.split('/').pop()), readFileSync(new URL(`../src/lib/${f}`, import.meta.url), 'utf8')
-    .replace(/from '\.\/(doc|render|jehre|embed|blocks|iconNames|fx|vector|rich|widgets|sections|cms)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'").replace(/from '\.\.\/\.\.\/components\/ui\/icons'/g, "from './icons.ts'"));
+    .replace(/from '\.\/(doc|render|jehre|embed|blocks|iconNames|fx|vector|rich|widgets|sections|cms|i18n|redirects)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'").replace(/from '\.\.\/\.\.\/components\/ui\/icons'/g, "from './icons.ts'"));
 const D = await import(join(dir, 'doc.ts'));
 const R = await import(join(dir, 'render.ts'));
 const B = await import(join(dir, 'blocks.ts'));
@@ -118,7 +118,7 @@ async function open(browser, viewport, w, { logged = true } = {}) {
     const fn = p.startsWith('/rest/v1/rpc/') ? p.slice('/rest/v1/rpc/'.length) : '';
     const S = w.sites;
     // her store, as the Studio reads it (never written): the published fiche, her promo codes, her bookings
-    if (p === '/rest/v1/stores') return json(route, 200, w.fiche && url.searchParams.get('slug') === 'eq.awa-beaute' ? [{ slug: 'awa-beaute', fiche: w.fiche }] : []);
+    if (p === '/rest/v1/stores') return json(route, 200, w.fiche && url.searchParams.get('slug') === 'eq.awa-beaute' ? [{ slug: 'awa-beaute', fiche: w.fiche, custom_domain: w.domain?.domain ?? null, domain_status: w.domain?.status ?? null }] : []);
     if (p === '/rest/v1/store_promos') return json(route, 200, w.promos);
     if (p === '/functions/v1/bookings') return json(route, 200, body.action === 'config' && w.booking ? w.booking : { ok: false, code: 'store' });
     if (fn === 'studio_me') return json(route, 200, w.member);
@@ -141,11 +141,14 @@ async function open(browser, viewport, w, { logged = true } = {}) {
       s.updatedAt = new Date(Date.parse(s.updatedAt) + 60000).toISOString();
       return json(route, 200, { ok: true, updatedAt: s.updatedAt });
     }
-    if (fn === 'studio_publish') { const s = S[body.p_site]; s.publishedDoc = body.p_doc; s.pages = body.p_pages; s.publishedAt = new Date().toISOString(); return json(route, 200, { ok: true, publishedAt: s.publishedAt }); }
-    if (fn === 'studio_unpublish') return json(route, 200, { ok: true });
+    if (fn === 'studio_publish') { const s = S[body.p_site]; s.publishedDoc = body.p_doc; s.pages = body.p_pages; s.publishedAt = new Date().toISOString(); w.versions.unshift({ id: 'v' + (w.versions.length + 1), label: 'Publié', createdAt: s.publishedAt, doc: body.p_doc }); return json(route, 200, { ok: true, publishedAt: s.publishedAt }); }
+    if (fn === 'studio_unpublish') { const s = S[body.p_site]; if (s) { s.pages = null; s.publishedAt = null; } return json(route, 200, { ok: true }); }
     if (fn === 'studio_versions_list') return json(route, 200, w.versions.map(({ id, label, createdAt }) => ({ id, label, createdAt })));
     if (fn === 'studio_version_save') { w.versions.unshift({ id: 'v' + (w.versions.length + 1), label: body.p_label, createdAt: new Date().toISOString(), doc: body.p_doc }); return json(route, 200, 'v' + w.versions.length); }
     if (fn === 'studio_version_get') return json(route, 200, w.versions.find((v) => v.id === body.p_version)?.doc ?? null);
+    // chantier 8: the publications (who published), her visits (store_visits as studio_stats reads them)
+    if (fn === 'studio_publish_history') return json(route, 200, w.versions.filter((v) => v.label === 'Publié').map(({ id, createdAt, by }) => ({ id, createdAt, by: by ?? 'kelly@jehre.com' })));
+    if (fn === 'studio_stats') { (w.statsAsked ??= []).push(body.p_days); return json(route, 200, w.stats ? w.stats(body.p_days) : { ok: true, kept: 30, total: 0, days: [], pages: [], countries: [], sources: [], devices: [] }); }
     // the forms (chantier 6): what a page sends, the entries the team reads and deletes
     if (fn === 'studio_form_submit') { (w.sent ??= []).push({ body, headers: req.headers() }); return json(route, 200, { ok: true, id: '99999999-1111-4222-8333-444444444444' }); }
     if (fn === 'studio_form_entries') return json(route, 200, w.entries ?? []);
@@ -165,6 +168,14 @@ async function test(name, fn) {
 const until = async (cond, what, ms = 5000) => { const t = Date.now(); while (!(await cond())) { if (Date.now() - t > ms) throw new Error(`waited for ${what}`); await new Promise((r) => setTimeout(r, 40)); } };
 const saves = (w) => w.calls.filter((c) => c.path === '/rest/v1/rpc/studio_save');
 const frame = (page, bp) => page.frameLocator(`iframe[data-bp="${bp}"]`);
+/** « Aperçu » › « Nouvel onglet » (chantier 8: the preview bar first), then the bar closed */
+async function previewTab(page) {
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const bar = page.getByRole('region', { name: 'Aperçu du site' });
+  await bar.getByRole('button', { name: 'Nouvel onglet' }).click();
+  await bar.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await bar.waitFor({ state: 'detached' });
+}
 const DESK = { width: 1440, height: 900 };
 
 const browser = await chromium.launch();
@@ -224,7 +235,7 @@ await test('list: her sites (store, online or draft, last change); « Nouveau si
   await sheet.getByRole('button', { name: 'Créer le site' }).click();
   await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
   const c = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body;
-  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 7);
+  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 8);
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'header'), 'the start has a header');
   assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'h1' && n.text === 'Fanta Wax'));
   await frame(page, 'base').getByRole('heading', { name: 'Fanta Wax', level: 1 }).waitFor();
@@ -426,7 +437,7 @@ await test('publish: her address, the sentence, then the full page (text, media 
   await page.keyboard.press('Enter');
   await frame(page, 'base').getByRole('heading', { name: 'Soins naturels' }).waitFor();
   // « Aperçu »: the drawn page in a new tab
-  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), previewTab(page)]);
   await pop.waitForLoadState();
   const pv = pop.frameLocator('iframe[title="Aperçu"]');
   await pv.getByRole('heading', { name: 'Soins naturels' }).waitFor();
@@ -454,7 +465,8 @@ await test('publish: her address, the sentence, then the full page (text, media 
   assert.match(html, /<h1 class="n\w+">Soins naturels<\/h1>/);
   assert.match(html, /@media \(max-width: 1199px\)\{/);
   assert.match(html, /@media \(max-width: 809px\)\{/);
-  assert.doesNotMatch(html, /data-sid|data-type|<script(?! type="application\/ld\+json")/);
+  // no script but what search engines read, and the line that counts her visits (no connector on this page)
+  assert.doesNotMatch(html, /data-sid|data-type|<script(?! type="application\/ld\+json"|>try\{if\(window\.parent===window\)navigator\.sendBeacon)/);
   assert.ok(textNode(pub.p_doc, 'Soins naturels'));
   await sheet.getByRole('button', { name: 'Fermer' }).click();
   await sheet.waitFor({ state: 'detached' });
@@ -691,7 +703,7 @@ await test('media: a YouTube link checked in the panel, its picture in the canva
   }
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${C2}c2-05-youtube.png` });
-  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), previewTab(page)]);
   await pop.waitForLoadState();
   await pop.setViewportSize({ width: 1440, height: 900 });
   const pv2 = pop.frameLocator('iframe[title="Aperçu"]');
@@ -931,7 +943,7 @@ await test('« Pages »: add, rename, a checked address, a section on every page
   // saved: the pages, their addresses, the shared header, the link by the page's id
   await page.waitForTimeout(1200);
   const doc = saves(w).at(-1).body.p_doc;
-  assert.equal(doc.version, 7);
+  assert.equal(doc.version, 8);
   assert.deepEqual(doc.pages.map((p) => p.path), ['/', '/notre-histoire/', '/reservation/', '/produits/']);
   const header = Object.values(doc.nodes).find((n) => n.tag === 'header');
   assert.deepEqual(doc.shared, { top: [header.id], bottom: [] });
@@ -1011,7 +1023,7 @@ await test('her products\' page: one design, her real product in the canvas (pho
   await sheet.getByRole('button', { name: 'Fermer' }).click();
   await sheet.waitFor({ state: 'detached' });
   // « Aperçu »: a click on a product leads to its page
-  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), previewTab(page)]);
   await pop.waitForLoadState();
   await pop.setViewportSize({ width: 1440, height: 900 });
   const pv = () => pop.frameLocator('iframe[title="Aperçu"]');
@@ -1117,7 +1129,7 @@ await test('effects: appear, hover, press, loop, scroll in « Effets »; the can
   await opt4(page, 'Boucle : Aucune', 'Flotter');
   await page.waitForTimeout(1200);
   const doc = saves(w).at(-1).body.p_doc;
-  assert.equal(doc.version, 7);
+  assert.equal(doc.version, 8);
   const heroN = Object.values(doc.nodes).find((n) => n.name === 'Bannière'), title = Object.values(doc.nodes).find((n) => n.tag === 'h1');
   assert.deepEqual(heroN.style.base.appear, { kind: 'up', dur: 700 });
   assert.equal(heroN.style.base.stagger, 120);
@@ -1322,7 +1334,7 @@ await test('code: an element\'s HTML and CSS (read only); « Code personnalisé 
   await opt4(page, 'Apparition : Aucune', 'Fondu');
   await num4(page, 'Décaler les enfants', 150);
   await style(page).getByRole('switch', { name: 'Survol' }).click();
-  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), previewTab(page)]);
   await pop.waitForLoadState();
   await pop.setViewportSize({ width: 1440, height: 900 });
   const pv = pop.frameLocator('iframe[title="Aperçu"]');
@@ -1842,7 +1854,7 @@ await test('the published page: tabs (click, ← → Début), the accordion (one
   w.sent = [];
   const sent = w.sent;
   await ctx.route('https://wa.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>WhatsApp</p>' }));
-  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), previewTab(page)]);
   await pop.waitForLoadState();
   await pop.setViewportSize({ width: 1440, height: 900 });
   const pv = pop.frameLocator('iframe[title="Aperçu"]');
@@ -2045,7 +2057,7 @@ await test('« Exemple de site »: three pages bound to her store (her products,
   await sheet.getByRole('button', { name: 'Créer le site' }).click();
   await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
   const doc = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body.p_doc;
-  assert.equal(doc.version, 7);
+  assert.equal(doc.version, 8);
   assert.deepEqual(doc.pages.map((p) => p.title), ['Accueil', 'Boutique', 'Contact']);
   const all = Object.values(doc.nodes);
   assert.ok(all.some((n) => n.block?.kind === 'promo' && n.block.promo === 'BIENVENUE10'), 'her code');
@@ -2064,7 +2076,7 @@ await test('« Exemple de site »: three pages bound to her store (her products,
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${C6}c6-05c-exemple-contact.png` });
   // its links: Boutique, then Contact, in the preview
-  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), previewTab(page)]);
   await pop.waitForLoadState();
   await pop.setViewportSize({ width: 390, height: 844 });
   const pv = pop.frameLocator('iframe[title="Aperçu"]');
@@ -2207,7 +2219,7 @@ await test('CMS: a collection made in « CMS » (its name, its fields), its item
   // saved as data of the site
   await until(async () => { const d = saves(w).at(-1)?.body.p_doc; return d?.cms?.[0]?.items.length === 3; }, 'the collection saved', 8000);
   const d = saves(w).at(-1).body.p_doc;
-  assert.equal(d.version, 7);
+  assert.equal(d.version, 8);
   const c = d.cms[0];
   assert.equal(c.name, 'Journal'); assert.deepEqual(c.fields.map((f) => [f.name, f.kind]), [['Titre', 'text'], ['Image', 'image'], ['Résumé', 'text'], ['Contenu', 'rich'], ['Rubrique', 'choice'], ['Prix', 'number']]);
   const k = c.items.find((x) => x.slug === 'le-karite-mode-d-emploi');
@@ -2321,7 +2333,7 @@ await test('CMS: a « Liste CMS » on the canvas (sorted, filtered, limited, its
   await ps.getByRole('button', { name: 'Fermer' }).click();
   await base.getByRole('heading', { name: 'Cheveux crépus : la routine', level: 1 }).waitFor();
   // « Aperçu »: the item's page; its « next » link opens the next item
-  const [pop] = await Promise.all([ctx.waitForEvent('page'), page.getByRole('button', { name: 'Aperçu' }).click()]);
+  const [pop] = await Promise.all([ctx.waitForEvent('page'), previewTab(page)]);
   await pop.waitForLoadState();
   await until(async () => /Cheveux crépus : la routine · Awa Beauté/.test(await pop.title()), 'its title');
   const pv = pop.frameLocator('iframe[title="Aperçu"]');
@@ -2366,6 +2378,348 @@ await test('CMS: over 40 pages, « Publier » says which collection overflows an
   await pub.getByText('Site publié.').waitFor();
   const pages = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_publish').body.p_pages;
   assert.equal(Object.keys(pages).length, 40);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* ------------------------------------------------------------------ chantier 8: preview, publish, settings, languages, statistics */
+const C8 = process.env.SHOTS_C8 ?? SHOTS;
+mkdirSync(C8, { recursive: true });
+const I8 = await import(join(dir, 'i18n.ts'));
+/** a site of three pages: a link to « Contact », an image without words, a form */
+function c8Doc() {
+  let doc = D.addPage(D.startDoc('Awa Beauté'), { title: 'Contact' }).doc;
+  doc = D.addPage(doc, { title: 'À propos', from: 'accueil' }).doc;
+  const home = doc.pages[0].root;
+  const hero = Object.values(doc.nodes).find((n) => n.name === 'Bannière');
+  const go = D.makeNode('text', doc.nodes, { name: 'Lien contact', text: 'Nous écrire', href: 'page:contact' });
+  const img = D.makeNode('image', { ...doc.nodes, [go.id]: 1 }, { name: 'Photo du karité', src: 'https://img.exemple.com/karite.svg', alt: '' });
+  img.style.base = { ...img.style.base, widthMode: 'fixed', width: 420, height: 260 };
+  doc = D.insertNodes(D.insertNodes(doc, hero.id, [go]), home, [img], 2);
+  return { doc, go: go.id, img: img.id };
+}
+const pv8 = (page) => page.getByRole('region', { name: 'Aperçu du site' });
+
+await test('preview bar: the chrome slides away, the page comes in; its page, its sizes (and a width of her own), « Actualiser », a tab of Jehre, a QR code for her phone; closing plays it back', async () => {
+  const w = world(); w.sites[SITE].doc = c8Doc().doc;
+  const { page, ctx, errors } = await openEditor(w);
+  await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
+  const bar = pv8(page);
+  await bar.waitFor();
+  await until(async () => (await page.locator('header').first().evaluate((el) => getComputedStyle(el).opacity)) === '0', 'the top bar slid away');
+  assert.equal(await page.locator('aside[aria-label="Style"]').evaluate((el) => el.hasAttribute('inert')), true, 'the panels cannot be reached');
+  const pv = bar.frameLocator('iframe[title="Aperçu"]');
+  await pv.getByRole('heading', { name: 'Awa Beauté', level: 1 }).waitFor();
+  assert.equal(await pv.locator('[data-sid]').count(), 0, 'the page as published');
+  const width = () => bar.locator('iframe[title="Aperçu"]').evaluate((el) => el.parentElement.offsetWidth);
+  assert.equal(await width(), 1200);
+  // a link of the page leads to its page (the picker follows)
+  await pv.getByRole('link', { name: 'Nous écrire' }).click();
+  await until(async () => (await bar.getByRole('button', { name: /^Page :/ }).getAttribute('aria-label')) === 'Page : Contact', 'Contact opened');
+  // the page picker
+  await pick(bar, 'Page', 'À propos');
+  await pv.getByRole('heading', { name: 'Awa Beauté', level: 1 }).waitFor();
+  // the sizes, a width of her own
+  await bar.getByRole('button', { name: 'Tablette', exact: true }).click();
+  await until(async () => (await width()) === 810, 'the tablet');
+  await bar.getByRole('button', { name: 'Téléphone', exact: true }).click();
+  await until(async () => (await width()) === 390, 'the phone');
+  await bar.getByRole('button', { name: 'Libre' }).click();
+  const num = bar.getByLabel('Largeur', { exact: true }); await num.fill('600'); await num.press('Enter');
+  await until(async () => (await width()) === 600, 'her own width');
+  await bar.getByRole('button', { name: 'Ordinateur', exact: true }).click();
+  // « Actualiser »: the page drawn again (a fresh frame)
+  await bar.locator('iframe[title="Aperçu"]').evaluate((el) => { el.dataset.old = '1'; });
+  await bar.getByRole('button', { name: 'Actualiser' }).click();
+  await until(async () => (await bar.locator('iframe[title="Aperçu"][data-old]').count()) === 0, 'a fresh frame');
+  // « Sur mon téléphone »: a QR code of this page of Jehre
+  await bar.getByRole('button', { name: 'Sur mon téléphone' }).click();
+  const qr = bar.getByRole('dialog', { name: 'Ouvrir sur mon téléphone' });
+  await qr.getByRole('img', { name: 'Code QR de l’aperçu' }).waitFor();
+  assert.match(await qr.getByRole('img').getAttribute('src'), /^data:image\/svg\+xml/);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${C8}c8-01-apercu.png` });
+  await page.keyboard.press('Escape');
+  await qr.waitFor({ state: 'detached' });
+  // « Nouvel onglet »: a page of Jehre, this very page (the editor's document, not saved yet)
+  const [tab] = await Promise.all([ctx.waitForEvent('page'), bar.getByRole('button', { name: 'Nouvel onglet' }).click()]);
+  await tab.waitForLoadState();
+  assert.match(tab.url(), new RegExp(`/studio/${SITE}/apercu/\\?p=%2Fa-propos%2F$`));
+  await tab.frameLocator('iframe[title="Aperçu"]').getByRole('heading', { name: 'Awa Beauté', level: 1 }).waitFor();
+  await until(async () => (await tab.title()) === 'À propos · Awa Beauté', 'the tab\'s title');
+  await tab.close();
+  // closing: the bar goes up, the chrome comes back
+  await bar.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await bar.waitFor({ state: 'detached' });
+  await until(async () => (await page.locator('header').first().evaluate((el) => getComputedStyle(el).opacity)) === '1', 'the top bar back');
+  assert.equal(await page.locator('aside[aria-label="Style"]').evaluate((el) => el.hasAttribute('inert')), false);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('preview tab opened from her phone (no editor behind it): her saved draft, after she signs in', async () => {
+  const w = world(); w.sites[SITE].doc = c8Doc().doc;
+  const { page, ctx, errors } = await open(browser, { width: 390, height: 844 }, w);
+  await page.goto(`${BASE}/studio/${SITE}/apercu/?p=${encodeURIComponent('/a-propos/')}`);
+  await until(async () => (await page.title()) === 'À propos · Awa Beauté', 'the draft\'s page', 8000);
+  await page.frameLocator('iframe[title="Aperçu"]').locator('h1').first().waitFor();
+  assert.ok(w.calls.some((c) => c.path === '/rest/v1/rpc/studio_get'));
+  assert.deepEqual(errors, []); await ctx.close();
+  const a = await open(browser, { width: 390, height: 844 }, world(), { logged: false });
+  await a.page.goto(`${BASE}/studio/${SITE}/apercu/`);
+  await a.page.getByText('Connectez-vous avec votre compte Jehre.').waitFor();
+  await a.ctx.close();
+});
+
+await test('publish panel: her address, the warnings (« Voir » selects the element on its page), the rainbow bar, the history (who, « Voir », « Revenir à cette version »), « Dépublier »', async () => {
+  const w = world();
+  const s = c8Doc();
+  let doc = s.doc;
+  // a form that only keeps its answers, a loop of redirections
+  const f = B.build('form', doc.nodes); f[0].widget = { ...f[0].widget, mail: false };
+  doc = D.insertNodes(doc, doc.pages.find((p) => p.id === 'contact').root, f);
+  doc = D.setSettings(doc, { redirects: [{ id: 'r1', from: '/ancien/', to: '/vieux/', code: 301 }, { id: 'r2', from: '/vieux/', to: '/ancien/', code: 301 }] });
+  w.sites[SITE].doc = doc;
+  // an older publication, by someone else of the team
+  const older = D.startDoc('Awa Beauté');
+  older.nodes[Object.values(older.nodes).find((n) => n.tag === 'h1').id].text = 'Ancienne version';
+  w.versions.push({ id: 'vp', label: 'Publié', createdAt: ago(72), by: 'aya@jehre.com', doc: older });
+  const { page, ctx, errors } = await openEditor(w);
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Publier' });
+  await sheet.getByText('awa-beaute.store.jehre.com').waitFor();
+  await sheet.getByText('En ligne', { exact: true }).waitFor();
+  const warns = sheet.getByRole('region', { name: 'Avant de publier' });
+  await warns.getByText('Image « Photo du karité » sans texte alternatif.').waitFor();
+  await warns.getByText(/^Formulaire « Contact » : réponses seulement dans Entrées\.$/).waitFor();
+  await warns.getByText('2 redirections en boucle.').waitFor();
+  await warns.getByText('Page « Contact » : pas de description.').waitFor();
+  const hist = sheet.getByRole('region', { name: 'Historique' });
+  await hist.getByText('aya@jehre.com').waitFor();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C8}c8-02-publier-alertes.png` });
+  // « Voir »: the image selected, on its page
+  await warns.getByRole('button', { name: 'Voir : Image « Photo du karité » sans texte alternatif.' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  await style(page).locator('b').getByText('Photo du karité', { exact: true }).waitFor();
+  // a page deleted: its link is said
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Publier' }).getByRole('region', { name: 'Avant de publier' }).getByText('Image « Photo du karité » sans texte alternatif.').waitFor();
+  // publish: the rainbow bar fills, then « Site publié. »
+  await page.getByRole('dialog', { name: 'Publier' }).getByRole('button', { name: 'Publier maintenant' }).click();
+  await until(async () => Number(await sheet.getByRole('progressbar', { name: 'Publication' }).getAttribute('aria-valuenow')) > 0, 'the bar moves');
+  await sheet.getByText('Site publié.').waitFor();
+  assert.equal(await sheet.getByRole('progressbar', { name: 'Publication' }).getAttribute('aria-valuenow'), '100');
+  assert.match(await sheet.locator('[role="progressbar"] i').evaluate((el) => getComputedStyle(el).backgroundImage), /linear-gradient/, 'the rainbow');
+  await hist.getByText('Dernière').waitFor();
+  await until(async () => (await hist.locator('li').count()) === 2, 'two publications');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C8}c8-03-historique.png` });
+  // « Voir » an older one: the preview bar with that version
+  await hist.locator('li', { hasText: 'aya@jehre.com' }).getByRole('button', { name: 'Voir' }).click();
+  const bar = pv8(page);
+  await bar.frameLocator('iframe[title="Aperçu"]').getByRole('heading', { name: 'Ancienne version' }).waitFor();
+  await bar.getByText(/^Publié le /).waitFor();
+  await bar.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await bar.waitFor({ state: 'detached' });
+  await frame(page, 'base').getByRole('heading', { name: 'Awa Beauté', level: 1 }).waitFor();
+  // « Revenir à cette version »: the draft becomes it (then she publishes); Ctrl Z brings hers back
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await hist.locator('li', { hasText: 'aya@jehre.com' }).getByRole('button', { name: 'Revenir à cette version' }).click();
+  await hist.getByText('Version remise en brouillon. Publiez pour la mettre en ligne.').waitFor();
+  await frame(page, 'base').getByRole('heading', { name: 'Ancienne version' }).waitFor();
+  // « Dépublier »: asked in the panel, then done
+  await sheet.getByRole('button', { name: 'Dépublier' }).click();
+  await sheet.getByText('Le modèle de la boutique revient à son adresse.').waitFor();
+  await sheet.getByRole('group', { name: 'Dépublier' }).getByRole('button', { name: 'Dépublier' }).click();
+  await sheet.getByText('Brouillon', { exact: true }).waitFor();
+  assert.ok(w.calls.some((c) => c.path === '/rest/v1/rpc/studio_unpublish'));
+  await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
+  await page.keyboard.press('Control+z');
+  await frame(page, 'base').getByRole('heading', { name: 'Awa Beauté', level: 1 }).waitFor();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('site settings: Général, Domaine (from her dashboard), Redirections (a beginning with *, a loop said), Référencement (title template, noindex, canonical), Réseaux, Formulaires; published as set', async () => {
+  const w = world({ domain: { domain: 'awabeaute.com', status: 'pending' } }); w.sites[SITE].doc = c8Doc().doc;
+  const { page, ctx, errors } = await openEditor(w);
+  await panel(page).getByRole('tab', { name: 'Pages' }).click();
+  await panel(page).getByRole('button', { name: 'Réglages du site' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Réglages du site' });
+  const nav = sheet.getByRole('navigation', { name: 'Sections des réglages' });
+  for (const s of ['Général', 'Domaine', 'Redirections', 'Référencement', 'Réseaux', 'Langues', 'Formulaires', 'Code']) await nav.getByRole('button', { name: s }).waitFor();
+  // Domaine: her address, her domain as her dashboard has it, the way to it
+  const dom = sheet.getByRole('region', { name: 'Domaine' });
+  await dom.getByText('awa-beaute.store.jehre.com').waitFor();
+  await dom.getByText('awabeaute.com').waitFor(); await dom.getByText('En attente').waitFor();
+  assert.equal(await dom.getByRole('link', { name: 'Gérer le domaine' }).getAttribute('href'), '/admin/domaine/');
+  // Redirections
+  await nav.getByRole('button', { name: 'Redirections' }).click();
+  const red = sheet.getByRole('region', { name: 'Redirections' });
+  const addRule = async (from, to) => {
+    await red.getByRole('button', { name: 'Ajouter une redirection' }).click();
+    const n = await red.locator('li').count();
+    const a = red.getByLabel(`Départ ${n}`, { exact: true }); await a.fill(from); await a.press('Enter');
+    const b = red.getByLabel(`Arrivée ${n}`, { exact: true }); await b.fill(to); await b.press('Enter');
+    return n;
+  };
+  await addRule('blog/*', '/journal/*');
+  await addRule('/ancienne-boutique', '/boutique/');
+  const n3 = await addRule('/journal/*', '/blog/*');
+  await red.getByText('Ces redirections tournent en rond.').first().waitFor();
+  assert.equal(await red.getByText('Ces redirections tournent en rond.').count(), 2, 'both rules of the loop');
+  await red.getByRole('group', { name: 'Code 2' }).getByRole('button', { name: '302' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C8}c8-04-redirections.png` });
+  await red.getByRole('button', { name: `Supprimer la redirection ${n3}` }).click();
+  await until(async () => (await red.getByText('Ces redirections tournent en rond.').count()) === 0, 'the loop gone');
+  // Référencement
+  await nav.getByRole('button', { name: 'Référencement' }).click();
+  const seo = sheet.getByRole('region', { name: 'Référencement' });
+  const tpl = seo.getByLabel('Modèle du titre'); await tpl.fill('%s — Awa Beauté'); await tpl.press('Enter');
+  await seo.getByText('%s : le nom de la page. Exemple : À propos — Awa Beauté').waitFor();
+  const dsc = seo.getByLabel('Description par défaut'); await dsc.fill('Soins naturels faits main.'); await seo.getByLabel('Adresse principale').click();
+  const can = seo.getByLabel('Adresse principale'); await can.fill('http://awa'); await can.press('Enter');
+  await seo.getByText('Une adresse comme https://www.monsite.com').waitFor();
+  await can.fill('https://www.awabeaute.com'); await can.press('Enter');
+  await seo.getByRole('switch', { name: 'Ne pas référencer le site' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C8}c8-05-referencement.png` });
+  // Réseaux, Formulaires
+  const soc = sheet.getByRole('region', { name: 'Réseaux' });
+  const ig = soc.getByLabel('Instagram du site'); await ig.fill('awa.beaute'); await ig.press('Enter');
+  await sheet.getByRole('region', { name: 'Formulaires' }).getByRole('switch', { name: 'Nouveaux formulaires : ouvrir WhatsApp' }).click();
+  // Général: the site's name
+  await nav.getByRole('button', { name: 'Général' }).click();
+  const nm = sheet.getByRole('region', { name: 'Général' }).getByLabel('Nom du site'); await nm.fill('Awa Beauté Dakar'); await nm.press('Enter');
+  await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
+  assert.equal(await page.getByLabel('Nom du site').inputValue(), 'Awa Beauté Dakar');
+  await page.waitForTimeout(1200);
+  const saved = saves(w).at(-1).body.p_doc;
+  assert.deepEqual(saved.redirects.map((r) => [r.from, r.to, r.code]), [['/blog/*', '/journal/*', 301], ['/ancienne-boutique/', '/boutique/', 302]]);
+  assert.deepEqual(saved.seo, { template: '%s — Awa Beauté', description: 'Soins naturels faits main.', canonical: 'https://www.awabeaute.com', noindex: true });
+  assert.deepEqual(saved.social, [{ kind: 'instagram', url: 'awa.beaute' }]);
+  assert.deepEqual(saved.forms, { wa: true });
+  // published: the title from the template, noindex everywhere, the canonical address, no sitemap
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  const pub = page.getByRole('dialog', { name: 'Publier' });
+  await pub.getByText('Plan du site : 0 adresse.').waitFor();
+  await pub.getByRole('button', { name: 'Publier maintenant' }).click();
+  await pub.getByText('Site publié.').waitFor();
+  const p = w.calls.find((c) => c.path === '/rest/v1/rpc/studio_publish').body;
+  assert.match(p.p_pages['/contact/'], /<title>Contact — Awa Beauté<\/title><meta name="description" content="Soins naturels faits main\."><meta name="robots" content="noindex"><link rel="canonical" href="https:\/\/www\.awabeaute\.com\/contact\/">/);
+  assert.deepEqual(p.p_doc.redirects.length, 2);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('languages: English added, the canvas in English (what is missing marked), a text written in place goes to the translation, « Traductions », the « Langue » block, /en/ published with hreflang', async () => {
+  const w = world(); w.sites[SITE].doc = c8Doc().doc;
+  const { page, ctx, errors } = await openEditor(w);
+  // Réglages du site › Langues: English
+  await panel(page).getByRole('tab', { name: 'Pages' }).click();
+  await panel(page).getByRole('button', { name: 'Réglages du site' }).click();
+  let sheet = page.getByRole('dialog', { name: 'Réglages du site' });
+  const langs = sheet.getByRole('region', { name: 'Langues' });
+  await pick(langs, 'Ajouter une langue', 'English');
+  await langs.getByText(/^\/en\/ · 0 \/ \d+ traduits$/).waitFor();
+  const other = langs.getByLabel('Code d’une autre langue'); await other.fill('EN!'); await other.press('Enter');
+  await langs.getByText('Un code comme en, wo ou pt-BR.').waitFor();
+  await other.fill('wo'); await other.press('Enter');
+  await langs.getByText('Wolof').waitFor();
+  await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
+  // the « Langue » block on the page
+  await panel(page).getByRole('tab', { name: 'Insérer' }).click();
+  await panel(page).getByRole('button', { name: 'Langue', exact: true }).click();
+  await frame(page, 'base').getByText('English', { exact: true }).waitFor();
+  // the canvas in English: every text still to translate is marked
+  await pick(page.locator('header'), 'Langue du canevas', /^English/);
+  const h1 = frame(page, 'base').locator('h1');
+  await until(async () => /dashed/.test(await h1.evaluate((el) => getComputedStyle(el).outlineStyle)), 'the title marked');
+  await page.locator('header').getByText(/\d+ à traduire/).waitFor();
+  // written in place: the English words, the French ones kept
+  await h1.dblclick();
+  await until(async () => (await frame(page, 'base').locator('h1[contenteditable]').count()) === 1, 'the title open for writing');
+  await page.keyboard.type('Natural care');
+  await page.keyboard.press('Enter');
+  await frame(page, 'base').getByRole('heading', { name: 'Natural care' }).waitFor();
+  await until(async () => !/dashed/.test(await frame(page, 'base').locator('h1').evaluate((el) => getComputedStyle(el).outlineStyle)), 'no longer marked');
+  // « Traductions »: the page's texts beside their words in English
+  await page.locator('header').getByRole('button', { name: /à traduire/ }).click();
+  sheet = page.getByRole('dialog', { name: 'Traductions' });
+  const list = sheet.getByRole('list', { name: 'Textes de la page' });
+  await list.getByText('Une phrase qui dit ce que vous faites.').waitFor();
+  const sub = list.getByLabel('Sous-titre : traduction'); await sub.fill('A sentence about what you do.'); await sub.press('Enter');
+  const pname = sheet.getByLabel('Nom de la page : traduction'); await pname.fill('Home'); await pname.press('Enter');
+  await sheet.getByRole('group', { name: 'Afficher' }).getByRole('button', { name: 'À traduire' }).click();
+  await until(async () => (await list.getByText('Une phrase qui dit ce que vous faites.').count()) === 0, 'only what is left');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C8}c8-06-langues.png` });
+  await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
+  await frame(page, 'base').getByText('A sentence about what you do.').waitFor();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${C8}c8-06b-canevas-anglais.png` });
+  // back to French: her words untouched
+  await pick(page.locator('header'), 'Langue du canevas', 'Français');
+  await frame(page, 'base').getByRole('heading', { name: 'Awa Beauté', level: 1 }).waitFor();
+  await page.waitForTimeout(1200);
+  const saved = saves(w).at(-1).body.p_doc;
+  const h1Id = Object.values(saved.nodes).find((n) => n.tag === 'h1').id;
+  assert.equal(saved.nodes[h1Id].text, 'Awa Beauté');
+  assert.equal(saved.tr.en.nodes[h1Id], 'Natural care');
+  assert.deepEqual(saved.tr.en.pages, { accueil: { title: 'Home' } });
+  // published: /en/… and /wo/…, lang, hreflang, the block's links
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  const pub = page.getByRole('dialog', { name: 'Publier' });
+  await pub.getByText(/en 3 langues\./).waitFor();
+  await pub.getByRole('button', { name: 'Publier maintenant' }).click();
+  await pub.getByText('Site publié.').waitFor();
+  const pages = w.calls.find((c) => c.path === '/rest/v1/rpc/studio_publish').body.p_pages;
+  assert.deepEqual(Object.keys(pages).sort(), ['/', '/a-propos/', '/contact/', '/en/', '/en/a-propos/', '/en/contact/', '/wo/', '/wo/a-propos/', '/wo/contact/']);
+  assert.match(pages['/en/'], /^<!doctype html><html lang="en">/);
+  assert.match(pages['/en/'], /<h1 class="n\w+">Natural care<\/h1>/);
+  assert.ok(pages['/wo/'].includes('>Awa Beauté</h1>'), 'Wolof not translated: the French words');
+  assert.ok(pages['/en/'].includes('<link rel="alternate" hreflang="en" href="https://awa-beaute.store.jehre.com/en/">'));
+  assert.ok(pages['/'].includes('<link rel="alternate" hreflang="x-default" href="https://awa-beaute.store.jehre.com/">'));
+  assert.match(pages['/en/'], /<a class="wlg" href="\/en\/" hreflang="en" lang="en" aria-current="page">English<\/a>/);
+  assert.match(pages['/en/'], /<a href="\/en\/contact\/">Nous écrire<\/a>/);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/** her visits (simulated): each day of the period, a few more on Saturdays */
+function visits(days) {
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5); if (i % 9 === 4) continue; out.push({ d: d.toISOString().slice(0, 10), n: 4 + ((i * 7) % 11) + (d.getUTCDay() === 6 ? 9 : 0) }); }
+  return out;
+}
+await test('statistics: her visits by day (the logo\'s rainbow), her pages, the countries, a period of 7, 30 or 90 days; what is not counted yet said; an empty period', async () => {
+  const w = world();
+  w.stats = (n) => { const days = visits(Math.min(30, n)); return { ok: true, kept: 30, total: days.reduce((k, x) => k + x.n, 0), days, pages: [{ path: '/', n: 180 }, { path: '/boutique/', n: 96 }, { path: '/contact/', n: 31 }], countries: [{ country: 'CI', n: 140 }, { country: 'SN', n: 88 }, { country: 'ML', n: 23 }, { country: 'BF', n: 12 }], sources: [], devices: [] }; };
+  const { page, ctx, errors } = await openEditor(w);
+  await page.getByRole('button', { name: 'Statistiques' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Statistiques' });
+  const chart = sheet.getByRole('figure', { name: 'Visites par jour' });
+  await chart.waitFor();
+  assert.equal(await chart.locator('svg rect[fill="url(#chart-rb)"]').count(), 30, 'one bar a day, empty days included');
+  await sheet.getByRole('region', { name: 'Pages' }).getByText('/boutique/').waitFor();
+  await sheet.getByRole('region', { name: 'Pays' }).getByText('Sénégal').waitFor();
+  await sheet.getByRole('region', { name: 'Provenance' }).getByText('Pas encore mesurée.').waitFor();
+  await sheet.getByRole('region', { name: 'Appareils' }).getByText('Pas encore mesurés.').waitFor();
+  await page.waitForTimeout(400);
+  const box = await chart.locator('svg').boundingBox();
+  await page.mouse.move(box.x + box.width - 4, box.y + box.height / 2, { steps: 4 });
+  await chart.getByText(/ : \d+ visites?$/).waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C8}c8-07-statistiques.png` });
+  await sheet.getByRole('group', { name: 'Période' }).getByRole('button', { name: '7 jours' }).click();
+  await until(async () => (await chart.locator('svg rect[fill="url(#chart-rb)"]').count()) === 7, 'seven days');
+  await sheet.getByRole('group', { name: 'Période' }).getByRole('button', { name: '90 jours' }).click();
+  await sheet.getByText('Les visites sont gardées 30 jours.').waitFor();
+  assert.deepEqual(w.statsAsked, [30, 7, 90]);
+  await sheet.getByRole('button', { name: 'Fermer' }).click(); await sheet.waitFor({ state: 'detached' });
+  // nothing yet
+  w.stats = null;
+  await page.getByRole('button', { name: 'Statistiques' }).click();
+  await sheet.getByText('Aucune visite sur cette période.').waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C8}c8-08-statistiques-vide.png` });
   assert.deepEqual(errors, []); await ctx.close();
 });
 
