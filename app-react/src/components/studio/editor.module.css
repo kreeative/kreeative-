@@ -312,6 +312,8 @@
 .ctxBtn:active, .ctxText:active { transform: scale(calc(1 - .04 * var(--m-k))); transition-duration: var(--dur-instant); }
 /* the toast (« Élément supprimé. Annuler »): above the tool bar, never on a button about to be clicked */
 .toast { --toast-bottom: 78px; }
+/* each card: clear glass, still white to the eye; its grey words and no coloured edge stay */
+.toast > [data-toast] { background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-shadow); }
 /* Ctrl \ : the panels slide out (240 ms, ease-in-out) while the canvas re-centres on the same curve */
 .left, .right { transition: transform var(--dur-panel) var(--ease-in-out), opacity var(--dur-panel) var(--ease-in-out); }
 .shell[data-bare] .left { transform: translateX(calc((-100% - 20px) * var(--m-k))); }
@@ -507,12 +509,13 @@
 .right[data-agent] { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 .readOnly { min-width: 0; margin: 0; padding: 0; border: 0; }
 
-/* Ctrl K: the palette (an action, a page, a layer). A white card over a light veil: it comes from .98 with a fade
+/* Ctrl K: the palette (an action, a page, a layer). A clear glass card over a light veil: it comes from .98 with a fade
    (180 ms, ease-out) and goes back the same way (120 ms, ease-in); one highlight layer moves from row to row. */
 .palScrim { position: fixed; inset: 0; z-index: 95; display: flex; justify-content: center; align-items: flex-start; padding: 16vh 16px 16px; background: rgba(17, 17, 17, .16);
   animation: m-fade-in 200ms var(--ease-out) both; }
 .palScrim[data-closing] { animation: m-fade-out var(--dur-fast) var(--ease-in) both; pointer-events: none; }
-.pal { width: min(560px, 100%); max-height: min(480px, 70vh); display: flex; flex-direction: column; border-radius: 14px; background: #FFFFFF; box-shadow: var(--st-shadow-menu); overflow: hidden;
+.pal { width: min(560px, 100%); max-height: min(480px, 70vh); display: flex; flex-direction: column; border-radius: 14px; overflow: hidden;
+  background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-shadow); --jk-bg-h: rgba(0, 0, 0, .07); --jk-ink-2: #3D3D3D; --jk-ink-3: #5E5E5E;
   transform-origin: 50% 0; animation: palIn var(--dur-base) var(--ease-out) both; }
 .pal[data-closing] { animation: palOut var(--dur-fast) var(--ease-in) both; }
 @keyframes palIn { from { opacity: 0; transform: scale(calc(1 - .02 * var(--m-k))); } }

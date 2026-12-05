@@ -498,7 +498,7 @@ await test('6. notifications empilées : trois à la fois, la plus récente en b
   await page.waitForTimeout(500);
   const boxes = await toasts.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(), c = getComputedStyle(el); return { top: r.top, bottom: r.bottom, bg: c.backgroundColor, color: c.color, bl: c.borderLeftWidth, text: el.textContent }; }));
   for (let i = 1; i < boxes.length; i++) assert.ok(boxes[i].top >= boxes[i - 1].bottom + 4, 'one above the other, never on top of each other');
-  for (const b of boxes) { assert.equal(b.bg, 'rgb(255, 255, 255)'); assert.equal(b.bl, '0px'); assert.notEqual(b.color, 'rgb(17, 17, 17)'); assert.match(b.text, /Élément supprimé\.Annuler/); }
+  for (const b of boxes) { assert.match(b.bg, /^rgba?\(255, 255, 255(, 0\.\d+)?\)$/, 'white (clear glass)'); assert.equal(b.bl, '0px'); assert.notEqual(b.color, 'rgb(17, 17, 17)'); assert.match(b.text, /Élément supprimé\.Annuler/); }
   // above the tool bar (never on a button about to be clicked)
   const bar = await page.getByRole('toolbar', { name: 'Outils' }).boundingBox();
   assert.ok(boxes.at(-1).bottom <= bar.y - 4);

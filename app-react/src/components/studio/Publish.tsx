@@ -74,7 +74,7 @@ export function PublishSheet({ id, doc, meta, data, onPublished, onClose, onSee,
           <>
             {bar}
             <Notice tone="ok" title="Site publié.">Il est en ligne à son adresse.</Notice>
-            <ButtonLink href={`https://${address}/`} target="_blank" rel="noopener" icon="external">Voir le site</ButtonLink>
+            <ButtonLink variant="secondary" href={`https://${address}/`} target="_blank" rel="noopener" icon="external">Voir le site</ButtonLink>
           </>
         ) : (
           <>
