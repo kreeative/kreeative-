@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import type { Breakpoint, SiteDoc } from '@/lib/studio/doc';
 import type { StoreData } from '@/lib/studio/jehre';
-import { AGENT_ERR, AGENT_OFF, agentReady, applyAgentOps, askAgent, type Proposal, type Task, type Turn } from '@/lib/studio/agent';
+import { AGENT_ERR, AGENT_OFF, AGENT_SOON, agentLaunched, agentReady, applyAgentOps, askAgent, type Proposal, type Task, type Turn } from '@/lib/studio/agent';
 import { kit } from './Kit';
 import a from './agent.module.css';
 
@@ -34,7 +34,8 @@ export function AgentPanel({ siteId, doc, pageId, sel, bp, data, readOnly, chang
   const n = useRef(0);
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { let on = true; void agentReady(siteId).then((r) => { if (on) setReady(r); }); return () => { on = false; }; }, [siteId]);
+  const soon = !agentLaunched();
+  useEffect(() => { if (soon) return; let on = true; void agentReady(siteId).then((r) => { if (on) setReady(r); }); return () => { on = false; }; }, [siteId, soon]);
   useEffect(() => { const el = list.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); }, [msgs.length, busy]);
   const selText = sel.map((i) => doc.nodes[i]).some((x) => x?.type === 'text');
 
@@ -54,6 +55,13 @@ export function AgentPanel({ siteId, doc, pageId, sel, bp, data, readOnly, chang
   };
   const settle = (id: number, state: 'applied' | 'refused') => setMsgs((m) => m.map((x) => (x.id === id ? { ...x, state } : x)));
 
+  if (soon) {
+    return (
+      <section className={a.panel} aria-label="Agent">
+        <div className={a.off} role="status"><Icon name="sparkle" size={20} /><p><strong>Agent IA</strong><br />{AGENT_SOON}</p></div>
+      </section>
+    );
+  }
   if (ready === false) {
     return (
       <section className={a.panel} aria-label="Agent">

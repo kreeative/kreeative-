@@ -209,4 +209,8 @@ export async function askAgent(site: string, doc: SiteDoc, o: { task: Task; prom
   return { ok: true, reply: typeof j.reply === 'string' ? j.reply.slice(0, 4000) : '', proposal: ops.length ? { ops, rows: describe(doc, ops) } : null, dropped };
 }
 export const AGENT_OFF = 'L’agent n’est pas encore activé.';
+/** The agent is not offered yet: the tab says « À venir » and never calls the server. Ready for later: the
+ *  browser tests turn it on with `window.__jehreAgent = true` to keep checking the finished panel. */
+export const AGENT_SOON = 'À venir.';
+export const agentLaunched = (): boolean => typeof window !== 'undefined' && (window as { __jehreAgent?: boolean }).__jehreAgent === true;
 export const AGENT_ERR: Record<AgentFail['code'], string> = { disabled: AGENT_OFF, rate: 'Trop de demandes. Réessayez dans une minute.', denied: 'Réservé à l’équipe.', error: 'L’agent n’a pas pu répondre. Réessayez.' };
