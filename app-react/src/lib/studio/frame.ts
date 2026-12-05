@@ -49,6 +49,7 @@
                                                                 drag a curve, click the first point to close; Entrée ends
                     { t: 'path', id, left, top, w, h, pts, closed, abs }   its points changed (double click a path)
                     { t: 'selrect', r } · { t: 'busy', on } · { t: 'pathing', id }
+                    { t: 'ptr', x, y }                          the pointer over the page (null: gone), for the others
 
    While a free element moves or any element is resized, its edges and centre snap to its siblings' and its
    parent's (6 screen pixels), to the guides, and to equal gaps between siblings: thin blue lines show which, on the
@@ -446,6 +447,9 @@ addEventListener('pointerdown', function(e){
   if (tool !== 'select' || e.button !== 0) return;
   drag = { x: e.clientX, y: e.clientY, path: path, pid: e.pointerId, on: false };
 });
+/* the pointer, for the others editing the site with her (chantier 9): at most 25 a second */
+var ptrAt = 0;
+addEventListener('pointermove', function(e){ var now = Date.now(); if (now - ptrAt > 40) { ptrAt = now; post({ t: 'ptr', x: Math.round(e.clientX + scrollX), y: Math.round(e.clientY + scrollY) }); } }, true);
 addEventListener('pointermove', function(e){
   if (pen) { penMove(e); return; }
   if (pathDrag) { pathMove(e); return; }
@@ -457,7 +461,7 @@ addEventListener('pointermove', function(e){
   if (e.altKey !== alt) alt = e.altKey;
   if (id !== hoverId) { hoverId = id; draw(); } else if (alt) draw();
 });
-addEventListener('pointerleave', function(){ hoverId = null; draw(); });
+addEventListener('pointerleave', function(){ hoverId = null; draw(); post({ t: 'ptr', x: null, y: null }); });
 addEventListener('pointerup', function(e){ if (pen) penUp(e); else if (pathDrag) pathUp(e); else if (drawing) drawEnd(e); else if (drag) dragEnd(e); });
 addEventListener('dblclick', function(e){
   if (pen) { penFinish(false, false); return; }

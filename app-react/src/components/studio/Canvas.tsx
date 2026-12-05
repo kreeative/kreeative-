@@ -32,7 +32,8 @@ export type FrameMsg =
   | { t: 'drop'; files: File[]; url: string; path: string[]; offs: [number, number][] }
   | { t: 'pen'; parent: string; left: number; top: number; w: number; h: number; pts: PathPoint[]; closed: boolean }
   | { t: 'path'; id: string; left: number; top: number; w: number; h: number; pts: PathPoint[]; closed: boolean; abs: boolean }
-  | { t: 'selrect'; r: Rect | null } | { t: 'busy'; on: boolean } | { t: 'pathing'; id: string | null };
+  | { t: 'selrect'; r: Rect | null } | { t: 'busy'; on: boolean } | { t: 'pathing'; id: string | null }
+  | { t: 'ptr'; x: number | null; y: number | null };
 
 export const GAP = 120;
 const MIN_H: Record<Breakpoint, number> = { base: 800, tablet: 1080, phone: 844 };
@@ -71,11 +72,15 @@ interface Props {
   selBox: Rect | null;
   /** texts marked on the page (a language: those not translated yet) */
   mark?: string[];
+  /** drawn on the canvas, in its own pixels (the others' cursors and selections, the comments' pins) */
+  overlay?: ReactNode;
+  /** the pointer on the canvas, in its pixels (null: gone) */
+  onPointer?: (p: { x: number; y: number } | null) => void;
 }
 
 /** The grey canvas: the three sizes side by side (Ordinateur 1200, Tablette 810, Téléphone 390), each in its own
  *  sandboxed iframe, panned and zoomed together; its rulers and guides; a rectangle drawn on it selects. */
-export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, show, rulers, siteId, alt, apiRef, selBox, mark }: Props) {
+export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, show, rulers, siteId, alt, apiRef, selBox, mark, overlay, onPointer }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const frames = useRef<Partial<Record<Breakpoint, HTMLIFrameElement | null>>>({});
   const ready = useRef<Set<Breakpoint>>(new Set());
@@ -107,8 +112,8 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   const guidesFor = useCallback((b: Breakpoint, g: Guides) => ({ x: g.x.map((x) => x - X[b]), y: g.y }), []);
 
   const send = (b: Breakpoint, m: object) => frames.current[b]?.contentWindow?.postMessage(m, '*');
-  const latest = useRef({ page, sel, scope, bp, tool, onFrame, zoom, pan, hover, guides, alt });
-  latest.current = { page, sel, scope, bp, tool, onFrame, zoom, pan, hover, guides, alt };
+  const latest = useRef({ page, sel, scope, bp, tool, onFrame, zoom, pan, hover, guides, alt, onPointer });
+  latest.current = { page, sel, scope, bp, tool, onFrame, zoom, pan, hover, guides, alt, onPointer };
   const selectMsg = (b: Breakpoint) => { const L = latest.current; return { t: 'select', ids: L.sel, scope: L.scope, active: L.bp === b, tool: L.tool, zoom: L.zoom, guides: guidesFor(b, L.guides), alt: L.alt }; };
   const sendAll = useCallback((b: Breakpoint) => {
     const L = latest.current;
@@ -197,6 +202,7 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
       if (m.t === 'size') { setHeights((h) => (h[b] === Math.max(MIN_H[b], m.h) ? h : { ...h, [b]: Math.max(MIN_H[b], m.h) })); return; }
       if (m.t === 'editing') editing.current = b;
       if (m.t === 'text') editing.current = null;
+      if (m.t === 'ptr') { latest.current.onPointer?.(m.x === null || m.y === null ? null : { x: X[b] + m.x, y: m.y }); return; }
       if (m.t === 'rects') { const f = waiting.current.get(m.req); if (f) { waiting.current.delete(m.req); f(m.rects); } return; }
       if (m.t === 'selrect' && b !== latest.current.bp) return;
       if (m.t === 'wheel') {
@@ -308,8 +314,10 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
 
   return (
     <div className={e.canvas} ref={area} onPointerDown={background} data-tool={tool}
+      onPointerMove={onPointer ? (ev) => { if (ev.target !== ev.currentTarget && (ev.target as HTMLElement).dataset?.world === undefined) return; const r = area.current!.getBoundingClientRect(); const { zoom: z, pan: p } = latest.current; onPointer({ x: Math.round((ev.clientX - r.left - p.x) / z), y: Math.round((ev.clientY - r.top - p.y) / z) }); } : undefined}
+      onPointerLeave={onPointer ? () => onPointer(null) : undefined}
       onDragOver={(ev) => { if (ev.dataTransfer.types.includes('Files')) ev.preventDefault(); }} onDrop={(ev) => ev.preventDefault()}>
-      <div className={e.world} style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }} onPointerDown={background}>
+      <div className={e.world} data-world="" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, ['--z' as string]: zoom }} onPointerDown={background}>
         {BREAKPOINTS.map((b) => (
           <section key={b.id} className={e.board} style={{ left: X[b.id], width: b.width }} data-active={bp === b.id || undefined}>
             <button type="button" className={e.boardLabel} style={{ fontSize: 12 / zoom, top: -26 / zoom, height: 22 / zoom }} onClick={() => setBp(b.id)} aria-pressed={bp === b.id}>
@@ -319,6 +327,7 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
               className={e.frame} style={{ width: b.width, height: heights[b.id] }} data-bp={b.id} />
           </section>
         ))}
+        {overlay}
       </div>
       {marq ? <div className={e.marquee} data-marquee="" style={{ left: Math.min(marq.x0, marq.x1), top: Math.min(marq.y0, marq.y1), width: Math.abs(marq.x1 - marq.x0), height: Math.abs(marq.y1 - marq.y0) }} /> : null}
       {rulers ? (

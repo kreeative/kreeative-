@@ -1,0 +1,31 @@
+/* Jehre Studio — « Agent » (chantier 9): a conversation in the right panel, its proposals before → after. */
+.panel { display: grid; grid-template-rows: minmax(0, 1fr) auto; flex: 1; min-height: 0; }
+.list { display: grid; align-content: start; gap: 10px; min-height: 0; padding: 6px 12px 12px; overflow-y: auto; scrollbar-width: none; }
+.list::-webkit-scrollbar { display: none; }
+.hello { display: grid; gap: 10px; padding: 4px 0; animation: m-swap-in 140ms var(--ease-out) backwards; }
+.hello p { margin: 0; color: var(--jk-ink-2); font: 400 var(--jk-fs)/1.5 var(--st-font); }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { height: 28px; padding: 0 10px; }
+.msg { display: grid; gap: 6px; animation: m-swap-in 140ms var(--ease-out) backwards; }
+.msg p { margin: 0; font: 400 var(--jk-fs)/1.5 var(--st-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg[data-role="user"] { justify-items: end; }
+.msg[data-role="user"] p { max-width: 88%; padding: 7px 10px; border-radius: 12px 12px 4px 12px; background: var(--jk-bg); }
+.msg[data-role="assistant"] p { color: var(--jk-ink); }
+.proposal { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: #FFFFFF; box-shadow: 0 0 0 var(--jk-hair) var(--jk-line), 0 4px 14px rgba(0, 0, 0, .05); }
+.proposal ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.proposal li { display: grid; gap: 3px; font: 400 12px/1.45 var(--st-font); }
+.what { color: var(--jk-ink-2); font-size: 11px; font-weight: 500; }
+.before { color: var(--jk-ink-3); text-decoration: line-through; text-decoration-color: rgba(0, 0, 0, .35); overflow-wrap: anywhere; }
+.after { color: var(--jk-ink); text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
+.proposal[data-state="refused"] .after { color: var(--jk-ink-3); font-weight: 400; }
+.actions { display: flex; justify-content: flex-end; gap: 6px; }
+.note, .done { margin: 0; color: var(--jk-ink-3); font: 400 11.5px/1.4 var(--st-font); animation: m-fade-in var(--dur-base) var(--ease-out) backwards; }
+.thinking i { font-style: normal; font-weight: 600; animation: dot 1.4s ease-in-out infinite both; }
+.thinking i:nth-child(2) { animation-delay: .2s; }
+.thinking i:nth-child(3) { animation-delay: .4s; }
+@keyframes dot { 0%, 100% { opacity: .2; } 40% { opacity: 1; } }
+.form { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px; padding: 8px 10px 10px; box-shadow: 0 calc(-1 * var(--jk-hair)) 0 var(--jk-line); background: var(--st-chrome); }
+.form textarea { min-height: 40px; max-height: 140px; resize: none; }
+.send { width: 32px; padding: 0; }
+.off { display: grid; align-content: start; justify-items: center; gap: 8px; margin: 40px 16px; color: var(--jk-ink-2); text-align: center; animation: m-fade-in var(--dur-base) var(--ease-out) backwards; }
+.off p { margin: 0; font: 500 var(--jk-fs)/1.5 var(--st-font); }
