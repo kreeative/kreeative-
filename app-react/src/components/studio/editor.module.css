@@ -3,7 +3,8 @@
    only blue is on the canvas (selection, handles, guides: drawn inside the frames, see lib/studio/frame.ts). */
 
 /* the panels float over the canvas (as in Framer): the grey canvas runs under them, from edge to edge */
-.shell { --pl: 284px; --pr: 308px; --pt: 62px; position: fixed; inset: 0; display: grid; grid-template-columns: var(--pl) minmax(0, 1fr) var(--pr); grid-template-rows: var(--pt) minmax(0, 1fr); background: var(--st-canvas); overflow: hidden; }
+/* --pr: the style panel's 280 px and its 10 px margins (the canvas takes what is left) */
+.shell { --pl: 284px; --pr: 300px; --pt: 62px; position: fixed; inset: 0; display: grid; grid-template-columns: var(--pl) minmax(0, 1fr) var(--pr); grid-template-rows: var(--pt) minmax(0, 1fr); background: var(--st-canvas); overflow: hidden; }
 
 /* ------------------------------------------------------------ the top bar */
 /* the top bar floats too: detached from the edges, rounded */
@@ -25,7 +26,7 @@
 .left, .right { grid-row: 2; position: relative; z-index: 3; min-height: 0; margin: 10px; overflow-y: auto; border-radius: 14px; background: var(--st-chrome); scrollbar-width: none;
   box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 10px 30px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .05); }
 .left { grid-column: 1; overflow-x: hidden; }
-.right { grid-column: 3; padding-bottom: 40px; }
+.right { grid-column: 3; padding-bottom: 40px; overflow-x: hidden; }
 .tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 0; padding: 10px 4px 6px; background: var(--st-chrome); }
 .tabs button { flex: none; height: 26px; padding: 0 3.5px; border: 0; border-radius: 6px; background: none; color: var(--jk-ink-2); font: 500 var(--jk-fs)/1 var(--st-font); cursor: pointer; }
 .tabs button:hover { color: var(--jk-ink); }
@@ -131,20 +132,22 @@
 .conflict { position: absolute; left: calc(var(--pl) + (100% - var(--pl) - var(--pr)) / 2); top: calc(var(--pt) + 16px); z-index: 6; width: min(460px, calc(100% - 32px)); transform: translateX(-50%); box-shadow: var(--st-bar-shadow); border-radius: var(--r); background: #FFFFFF; }
 
 /* the floating tool bar */
-.toolbar { position: absolute; left: calc(var(--pl) + (100% - var(--pl) - var(--pr)) / 2); bottom: 18px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 14px; background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-shadow); transform: translateX(-50%); }
-.tool { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--jk-ink-2); cursor: pointer; transition: background-color var(--jk-dur) var(--jk-ease), color var(--jk-dur) var(--jk-ease); }
+.toolbar { position: absolute; left: calc(var(--pl) + (100% - var(--pl) - var(--pr)) / 2); bottom: var(--space-4); z-index: var(--z-bars); box-sizing: border-box; display: flex; align-items: center; gap: 2px; height: var(--toolbar-height); padding: 6px; border-radius: 12px; white-space: nowrap; background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-shadow); transform: translateX(-50%); }
+.tool { flex: none; display: grid; place-items: center; width: var(--field-height); height: var(--field-height); padding: 0; border: 0; border-radius: var(--radius-field); background: none; color: var(--jk-ink-2); cursor: pointer; transition: background-color var(--jk-dur) var(--jk-ease), color var(--jk-dur) var(--jk-ease); }
 .tool:hover { background: var(--jk-bg); color: var(--jk-ink); }
 .tool[aria-pressed="true"] { background: var(--jk-ink); color: #FFFFFF; }
 .tool:focus-visible, .zoom:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 1px; }
-.tsep { width: var(--jk-hair); height: 20px; margin: 0 4px; background: var(--st-edge); }
-.zoom { min-width: 54px; height: 34px; padding: 0 6px; border: 0; border-radius: 9px; background: none; color: var(--jk-ink); font: 500 var(--jk-fs)/1 var(--st-font); font-variant-numeric: tabular-nums; cursor: pointer; }
+.tsep { flex: none; width: var(--jk-hair); height: 20px; margin: 0 var(--space-1); background: var(--st-edge); }
+.zoom { flex: none; width: 56px; height: var(--field-height); padding: 0; border: 0; border-radius: var(--radius-field); text-align: center; background: none; color: var(--jk-ink); font: 500 var(--jk-fs)/1 var(--st-font); font-variant-numeric: tabular-nums; cursor: pointer; }
 .zoom:hover { background: var(--jk-bg); }
 
 /* ------------------------------------------------------------ the style panel */
-.inspHead { position: sticky; top: 0; z-index: 2; display: grid; gap: 6px; padding: 10px var(--jk-pad) 8px; background: var(--st-chrome); box-shadow: inset 0 calc(-1 * var(--jk-hair)) 0 var(--jk-line); }
-.bpLine { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 24px; color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1 var(--st-font); font-variant-numeric: tabular-nums; }
-.bpLine button { height: 24px; padding: 0 8px; }
-.selName { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px var(--jk-pad) 4px; }
+.inspHead { position: sticky; top: 0; z-index: 2; display: grid; gap: var(--space-2); padding: var(--space-2) var(--jk-pad); background: var(--st-chrome); box-shadow: inset 0 calc(-1 * var(--jk-hair)) 0 var(--jk-line); }
+.bpLine { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; min-height: 24px; margin: 0; color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1 var(--st-font); font-variant-numeric: tabular-nums; }
+.bpLine button { flex: none; height: 24px; padding: 0 8px; }
+.bpLine > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selName { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); min-width: 0; padding: var(--space-3) var(--jk-pad) var(--space-1); }
+.selName span { flex: none; }
 .selName b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--jk-fs-title)/1.3 var(--st-font); }
 .selName span { color: var(--jk-ink-3); font: 400 var(--jk-fs-label)/1 var(--st-font); }
 .nothing { padding: 14px var(--jk-pad); color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1.5 var(--st-font); }
@@ -197,7 +200,7 @@
 .swatch { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .14); }
 .tsPreview { margin: 0; padding: 14px 12px; border-radius: var(--jk-r-lg); background: var(--jk-bg); color: var(--jk-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a colour field with the site's colours; a token: its name and « Détacher » */
-.tokenRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tokenRow { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .tokenRow > .color, .tokenRow > button:first-child { flex: 1; min-width: 0; }
 .token { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--jk-h); padding: 0 8px 0 5px; border-radius: var(--jk-r); background: var(--jk-bg); }
 .token i { flex: none; width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 var(--jk-hair) rgba(0, 0, 0, .14); }
@@ -240,14 +243,18 @@
 .guideY { left: 0; right: 0; height: 7px; cursor: row-resize; background: linear-gradient(180deg, transparent 3px, var(--st-blue) 3px, var(--st-blue) 4px, transparent 4px); }
 .guideTip { position: absolute; z-index: 4; padding: 2px 6px; border-radius: 4px; background: var(--st-blue); color: #FFFFFF; font: 500 11px/1.3 var(--st-font); font-variant-numeric: tabular-nums; pointer-events: none; }
 /* the bar above the selection: quick actions by type; while writing: the marks */
-.ctxBar { position: absolute; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 11px; background: #FFFFFF; box-shadow: var(--st-bar-shadow); transform: translateX(-50%); white-space: nowrap; }
-.ctxBtn { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--jk-ink-2); cursor: pointer; }
+/* 40 px, 28 px buttons 4 px apart; never wider than the canvas between the panels: its words give way (ellipsis)
+   before a button, the secondary buttons go into « … » (they are in its menu) */
+.ctxBar { position: absolute; z-index: var(--z-bars); box-sizing: border-box; display: flex; align-items: center; gap: var(--space-1); height: var(--toolbar-height); padding: 0 6px; border-radius: 12px; background: #FFFFFF; box-shadow: var(--st-bar-shadow); transform: translateX(-50%); white-space: nowrap; min-width: 0; }
+.ctxBtn { flex: none; display: grid; place-items: center; width: var(--field-height); height: var(--field-height); padding: 0; border: 0; border-radius: var(--radius-field); background: none; color: var(--jk-ink-2); cursor: pointer; }
 .ctxBtn:hover { background: var(--jk-bg); color: var(--jk-ink); }
 .ctxBtn[aria-pressed="true"] { background: var(--jk-ink); color: #FFFFFF; }
-.ctxText { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--jk-ink); font: 500 var(--jk-fs)/1 var(--st-font); cursor: pointer; }
+.ctxText { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-2); height: var(--field-height); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-field); background: none; color: var(--jk-ink); font: 500 var(--jk-fs)/1 var(--st-font); cursor: pointer; }
 .ctxText:hover { background: var(--jk-bg); }
 .ctxBtn:focus-visible, .ctxText:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 1px; }
-.ctxSep { width: var(--jk-hair); height: 18px; margin: 0 3px; background: var(--st-edge); }
+.ctxText > svg { flex: none; }
+.ctxText > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ctxSep { flex: none; width: var(--jk-hair); height: 20px; margin: 0 var(--space-1); background: var(--st-edge); }
 .ctxLink { display: flex; align-items: center; gap: 4px; }
 .ctxLink input { width: 220px; }
 /* a short message on the canvas (an upload refused): a white card, grey words */
@@ -256,7 +263,7 @@
 /* the style panel: pins, alignment, a sub-title, a shadow, the warnings */
 .pinRow { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pinNums { flex: 1; min-width: 0; display: grid; gap: 4px; }
-.alignRow { display: flex; flex-wrap: nowrap; gap: 0; justify-content: space-between; }
+.alignRow { display: flex; flex-wrap: nowrap; gap: 0; justify-content: space-between; min-width: 0; }
 .alignRow button { width: 26px; }
 .subHead { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin-top: 2px; color: var(--jk-ink); font: 500 var(--jk-fs)/1 var(--st-font); }
 .shadow { display: grid; gap: 4px; padding: 6px 0; box-shadow: inset 0 calc(-1 * var(--jk-hair)) 0 var(--jk-line); }
@@ -286,7 +293,7 @@
 /* ------------------------------------------------------------ motion (the owner's spec; tokens in styles/tokens.css) */
 /* the tools: ONE black pill slides from tool to tool (snappy spring); the icons' colours cross-fade at the same time */
 .toolbar { isolation: isolate; }
-.toolPill { border-radius: 9px; background: var(--jk-ink); }
+.toolPill { border-radius: var(--radius-field); background: var(--jk-ink); }
 .tool { position: relative; z-index: 1; transition: background-color var(--dur-instant) linear, color var(--dur-fast) var(--ease-out), transform var(--spring-snappy-dur) var(--spring-snappy); }
 .tool[data-tool-btn][aria-pressed="true"] { background: none; }
 .tool:active { transform: scale(calc(1 - .04 * var(--m-k))); transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }

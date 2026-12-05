@@ -21,8 +21,8 @@ export function Group({ title, children, tool, open: start = true, reveal }: { t
   const body = useCollapse(open);
   return (
     <section ref={me} className={k.group} aria-label={title}>
-      <div style={{ display: 'flex', alignItems: 'center' }}>
-        <button type="button" className={k.groupHead} aria-expanded={open} onClick={() => setOpen((v) => !v)} style={{ flex: 1 }}><span>{title}</span>{CHEV}</button>
+      <div className={k.groupRow}>
+        <button type="button" className={k.groupHead} aria-expanded={open} onClick={() => setOpen((v) => !v)} title={title}><span>{title}</span><i>{CHEV}</i></button>
         {tool}
       </div>
       {body.render ? <div ref={body.ref} className={k.groupBody} inert={body.closing || undefined} aria-hidden={body.closing || undefined}>{children}</div> : null}
@@ -170,7 +170,8 @@ export function Pick({ label, value, options, onChange, placeholder }: { label: 
 
 export interface Action { label: string; icon?: IconName; onSelect: () => void; disabled?: boolean; danger?: boolean; /** a colour shown before the label */ swatch?: string }
 /** A small button that opens a list of actions (the house menu: arrows, Entrée, Échap). */
-export function ActionMenu({ label, icon = 'more', items, className, text }: { label: string; icon?: IconName; items: Action[]; className?: string; /** a word instead of the icon */ text?: string }) {
+export function ActionMenu({ label, icon = 'more', items, className, text, pressed, toolBtn }: { label: string; icon?: IconName; items: Action[]; className?: string; /** a word instead of the icon */ text?: string;
+  /** shown pressed (a tool of the bottom bar kept in it is the one in use) */ pressed?: boolean; /** one of the bottom bar's tools (its pill comes to it) */ toolBtn?: boolean }) {
   const [open, setOpen] = useState(false);
   const shown = usePresence(open);
   const btn = useRef<HTMLButtonElement>(null);
@@ -180,7 +181,7 @@ export function ActionMenu({ label, icon = 'more', items, className, text }: { l
     if (!open || !btn.current) return;
     const r = btn.current.getBoundingClientRect(), vh = window.innerHeight;
     const up = vh - r.bottom < 240 && r.top > vh - r.bottom;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - 220));
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - 208));
     setPos({ left, ...(up ? { bottom: vh - r.top + 4 } : { top: r.bottom + 4 }), transformOrigin: originFrom(r, { left }, up), '--m-dir': up ? '4px' : '-4px' });
   }, [open]);
   useEffect(() => {
@@ -201,8 +202,8 @@ export function ActionMenu({ label, icon = 'more', items, className, text }: { l
   }, [open]);
   return (
     <>
-      <button ref={btn} type="button" className={className ?? k.iconbtn} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
-        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>{text ?? <Icon name={icon} size={16} />}</button>
+      <button ref={btn} type="button" className={className ?? k.iconbtn} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} aria-pressed={pressed} data-tool-btn={toolBtn ? '' : undefined}
+        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>{text ?? <Icon name={icon} size={toolBtn ? 18 : 16} />}</button>
       {shown.mounted && pos ? createPortal(
         <div ref={menu} className={`${k.root} ${k.menu}`} role={shown.closing ? undefined : 'menu'} aria-label={label} style={{ ...pos, minWidth: 200 } as React.CSSProperties}
           data-m="" data-m-pop="" data-closing={shown.closing || undefined} aria-hidden={shown.closing || undefined} inert={shown.closing || undefined} onFocus={highlight}>
