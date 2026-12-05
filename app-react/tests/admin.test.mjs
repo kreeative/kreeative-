@@ -1021,7 +1021,9 @@ await test('editor, the real tools: add a section, duplicate and delete it, wher
   await style.getByRole('button', { name: 'Taille : moins' }).click(); await page.waitForTimeout(300);
   assert.equal(await btn.evaluate((n) => n.style.fontSize), '21px');
   await size.fill('300'); await size.press('Enter'); await page.waitForTimeout(300);
-  assert.equal(await btn.evaluate((n) => n.style.fontSize), '300px');
+  // her 300 px is kept; too wide for the page, it is shown just small enough to fit (never out of the screen)
+  assert.equal(await btn.evaluate((n) => n.getAttribute('data-jeere-fs0') || n.style.fontSize), '300px');
+  assert.ok(await btn.evaluate((n) => n.getBoundingClientRect().right <= n.ownerDocument.documentElement.clientWidth + 1), 'the button stays inside the page');
   await size.fill('18'); await size.press('Enter'); await page.waitForTimeout(300);
   assert.equal(await btn.evaluate((n) => n.style.fontSize), '18px');
   await page.screenshot({ path: `${SHOTS}62b-editeur-taille.png` });
@@ -3344,7 +3346,7 @@ await test('editor, header (SÈVE): her name or her logo', async () => {
   // her logo is in the header; every other text and picture of the page stays where it was (nothing shifts)
   const after = await site.locator('body').evaluate(() => ({ imgs: [...document.querySelectorAll('img')].filter((i) => !i.closest('[data-jeere-logo-img]')).map((i) => i.getAttribute('src')), head: document.querySelector('header').innerText.replace(/\s+/g, ' ').trim() }));
   assert.deepEqual(after.imgs, before.imgs);
-  assert.equal(after.head, before.head.replace(/\s*sève\s*/, ' ').replace(/\s+/g, ' ').trim());
+  assert.equal(after.head, before.head.replace(/\s*(sève|Boutique Test)\s*/, ' ').replace(/\s+/g, ' ').trim());
   await page.screenshot({ path: `${SHOTS}161-entete-seve-logo.png` });
   // « Votre nom »: the name comes back, the logo is kept aside
   await pick.getByRole('button', { name: 'Votre nom' }).click();
@@ -4019,6 +4021,46 @@ await test('atlas: « Parrainages » is seen from support up (support cannot act
   await r.page.getByRole('heading', { name: 'Vue d’ensemble' }).waitFor();
   assert.equal(await r.page.getByRole('button', { name: 'Parrainages', exact: true }).count(), 0);
   await r.ctx.close();
+});
+
+await test('home, « Votre boutique »: her site in the phone, online or not yet, with her name in place of the model’s (SOYEUSE); no scroll bar in it', async () => {
+  const name = 'EMAHAIRBOSS.CM';
+  const brandName = async (page, url) => {
+    let f = null;
+    for (let i = 0; i < 60 && !f; i++) { f = page.frames().find((x) => x.url().startsWith(url)) ?? null; if (!f) await page.waitForTimeout(250); }
+    assert.ok(f, 'her site is in the phone: ' + url);
+    await f.waitForFunction((n) => { const h = document.querySelector('.hero__brand'); return !!h && h.textContent.trim() === n; }, name, { timeout: 20000 });
+    return f;
+  };
+  // not online yet: the model's page with her store in it (never the model's picture)
+  const w = withModel(world(), 'soyeuse'); w.stores[0].published = false; w.stores[0].fiche.store.name = name;
+  const a = await open(browser, { width: 1600, height: 1000 }, w);
+  await a.page.goto(`${BASE}/admin/`);
+  const prev = a.page.getByRole('region', { name: 'Votre boutique' });
+  await prev.getByText('Pas en ligne', { exact: true }).waitFor();
+  assert.equal(await prev.locator('img[src*="/studio/sites/thumbs/"]').count(), 0, 'not the model’s picture');
+  const f = await brandName(a.page, 'https://kreeative.xyz/concepts/soyeuse/');
+  assert.equal(await f.evaluate(() => document.documentElement.clientWidth - window.innerWidth), 0, 'no scroll bar in the phone');
+  await a.page.waitForTimeout(800);
+  await prev.screenshot({ path: `${SHOTS}145-apercu-pas-en-ligne.png` });
+  assert.deepEqual(a.errors, []); await a.ctx.close();
+  // online: her address in the phone (served here as the app serves it: the model's page with her store in it)
+  const w2 = withModel(world(), 'soyeuse'); w2.stores[0].fiche.store.name = name;
+  const b = await open(browser, { width: 1600, height: 1000 }, w2);
+  await b.ctx.route('https://boutique-test.store.jehre.com/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path !== '/') return route.fallback();
+    let html = await (await route.fetch({ url: 'https://kreeative.xyz/concepts/soyeuse/' })).text();
+    html = html.replace(/(<script\b[^>]*\bsrc=["'])https:\/\/[a-z0-9.-]+(\/connect\/jeere-connect\.js)/g, '$1https://jehre.com$2').replace(/data-store="[a-z0-9-]+"/g, 'data-store="boutique-test" data-model="soyeuse"')
+      .replace('<head>', `<head><base href="https://kreeative.xyz/concepts/soyeuse/"><script>window.__JEHRE_STORE__=${JSON.stringify({ slug: 'boutique-test', fiche: w2.stores[0].fiche })}</script>`);
+    await route.fulfill({ status: 200, contentType: 'text/html', body: html });
+  });
+  await b.page.goto(`${BASE}/admin/`);
+  await b.page.getByRole('region', { name: 'Votre boutique' }).getByText('En ligne', { exact: true }).waitFor();
+  await brandName(b.page, 'https://boutique-test.store.jehre.com/');
+  await b.page.waitForTimeout(800);
+  await b.page.getByRole('region', { name: 'Votre boutique' }).screenshot({ path: `${SHOTS}146-apercu-en-ligne.png` });
+  assert.deepEqual(b.errors, []); await b.ctx.close();
 });
 
 await browser.close();

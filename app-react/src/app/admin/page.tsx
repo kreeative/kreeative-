@@ -6,14 +6,15 @@ import { useEffect as useMonthEffect, useState as useMonthState } from 'react';
 import { CARD_LABEL, cardState, cardStatus, type CardState } from '@/lib/card';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAdmin } from '@/components/admin/AdminContext';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { useOrders } from '@/components/admin/useOrders';
 import { ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { money, plural, when } from '@/lib/format';
-import { modelBySlug, isBooking } from '@/lib/models';
+import { editorSite, modelBySlug, isBooking } from '@/lib/models';
+import type { Fiche } from '@/lib/stores';
 import { productsOf, statusLabel, storeName, storeUrl, zonesOf } from '@/lib/stores';
 import styles from './admin.module.css';
 import iphoneFrame from './iphone-18-pro-silver.webp';
@@ -156,7 +157,7 @@ function AdminHome() {
             </ul>}
       </section>
       </div>
-      <StorePreview url={storeUrl(store, model)} name={storeName(store)} published={!!store.published} thumb={modelBySlug(model)?.slug ?? ''} />
+      <StorePreview url={storeUrl(store, model)} name={storeName(store)} published={!!store.published} thumb={modelBySlug(model)?.slug ?? ''} draft={editorSite(store.slug, model)} slug={store.slug} fiche={store.fiche} />
       </div>
     </>
   );
@@ -180,8 +181,22 @@ function MonthBanner({ storeId, plan, owner }: { storeId: string; plan: string |
 
 /** « Votre boutique », on the right of the home page (from 1200 px): her site in a phone, online or not, its
  *  address, and the three things she does with it: customise, see, share. */
-function StorePreview({ url, name, published, thumb }: { url: string; name: string; published: boolean; thumb: string }) {
+function StorePreview({ url, name, published, thumb, draft, slug, fiche }: { url: string; name: string; published: boolean; thumb: string; draft: { key: string; url: string } | null; slug: string; fiche: Fiche }) {
   const [shared, setShared] = useMonthState(false);
+  // not online yet: her site as she made it (the model's page, given her store as the editor's « Aperçu » does),
+  // never the model's own picture
+  const frame = useRef<HTMLIFrameElement>(null);
+  const origin = draft ? new URL(draft.url).origin : '';
+  useMonthEffect(() => {
+    if (published || !draft) return;
+    const on = (e: MessageEvent) => {
+      if (e.origin !== origin || e.source !== frame.current?.contentWindow) return;
+      if ((e.data as { jeereConnect?: unknown } | null)?.jeereConnect !== 'ready') return;
+      try { frame.current?.contentWindow?.postMessage({ jeerePreview: draft.key, fiche, edit: false, store: slug }, origin); } catch { /* the model shows */ }
+    };
+    window.addEventListener('message', on);
+    return () => window.removeEventListener('message', on);
+  }, [published, draft?.key, origin, fiche, slug]);
   const share = async () => {
     try { if (navigator.share) { await navigator.share({ title: name, url }); return; } } catch { /* she closed it */ return; }
     try { await navigator.clipboard.writeText(url); setShared(true); } catch { /* nothing to do */ }
@@ -206,6 +221,7 @@ function StorePreview({ url, name, published, thumb }: { url: string; name: stri
               </div>
               <div className={home.page}>
                 {published ? <iframe title={`Aperçu de ${name}`} src={url} loading="lazy" tabIndex={-1} />
+                  : draft ? <iframe ref={frame} title={`Aperçu de ${name}`} src={draft.url} loading="lazy" tabIndex={-1} />
                   /* eslint-disable-next-line @next/next/no-img-element */
                   : thumb ? <img src={`https://jehre.com/studio/sites/thumbs/concepts--${thumb}.webp`} alt="" /> : null}
               </div>
