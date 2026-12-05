@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { realtimeHub, simulateRealtime } from './realtime-sim.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -48,6 +49,8 @@ const world = () => {
 
 async function open(browser, w, { reducedMotion = 'no-preference', video } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: video ? 1 : 2, reducedMotion, ...(video ? { recordVideo: { dir: video, size: { width: 1440, height: 900 } } } : {}) });
+  // the live room (chantier 9): answered here, alone (nothing reaches the real service)
+  await simulateRealtime(ctx, realtimeHub());
   await ctx.addInitScript((s) => { try { window.localStorage.setItem('sb-aezchxfvzfoqlvzchqyk-auth-token', JSON.stringify(s)); } catch { /* the sandboxed frames have no storage */ } }, session());
   const page = await ctx.newPage();
   const errors = [];
@@ -191,8 +194,8 @@ await test('the tools: ONE pill slides between them; 4 fast clicks end on the ri
   at = await where();
   assert.equal(at.tool, 'Sélection'); assert.ok(at.dx < 1, 'back on « Sélection »');
   assert.equal(await bar.locator('[data-pill]').count(), 1);
-  // « Pages · Calques · Insérer · Ressources »: one pill too
-  const tabs = page.getByRole('tablist');
+  // « Pages · Calques · Insérer · Ressources »: one pill too (the left panel's tabs; the right one has its own)
+  const tabs = page.getByRole('complementary', { name: 'Pages et calques' }).getByRole('tablist');
   assert.equal(await tabs.locator('[data-pill]').count(), 1);
   await tabs.getByRole('tab', { name: 'Insérer' }).click();
   await page.waitForTimeout(450);
@@ -393,8 +396,8 @@ if (process.env.VIDEO_DIR) await test('evidence: pictures and a film', async () 
   const head = page.locator('aside[aria-label="Style"]').getByRole('button', { name: 'Position', exact: true });
   await head.click(); await page.waitForTimeout(600);
   await head.click(); await page.waitForTimeout(600);
-  await page.getByRole('tablist').getByRole('tab', { name: 'Pages' }).click(); await page.waitForTimeout(300);
-  await page.getByRole('tablist').getByRole('tab', { name: 'Calques' }).click(); await page.waitForTimeout(500);
+  await page.getByRole('complementary', { name: 'Pages et calques' }).getByRole('tablist').getByRole('tab', { name: 'Pages' }).click(); await page.waitForTimeout(300);
+  await page.getByRole('complementary', { name: 'Pages et calques' }).getByRole('tablist').getByRole('tab', { name: 'Calques' }).click(); await page.waitForTimeout(500);
   const v = page.video();
   await ctx.close();
   if (v) { const p = await v.path(); writeFileSync(join(out, 'motion.webm'), readFileSync(p)); }

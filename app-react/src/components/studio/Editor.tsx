@@ -24,7 +24,11 @@ import { addMedia, kindOf, replaceMedia, type MediaItem } from '@/lib/studio/lib
 import { FILE_ERROR, UPLOAD_ERROR, uploadFile, uploadPhoto, uploadVideo, VIDEO_ERROR } from '@/lib/media';
 import {
   deleteEntries, fetchStoreData, getSite, getVersion, listEntries, listVersions, myUserId, saveSite, saveSiteOnLeave, saveVersion, siteAddress, type StudioVersion,
+  canEdit, isTeam, listComments, memberSave, memberSite, siteRole, siteTeam, type Role, type StudioComment, type TeamMember,
 } from '@/lib/studio/api';
+import { Avatars, CommentsPanel, followPage, RemoteLayer, ShareSheet, threadsOf, useLive, type Draft } from './Collab';
+import { AgentPanel } from './Agent';
+import cl from './collab.module.css';
 import { AccessGate, Gate, SmallScreen, useStudioAccess, useWide } from './Gate';
 import { Canvas, X, type FrameApi, type FrameMsg, type Rect } from './Canvas';
 import { Layers } from './Layers';
@@ -49,7 +53,7 @@ import { Tooltips } from './Tooltips';
 import type { Shown } from './Widgets';
 import e from './editor.module.css';
 
-export type Tool = 'select' | 'hand' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'oval' | 'polygon' | 'star' | 'pen';
+export type Tool = 'select' | 'hand' | 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 'oval' | 'polygon' | 'star' | 'pen' | 'comment';
 export const TOOLS: { id: Tool; label: string; icon: IconName; key: string }[] = [
   { id: 'select', label: 'Sélection', icon: 'cursor', key: 'V' },
   { id: 'hand', label: 'Main', icon: 'hand', key: 'H' },
@@ -63,7 +67,10 @@ export const TOOLS: { id: Tool; label: string; icon: IconName; key: string }[] =
   { id: 'polygon', label: 'Polygone', icon: 'polygon', key: 'Maj P' },
   { id: 'star', label: 'Étoile', icon: 'star', key: 'Maj S' },
   { id: 'pen', label: 'Plume', icon: 'pen', key: 'P' },
+  { id: 'comment', label: 'Commentaire', icon: 'chat', key: 'C' },
 ];
+/** a « Lecteur » (chantier 9): sees, moves around, comments */
+const READ_TOOLS: Tool[] = ['select', 'hand', 'comment'];
 const INSERT: Tool[] = ['frame', 'stack', 'grid', 'text', 'image', 'rect', 'oval', 'polygon', 'star'];
 /** a text whose words come from her store (or a promo's {code}): written in the panel, not in place */
 const LIVE_ROLES = ['name', 'price', 'desc', 'count', 'promo'];
@@ -74,7 +81,7 @@ const NO_SECTION: InsertId[] = ['promo', 'frame', 'stack', 'grid', 'divider', 's
 const isSection = (id: InsertId) => SECTION_ITEMS.some((x) => x.id === id);
 
 export const SHORTCUTS: [string, string][] = [
-  ['V', 'Sélection'], ['H · Espace', 'Main'], ['F', 'Cadre'], ['S', 'Stack'], ['Maj G', 'Grille'], ['T', 'Texte'], ['Maj I', 'Image'], ['R', 'Rectangle'], ['O', 'Ovale'], ['Maj P', 'Polygone'], ['Maj S', 'Étoile'], ['P', 'Plume'],
+  ['V', 'Sélection'], ['H · Espace', 'Main'], ['F', 'Cadre'], ['S', 'Stack'], ['Maj G', 'Grille'], ['T', 'Texte'], ['Maj I', 'Image'], ['R', 'Rectangle'], ['O', 'Ovale'], ['Maj P', 'Polygone'], ['Maj S', 'Étoile'], ['P', 'Plume'], ['C', 'Commentaire'],
   ['Ctrl Z', 'Annuler'], ['Ctrl Maj Z', 'Rétablir'], ['Ctrl X · C · V', 'Couper, copier, coller'], ['Ctrl D', 'Dupliquer'], ['Suppr', 'Supprimer'],
   ['Ctrl G', 'Mettre dans une stack'], [']  [', 'Avancer, reculer'], ['Ctrl ]  Ctrl [', 'Premier plan, arrière-plan'], ['Flèches', 'Déplacer (Maj : 10 px)'], ['Entrée', 'Modifier le texte'],
   ['Ctrl B · I · U', 'Gras, italique, souligné (en écrivant)'], ['Échap', 'Sélectionner le parent'], ['Ctrl Alt K', 'Créer un composant'], ['Clic droit', 'Menu de l’élément'],
@@ -93,20 +100,30 @@ type Marks = { b: boolean; i: boolean; u: boolean; s: boolean; ul: boolean; ol: 
 export function Editor({ id }: { id: string }) {
   const [access, retry] = useStudioAccess();
   const wide = useWide();
+  /* chantier 9: her role on this site (the team: every site; a person invited: this one, as Éditeur or Lecteur).
+     Before the migration nobody has one: the team edits, as before. */
+  const [role, setRole] = useState<Role | null | 'loading'>('loading');
+  useEffect(() => {
+    if (access !== 'in' && access !== 'denied') return;
+    let on = true;
+    void siteRole(id).then((r) => { if (on) setRole(r ?? (access === 'in' ? 'equipe' : null)); });
+    return () => { on = false; };
+  }, [access, id]);
   if (wide === false) return <SmallScreen />;
-  if (access !== 'in') return <AccessGate state={access} retry={retry} />;
-  if (wide === null) return null;
-  return <Loaded id={id} />;
+  const invited = access === 'denied' && (role === 'editeur' || role === 'lecteur');
+  if (access !== 'in' && !invited) return <AccessGate state={access === 'denied' && role === 'loading' ? 'loading' : access} retry={retry} />;
+  if (wide === null || role === 'loading' || !role) return null;
+  return <Loaded id={id} role={role} />;
 }
 
-function Loaded({ id }: { id: string }) {
+function Loaded({ id, role }: { id: string; role: Role }) {
   const [state, setState] = useState<'loading' | 'missing' | 'error' | 'ok'>('loading');
   const [hist, setHist] = useState<History<SiteDoc> | null>(null);
   const [meta, setMeta] = useState<Meta>({ name: '', slug: '', storeId: '', customDomain: null, publishedAt: null });
   const base = useRef<string | null>(null);
   const saved = useRef<{ doc: SiteDoc | null; name: string }>({ doc: null, name: '' });
   useEffect(() => {
-    void getSite(id).then((s) => {
+    void (isTeam(role) ? getSite(id) : memberSite(id)).then((s) => {
       if (s === null) { setState('missing'); return; }
       const doc = readDoc(s.doc);
       base.current = s.updatedAt;
@@ -115,14 +132,14 @@ function Loaded({ id }: { id: string }) {
       setHist(createHistory(doc));
       setState('ok');
     }, () => setState('error'));
-  }, [id]);
+  }, [id, role]);
   if (state === 'loading') return <CloudLoader full label="Ouverture du site…" />;
   if (state !== 'ok' || !hist) return <Gate text="Ce site est introuvable."><ButtonLink variant="secondary" href="/studio/" icon="back">Les sites</ButtonLink></Gate>;
-  return <Workspace id={id} hist={hist} setHist={setHist} meta={meta} setMeta={setMeta} base={base} saved={saved} />;
+  return <Workspace id={id} role={role} hist={hist} setHist={setHist} meta={meta} setMeta={setMeta} base={base} saved={saved} />;
 }
 
-function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
-  id: string; hist: History<SiteDoc>; setHist: React.Dispatch<React.SetStateAction<History<SiteDoc> | null>>;
+function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
+  id: string; role: Role; hist: History<SiteDoc>; setHist: React.Dispatch<React.SetStateAction<History<SiteDoc> | null>>;
   meta: Meta; setMeta: React.Dispatch<React.SetStateAction<Meta>>; base: React.MutableRefObject<string | null>; saved: React.MutableRefObject<{ doc: SiteDoc | null; name: string }>;
 }) {
   const doc = hist.present;
@@ -154,7 +171,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const [pan, setPan] = useState({ x: 40, y: 72 });
   const [editReq, setEditReq] = useState<{ id: string; bp: Breakpoint; n: number } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site' | 'code' | 'entries' | 'cms' | 'stats' | 'tr'>('');
+  const [sheet, setSheet] = useState<'' | 'publish' | 'versions' | 'help' | 'page' | 'site' | 'code' | 'entries' | 'cms' | 'stats' | 'tr' | 'share'>('');
   /* « Réglages du site »: the section to open; « Traductions »: the language */
   const [siteSection, setSiteSection] = useState<SettingsSection | undefined>(undefined);
   /* the language shown in the canvas (the default one: her own words) */
@@ -195,10 +212,30 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const [appearing, setAppearing] = useState<{ ids: string[]; how: 'fade' | 'drop'; n: number } | null>(null);
   const [bare, setBare] = useState(false);
 
-  /* every change: the instances of a changed component follow its primary */
+  /* ------------------------------------------------------------ chantier 9: together (the others here, the comments) */
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [openThread, setOpenThread] = useState<string | null>(null);
+  const [comments, setComments] = useState<StudioComment[]>([]);
+  const [commentsState, setCommentsState] = useState<'ok' | 'off' | 'loading'>('loading');
+  const [cFilter, setCFilter] = useState<{ status: 'open' | 'resolved'; page: string }>({ status: 'open', page: '' });
+  const [team, setTeam] = useState<TeamMember[]>([]);
+  const [rtab, setRtab] = useState<'style' | 'agent'>('style');
+  const [agentSeen, setAgentSeen] = useState(false);
+  useEffect(() => { if (rtab === 'agent') setAgentSeen(true); }, [rtab]);
+  const loadComments = useCallback(() => { void listComments(id).then((l) => { if (l) { setComments(l); setCommentsState('ok'); } else setCommentsState('off'); }); }, [id]);
+  useEffect(loadComments, [loadComments]);
+  useEffect(() => { void siteTeam(id).then((l) => { if (l) setTeam(l); }); }, [id]);
+  const threads = useMemo(() => threadsOf(comments), [comments]);
+  const live = useLive({ id, role, doc, setHist, saved, base, pageId, sel, bp, writing, onComments: loadComments });
+  /* who can be mentioned: the people of the site (before the migration: those here) */
+  const mentionable = useMemo<TeamMember[]>(() => (team.length ? team : [{ email: live.me.email, name: live.me.name, role, site: false }, ...live.peers.map((p) => ({ email: p.email, name: p.name, role: p.role as Role, site: false }))]), [team, live.me, live.peers, role]);
+
+  /* every change: the instances of a changed component follow its primary (a « Lecteur » changes nothing) */
+  const readOnly = !canEdit(role);
   const change = useCallback((fn: (d: SiteDoc) => SiteDoc, key: string | null = null) => {
+    if (readOnly) { setNote('Lecture seule : vous pouvez commenter.'); return; }
     setHist((h) => (h ? push(h, syncComponents(fn(h.present), h.present), key) : h));
-  }, [setHist]);
+  }, [setHist, readOnly]);
 
   /* ------------------------------------------------------------ autosave: 800 ms after the last change, never over someone else's */
   const timer = useRef<number>(0);
@@ -212,14 +249,25 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     const { doc: d, name } = latest.current;
     if (d === saved.current.doc && name === saved.current.name) { setSave('saved'); return; }
     busy.current = true; setSave('saving');
-    const r = await saveSite(id, d, name, base.current);
+    const write = isTeam(role) ? saveSite : memberSave;
+    let r = await write(id, d, name, base.current);
+    // someone else here saved in between: what she has holds their changes (live), so it is written over theirs
+    if (!r.ok && r.reason === 'conflict' && peersHere.current) {
+      const s = await (isTeam(role) ? getSite(id) : memberSite(id));
+      if (s) { base.current = s.updatedAt; r = await write(id, d, name, base.current); }
+    }
     busy.current = false;
     if (r.ok) {
       base.current = r.updatedAt; saved.current = { doc: d, name };
+      liveSaved.current(r.updatedAt);
       const now = latest.current;
       if (now.doc !== d || now.name !== name) timer.current = window.setTimeout(() => void flush(), 800); else setSave('saved');
     } else setSave(r.reason === 'conflict' ? 'conflict' : 'error');
-  }, [id, base, saved]);
+  }, [id, base, saved, role]);
+  const peersHere = useRef(0);
+  peersHere.current = live.peers.length;
+  const liveSaved = useRef<(at: string) => void>(() => {});
+  liveSaved.current = live.saved;
   useEffect(() => {
     if (!dirty || save === 'conflict') return;
     setSave((s) => (s === 'saving' ? s : 'dirty'));
@@ -232,12 +280,12 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     const hide = () => { if (document.visibilityState === 'hidden') void flush(); };
     const leave = () => {
       const { doc: d, name } = latest.current;
-      if ((d !== saved.current.doc || name !== saved.current.name) && !busy.current) saveSiteOnLeave(id, d, name, base.current);
+      if ((d !== saved.current.doc || name !== saved.current.name) && !busy.current && isTeam(role)) saveSiteOnLeave(id, d, name, base.current);
     };
     document.addEventListener('visibilitychange', hide);
     window.addEventListener('pagehide', leave);
     return () => { document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', leave); };
-  }, [flush, id, base, saved]);
+  }, [flush, id, base, saved, role]);
 
   /* ------------------------------------------------------------ media: sent to her storage folder, kept in « Médias » */
   const upload = useCallback(async (f: File, kind: 'image' | 'video' | 'file'): Promise<string | null> => {
@@ -407,6 +455,18 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const onFrame = useCallback((fbp: Breakpoint, m: FrameMsg) => {
     if (m.t === 'down') {
       setBp(fbp); setMenu(null);
+      if (tool === 'comment') {
+        // a comment pinned to the element under the pointer, where it was clicked (as a share of its box: it
+        // follows the element in each size)
+        if (commentsState === 'off') { setNote('Les commentaires ne sont pas encore activés.'); return; }
+        const node = m.path[m.path.length - 1]!, off = m.offs[m.offs.length - 1] ?? [0, 0];
+        setOpenThread(null);
+        void apiRef.current?.measure(fbp, [node]).then((r) => {
+          const b = r[node]; const w = Math.max(1, b?.w ?? 1), h = Math.max(1, b?.h ?? 1);
+          setDraft({ page: pageId, node, x: Math.min(1, Math.max(0, off[0] / w)), y: Math.min(1, Math.max(0, off[1] / h)), bp: fbp });
+        });
+        return;
+      }
       if (INSERT.includes(tool)) {
         let i = m.path.length - 1;
         while (i > 0 && !isContainer(doc.nodes[m.path[i]!])) i--;
@@ -426,6 +486,10 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       if (!deep) return;
       setSel([deep]);
       const dn = doc.nodes[deep];
+      if (readOnly || tool === 'comment') return;
+      // someone else writes in it: she may, but she is told
+      const other = live.peers.find((p) => p.writing === deep);
+      if (other) setNote(`${other.name} modifie ce bloc.`);
       if (editableInPlace(dn)) setEditReq({ id: deep, bp: fbp, n: Date.now() });
       else if (dn?.type === 'vector' && !dn.master) { const pp = toPathPoints(dn.vector); apiRef.current?.send(fbp, { t: 'editPath', id: deep, pts: pp.pts, closed: pp.closed }); }
     } else if (m.t === 'editing') {
@@ -503,7 +567,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     } else if (m.t === 'drop') {
       void dropMedia(fbp, m);
     } else if (m.t === 'key') keyRef.current({ key: m.key, code: m.code, ctrl: m.ctrl, shift: m.shift, alt: m.alt });
-  }, [tool, doc, insertItem, change, flowAt, dropMedia, foreign, lang]);
+  }, [tool, doc, insertItem, change, flowAt, dropMedia, foreign, lang, readOnly, pageId, commentsState, live.peers]);   // eslint-disable-line react-hooks/exhaustive-deps
   const view = useRef({ pan, zoom });
   view.current = { pan, zoom };
 
@@ -554,6 +618,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     return c;
   };
   const paste = () => {
+    if (readOnly) { setNote('Lecture seule : vous pouvez commenter.'); return; }
     const c = readClip();
     if (!c) return;
     const one = sel.length === 1 ? doc.nodes[sel[0]!] : undefined;
@@ -564,8 +629,9 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     c.roots.forEach((r, i) => { const copyNodes = cloneTree(tmp, r, d.nodes); d = insertNodes(d, target, copyNodes, at === undefined ? undefined : at + i); made.push(copyNodes[0]!.id); });
     change(() => d); setSel(made); setAppearing({ ids: made, how: 'fade', n: Date.now() });
   };
-  const cut = () => { copy(); fx({ t: 'ghost', ids: sel }); change((d) => removeNodes(d, sel)); setSel([]); };
+  const cut = () => { if (readOnly) { setNote('Lecture seule : vous pouvez commenter.'); return; } copy(); fx({ t: 'ghost', ids: sel }); change((d) => removeNodes(d, sel)); setSel([]); };
   const del = () => {
+    if (readOnly) { setNote('Lecture seule : vous pouvez commenter.'); return; }
     const ids = sel.filter((i) => doc.nodes[i]?.type !== 'page');
     if (!ids.length) return;
     fx({ t: 'ghost', ids });
@@ -575,6 +641,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   const dup = () => { const r = duplicateNodes(doc, sel.filter((i) => doc.nodes[i]?.type !== 'page')); if (r.ids.length) { change(() => r.doc); setSel(r.ids); setAppearing({ ids: r.ids, how: 'fade', n: Date.now() }); } };
   /** undo, redo: what goes fades out, what comes back fades in (120 ms) */
   const step = (back: boolean) => {
+    if (readOnly) return;
     if (back ? !canUndo(hist) : !canRedo(hist)) return;
     const next = back ? undo(hist) : redo(hist);
     const was = doc.nodes, now = next.present.nodes;
@@ -688,12 +755,13 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
     }
     if (key === '?') { setSheet('help'); return; }
     if (shift && lower === 'r') { toggleRulers(); return; }
+    if (readOnly && shift && ['g', 'i', 'p', 's'].includes(lower)) return;
     if (shift && lower === 'g') { setTool('grid'); return; }
     if (shift && lower === 'i') { setTool('image'); return; }
     if (shift && lower === 'p') { setTool('polygon'); return; }
     if (shift && lower === 's') { setTool('star'); return; }
-    const t: Record<string, Tool> = { v: 'select', h: 'hand', f: 'frame', s: 'stack', t: 'text', r: 'rect', o: 'oval', p: 'pen' };
-    if (!shift && t[lower]) setTool(t[lower]!);
+    const t: Record<string, Tool> = { v: 'select', h: 'hand', f: 'frame', s: 'stack', t: 'text', r: 'rect', o: 'oval', p: 'pen', c: 'comment' };
+    if (!shift && t[lower] && (!readOnly || READ_TOOLS.includes(t[lower]!))) setTool(t[lower]!);
   };
   useEffect(() => {
     const typing = (el: Element | null) => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || (el as HTMLElement).isContentEditable);
@@ -728,6 +796,8 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
   usePill(toolbarRef, '[data-tool-btn][aria-pressed="true"]', tool);
   const tabsRef = useRef<HTMLDivElement>(null);
   usePill(tabsRef, '[role="tab"][aria-selected="true"]', left);
+  const rtabsRef = useRef<HTMLDivElement>(null);
+  usePill(rtabsRef, '[role="tab"][aria-selected="true"]', `${rtab}${tool === 'comment'}`);
   const menuShown = useLatched(menu);
   /* the style panel: another selection, its content comes in with a 4 px rise (140 ms), never sideways */
   const rightRef = useRef<HTMLElement>(null);
@@ -812,12 +882,14 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
         <div className={e.barLeft}>
           <a href="/studio/" className={e.home} aria-label="Les sites" title="Les sites"><Logo height={22} rainbow /></a>
           <span className={e.sep} />
-          <input className={e.name} aria-label="Nom du site" value={meta.name} maxLength={80} spellCheck={false}
+          <input className={e.name} aria-label="Nom du site" value={meta.name} maxLength={80} spellCheck={false} readOnly={readOnly}
             onChange={(ev) => setMeta((m) => ({ ...m, name: ev.target.value }))} onBlur={() => { if (!meta.name.trim()) setMeta((m) => ({ ...m, name: saved.current.name })); }}
             onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') (ev.target as HTMLInputElement).blur(); }} />
           {/* the autosave: words only; « Enregistrement » with three slow dots, then « Enregistré » fades in (no spinner,
               nothing moves) */}
           <span className={e.status} role="status" data-state={save}><span key={status} className={e.statusWord}>{status}</span>{status === 'Enregistrement' ? <span className={e.dots} aria-hidden="true"><i>.</i><i>.</i><i>.</i></span> : null}</span>
+          {/* who else is here (chantier 9): a click goes to their page */}
+          <Avatars peers={live.peers} me={live.me} doc={doc} onFollow={(p) => { const pg = followPage(doc, p); if (pg) setPage(pg); if (p.bp) setBp(p.bp); }} />
         </div>
         <div className={e.barMid}>
           <IconBtn icon="undo" label="Annuler" kbd="Ctrl Z" disabled={!canUndo(hist)} onClick={() => step(true)} />
@@ -835,7 +907,8 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => setSheet('versions')}><Icon name="refresh" size={14} />Versions</button>
           <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => setSheet('stats')}><Icon name="chart" size={14} />Statistiques</button>
           <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => preview()}><Icon name="eye" size={14} />Aperçu</button>
-          <Button className={e.publish} onClick={() => setSheet('publish')}>Publier</Button>
+          <IconBtn icon="users" label="Partager" onClick={() => setSheet('share')} />
+          {readOnly ? null : <Button className={e.publish} onClick={() => setSheet('publish')}>Publier</Button>}
           <IconBtn icon="help" label="Raccourcis" kbd="?" onClick={() => setSheet('help')} />
         </div>
       </header>
@@ -861,8 +934,11 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
       </aside>
 
       <Canvas doc={canvasDoc} mark={missing} pageId={pageId} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
-        onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { setMenu(null); if (!insertHere()) setSel([]); }} data={data}
-        play={play} show={shown} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []} rulers={rulers} siteId={id} alt={alt} apiRef={apiRef} selBox={selBox}>
+        onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { setMenu(null); setDraft(null); setOpenThread(null); if (tool === 'comment') return; if (!insertHere()) setSel([]); }} data={data}
+        play={play} show={shown} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []} rulers={rulers} siteId={id} alt={alt} apiRef={apiRef} selBox={selBox}
+        onPointer={live.pointer}
+        overlay={<RemoteLayer live={live} doc={doc} pageId={pageId} bp={bp} apiRef={apiRef} threads={threads} open={openThread} setOpen={setOpenThread} draft={draft} setDraft={setDraft}
+          team={mentionable} role={role} siteId={id} reload={loadComments} showResolved={tool === 'comment' && cFilter.status === 'resolved'} />}>
         {editingComp ? (
           <div className={e.compBar} role="region" aria-label="Composant en cours">
             <Icon name="template" size={16} />
@@ -918,8 +994,8 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           <span data-pill="" className={e.toolPill} aria-hidden="true" />
           {TOOLS.map((t, i) => (
             <span key={t.id} style={{ display: 'contents' }}>
-              {i === 2 || i === 8 ? <span className={e.tsep} /> : null}
-              <button type="button" className={e.tool} data-tool-btn="" aria-pressed={tool === t.id} aria-label={t.label} title={`${t.label} (${t.key})`} onClick={() => setTool(t.id)}><Icon name={t.icon} size={18} /></button>
+              {i === 2 || i === 8 || t.id === 'comment' ? <span className={e.tsep} /> : null}
+              <button type="button" className={e.tool} data-tool-btn="" aria-pressed={tool === t.id} aria-label={t.label} title={`${t.label} (${t.key})`} disabled={readOnly && !READ_TOOLS.includes(t.id)} onClick={() => setTool(t.id)}><Icon name={t.icon} size={18} /></button>
             </span>
           ))}
           <span className={e.tsep} />
@@ -947,11 +1023,33 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           action={toast.undo ? <button type="button" aria-label="Annuler la suppression" onClick={() => { step(true); setToast(null); }}>Annuler</button> : undefined}>{toast.text}</Toast>
       ) : null}
 
-      <aside ref={rightRef} className={e.right} aria-label="Style" inert={pv.open || undefined} aria-hidden={pv.open || undefined}>
-        <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} pageId={pageId} onPageSettings={() => { setSettingsOf(pageId); setSheet('page'); }}
-          onCode={() => { if (sel.length === 1) { setCodeOf(sel[0]!); setSheet('code'); } }} onEditComp={editComponent}
-          upload={upload} selBox={selBox} reveal={reveal} onAlign={(how) => void align(how)} onEditPath={editPath}
-          show={shown} setShow={showAt} onEntries={() => setSheet('entries')} />
+      <aside ref={rightRef} className={e.right} aria-label="Style" inert={pv.open || undefined} aria-hidden={pv.open || undefined} data-agent={(tool !== 'comment' && rtab === 'agent') || undefined}>
+        {tool === 'comment' ? (
+          <CommentsPanel threads={threads} doc={doc} state={commentsState} open={openThread} filter={cFilter} setFilter={setCFilter}
+            onOpen={(t) => { setDraft(null); if (t.root.page !== pageId && (t.root.page.startsWith('comp:') || doc.pages.some((p) => p.id === t.root.page))) setPageWanted(t.root.page); setOpenThread(t.root.id); }} />
+        ) : (
+          <>
+            <div ref={rtabsRef} className={cl.rtabs} role="tablist" aria-label="Panneau de droite">
+              <span data-pill="" className={cl.rtabPill} aria-hidden="true" />
+              <button type="button" role="tab" aria-selected={rtab === 'style'} onClick={() => setRtab('style')}>Style</button>
+              <button type="button" role="tab" aria-selected={rtab === 'agent'} onClick={() => setRtab('agent')}>Agent</button>
+            </div>
+            {rtab === 'agent' ? null : (
+              <fieldset className={e.readOnly} disabled={readOnly || undefined}>
+                <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} pageId={pageId} onPageSettings={() => { setSettingsOf(pageId); setSheet('page'); }}
+                  onCode={() => { if (sel.length === 1) { setCodeOf(sel[0]!); setSheet('code'); } }} onEditComp={editComponent}
+                  upload={upload} selBox={selBox} reveal={reveal} onAlign={(how) => void align(how)} onEditPath={editPath}
+                  show={shown} setShow={showAt} onEntries={() => setSheet('entries')} />
+              </fieldset>
+            )}
+          </>
+        )}
+        {/* the agent's conversation stays while she goes to « Style » or comments */}
+        {agentSeen ? (
+          <div hidden={tool === 'comment' || rtab !== 'agent'} style={tool === 'comment' || rtab !== 'agent' ? undefined : { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+            <AgentPanel siteId={id} doc={doc} pageId={pageId} sel={sel} bp={bp} data={data} readOnly={readOnly} change={(fn) => change(fn)} />
+          </div>
+        ) : null}
       </aside>
 
       {sheet === 'publish' ? (
@@ -960,6 +1058,7 @@ function Workspace({ id, hist, setHist, meta, setMeta, base, saved }: {
           onRestore={(d) => { setHist((h) => (h ? push(h, d) : h)); setSel([]); setPageWanted(homePage(d).id); }} />
       ) : null}
       {sheet === 'stats' ? <StatsSheet id={id} doc={doc} onClose={() => setSheet('')} /> : null}
+      {sheet === 'share' ? <ShareSheet siteId={id} siteName={meta.name} role={role} onClose={() => { setSheet(''); void siteTeam(id).then((l) => { if (l) setTeam(l); }); }} /> : null}
       {sheet === 'tr' && doc.locales?.length ? (
         <Translations doc={doc} change={change} code={trCode || lang} setCode={(c) => { setTrCode(c); setLang(c); }} pageId={pageId} onClose={() => setSheet('')}
           onSee={(nid) => { setSheet(''); setLang(trCode || lang); const pid = pageOfNode(doc, nid); if (pid) setPageWanted(pid); setSel([nid]); }} />

@@ -147,3 +147,58 @@ export function since(v: string | null | undefined): string {
   return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 }
 
+/* Chantier 9 (migration 20261209150000_jeere_studio_collab.sql, not applied): the people of a site, the comments. */
+/** Her role on a site: the team ('fondatrice', 'admin', 'equipe') edits every site; a person invited to one site is
+ *  'editeur' (edits it) or 'lecteur' (sees it and comments). Before the migration: the team only. */
+export type Role = 'fondatrice' | 'admin' | 'equipe' | 'editeur' | 'lecteur';
+export const canEdit = (r: Role | null): boolean => !!r && r !== 'lecteur';
+export const isTeam = (r: Role | null): boolean => r === 'fondatrice' || r === 'admin' || r === 'equipe';
+export async function siteRole(site: string): Promise<Role | null> {
+  const r = await rpc<Role | null>('studio_role', { p_site: site });
+  return r.ok && typeof r.data === 'string' ? r.data : null;
+}
+/** a person invited to this one site: the site through her own functions */
+export async function memberSite(id: string): Promise<StudioSite | null> { const r = await rpc<StudioSite | null>('studio_member_get', { p_site: id }); return r.ok ? r.data : null; }
+export async function memberSave(id: string, doc: SiteDoc, name: string, base: string | null): Promise<SaveResult> {
+  const r = await rpc<{ ok: boolean; updatedAt?: string; reason?: 'conflict' | 'missing' }>('studio_member_save', { p_site: id, p_doc: doc, p_name: name, p_base: base });
+  if (!r.ok || !r.data) return { ok: false, reason: 'network' };
+  return r.data.ok ? { ok: true, updatedAt: r.data.updatedAt ?? '' } : { ok: false, reason: r.data.reason ?? 'conflict' };
+}
+
+export interface TeamMember { email: string; name: string; role: Role; site: boolean; invitedAt?: string | null; joined?: boolean }
+/** Who may open this site: the team (every site) and the people invited to it. null: not readable. */
+export async function siteTeam(site: string): Promise<TeamMember[] | null> {
+  const r = await rpc<TeamMember[]>('studio_team', { p_site: site });
+  return r.ok && Array.isArray(r.data) ? r.data : null;
+}
+export type InviteResult = { ok: true; mailed: boolean } | { ok: false; reason: 'email' | 'team' | 'denied' | 'network' };
+export async function inviteToSite(site: string, email: string, role: 'editeur' | 'lecteur'): Promise<InviteResult> {
+  const r = await rpc<{ ok: boolean; reason?: 'email' | 'team' | 'denied' }>('studio_invite', { p_site: site, p_email: email, p_role: role });
+  if (!r.ok || !r.data) return { ok: false, reason: 'network' };
+  if (!r.data.ok) return { ok: false, reason: r.data.reason ?? 'denied' };
+  // the e-mail (functions/studio-invite): off until the owner says so; it answers sent: false
+  let mailed = false;
+  try {
+    const token = storedSession()?.access_token;
+    const m = await fetch(`${SUPABASE_URL}/functions/v1/studio-invite`, { method: 'POST', headers: { 'content-type': 'application/json', apikey: SUPABASE_KEY, authorization: `Bearer ${token ?? SUPABASE_KEY}` }, body: JSON.stringify({ action: 'invite', site, email }) });
+    mailed = m.ok && (await m.json().catch(() => null) as { sent?: boolean } | null)?.sent === true;
+  } catch { /* not deployed */ }
+  return { ok: true, mailed };
+}
+export async function removeFromSite(site: string, email: string): Promise<boolean> { const r = await rpc<{ ok: boolean }>('studio_invite_remove', { p_site: site, p_email: email }); return r.ok && !!r.data?.ok; }
+
+export interface StudioComment {
+  id: string; page: string; node: string; x: number; y: number; body: string; parent: string | null; mentions: string[];
+  author: string; authorName: string; createdAt: string; resolved: boolean;
+}
+export async function listComments(site: string): Promise<StudioComment[] | null> {
+  const r = await rpc<StudioComment[]>('studio_comments', { p_site: site });
+  return r.ok && Array.isArray(r.data) ? r.data : null;
+}
+export async function addComment(site: string, c: { page: string; node: string; x: number; y: number; body: string; parent: string | null; mentions: string[] }): Promise<StudioComment | null> {
+  const r = await rpc<StudioComment>('studio_comment_add', { p_site: site, p_page: c.page, p_node: c.node, p_x: c.x, p_y: c.y, p_body: c.body, p_parent: c.parent, p_mentions: c.mentions });
+  return r.ok && r.data && typeof r.data === 'object' ? r.data : null;
+}
+export async function resolveComment(id: string, resolved: boolean): Promise<boolean> { const r = await rpc<{ ok: boolean }>('studio_comment_resolve', { p_id: id, p_resolved: resolved }); return r.ok && !!r.data?.ok; }
+export async function deleteComment(id: string): Promise<boolean> { const r = await rpc<{ ok: boolean }>('studio_comment_delete', { p_id: id }); return r.ok && !!r.data?.ok; }
+

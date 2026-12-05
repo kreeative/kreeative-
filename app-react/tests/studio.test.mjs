@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { realtimeHub, simulateRealtime } from './realtime-sim.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -81,6 +82,8 @@ const world = (over = {}) => ({
 
 async function open(browser, viewport, w, { logged = true } = {}) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+  // the live room (chantier 9): answered here, alone (nothing reaches the real service)
+  await simulateRealtime(ctx, realtimeHub());
   if (logged) await ctx.addInitScript((s) => { try { window.localStorage.setItem('sb-aezchxfvzfoqlvzchqyk-auth-token', JSON.stringify(s)); } catch { /* the sandboxed frames of the canvas have no storage */ } }, session());
   const page = await ctx.newPage();
   lastPage = page;
