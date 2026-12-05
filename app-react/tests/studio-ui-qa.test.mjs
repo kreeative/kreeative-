@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { realtimeHub, simulateRealtime } from './realtime-sim.mjs';
 
 const require = createRequire(import.meta.url);
+const { PNG } = require('pngjs');
 const { chromium } = require('playwright');
 const BASE = process.env.BASE ?? 'http://localhost:3100';
 const SHOTS = process.env.SHOTS_DIR ? `${process.env.SHOTS_DIR.replace(/\/?$/, '/')}` : new URL('./shots/', import.meta.url).pathname;
@@ -274,6 +275,13 @@ for (const vp of SIZES) {
           ok(Math.abs(o.stem.bottom - H.n.top) <= 0.75, tag(`zoom ${z * 100} % : la tige part de ${r1(o.stem.bottom)}, pas du bord de la poignée (${r1(H.n.top)})`));
           ok(Math.abs(o.stem.height - 24) <= 0.75, tag(`zoom ${z * 100} % : tige de ${r1(o.stem.height)} px (24 attendu)`));
           ok(Math.abs(o.stem.top - H.rot.bottom) <= 0.75, tag(`zoom ${z * 100} % : la tige ne touche pas le cercle`));
+          // centred, to the pixel: the stem's blue line on the screen sits on the middle handle's and the circle's centre
+          const mid = H.n.left + H.n.width / 2;
+          ok(Math.abs(H.rot.left + H.rot.width / 2 - mid) <= 0.25, tag(`zoom ${z * 100} % : le cercle de rotation n’est pas centré sur la poignée du haut`));
+          const png = PNG.sync.read(await page.screenshot({ clip: { x: H.n.left - 4, y: o.stem.top + o.stem.height / 2 - 2, width: H.n.width + 8, height: 4 } }));
+          const cols = []; for (let x = 0; x < png.width; x++) { const i = (Math.floor(png.height / 2) * png.width + x) * 4; const [r, g, b] = [png.data[i], png.data[i + 1], png.data[i + 2]]; if (b > 180 && r < 150 && b - r > 80) cols.push(x); }
+          const line = cols.length ? (cols[0] + cols[cols.length - 1] + 1) / 2 / 2 : NaN;   // device px → css px (×2)
+          ok(Math.abs(line - (H.n.width / 2 + 4)) <= 0.5, tag(`zoom ${z * 100} % : la tige est à ${r1(line - H.n.width / 2 - 4)} px du centre de la poignée`));
         } else ok(false, tag('la tige de rotation n’est pas marquée (data-stem)'));
       } else ok(false, tag(`zoom ${z * 100} % : pas de poignée de rotation`));
       // its size: centred on the selection, 8 px under it

@@ -348,7 +348,7 @@
 .layer[data-drop="before"]::before, .layer[data-drop="after"]::after { animation: line 120ms var(--ease-out) backwards; }
 @keyframes line { from { transform: scaleX(calc(1 - var(--m-k))); opacity: 0; } }
 .layer[data-drop="inside"] { transition: box-shadow 120ms var(--ease-out); }
-.twist svg { transition: transform 150ms var(--ease-out); }
+.twist > span { transition: transform 150ms var(--ease-out); }
 /* a shadow added: it fades in (its group's height follows with the panel) */
 .shadow { animation: m-fade-in var(--dur-base) var(--ease-out) backwards; }
 
