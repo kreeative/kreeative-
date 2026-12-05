@@ -53,7 +53,7 @@
 import {
   blockOf, BREAKPOINTS, EMBED_LABEL, homePage, isContainer, MAX_PAGES, pageLink, pageOf, pathTo, productTemplate, resolveStyle, subtree, type Breakpoint, type SiteDoc, type SitePage, type Style, type StudioNode, type TextStyle,
 } from './doc';
-import { FX_JS, fxAttrs, fxCss, needsFxScript, type FxMode, type FxNode } from './fx';
+import { FX_JS, fxAttrs, fxCss, needsFxScript, ownTransform, type FxMode, type FxNode } from './fx';
 import { embedSrc, IFRAME_SANDBOX, youtubeThumb } from './embed';
 import {
   blockProducts, BOOKING_SRC, cartUrl, CONNECT_SRC, currencyOf, fillPromo, formatPrice, isCatalog, productsOf, promoFor, scriptsFor, socialLinks, SOCIAL_CSS, storeAddress,
@@ -290,21 +290,58 @@ export function declarations(n: StudioNode, s: Style, parent: StudioNode | undef
   if (s.rotate) d.rotate = `${Math.round(s.rotate * 10) / 10}deg`;
   const sx = ((s.scaleX ?? 100) / 100) * (s.flipH ? -1 : 1), sy = ((s.scaleY ?? 100) / 100) * (s.flipV ? -1 : 1);
   if (sx !== 1 || sy !== 1) d.scale = `${Math.round(sx * 1000) / 1000} ${Math.round(sy * 1000) / 1000}`;
-  const tf: string[] = [];
-  if (s.persp && s.persp > 0) tf.push(`perspective(${px(s.persp)})`);
-  if (s.skewX || s.skewY) tf.push(`skew(${s.skewX ?? 0}deg, ${s.skewY ?? 0}deg)`);
+  // (the effects keep it: fx.ts writes the same around a hover's, a press's or a parallax's own transform)
+  const own = ownTransform(s);
+  const tf = [own.pre, own.post].filter(Boolean);
   if (tf.length) d.transform = tf.join(' ');
   if (s.origin && /^[tmb][lcr]$/.test(s.origin) && s.origin !== 'mc') d['transform-origin'] = `${SIDE[s.origin[1]!]} ${SIDE[s.origin[0]!]}`;
   return d;
 }
 
-/** A vector's path: its fill (the top plain colour of its fills, or a gradient's first colour), its outline. */
-export function vectorDeclarations(s: Style): Record<string, string> {
+/** a vector's top paint (its fills' first plain colour or gradient that shows) */
+const vectorPaint = (s: Style): Fill | undefined => (Array.isArray(s.fills) ? s.fills.find((x) => x && !x.off && (x.kind === 'solid' || x.kind === 'linear' || x.kind === 'radial')) : undefined);
+const r4 = (v: number): number => Math.round(v * 10000) / 10000;
+/** One SVG gradient (in the shape's own box, as its path is drawn: the same in the canvas and on the published site).
+ *  Linear: the CSS angle (0° goes up, 90° to the right), its line long enough to reach the corners; radial: a circle
+ *  around its centre (fx, fy %) reaching the farthest corner. */
+function svgGradient(id: string, f: Fill): string {
+  const st = (f.stops ?? []).map((x) => ({ c: color(x?.c), p: Math.max(0, Math.min(100, Number(x?.p) || 0)) })).filter((x) => x.c).sort((a, b) => a.p - b.p);
+  if (!st.length) return '';
+  if (st.length === 1) st.push({ ...st[0]! });
+  const stops = st.map((x) => `<stop offset="${Math.round(x.p * 10) / 10}%" style="stop-color:${x.c}"/>`).join('');
+  if (f.kind === 'radial') {
+    const cx = Math.max(0, Math.min(100, f.fx ?? 50)) / 100, cy = Math.max(0, Math.min(100, f.fy ?? 50)) / 100;
+    const r = Math.hypot(Math.max(cx, 1 - cx), Math.max(cy, 1 - cy));
+    return `<radialGradient id="${id}" cx="${r4(cx)}" cy="${r4(cy)}" r="${r4(r)}">${stops}</radialGradient>`;
+  }
+  const a = ((Number(f.angle ?? 180) || 0) * Math.PI) / 180, dx = Math.sin(a), dy = -Math.cos(a), L = (Math.abs(dx) + Math.abs(dy)) / 2;
+  return `<linearGradient id="${id}" x1="${r4(.5 - dx * L)}" y1="${r4(.5 - dy * L)}" x2="${r4(.5 + dx * L)}" y2="${r4(.5 + dy * L)}">${stops}</linearGradient>`;
+}
+/** A vector's gradients: one per distinct gradient among its sizes (its SVG <defs>), and the id each size uses. */
+export function vectorGradients(n: StudioNode): { defs: string; ids: Partial<Record<Breakpoint, string>> } {
+  const seen: string[] = [], defs: string[] = [], ids: Partial<Record<Breakpoint, string>> = {};
+  for (const b of BREAKPOINTS) {
+    const f = vectorPaint(resolveStyle(n, b.id));
+    if (!f || (f.kind !== 'linear' && f.kind !== 'radial')) continue;
+    const key = JSON.stringify([f.kind, f.stops, f.angle, f.fx, f.fy]);
+    let k = seen.indexOf(key);
+    if (k < 0) {
+      const g = svgGradient(`vg${n.id}-${seen.length}`, f);
+      if (!g) continue;
+      k = seen.push(key) - 1; defs.push(g);
+    }
+    ids[b.id] = `vg${n.id}-${k}`;
+  }
+  return { defs: defs.length ? `<defs>${defs.join('')}</defs>` : '', ids };
+}
+/** A vector's path: its fill (the top plain colour of its fills, or its gradient: `grad`, the id of its SVG gradient
+ *  at this size), its outline. */
+export function vectorDeclarations(s: Style, grad?: string): Record<string, string> {
   const d: Record<string, string> = {};
   let fill: string | undefined;
   if (Array.isArray(s.fills)) {
-    const f = s.fills.find((x) => x && !x.off && (x.kind === 'solid' || x.kind === 'linear' || x.kind === 'radial'));
-    fill = f ? (f.kind === 'solid' ? color(f.color) : color(f.stops?.[0]?.c)) : undefined;
+    const f = vectorPaint(s);
+    fill = f ? (f.kind === 'solid' ? color(f.color) : grad ? `url(#${grad})` : color(f.stops?.[0]?.c)) : undefined;
   } else fill = color(s.fill);
   d.fill = fill ?? 'none';
   const st = s.stroke;
@@ -433,12 +470,12 @@ export function css(doc: SiteDoc, pageId?: string, o: CssOpts = {}): string {
     at.phone.push(rule(`.${cls(n.id)}>[data-slide]`, { flex: '0 0 100%', 'max-width': '100%' }));
   }
   for (const { n, p } of list) {
-    const parts: [string, (s: Style, ps: Style | undefined) => Record<string, string>][] = [[`.${cls(n.id)}`, (s, ps) => declarations(n, s, p, ps)]];
-    if (n.type === 'vector') parts.push([`.${cls(n.id)}>svg>path`, (s) => vectorDeclarations(s)]);
+    const parts: [string, (s: Style, ps: Style | undefined, bp: Breakpoint) => Record<string, string>][] = [[`.${cls(n.id)}`, (s, ps) => declarations(n, s, p, ps)]];
+    if (n.type === 'vector') { const vg = vectorGradients(n); parts.push([`.${cls(n.id)}>svg>path`, (s, _ps, bp) => vectorDeclarations(s, vg.ids[bp])]); }
     for (const [sel, fn] of parts) {
       let prev: Record<string, string> = {};
       for (const bp of BREAKPOINTS) {
-        const d = fn(resolveStyle(n, bp.id), p ? resolveStyle(p, bp.id) : undefined);
+        const d = fn(resolveStyle(n, bp.id), p ? resolveStyle(p, bp.id) : undefined, bp.id);
         if (bp.id === 'base') { at.base.push(rule(sel, d)); prev = d; continue; }
         const diff: Record<string, string> = {};
         for (const [k, v] of Object.entries(d)) if (prev[k] !== v) diff[k] = v;
@@ -766,7 +803,7 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   if (n.type === 'vector') {
     const d = vectorPath(n.vector);
     const pts = editor && n.vector?.kind === 'path' ? ` data-pts="${esc(JSON.stringify(n.vector.pts ?? []))}" data-closed="${n.vector.closed ? 1 : 0}"` : '';
-    const svg = `<svg class="vx" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>`;
+    const svg = `<svg class="vx" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">${vectorGradients(n).defs}<path d="${d}" vector-effect="non-scaling-stroke"/></svg>`;
     if (href && !editor) return `<a ${attrs(` href="${esc(href)}"${tab}`)}>${svg}</a>`;
     return `<span ${attrs(pts + (trig && !editor ? ' role="button" tabindex="0"' : n.aria ? ' role="img"' : ''))}>${svg}</span>`;
   }

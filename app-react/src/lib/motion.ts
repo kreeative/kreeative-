@@ -214,12 +214,14 @@ export function useHeight(box: RefObject<HTMLElement | null>) {
 const running = new Map<string, () => void>();
 /** Stops the tween running under this key (the wheel stops a zoom that was moving: it is 1:1). */
 export function stopTween(key: string) { running.get(key)?.(); running.delete(key); }
-export function tween(ms: number, frame: (t: number) => void, done?: () => void, key?: string): () => void {
+/** the ease-in-out of the tokens (--ease-in-out), close enough: a cubic that starts and ends slowly */
+export const easeInOut = (t: number): number => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+export function tween(ms: number, frame: (t: number) => void, done?: () => void, key?: string, curve?: (t: number) => number): () => void {
   if (key) stopTween(key);
   if (reduced() || ms <= 0) { frame(1); done?.(); return () => {}; }
   const t0 = performance.now(); let id = 0, stopped = false;
   if (key) running.set(key, () => { stopped = true; cancelAnimationFrame(id); });
-  const ease = (t: number) => 1 - Math.pow(1 - t, 3);
+  const ease = curve ?? ((t: number) => 1 - Math.pow(1 - t, 3));
   const step = (now: number) => {
     if (stopped) return;
     const t = Math.min(1, (now - t0) / ms);

@@ -54,7 +54,16 @@ export function fxAttrs(n: StudioNode, p: StudioNode | undefined, index: number,
   return marks.length ? ` data-fx="${marks.join(' ')}"${repeat ? ' data-fx-r' : ''}` : '';
 }
 
-function stateDecl(fx: StateFx, base: Style, parallax: boolean, color: (v: string | undefined) => string | undefined): string {
+/** A node's own `transform` at a size (« Transformer »: perspective, then skew): written by render.ts, and kept
+ *  around what an effect adds (a hover, a press, a parallax write `transform` too, and would otherwise drop it). */
+export function ownTransform(s: Style): { pre: string; post: string } {
+  const pre = s.persp && s.persp > 0 ? `perspective(${Math.round(s.persp * 100) / 100}px)` : '';
+  const post = s.skewX || s.skewY ? `skew(${s.skewX ?? 0}deg, ${s.skewY ?? 0}deg)` : '';
+  return { pre, post };
+}
+const wrapTf = (own: { pre: string; post: string }, mid: string[]): string => [own.pre, ...mid, own.post].filter(Boolean).join(' ');
+
+function stateDecl(fx: StateFx, base: Style, parallax: boolean, color: (v: string | undefined) => string | undefined, own: { pre: string; post: string } = { pre: '', post: '' }): string {
   const d: string[] = [];
   if (fx.opacity !== undefined) d.push(`opacity:${num(Math.max(0, Math.min(100, fx.opacity)) / 100)}`);
   const t: string[] = [];
@@ -62,7 +71,7 @@ function stateDecl(fx: StateFx, base: Style, parallax: boolean, color: (v: strin
   if (fx.x || fx.y) t.push(`translate(${Math.round(fx.x ?? 0)}px,${Math.round(fx.y ?? 0)}px)`);
   if (fx.scale !== undefined && fx.scale !== 100) t.push(`scale(${num(fx.scale / 100)})`);
   if (fx.rotate) t.push(`rotate(${num(fx.rotate)}deg)`);
-  if (t.length > (parallax ? 1 : 0)) d.push(`transform:${t.join(' ')}`);
+  if (t.length > (parallax ? 1 : 0)) d.push(`transform:${wrapTf(own, t)}`);
   const fill = color(fx.fill); if (fill) d.push(`background-color:${fill}`);
   const ink = color(fx.color); if (ink) d.push(`color:${ink}`);
   if (fx.shadow) { const b = Math.max(0, Math.round(fx.shadow)); d.push(`box-shadow:0 ${Math.round(b / 3)}px ${b}px ${color(base.shadowColor) ?? 'rgba(0,0,0,.18)'}`); }
@@ -85,16 +94,23 @@ export function fxCss(list: FxNode[], mode: FxMode, color: (v: string | undefine
     // « Survol », « Appui » (the same at every size)
     const hover = base.hover, press = base.press;
     const tr = `${ms(base.fxDur, 200)}ms ${EASE[base.fxEase ?? 'ease']}`;
-    if (!isEmptyFx(hover)) {
-      const decl = stateDecl(hover!, base, parallax, color);
-      if (decl) at.base.push(`${live ? `${c}:hover,` : ''}${c}.fx-hold{${decl}}`);
-    }
-    if (live && !isEmptyFx(press)) { const decl = stateDecl(press!, base, parallax, color); if (decl) at.base.push(`${c}:active{${decl}}`); }
+    // its own perspective and skew stay under the effect, at each size (a size with another one gets its own rule)
+    const ownAt = (bp: Breakpoint) => ownTransform(resolveStyle(n, bp));
+    const perSize = (make: (own: { pre: string; post: string }) => string) => {
+      let prev = '';
+      for (const b of BREAKPOINTS) {
+        const r = make(ownAt(b.id));
+        if (b.id === 'base') at.base.push(r); else if (r !== prev) at[b.id].push(r);
+        prev = r;
+      }
+    };
+    if (!isEmptyFx(hover)) perSize((own) => { const decl = stateDecl(hover!, base, parallax, color, own); return decl ? `${live ? `${c}:hover,` : ''}${c}.fx-hold{${decl}}` : ''; });
+    if (live && !isEmptyFx(press)) perSize((own) => { const decl = stateDecl(press!, base, parallax, color, own); return decl ? `${c}:active{${decl}}` : ''; });
     if (live && (!isEmptyFx(hover) || !isEmptyFx(press))) {
       motion.base.push(`${c}{transition:opacity ${tr},transform ${tr},background-color ${tr},color ${tr},box-shadow ${tr}}`);
       any = true;
     }
-    if (live && parallax) { at.base.push(`${c}{transform:translateY(var(--fx-py,0px))}`); any = true; }
+    if (live && parallax) { perSize((own) => `${c}{transform:${wrapTf(own, ['translateY(var(--fx-py,0px))'])}}`); any = true; }
     // « Boucle » (the same at every size)
     const loop = base.loop;
     if (live && loop && loop.kind !== 'none') {

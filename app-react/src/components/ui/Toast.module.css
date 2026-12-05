@@ -7,3 +7,11 @@
 @keyframes toastOut { to { opacity: 0; transform: translate(-50%, calc(16px * var(--m-k))); } }
 .toast a, .toast button { transition: opacity var(--dur-instant) linear, transform var(--spring-snappy-dur) var(--spring-snappy); }
 .toast button:active { transform: scale(calc(1 - .03 * var(--m-k))); transition-duration: var(--dur-instant); }
+
+/* several at once (ToastStack): a column at the bottom, the newest last; each card comes up the same way */
+.stack { position: fixed; z-index: 90; left: 50%; bottom: calc(var(--toast-bottom, 20px) + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); pointer-events: none; }
+.stack > .toast { pointer-events: auto; }
+.toast.stacked { position: relative; left: auto; bottom: auto; transform: none; max-width: 100%; animation-name: toastInS; }
+.toast.stacked[data-leaving] { animation-name: toastOutS; }
+@keyframes toastInS { from { opacity: 0; transform: translateY(calc(16px * var(--m-k))); } }
+@keyframes toastOutS { to { opacity: 0; transform: translateY(calc(16px * var(--m-k))); } }

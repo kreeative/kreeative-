@@ -346,6 +346,18 @@ export function duplicateItem(doc: SiteDoc, cid: string, iid: string): { doc: Si
   const copy: CmsItem = { id, slug: itemSlug(c, `${it.slug}-copie`), draft: true, values: JSON.parse(JSON.stringify({ ...it.values, title: `${itemTitle(it)} (copie)` })) };
   return { doc: edit(doc, cid, (x) => { const items = [...x.items]; items.splice(items.findIndex((y) => y.id === iid) + 1, 0, copy); return { ...x, items }; }), id };
 }
+/** « Glisser-déposer » in the table: an item to a place (its index once it left its own) */
+export function moveItemTo(doc: SiteDoc, cid: string, iid: string, to: number): SiteDoc {
+  return edit(doc, cid, (c) => {
+    const i = c.items.findIndex((x) => x.id === iid);
+    if (i < 0) return c;
+    const items = [...c.items]; const [it] = items.splice(i, 1);
+    const j = Math.max(0, Math.min(items.length, Math.round(to)));
+    if (j === i) return c;
+    items.splice(j, 0, it!);
+    return { ...c, items };
+  });
+}
 export function moveItem(doc: SiteDoc, cid: string, iid: string, by: number): SiteDoc {
   return edit(doc, cid, (c) => {
     const i = c.items.findIndex((x) => x.id === iid), j = Math.max(0, Math.min(c.items.length - 1, i + by));
