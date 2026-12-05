@@ -131,7 +131,7 @@
 .conflict { position: absolute; left: calc(var(--pl) + (100% - var(--pl) - var(--pr)) / 2); top: calc(var(--pt) + 16px); z-index: 6; width: min(460px, calc(100% - 32px)); transform: translateX(-50%); box-shadow: var(--st-bar-shadow); border-radius: var(--r); background: #FFFFFF; }
 
 /* the floating tool bar */
-.toolbar { position: absolute; left: calc(var(--pl) + (100% - var(--pl) - var(--pr)) / 2); bottom: 18px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 14px; background: #FFFFFF; box-shadow: var(--st-bar-shadow); transform: translateX(-50%); }
+.toolbar { position: absolute; left: calc(var(--pl) + (100% - var(--pl) - var(--pr)) / 2); bottom: 18px; z-index: 4; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 14px; background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-shadow); transform: translateX(-50%); }
 .tool { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--jk-ink-2); cursor: pointer; transition: background-color var(--jk-dur) var(--jk-ease), color var(--jk-dur) var(--jk-ease); }
 .tool:hover { background: var(--jk-bg); color: var(--jk-ink); }
 .tool[aria-pressed="true"] { background: var(--jk-ink); color: #FFFFFF; }
