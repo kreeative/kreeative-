@@ -129,8 +129,10 @@ async function test(name, fn) {
 }
 const until = async (cond, what, ms = 6000) => { const t = Date.now(); while (!(await cond())) { if (Date.now() - t > ms) throw new Error(`waited for ${what}`); await new Promise((r) => setTimeout(r, 40)); } };
 const frame = (page, bp) => page.frameLocator(`iframe[data-bp="${bp}"]`);
-async function openEditor(w, hub, user) {
+async function openEditor(w, hub, user, { agentSoon = false } = {}) {
   const o = await open(w, hub, user);
+  // the agent is « À venir » for everyone; these tests turn it on to keep checking the finished panel
+  if (!agentSoon) await o.ctx.addInitScript(() => { window.__jehreAgent = true; });
   await o.page.goto(`${BASE}/studio/${SITE}/`);
   await o.page.getByRole('toolbar', { name: 'Outils' }).waitFor({ timeout: 30000 });
   await frame(o.page, 'base').locator('[data-type="page"]').waitFor();
@@ -400,6 +402,18 @@ await test('« Partager »: the team and the people of the site, invite as Édit
   await ctx.close();
 });
 
+await test('Agent: « À venir » — the tab says so, and nothing is asked of the server', async () => {
+  const w = world(), hub = realtimeHub();
+  const a = await openEditor(w, hub, KELLY, { agentSoon: true });
+  await a.page.getByRole('tab', { name: 'Agent' }).click();
+  const r = a.page.getByRole('region', { name: 'Agent' });
+  await r.getByText('À venir.').waitFor();
+  assert.equal(await r.getByRole('textbox').count(), 0);
+  assert.ok(!w.calls.some((x) => /studio-agent/.test(x.path)), 'no call to the agent');
+  await a.page.waitForTimeout(300); await a.page.screenshot({ path: `${SHOTS}agent-a-venir.png` });
+  assert.deepEqual(a.errors, []); await a.ctx.close();
+});
+
 await test('Agent: off (not deployed, or no key) — a short sentence, nothing breaks', async () => {
   for (const mode of ['off', 'nokey']) {
     const w = world({ agent: mode }), hub = realtimeHub();
@@ -487,6 +501,7 @@ function photoWorld() {
 }
 async function openPhoto(w, hub, user) {
   const o = await open(w, hub, user);
+  await o.ctx.addInitScript(() => { window.__jehreAgent = true; });
   await o.ctx.route(PHOTO, (route) => route.fulfill({ status: 200, contentType: 'image/webp', body: readFileSync(photoFile) }));
   await o.page.goto(`${BASE}/studio/${SITE}/`);
   await o.page.getByRole('toolbar', { name: 'Outils' }).waitFor({ timeout: 30000 });
