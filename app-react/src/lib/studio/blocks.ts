@@ -145,6 +145,12 @@ export const FAQ: [string, string][] = [
   ['Quels moyens de paiement acceptez-vous ?', 'Indiquez ici les moyens de paiement acceptés.'],
   ['Puis-je échanger un article ?', 'Expliquez ici vos conditions d’échange.'],
 ];
+export const FAQ_SERVICES: [string, string][] = [
+  ['Comment réserver ?', 'Choisissez la prestation, puis le jour et l’heure. Vous recevez la confirmation tout de suite.'],
+  ['Faut-il payer un acompte ?', 'Indiquez ici si un acompte est demandé, et son montant.'],
+  ['Puis-je annuler ou décaler mon rendez-vous ?', 'Expliquez ici jusqu’à quand on peut annuler ou décaler.'],
+  ['Où se passe la prestation ?', 'Indiquez ici votre adresse, ou si vous vous déplacez à domicile.'],
+];
 export function accordionBlock(t: Tree, parent?: StudioNode, items: [string, string][] = FAQ): StudioNode {
   const r = t.add('stack', { name: 'Accordéon', widget: { kind: 'accordion', open: 0, single: true } }, { gap: 0, align: 'stretch', widthMode: 'fill', maxW: 760, padT: 0, padR: 0, padB: 0, padL: 0 }, parent);
   items.forEach(([q, a], i) => {
