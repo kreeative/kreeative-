@@ -64,6 +64,8 @@ export function remember(v: string): void {
 /* ---------------------------------------------------------------- a floating card next to its field */
 /** the card's place beside the style panel (kept while it plays its way out), and its ways to close (only while
  *  it is open: Échap, a click elsewhere) */
+/** the room kept between a card, its field, the panel and the window's edges */
+const GAP = 8;
 function usePop(open: boolean, anchor: React.RefObject<HTMLElement | null>, card: React.RefObject<HTMLDivElement | null>, onClose: () => void, mounted = open) {
   const [pos, setPos] = useState<{ left: number; top: number; transformOrigin: string } | null>(null);
   useLayoutEffect(() => {
@@ -73,9 +75,11 @@ function usePop(open: boolean, anchor: React.RefObject<HTMLElement | null>, card
       const a = anchor.current?.getBoundingClientRect(), c = card.current; if (!a || !c) return;
       const w = c.offsetWidth, h = c.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
       const side = anchor.current?.closest('aside')?.getBoundingClientRect();
-      let left = (side ? side.left : a.left) - w - 10;      // beside the style panel, never over it
-      if (left < 8) left = Math.min(vw - w - 8, a.right + 14);
-      const L = Math.max(8, left), T = Math.max(8, Math.min(a.top - 60, vh - h - 8));
+      // beside the style panel at 8 px (never over it), its top level with the field; no room on that side: the
+      // other side of the field; then moved just enough to stay 8 px inside the window
+      let left = (side ? side.left : a.left) - w - GAP;
+      if (left < GAP) left = (side ? side.right : a.right) + GAP;
+      const L = Math.max(GAP, Math.min(left, vw - w - GAP)), T = Math.max(GAP, Math.min(a.top, vh - h - GAP));
       // it grows from the field that opened it
       setPos({ left: L, top: T, transformOrigin: `${a.left + a.width / 2 > L + w / 2 ? '100%' : '0'} ${Math.round(Math.min(h, Math.max(0, a.top + a.height / 2 - T)))}px` });
     };
@@ -83,6 +87,15 @@ function usePop(open: boolean, anchor: React.RefObject<HTMLElement | null>, card
     const ro = new ResizeObserver(place); if (card.current) ro.observe(card.current);
     return () => ro.disconnect();
   }, [open, mounted, anchor, card]);
+  // closed (Échap, its X) while the focus was in it: the focus goes back to the field that opened it
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) {
+      const f = document.activeElement;
+      if (!f || f === document.body || card.current?.contains(f)) anchor.current?.focus({ preventScroll: true });
+    }
+    wasOpen.current = open;
+  }, [open, anchor, card]);
   useEffect(() => {
     if (!open) return;
     const away = (ev: MouseEvent) => { const t = ev.target as Node; if (!card.current?.contains(t) && !anchor.current?.contains(t) && !(t as Element).closest?.('[role="listbox"]')) onClose(); };
@@ -96,16 +109,21 @@ function Card({ title, children, cardRef, pos, onClose, closing }: { title: stri
   return createPortal(
     <div ref={cardRef} className={`${kit.root} ${p.card} jk-noflash`} role={closing ? undefined : 'dialog'} aria-label={title} style={{ left: pos?.left ?? -9999, top: pos?.top ?? 0, visibility: pos ? undefined : 'hidden', transformOrigin: pos?.transformOrigin, '--m-dir': '0px' } as React.CSSProperties}
       data-m="" data-m-pop={pos ? '' : undefined} data-closing={closing || undefined} aria-hidden={closing || undefined} inert={closing || undefined}>
-      <div className={p.cardHead}><b>{title}</b><button type="button" className={kit.iconbtn} aria-label="Fermer" onClick={onClose}><Icon name="close" size={14} /></button></div>
+      <div className={p.cardHead}><b>{title}</b><button type="button" className={kit.iconbtn} aria-label="Fermer" onClick={onClose}><Icon name="close" size={16} /></button></div>
       {children}
     </div>, document.body);
 }
 
 /* ---------------------------------------------------------------- the body: field, hue, opacity, code, eyedropper, site, recent */
 type Fmt = 'hex' | 'rgb' | 'hsl';
-function drag(el: HTMLElement, ev: React.PointerEvent, at: (x: number, y: number, first: boolean) => void) {
+/** a thumb, a stop, a colour point: placed on the inner course of its band (its own size taken off), so at 0 % and
+ *  100 % it touches the band's edge and never passes it */
+const THUMB = 16;
+const along = (v: number, size = THUMB) => `calc(${v} * (100% - ${size}px))`;
+function drag(el: HTMLElement, ev: React.PointerEvent, at: (x: number, y: number, first: boolean) => void, inset = 0) {
   ev.preventDefault();
-  const go = (m: { clientX: number; clientY: number }, first = false) => { const r = el.getBoundingClientRect(); at(clamp((m.clientX - r.left) / r.width), clamp((m.clientY - r.top) / r.height), first); };
+  // a press outside the square (or past its edge while dragging) goes on, held at the edge
+  const go = (m: { clientX: number; clientY: number }, first = false) => { const r = el.getBoundingClientRect(); at(clamp((m.clientX - r.left - inset) / Math.max(1, r.width - 2 * inset)), clamp((m.clientY - r.top - inset) / Math.max(1, r.height - 2 * inset)), first); };
   go(ev, true);
   el.setPointerCapture(ev.pointerId);
   const move = (m: PointerEvent) => go(m);
@@ -138,18 +156,18 @@ export function ColorBody({ doc, label, value, onChange, tokens = true, onToken 
   const site = tokens && doc ? doc.colors ?? [] : [];
   return (
     <div className={p.body} onPointerUp={keep}>
-      <div className={p.sv} style={{ background: `hsl(${c.h} 100% 50%)` }} onPointerDown={(ev) => drag(ev.currentTarget, ev, (x, y, first) => put({ ...c, s: x, v: 1 - y }, first))}>
+      <div className={p.sv} style={{ background: `hsl(${c.h} 100% 50%)` }} onPointerDown={(ev) => drag(ev.currentTarget, ev, (x, y, first) => put({ ...c, s: x, v: 1 - y }, first), THUMB / 2)}>
         <span className={p.svThumb} role="slider" tabIndex={0} aria-label={`${label} : clarté et intensité`} aria-valuetext={hex} aria-valuenow={Math.round(c.s * 100)} aria-valuemin={0} aria-valuemax={100}
-          style={{ left: `${c.s * 100}%`, top: `${(1 - c.v) * 100}%`, background: opaque(hex) }}
-          onKeyDown={(ev) => { const d: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }; const m = d[ev.key]; if (!m) return; ev.preventDefault(); const st = ev.shiftKey ? 0.1 : 0.02; put({ ...c, s: clamp(c.s + m[0] * st), v: clamp(c.v + m[1] * st) }); }} />
+          style={{ left: along(c.s), top: along(1 - c.v), background: opaque(hex) }}
+          onKeyDown={(ev) => { const d: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }; const m = d[ev.key]; if (!m) return; ev.preventDefault(); const st = ev.shiftKey ? 0.1 : 0.01; put({ ...c, s: clamp(c.s + m[0] * st), v: clamp(c.v + m[1] * st) }); }} />
       </div>
-      <div className={p.hue} onPointerDown={(ev) => drag(ev.currentTarget, ev, (x, _y, first) => put({ ...c, h: Math.min(359.9, x * 360) }, first))}>
-        <span className={p.thumb} role="slider" tabIndex={0} aria-label={`${label} : teinte`} aria-valuenow={Math.round(c.h)} aria-valuemin={0} aria-valuemax={360} style={{ left: `${(c.h / 360) * 100}%`, background: `hsl(${c.h} 100% 50%)` }}
-          onKeyDown={(ev) => { if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return; ev.preventDefault(); put({ ...c, h: (c.h + (ev.key === 'ArrowRight' ? 1 : -1) * (ev.shiftKey ? 20 : 4) + 360) % 360 }); }} />
+      <div className={p.hue} onPointerDown={(ev) => drag(ev.currentTarget, ev, (x, _y, first) => put({ ...c, h: Math.min(359.9, x * 360) }, first), THUMB / 2)}>
+        <span className={p.thumb} role="slider" tabIndex={0} aria-label={`${label} : teinte`} aria-valuenow={Math.round(c.h)} aria-valuemin={0} aria-valuemax={360} style={{ left: along(c.h / 360), background: `hsl(${c.h} 100% 50%)` }}
+          onKeyDown={(ev) => { if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return; ev.preventDefault(); put({ ...c, h: (c.h + (ev.key === 'ArrowRight' ? 1 : -1) * (ev.shiftKey ? 10 : 1) + 360) % 360 }); }} />
       </div>
-      <div className={p.alpha} style={{ '--c': opaque(hex) } as React.CSSProperties} onPointerDown={(ev) => drag(ev.currentTarget, ev, (x, _y, first) => put({ ...c, a: Math.round(x * 100) / 100 }, first))}>
-        <span className={p.thumb} role="slider" tabIndex={0} aria-label={`${label} : opacité`} aria-valuenow={Math.round(c.a * 100)} aria-valuemin={0} aria-valuemax={100} style={{ left: `${c.a * 100}%` }}
-          onKeyDown={(ev) => { if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return; ev.preventDefault(); put({ ...c, a: clamp(Math.round((c.a + (ev.key === 'ArrowRight' ? 0.05 : -0.05)) * 100) / 100) }); }} />
+      <div className={p.alpha} style={{ '--c': opaque(hex) } as React.CSSProperties} onPointerDown={(ev) => drag(ev.currentTarget, ev, (x, _y, first) => put({ ...c, a: Math.round(x * 100) / 100 }, first), THUMB / 2)}>
+        <span className={p.thumb} role="slider" tabIndex={0} aria-label={`${label} : opacité`} aria-valuenow={Math.round(c.a * 100)} aria-valuemin={0} aria-valuemax={100} style={{ left: along(c.a) }}
+          onKeyDown={(ev) => { if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return; ev.preventDefault(); put({ ...c, a: clamp(Math.round((c.a + (ev.key === 'ArrowRight' ? 1 : -1) * (ev.shiftKey ? 0.1 : 0.01)) * 100) / 100) }); }} />
       </div>
       <div className={p.codeRow}>
         <div className={p.fmt}><Pick label={`${label} : format`} value={fmt} onChange={(v) => setFmt(v as Fmt)} options={[{ value: 'hex', label: 'HEX' }, { value: 'rgb', label: 'RGB' }, { value: 'hsl', label: 'HSL' }]} /></div>
@@ -169,7 +187,7 @@ export function ColorBody({ doc, label, value, onChange, tokens = true, onToken 
           </div>
         )}
         <div className={p.alphaIn}><Num label={`${label} : opacité en %`} unit="%" value={Math.round(c.a * 100)} min={0} max={100} onChange={(v) => put({ ...c, a: (v ?? 100) / 100 }, true)} /></div>
-        {canDrop ? <button type="button" className={kit.iconbtn} aria-label="Pipette" title="Pipette : prendre une couleur à l’écran" onClick={() => void pickScreen()}><Icon name="eyedropper" size={15} /></button> : null}
+        {canDrop ? <button type="button" className={kit.iconbtn} aria-label="Pipette" title="Pipette : prendre une couleur à l’écran" onClick={() => void pickScreen()}><Icon name="eyedropper" size={16} /></button> : null}
       </div>
       {site.length && onToken ? (
         <div className={p.sec}>
@@ -227,6 +245,7 @@ export function gradientCss(f: Fill): string {
   const st = [...(f.stops ?? [])].sort((x, y) => x.p - y.p).map((s) => `${s.c} ${s.p}%`).join(',');
   return st ? `linear-gradient(90deg,${st})` : '#EEE';
 }
+const STOP_W = 16;
 export function GradientBar({ stops, on, setOn, onChange }: { stops: GradStop[]; on: number; setOn: (i: number) => void; onChange: (s: GradStop[], key?: string) => void }) {
   const bar = useRef<HTMLDivElement>(null);
   const css = gradientCss({ kind: 'linear', stops });
@@ -237,6 +256,8 @@ export function GradientBar({ stops, on, setOn, onChange }: { stops: GradStop[];
     const t = (pp - lo.p) / (hi.p - lo.p), A = parseHex(lo.c)!, B = parseHex(hi.c)!;
     return toHex({ ...toHsva(`#${[0, 1, 2].map((i) => hex2(A[i]! + (B[i]! - A[i]!) * t)).join('')}`), a: A[3] + (B[3] - A[3]) * t });
   };
+  // the bar keeps half a stop at each end: a stop's place is read and drawn on the course between them
+  const at = (x: number, r: DOMRect) => Math.round(clamp((x - r.left - STOP_W / 2) / Math.max(1, r.width - STOP_W)) * 100);
   const down = (ev: React.PointerEvent<HTMLDivElement>) => {
     const el = bar.current!, r = el.getBoundingClientRect();
     const t = ev.target as HTMLElement;
@@ -245,7 +266,7 @@ export function GradientBar({ stops, on, setOn, onChange }: { stops: GradStop[];
     const key = `stops-${Date.now()}`;
     if (i < 0) {
       // a new stop where the bar was pressed, in the colour there
-      const pp = Math.round(clamp((ev.clientX - r.left) / r.width) * 100);
+      const pp = at(ev.clientX, r);
       list = [...stops, { c: colorAt(pp), p: pp }];
       i = list.length - 1;
       onChange(list, key);
@@ -253,21 +274,22 @@ export function GradientBar({ stops, on, setOn, onChange }: { stops: GradStop[];
     setOn(i);
     ev.preventDefault();
     el.setPointerCapture(ev.pointerId);
+    el.dataset.dragging = String(i);
     const move = (m: PointerEvent) => {
-      const pp = Math.round(clamp((m.clientX - r.left) / r.width) * 100);
+      const pp = at(m.clientX, r);
       const off = Math.abs(m.clientY - (r.top + r.height / 2)) > 40 && list.length > 2;   // dragged away: removed
       const next = off ? list.filter((_, j) => j !== i) : list.map((s, j) => (j === i ? { ...s, p: pp } : s));
       onChange(next, key);
-      if (off) { setOn(0); el.removeEventListener('pointermove', move); }
+      if (off) { setOn(0); el.removeEventListener('pointermove', move); delete el.dataset.dragging; }
     };
-    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
+    const up = () => { delete el.dataset.dragging; el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   };
   return (
     <div className={p.gbar} ref={bar} onPointerDown={down} role="group" aria-label="Arrêts du dégradé" style={{ '--g': css } as React.CSSProperties}>
       {stops.map((s, i) => (
         <span key={i} className={p.stop} data-stop={i} data-on={i === on || undefined} role="slider" tabIndex={0} aria-label={`Arrêt ${i + 1}`} aria-valuenow={s.p} aria-valuemin={0} aria-valuemax={100}
-          style={{ left: `${s.p}%`, '--c': s.c } as React.CSSProperties}
+          style={{ left: along(s.p / 100, STOP_W), '--c': s.c } as React.CSSProperties}
           onKeyDown={(ev) => {
             if (ev.key === 'Delete' || ev.key === 'Backspace') { if (stops.length > 2) { ev.preventDefault(); onChange(stops.filter((_, j) => j !== i)); setOn(0); } return; }
             if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
@@ -323,7 +345,7 @@ export function FillPop({ doc, fill, onChange, onClose, anchor, upload, closing 
   const stops = fill.stops?.length ? fill.stops : STOPS;
   return (
     <Card title="Remplissage" cardRef={card} pos={pos} onClose={onClose} closing={closing}>
-      <Seg label="Type de remplissage" value={fill.kind} onChange={kind} options={(['solid', 'linear', 'radial', 'image', 'video'] as const).map((k) => ({ value: k, label: FILL_KIND[k] }))} />
+      <div className={p.kinds}><Seg label="Type de remplissage" value={fill.kind} onChange={kind} options={(['solid', 'linear', 'radial', 'image', 'video'] as const).map((k) => ({ value: k, label: FILL_KIND[k] }))} /></div>
       {fill.kind === 'solid' ? <ColorBody doc={doc} label="Couleur du remplissage" value={colorValue(doc, fill.color) ?? '#D9D9D9'} onChange={(hex, key) => set({ color: hex }, key)} onToken={(ref) => set({ color: ref })} /> : null}
       {fill.kind === 'linear' || fill.kind === 'radial' ? (
         <>
@@ -342,8 +364,8 @@ export function FillPop({ doc, fill, onChange, onClose, anchor, upload, closing 
         <div className={p.media}>
           {fill.kind === 'image' ? (
             <div className={p.focal} style={fill.src ? { backgroundImage: `url("${fill.src.replace(/"/g, '%22')}")` } : undefined} role="group" aria-label="Point focal"
-              onPointerDown={(ev) => { if (!fill.src) return; const key = `focal-${Date.now()}`; drag(ev.currentTarget, ev, (x, y) => set({ fx: Math.round(x * 100), fy: Math.round(y * 100) }, key)); }}>
-              {fill.src ? <span className={p.focalDot} style={{ left: `${fill.fx ?? 50}%`, top: `${fill.fy ?? 50}%` }} aria-label={`Point focal : ${fill.fx ?? 50} %, ${fill.fy ?? 50} %`} /> : <span className={kit.hint}>Aucune image.</span>}
+              onPointerDown={(ev) => { if (!fill.src) return; const key = `focal-${Date.now()}`; drag(ev.currentTarget, ev, (x, y) => set({ fx: Math.round(x * 100), fy: Math.round(y * 100) }, key), THUMB / 2); }}>
+              {fill.src ? <span className={p.focalDot} style={{ left: along((fill.fx ?? 50) / 100), top: along((fill.fy ?? 50) / 100) }} aria-label={`Point focal : ${fill.fx ?? 50} %, ${fill.fy ?? 50} %`} /> : <span className={kit.hint}>Aucune image.</span>}
             </div>
           ) : null}
           <button type="button" className={`${kit.btn} ${kit.btnBlock}`} disabled={busy} onClick={() => file.current?.click()}><Icon name="upload" size={14} />{busy ? 'Envoi…' : fill.kind === 'video' ? 'Envoyer une vidéo' : 'Envoyer une image'}</button>

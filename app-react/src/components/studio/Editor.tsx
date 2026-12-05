@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { Icon, Logo, type IconName } from '@/components/ui/Icon';
@@ -72,6 +72,9 @@ export const TOOLS: { id: Tool; label: string; icon: IconName; key: string }[] =
 ];
 /** a « Lecteur » (chantier 9): sees, moves around, comments */
 const READ_TOOLS: Tool[] = ['select', 'hand', 'comment'];
+/** the bottom bar too wide for the canvas between the panels: these tools go into its « … », the shapes first, then
+ *  the boxes and the texts (the least used first); the selection, the hand, the comments and the zoom stay */
+const TOOL_SPILL: Tool[][] = [[], ['rect', 'oval', 'polygon', 'star', 'pen'], ['frame', 'stack', 'grid', 'text', 'image', 'rect', 'oval', 'polygon', 'star', 'pen']];
 const INSERT: Tool[] = ['frame', 'stack', 'grid', 'text', 'image', 'rect', 'oval', 'polygon', 'star'];
 /** a text whose words come from her store (or a promo's {code}): written in the panel, not in place */
 const LIVE_ROLES = ['name', 'price', 'desc', 'count', 'promo'];
@@ -701,7 +704,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
     animateView(nz, { x: c.x - (c.x - p.x) * (nz / z), y: c.y - (c.y - p.y) * (nz / z) });
   }, [animateView]);
   /* the room between the floating panels (the shell's --pl, --pr, --pt) */
-  const roomOf = () => { const el = shell.current; const cs = el ? getComputedStyle(el) : null; return { L: parseFloat(cs?.getPropertyValue('--pl') ?? '') || 284, R: parseFloat(cs?.getPropertyValue('--pr') ?? '') || 308, T: parseFloat(cs?.getPropertyValue('--pt') ?? '') || 62, W: window.innerWidth, H: window.innerHeight }; };
+  const roomOf = () => { const el = shell.current; const cs = el ? getComputedStyle(el) : null; return { L: parseFloat(cs?.getPropertyValue('--pl') ?? '') || 284, R: parseFloat(cs?.getPropertyValue('--pr') ?? '') || 300, T: parseFloat(cs?.getPropertyValue('--pt') ?? '') || 62, W: window.innerWidth, H: window.innerHeight }; };
   /** a zoom (50, 100, 200 %): the selection stays in the middle between the panels (else the middle stays) */
   const zoomTo = useCallback((z: number) => {
     const { L, R, T, W, H } = roomOf();
@@ -843,7 +846,18 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   }, []);
   /* the tools: ONE pill slides from tool to tool (also by the keyboard); the tabs on the left: one pill too */
   const toolbarRef = useRef<HTMLDivElement>(null);
-  usePill(toolbarRef, '[data-tool-btn][aria-pressed="true"]', tool);
+  /* the window's width: the bottom bar and the bar above the selection stay whole in the canvas between the panels */
+  const [winW, setWinW] = useState(0);
+  useEffect(() => { const on = () => setWinW(window.innerWidth); on(); window.addEventListener('resize', on); return () => window.removeEventListener('resize', on); }, []);
+  const [spill, setSpill] = useState(0);
+  useEffect(() => { setSpill(0); }, [winW]);
+  useLayoutEffect(() => {
+    const el = toolbarRef.current; if (!el || !winW) return;
+    const { L, R } = roomOf();
+    if (el.offsetWidth > winW - L - R - 32 && spill < TOOL_SPILL.length - 1) setSpill(spill + 1);
+  });   // eslint-disable-line react-hooks/exhaustive-deps
+  const spilled = TOOL_SPILL[spill]!;
+  usePill(toolbarRef, '[data-tool-btn][aria-pressed="true"]', `${tool}${spill}`);
   const tabsRef = useRef<HTMLDivElement>(null);
   usePill(tabsRef, '[role="tab"][aria-selected="true"]', left);
   const rtabsRef = useRef<HTMLDivElement>(null);
@@ -902,11 +916,25 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   const editPath = () => { if (one?.type !== 'vector') return; const pp = toPathPoints(one.vector); apiRef.current?.send(bp, { t: 'editPath', id: one.id, pts: pp.pts, closed: pp.closed }); };
   const imgFile = useRef<HTMLInputElement>(null);
   const showBar = !!one && one.type !== 'page' && !!selBox && !busyCanvas && !menu && tool === 'select' && (!pathing || pathing !== one.id);
+  /* above the selection, clear of its rotation handle (38 px above it), or under it, clear of its size; its middle
+     kept so that the whole bar stays 8 px inside the canvas between the panels */
+  const ctxRef = useRef<HTMLDivElement>(null);
+  const [ctxW, setCtxW] = useState(0);
+  const [ctxCompact, setCtxCompact] = useState(false);
   const barPos = selBox ? (() => {
     const x = pan.x + (X[bp] + selBox.x + selBox.w / 2) * zoom, top = pan.y + selBox.y * zoom;
-    const { T } = roomOf();
-    return { left: x, top: top - 82 < T + 8 ? pan.y + (selBox.y + selBox.h) * zoom + 14 : top - 82 };
+    const { T, L, R, W } = roomOf();
+    const room = Math.max(0, (W || winW) - L - R - 16);
+    const half = Math.min(ctxW, room) / 2;
+    const left = Math.max(L + 8 + half, Math.min(x, (W || winW) - R - 8 - half));
+    return { left, maxWidth: room, top: top - 88 < T + 8 ? pan.y + (selBox.y + selBox.h) * zoom + 40 : top - 88 };
   })() : null;
+  useEffect(() => { setCtxCompact(false); }, [selKey, winW, writing]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const el = ctxRef.current; if (!el) return;
+    if (el.offsetWidth !== ctxW) setCtxW(el.offsetWidth);
+    if (!ctxCompact && el.scrollWidth > el.clientWidth + 0.5) setCtxCompact(true);
+  });
   const menuItems: MenuItem[] = [
     { label: 'Couper', icon: 'cut', kbd: 'Ctrl X', onSelect: cut, disabled: !nonPage.length },
     { label: 'Copier', icon: 'copy', kbd: 'Ctrl C', onSelect: copy, disabled: !nonPage.length },
@@ -1057,7 +1085,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
           </div>
         ) : null}
         {showBar && barPos && one ? (
-          <div className={e.ctxBar} role="toolbar" aria-label="Actions rapides" style={barPos}
+          <div ref={ctxRef} className={e.ctxBar} role="toolbar" aria-label="Actions rapides" style={barPos}
             onPointerDown={(ev) => { if ((ev.target as HTMLElement).tagName !== 'INPUT') ev.preventDefault(); }} onMouseDown={(ev) => { if ((ev.target as HTMLElement).tagName !== 'INPUT') ev.preventDefault(); }}>
             {writing === one.id ? (
               linkAsk ? (
@@ -1071,7 +1099,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
                     <button key={c} type="button" className={e.ctxBtn} aria-label={label} title={label} aria-pressed={!!on} onClick={() => cmd(c)}><Icon name={icon} size={15} /></button>
                   ))}
                   <span className={e.ctxSep} />
-                  <button type="button" className={e.ctxBtn} aria-label="Lien sur le texte choisi" title="Lien" onClick={() => { apiRef.current?.send(bp, { t: 'hold' }); setLinkAsk(true); }}><Icon name="link" size={15} /></button>
+                  <button type="button" className={e.ctxBtn} aria-label="Lien sur le texte choisi" title="Lien" onClick={() => { apiRef.current?.send(bp, { t: 'hold' }); setLinkAsk(true); }}><Icon name="link" size={16} /></button>
                   <button type="button" className={e.ctxBtn} aria-label="Liste à puces" title="Liste à puces" aria-pressed={!!marks?.ul} onClick={() => cmd('insertUnorderedList')}><Icon name="listBullet" size={15} /></button>
                   <button type="button" className={e.ctxBtn} aria-label="Liste numérotée" title="Liste numérotée" aria-pressed={!!marks?.ol} onClick={() => cmd('insertOrderedList')}><Icon name="listNumber" size={15} /></button>
                   <button type="button" className={e.ctxBtn} aria-label="Citation" title="Citation" aria-pressed={!!marks?.q} onClick={() => cmd('quote')}><Icon name="quote" size={15} /></button>
@@ -1081,28 +1109,35 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
               )
             ) : (
               <>
-                {editableInPlace(one) ? <button type="button" className={e.ctxText} onClick={() => setEditReq({ id: one.id, bp, n: Date.now() })}><Icon name="edit" size={14} />Modifier le texte</button> : null}
-                {one.type === 'vector' && !one.master ? <button type="button" className={e.ctxText} onClick={editPath}><Icon name="pen" size={14} />Modifier les points</button> : null}
+                {editableInPlace(one) ? <button type="button" className={e.ctxText} onClick={() => setEditReq({ id: one.id, bp, n: Date.now() })}><Icon name="edit" size={16} /><span>Modifier le texte</span></button> : null}
+                {one.type === 'vector' && !one.master ? <button type="button" className={e.ctxText} onClick={editPath}><Icon name="pen" size={16} /><span>Modifier les points</span></button> : null}
                 {one.type === 'image' && !one.role ? (
                   <>
-                    <button type="button" className={e.ctxText} onClick={() => imgFile.current?.click()}><Icon name="upload" size={14} />Remplacer</button>
+                    <button type="button" className={e.ctxText} onClick={() => imgFile.current?.click()}><Icon name="upload" size={16} /><span>Remplacer</span></button>
                     <input ref={imgFile} type="file" hidden accept="image/jpeg,image/png,image/webp" aria-label="Choisir la nouvelle image" onChange={async (ev) => { const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return; const u = await upload(f, 'image'); if (u) change((d) => updateNode(d, one.id, { src: u })); }} />
                   </>
                 ) : null}
-                {!one.block && !one.role ? <button type="button" className={e.ctxBtn} aria-label="Ajouter un lien" title="Ajouter un lien" aria-pressed={!!one.href} onClick={linkReveal}><Icon name="link" size={15} /></button> : null}
-                {!one.master && !editingComp ? <button type="button" className={e.ctxBtn} aria-label="Créer un composant" title="Créer un composant (Ctrl Alt K)" onClick={makeComponent}><Icon name="component" size={15} /></button> : null}
-                {inst ? <button type="button" className={e.ctxBtn} aria-label="Aller au composant principal" title="Aller au composant principal" onClick={() => editComponent(inst.instance!.of)}><Icon name="template" size={15} /></button> : null}
+                {!ctxCompact && !one.block && !one.role ? <button type="button" className={e.ctxBtn} aria-label="Ajouter un lien" title="Ajouter un lien" aria-pressed={!!one.href} onClick={linkReveal}><Icon name="link" size={16} /></button> : null}
+                {!ctxCompact && !one.master && !editingComp ? <button type="button" className={e.ctxBtn} aria-label="Créer un composant" title="Créer un composant (Ctrl Alt K)" onClick={makeComponent}><Icon name="component" size={16} /></button> : null}
+                {!ctxCompact && inst ? <button type="button" className={e.ctxBtn} aria-label="Aller au composant principal" title="Aller au composant principal" onClick={() => editComponent(inst.instance!.of)}><Icon name="template" size={16} /></button> : null}
                 <span className={e.ctxSep} />
-                <button type="button" className={e.ctxBtn} aria-label="Plus d’actions" title="Plus d’actions" onClick={(ev) => { const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 6 }); }}><Icon name="more" size={15} /></button>
+                <button type="button" className={e.ctxBtn} aria-label="Plus d’actions" title="Plus d’actions" onClick={(ev) => { const r = (ev.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 6 }); }}><Icon name="more" size={16} /></button>
               </>
             )}
           </div>
         ) : null}
         <div ref={toolbarRef} className={e.toolbar} role="toolbar" aria-label="Outils">
           <span data-pill="" className={e.toolPill} aria-hidden="true" />
-          {TOOLS.map((t, i) => (
+          {TOOLS.filter((t) => !spilled.includes(t.id)).map((t) => (
             <span key={t.id} style={{ display: 'contents' }}>
-              {i === 2 || i === 8 || t.id === 'comment' ? <span className={e.tsep} /> : null}
+              {t.id === 'frame' || t.id === 'oval' || t.id === 'comment' ? <span className={e.tsep} /> : null}
+              {t.id === 'comment' && spilled.length ? (
+                <>
+                  <ActionMenu label="Plus d’outils" icon="more" className={e.tool} toolBtn pressed={spilled.includes(tool)}
+                    items={TOOLS.filter((x) => spilled.includes(x.id)).map((x) => ({ label: `${x.label} (${x.key})`, icon: x.icon, disabled: readOnly && !READ_TOOLS.includes(x.id), onSelect: () => setTool(x.id) }))} />
+                  <span className={e.tsep} />
+                </>
+              ) : null}
               <button type="button" className={e.tool} data-tool-btn="" aria-pressed={tool === t.id} aria-label={t.label} title={`${t.label} (${t.key})`} disabled={readOnly && !READ_TOOLS.includes(t.id)} onClick={() => setTool(t.id)}><Icon name={t.icon} size={18} /></button>
             </span>
           ))}

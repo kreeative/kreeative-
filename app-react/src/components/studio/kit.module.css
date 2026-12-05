@@ -11,8 +11,16 @@
   --st-bar-shadow: 0 6px 22px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .08);
   --st-canvas: #F0F0F0; --st-dot: #D9D9D9;
   --st-font: var(--font-poppins), 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --jk-hair: 1px; --jk-h: 28px; --jk-h-lg: 32px; --jk-r: 7px; --jk-r-lg: 10px; --jk-gap: 8px; --jk-pad: 16px; --jk-label-w: 76px;
-  --jk-fs-label: 11px; --jk-fs: 12px; --jk-fs-title: 12.5px;
+  /* the 4 px grid, the heights, the radii, the sizes of what is dragged, the paddings (the owner's « Nettoyage UI »):
+     every padding, gap and margin of the Studio's chrome is one of these */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
+  --field-height: 28px; --row-height: 40px; --toolbar-height: 40px; --seg-height: 32px; --seg-item-height: 24px;
+  --radius-field: 6px; --radius-popover: 12px; --handle-size: 8px; --thumb-size: 16px; --stop-w: 16px; --stop-h: 24px;
+  --panel-padding: 12px; --popover-padding: 16px; --popover-width: 320px; --edge-white: #FFFFFF;
+  /* the stacking order: canvas < selection < floating bars < panels < popovers < menus < windows < tooltips */
+  --z-canvas: 0; --z-selection: 2; --z-bars: 4; --z-panels: 3; --z-popover: 2147482000; --z-menu: 2147483000; --z-window: 2147483200; --z-tooltip: 2147483400;
+  --jk-hair: 1px; --jk-h: var(--field-height); --jk-h-lg: 32px; --jk-r: var(--radius-field); --jk-r-lg: 10px; --jk-gap: var(--space-2); --jk-pad: var(--panel-padding); --jk-label-w: 76px;
+  --jk-fs-label: 11px; --jk-fs: 12px; --jk-fs-title: 13px;
   --jk-bg: var(--st-chrome-2); --jk-bg-h: var(--st-chrome-3); --jk-bg-on: var(--st-chrome); --jk-line: var(--st-line-d);
   --jk-ink: var(--st-ink); --jk-ink-2: var(--st-ink-dim); --jk-ink-3: var(--st-ink-faint); --jk-focus: var(--st-accent); --jk-danger: var(--st-danger-ink);
   --jk-ease: cubic-bezier(.2, .8, .2, 1); --jk-dur: 120ms;
@@ -21,22 +29,25 @@
 @media (min-resolution: 2dppx) { .root { --jk-hair: .5px; } }
 
 /* a group of a panel (« Taille ») */
-.group { padding: 12px var(--jk-pad) 14px; border-top: var(--jk-hair) solid var(--jk-line); display: grid; gap: var(--jk-gap); }
+.group { padding: 0 var(--jk-pad); border-top: var(--jk-hair) solid var(--jk-line); display: grid; min-width: 0; }
+/* its row: exactly 40 px; the title takes what is left, the chevron (and a « + ») keep 28 px each at the right */
+.groupRow { display: flex; align-items: center; gap: var(--space-1); height: var(--row-height); min-width: 0; }
 .group:first-child { border-top: 0; }
-.groupHead { display: flex; align-items: center; gap: 6px; height: 24px; margin: 0 -4px 2px; padding: 0 4px; border: 0; background: none; border-radius: var(--jk-r);
+.groupHead { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-1); height: var(--field-height); margin: 0 0 0 calc(-1 * var(--space-1)); padding: 0 0 0 var(--space-1); border: 0; background: none; border-radius: var(--jk-r);
   color: var(--jk-ink); font: 600 var(--jk-fs-title)/1 var(--st-font); text-align: left; cursor: pointer; user-select: none; }
 .groupHead:hover { background: var(--jk-bg); }
-.groupHead > span { flex: 1; }
+.groupHead > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.groupHead > i { flex: none; display: grid; place-items: center; width: var(--field-height); height: var(--field-height); }
 .groupHead svg { width: 12px; height: 12px; color: var(--jk-ink-3); transition: transform var(--dur-base) var(--ease-in-out); }
 /* its body: the same rows and gaps as before; the gap above it is part of it, so it folds away with it */
-.groupBody { display: grid; gap: var(--jk-gap); min-width: 0; margin-top: calc(-1 * var(--jk-gap)); padding-top: var(--jk-gap); }
+.groupBody { display: grid; gap: var(--jk-gap); min-width: 0; padding-bottom: var(--space-3); }
 .groupHead[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .groupTool { margin-left: auto; }
-.hint { margin: 0; color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1.45 var(--st-font); }
+.hint { margin: 0; min-width: 0; color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/16px var(--st-font); white-space: normal; overflow-wrap: break-word; }
 
 /* a row: its label, its control */
 .row { display: grid; grid-template-columns: var(--jk-label-w) minmax(0, 1fr); align-items: center; gap: var(--jk-gap); min-height: var(--jk-h); }
-.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; min-width: 0; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
 .cols4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; min-width: 0; }
 .label { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1.3 var(--st-font); user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a value set for this size only (tablet, phone): a dot before its label */
@@ -63,12 +74,16 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 :global(.jk-scrubbing), :global(.jk-scrubbing) * { cursor: ew-resize !important; user-select: none !important; }
 
 /* a choice among a few */
-.seg { position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; height: var(--jk-h); padding: 2px; border-radius: var(--jk-r); background: var(--jk-bg); }
+/* 32 px, 4 px inside; each choice 24 px with its own 12 px each side (--seg-pad: 8 px where five words share a card);
+   never squeezed: past its width it scrolls inside, without a bar */
+.seg { position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); align-items: center; gap: 0; height: var(--seg-height); padding: var(--space-1); border-radius: var(--jk-r); background: var(--jk-bg);
+  min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
 /* the thumb: one white card that slides to the choice (motion.ts usePill); the choices' words cross-fade */
-.thumb { border-radius: 5px; background: var(--jk-bg-on); box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 var(--jk-hair) rgba(0, 0, 0, .06); }
+.thumb { border-radius: 4px; background: var(--jk-bg-on); box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 var(--jk-hair) rgba(0, 0, 0, .06); }
 .seg > button { position: relative; z-index: 1; }
 .seg[data-thumb] > button[aria-pressed="true"] { background: none; box-shadow: none; }
-.seg > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: var(--jk-ink-2);
+.seg > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-width: 0; height: var(--seg-item-height); padding: 0 var(--seg-pad, var(--space-3)); border: 0; border-radius: 4px; background: none; color: var(--jk-ink-2);
   font: 500 var(--jk-fs)/1 var(--st-font); cursor: pointer; user-select: none; white-space: nowrap; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 .seg > button:hover { color: var(--jk-ink); }
 .seg > button[aria-pressed="true"] { background: var(--jk-bg-on); color: var(--jk-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 var(--jk-hair) rgba(0, 0, 0, .06); }
@@ -82,7 +97,7 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 .select > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select > svg { flex: none; width: 12px; height: 12px; color: var(--jk-ink-3); }
 /* a floating menu (a list, an action menu, the right click): clear glass, its hovers a light veil of ink */
-.menu { scrollbar-width: none; position: fixed; z-index: 2147483000; box-sizing: border-box; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--jk-r-lg); color: var(--jk-ink);
+.menu { scrollbar-width: none; position: fixed; z-index: var(--z-menu); box-sizing: border-box; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--jk-r-lg); color: var(--jk-ink);
   background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-shadow);
   --jk-bg: rgba(0, 0, 0, .06); --jk-bg-h: rgba(0, 0, 0, .09);
   --jk-ink-2: #3D3D3D; --jk-ink-3: #5E5E5E;   /* on glass, over a dark photo, the grey words one step darker */
@@ -132,7 +147,7 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
   transition: background-color var(--dur-instant) linear, color var(--dur-instant) linear, opacity 150ms var(--ease-out), transform var(--spring-snappy-dur) var(--spring-snappy); }
 .iconbtn:hover { background: var(--jk-bg); color: var(--jk-ink); }
 .iconbtn[aria-pressed="true"] { background: var(--jk-bg-h); color: var(--jk-ink); }
-.iconbtn:disabled { opacity: .45; cursor: not-allowed; background: none; }
+.iconbtn:disabled { opacity: .45; cursor: not-allowed; background: none; pointer-events: none; }
 /* a press: down in 80 ms (.97; an icon .92), back with the snappy spring; never when disabled */
 .btn:active:not(:disabled), .select:active { transform: scale(calc(1 - .03 * var(--m-k))); transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }
 .iconbtn:active:not(:disabled), .seg > button:active { transform: scale(calc(1 - .08 * var(--m-k))); transition-duration: var(--dur-instant); transition-timing-function: var(--ease-out); }

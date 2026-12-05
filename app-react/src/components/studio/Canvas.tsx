@@ -112,7 +112,10 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   const send = (b: Breakpoint, m: object) => frames.current[b]?.contentWindow?.postMessage(m, '*');
   const latest = useRef({ page, sel, scope, bp, tool, onFrame, zoom, pan, hover, guides, alt, onPointer });
   latest.current = { page, sel, scope, bp, tool, onFrame, zoom, pan, hover, guides, alt, onPointer };
-  const selectMsg = (b: Breakpoint) => { const L = latest.current; return { t: 'select', ids: L.sel, scope: L.scope, active: L.bp === b, tool: L.tool, zoom: L.zoom, guides: guidesFor(b, L.guides), alt: L.alt }; };
+  /* `vb`: the lowest line of this frame still clear of the bottom bar (its pixels): a selection's size goes above
+     the selection under it */
+  const viewBottom = (b: Breakpoint) => { const f = frames.current[b]; if (!f) return null; const r = f.getBoundingClientRect(), k = r.width / (f.offsetWidth || 1); return k ? Math.round((window.innerHeight - 72 - r.top) / k) : null; };
+  const selectMsg = (b: Breakpoint) => { const L = latest.current; return { t: 'select', ids: L.sel, scope: L.scope, active: L.bp === b, tool: L.tool, zoom: L.zoom, guides: guidesFor(b, L.guides), alt: L.alt, vb: viewBottom(b) }; };
   const sendAll = useCallback((b: Breakpoint) => {
     const L = latest.current;
     if (editing.current !== b) send(b, { t: 'render', ...L.page });
@@ -121,7 +124,7 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { ready.current.forEach((b) => { if (editing.current !== b) send(b, { t: 'render', ...page }); }); }, [page]);
-  useEffect(() => { ready.current.forEach((b) => send(b, selectMsg(b))); }, [sel, scope, bp, tool, zoom, guides, alt]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { ready.current.forEach((b) => send(b, selectMsg(b))); }, [sel, scope, bp, tool, zoom, guides, alt, pan]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { ready.current.forEach((b) => send(b, { t: 'hover', id: hover })); }, [hover]);
   useEffect(() => { if (editReq) send(editReq.bp, { t: 'edit', id: editReq.id }); }, [editReq]);
 
