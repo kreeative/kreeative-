@@ -135,7 +135,7 @@ export function Avatars({ peers, me, doc, onFollow }: { peers: Peer[]; me: Me; d
       {list.slice(0, 5).map((p) => {
         const where = doc.pages.find((x) => x.id === p.page)?.title ?? (p.page.startsWith('comp:') ? 'Composant' : '');
         return (
-          <button key={p.uid} type="button" className={c.avatar} style={{ background: p.color }} onClick={() => onFollow(p)}
+          <button key={p.uid} type="button" className={c.avatar} style={{ ['--c' as string]: p.color }} onClick={() => onFollow(p)}
             title={`${p.name}${where ? ` · ${where}` : ''}`} aria-label={`${p.name}${where ? `, sur ${where}` : ''}`}>
             {initials(p.name)}
           </button>
@@ -204,12 +204,12 @@ export function RemoteLayer(o: {
         <button key={`${t.root.id}${pt.b}`} type="button" className={c.pin} data-comment-pin={t.root.id} data-resolved={t.root.resolved || undefined} aria-pressed={o.open === t.root.id}
           aria-label={`Commentaire de ${t.root.authorName}`} style={{ left: pt.x, top: pt.y }}
           onPointerDown={(ev) => ev.stopPropagation()} onClick={(ev) => { ev.stopPropagation(); o.setDraft(null); o.setOpen(o.open === t.root.id ? null : t.root.id); }}>
-          <span className={c.pinIn} style={{ background: colorOf(t.root.author) }}>{initials(t.root.authorName)}</span>
+          <span className={c.pinIn}><span className={c.face} style={{ background: colorOf(t.root.author) }}>{initials(t.root.authorName)}</span></span>
         </button>
       )))}
       {o.draft && draftAt ? (
         <div className={c.cardAt} style={{ left: draftAt.x, top: draftAt.y }} onPointerDown={(ev) => ev.stopPropagation()}>
-          <span className={c.pin} data-draft="" style={{ position: 'absolute', left: 0, top: 0 }}><span className={c.pinIn} style={{ background: colorOf(live.me.id) }}>{initials(live.me.name)}</span></span>
+          <span className={c.pin} data-draft="" style={{ position: 'absolute', left: 0, top: 0 }}><span className={c.pinIn}><span className={c.face} style={{ background: colorOf(live.me.id) }}>{initials(live.me.name)}</span></span></span>
           <div className={c.card} role="dialog" aria-label="Nouveau commentaire">
             <Composer team={o.team} me={live.me} placeholder="Ajouter un commentaire" autoFocus onCancel={() => o.setDraft(null)}
               onSend={async (body, mentions) => {
@@ -233,7 +233,7 @@ export function RemoteLayer(o: {
         return (
           <div key={k.key} className={c.cursor} data-cursor={p.name} style={{ transform: `translate(${k.x}px, ${k.y}px) scale(calc(1 / var(--z)))`, ['--c' as string]: p.color }}>
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 1.5 15.5 8 9 9.6 6.2 16 2 1.5Z" fill={p.color} stroke="#FFFFFF" strokeWidth="1.4" strokeLinejoin="round" /></svg>
-            <span className={c.cursorName} style={{ background: p.color }}>{p.name}</span>
+            <span className={c.cursorName}>{p.name}</span>
           </div>
         );
       })}
@@ -334,7 +334,7 @@ function Composer({ team, me, placeholder, onSend, onCancel, autoFocus }: { team
       ) : null}
       <div className={c.composerBar}>
         {onCancel ? <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={onCancel}>Annuler</button> : null}
-        <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} disabled={!text.trim() || busy} aria-busy={busy || undefined} onClick={() => void send()}><Icon name="send" size={14} />Envoyer</button>
+        <button type="button" className={`${kit.btn} ${kit.btnRainbow}`} disabled={!text.trim() || busy} aria-busy={busy || undefined} onClick={() => void send()}><Icon name="send" size={14} /><span>Envoyer</span></button>
       </div>
     </div>
   );

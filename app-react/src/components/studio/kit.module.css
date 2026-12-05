@@ -81,8 +81,12 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 .select[aria-expanded="true"] { background: var(--jk-bg-on); box-shadow: inset 0 0 0 1.5px var(--jk-focus); }
 .select > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select > svg { flex: none; width: 12px; height: 12px; color: var(--jk-ink-3); }
-.menu { scrollbar-width: none; position: fixed; z-index: 2147483000; box-sizing: border-box; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--jk-r-lg); background: #FFFFFF; color: var(--jk-ink);
-  box-shadow: var(--st-shadow-menu); font: 400 var(--jk-fs)/1 var(--st-font); user-select: none; isolation: isolate; }
+/* a floating menu (a list, an action menu, the right click): clear glass, its hovers a light veil of ink */
+.menu { scrollbar-width: none; position: fixed; z-index: 2147483000; box-sizing: border-box; padding: 4px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--jk-r-lg); color: var(--jk-ink);
+  background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-shadow);
+  --jk-bg: rgba(0, 0, 0, .06); --jk-bg-h: rgba(0, 0, 0, .09);
+  --jk-ink-2: #3D3D3D; --jk-ink-3: #5E5E5E;   /* on glass, over a dark photo, the grey words one step darker */
+  font: 400 var(--jk-fs)/1 var(--st-font); user-select: none; isolation: isolate; }
 /* the menu opens from its trigger and closes the same way (globals.css [data-m-pop]); an item answers the mouse in
    60 ms; the keyboard's highlight is ONE layer that moves from item to item */
 .item { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 10px 0 6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; white-space: nowrap;
@@ -109,6 +113,19 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 .btnPrimary:hover { background: #000000; }
 .btnGhost { background: none; box-shadow: none; color: var(--jk-ink-2); }
 .btnGhost:hover { background: var(--jk-bg); color: var(--jk-ink); }
+/* a button that sends or confirms (Envoyer, Inviter, Publier, Appliquer): the logo's full rainbow, the same as the
+   main button of the site (ui/Button « primary »): white, its edge and its words in the rainbow */
+.btn.btnRainbow { border: 1.5px solid transparent; color: #5B3EF0; background-color: #FFFFFF;
+  background-image: var(--rainbow-ink), linear-gradient(#FFFFFF, #FFFFFF), var(--rainbow-edge);
+  background-size: 90px 100%, 100% 100%, 100% 100%; background-repeat: repeat-x, no-repeat, no-repeat; background-position: center, 0 0, 0 0; background-origin: border-box;
+  -webkit-background-clip: text, padding-box, border-box; background-clip: text, padding-box, border-box; -webkit-text-fill-color: transparent;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06); transition: box-shadow var(--dur-instant) linear, opacity 150ms var(--ease-out), transform var(--spring-snappy-dur) var(--spring-snappy); }
+/* hover: a soft rainbow glow, nothing moves */
+.btn.btnRainbow:hover:not(:disabled) { background-color: #FFFFFF; box-shadow: 0 2px 10px -2px rgba(106, 76, 255, .28), 0 2px 10px -4px rgba(232, 70, 124, .28); }
+/* disabled: the rainbow toned down, still readable */
+.btn.btnRainbow:disabled { opacity: .55; box-shadow: none; }
+/* loading: the words fade, the spinner (one colour of the rainbow) grows in their place, the width stays */
+.btn.btnRainbow[aria-busy="true"] { opacity: 1; -webkit-text-fill-color: currentColor; background-size: 0 0, 100% 100%, 100% 100%; }
 .btnLg { height: var(--jk-h-lg); padding: 0 14px; font-size: 13px; }
 .btnBlock { width: 100%; }
 .iconbtn { display: inline-grid; place-items: center; flex: none; width: var(--jk-h); height: var(--jk-h); padding: 0; border: 0; border-radius: var(--jk-r); background: none; color: var(--jk-ink-2); cursor: pointer;

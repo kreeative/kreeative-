@@ -96,8 +96,8 @@ export function AgentPanel({ siteId, doc, pageId, sel, bp, data, readOnly, chang
                 {m.state === 'open' ? (
                   <div className={a.actions}>
                     <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => settle(m.id, 'refused')}>Refuser</button>
-                    <button type="button" className={`${kit.btn} ${kit.btnPrimary}`} disabled={readOnly} title={readOnly ? 'Lecture seule' : undefined}
-                      onClick={() => { const ops = m.proposal!.ops; change((d) => applyAgentOps(d, ops, pageId, data)); settle(m.id, 'applied'); }}><Icon name="check" size={14} />Appliquer</button>
+                    <button type="button" className={`${kit.btn} ${kit.btnRainbow}`} disabled={readOnly} title={readOnly ? 'Lecture seule' : undefined}
+                      onClick={() => { const ops = m.proposal!.ops; change((d) => applyAgentOps(d, ops, pageId, data)); settle(m.id, 'applied'); }}><Icon name="check" size={14} /><span>Appliquer</span></button>
                   </div>
                 ) : <p className={a.done}>{m.state === 'applied' ? 'Appliqué. Ctrl Z pour annuler.' : 'Refusé.'}</p>}
               </div>
@@ -109,7 +109,7 @@ export function AgentPanel({ siteId, doc, pageId, sel, bp, data, readOnly, chang
       <form className={a.form} onSubmit={(ev) => { ev.preventDefault(); void send(text, task); }}>
         <textarea ref={field} className={kit.input} rows={2} value={text} placeholder={ready === null ? '…' : 'Écrire à l’agent'} aria-label="Écrire à l’agent" disabled={!ready} maxLength={4000}
           onChange={(ev) => setText(ev.target.value)} onKeyDown={(ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); void send(text, task); } }} />
-        <button type="submit" className={`${kit.btn} ${kit.btnPrimary} ${a.send}`} aria-label="Envoyer" title="Envoyer" disabled={!ready || !text.trim() || busy}><Icon name="send" size={14} /></button>
+        <button type="submit" className={`${kit.btn} ${kit.btnRainbow} ${a.send}`} aria-label="Envoyer" title="Envoyer" disabled={!ready || !text.trim() || busy}><Icon name="send" size={14} /></button>
       </form>
     </section>
   );

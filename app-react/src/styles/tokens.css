@@ -52,6 +52,15 @@
   --glass-blur: blur(16px) saturate(150%);
   --glass-line: rgba(15, 23, 42, .08);
   --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .85);
+  /* The Studio's floating things (comments, cursors' names, avatars, menus, Ctrl K, toasts): clear glass, the page
+     blurred behind. One set, used as is; a very thin white line inside, a soft shadow, never a grey border. */
+  --glass-bg: rgba(255, 255, 255, .72);
+  --glass-filter: saturate(180%) blur(20px);
+  --glass-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6), inset 0 1px 0 rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .06), 0 12px 32px rgba(0, 0, 0, .14), 0 1px 3px rgba(0, 0, 0, .06);
+  /* the main button's rainbow (Button « primary »), shared by the Studio's sending buttons: the words (repeating
+     every 90 px), the white inside, the edge */
+  --rainbow-ink: linear-gradient(100deg, #D63A6E, #DD6A1F, #B98500, #10955A, #1479BA, #5B3EF0, #A62BC8, #D63A6E);
+  --rainbow-edge: linear-gradient(100deg, #E8467C, #F08A3C, #F0C414, #22C97E, #1E9BE0, #6A4CFF, #C13CE0);
   --dur: 160ms;            /* a press, a hover */
   --dur-in: 240ms;         /* a drawer, a menu or a page coming in */
   --dur-out: 180ms;        /* …and leaving */
@@ -92,6 +101,14 @@
     --spring-snappy: linear(0, 1); --spring-soft: linear(0, 1); --spring-bouncy: linear(0, 1); --ease-press: linear(0, 1);
     --spring-snappy-dur: 120ms; --spring-soft-dur: 120ms; --spring-bouncy-dur: 120ms;
   }
+}
+
+/* No glass where it cannot be drawn, or when the system asks for less transparency: plain white */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-bg: #FFFFFF; --glass-filter: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-bg: #FFFFFF; --glass-filter: none; }
 }
 
 /* A finger needs more than a pointer: on a touch screen the controls are 44 px high, and a field is written in

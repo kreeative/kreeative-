@@ -36,7 +36,7 @@
 .rainbow {
   border: 1.5px solid transparent; color: #5B3EF0;          /* an icon inside takes one colour of the rainbow */
   background-color: var(--white);
-  background-image: linear-gradient(100deg, #D63A6E, #DD6A1F, #B98500, #10955A, #1479BA, #5B3EF0, #A62BC8, #D63A6E), linear-gradient(var(--white), var(--white)), linear-gradient(100deg, #E8467C, #F08A3C, #F0C414, #22C97E, #1E9BE0, #6A4CFF, #C13CE0);
+  background-image: var(--rainbow-ink), linear-gradient(var(--white), var(--white)), var(--rainbow-edge);
   /* the words' rainbow repeats every 90 px, so even a short word shows every colour */
   background-size: 90px 100%, 100% 100%, 100% 100%; background-repeat: repeat-x, no-repeat, no-repeat; background-position: center, 0 0, 0 0; background-origin: border-box;
   -webkit-background-clip: text, padding-box, border-box; background-clip: text, padding-box, border-box; -webkit-text-fill-color: transparent;

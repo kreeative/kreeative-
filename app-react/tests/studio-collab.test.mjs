@@ -471,6 +471,164 @@ await test('Agent: a proposal shown before → after (checked: an unknown block 
   assert.deepEqual(a.errors, []); await a.ctx.close();
 });
 
+/* ------------------------------------------------------------------ clear glass and the rainbow (owner's request, 5 Dec) */
+const VERRE = process.env.VERRE_DIR ?? SHOTS;
+mkdirSync(VERRE, { recursive: true });
+const PHOTO = 'https://jehre.com/studio/sites/thumbs/concepts--minuit.webp';
+const photoFile = new URL('../../concepts/jeere/studio/sites/thumbs/concepts--minuit.webp', import.meta.url);
+/** a site whose banner is a dark photo, its words in white (to read the glass over it) */
+function photoWorld() {
+  const w = world();
+  const doc = w.site.doc;
+  const hero = Object.values(doc.nodes).find((n) => n.name === 'Bannière');
+  hero.style.base = { ...hero.style.base, fills: [{ kind: 'image', src: PHOTO, fit: 'fill' }], padT: 180, padB: 180 };
+  for (const id of hero.children) doc.nodes[id].style.base = { ...doc.nodes[id].style.base, color: '#FFFFFF' };
+  return w;
+}
+async function openPhoto(w, hub, user) {
+  const o = await open(w, hub, user);
+  await o.ctx.route(PHOTO, (route) => route.fulfill({ status: 200, contentType: 'image/webp', body: readFileSync(photoFile) }));
+  await o.page.goto(`${BASE}/studio/${SITE}/`);
+  await o.page.getByRole('toolbar', { name: 'Outils' }).waitFor({ timeout: 30000 });
+  await frame(o.page, 'base').locator('[data-type="page"]').waitFor();
+  return o;
+}
+/** what an element is drawn with: its ground, the filter behind it, its image, the fill of its words */
+const look = (loc) => loc.evaluate((el) => { const c = getComputedStyle(el); return { bg: c.backgroundColor, bf: c.backdropFilter || c.webkitBackdropFilter, img: c.backgroundImage, fill: c.webkitTextFillColor }; });
+const isGlass = (l, what) => { assert.match(l.bf, /blur\(20px\)/, `${what}: the page blurred behind`); assert.match(l.bg, /^rgba\(255, 255, 255, 0\.\d+\)$/, `${what}: white, see-through (${l.bg})`); };
+const isRainbow = (l, what) => { assert.match(l.img, /linear-gradient\(100deg, rgb\(214, 58, 110\)/, `${what}: the logo's rainbow`); assert.equal(l.fill, 'rgba(0, 0, 0, 0)', `${what}: its words in the rainbow`); };
+const notRainbow = (l, what) => assert.doesNotMatch(l.img, /gradient/, `${what}: black and white`);
+
+await test('glass and rainbow: comments, cursors, avatars, menus, Ctrl K, toasts in clear glass; Envoyer, Inviter, Publier, Appliquer in the rainbow, the other buttons black and white', async () => {
+  const w = photoWorld(), hub = realtimeHub();
+  w.answer = () => ({ ok: true, reply: 'Je propose un titre plus court.', ops: [{ op: 'set_text', node: h1Of(w.site.doc).id, text: 'Awa' }] });
+  const a = await openPhoto(w, hub, KELLY);
+  const b = await openPhoto(w, hub, AWA);
+  await a.page.getByRole('group', { name: 'Qui est là' }).getByRole('button', { name: 'Awa, sur Accueil' }).waitFor();
+  // her cursor over the photo, its name in glass; her avatar in glass
+  const box = await b.page.locator('iframe[data-bp="base"]').boundingBox();
+  await b.page.mouse.move(box.x + box.width * 0.3, box.y + 160);
+  await b.page.mouse.move(box.x + box.width * 0.36, box.y + 190, { steps: 6 });
+  await a.page.locator('[data-cursor="Awa"]').waitFor();
+  isGlass(await look(a.page.locator('[data-cursor="Awa"] span')), 'the name of a cursor');
+  isGlass(await look(a.page.getByRole('button', { name: 'Awa, sur Accueil' })), 'an avatar');
+  // a comment on the photo
+  await a.page.keyboard.press('c');
+  await frame(a.page, 'base').locator('h1').click({ position: { x: 40, y: 20 } });
+  const draft = a.page.getByRole('dialog', { name: 'Nouveau commentaire' });
+  await draft.getByLabel('Ajouter un commentaire').waitFor();
+  isGlass(await look(draft), 'the card of a new comment');
+  const send = draft.getByRole('button', { name: 'Envoyer' });
+  isRainbow(await look(send), '« Envoyer »');
+  assert.equal(await send.evaluate((el) => getComputedStyle(el).opacity), '0.55', 'disabled: toned down, still readable');
+  notRainbow(await look(draft.getByRole('button', { name: 'Annuler' })), '« Annuler »');
+  await a.page.keyboard.type('La photo, plus sombre ?');
+  await a.page.keyboard.press('Enter');
+  const thread = a.page.getByRole('dialog', { name: 'Commentaire' });
+  await thread.getByText('La photo, plus sombre ?').waitFor();
+  await thread.getByLabel('Répondre').fill('Oui');
+  isGlass(await look(thread), 'a thread');
+  isGlass(await look(a.page.locator(`[data-comment-pin="${w.comments[0].id}"] > span`).first()), 'a pin');
+  isRainbow(await look(thread.getByRole('button', { name: 'Envoyer' })), '« Envoyer » (a reply)');
+  notRainbow(await look(thread.getByRole('button', { name: 'Résoudre' })), '« Résoudre »');
+  await b.page.mouse.move(box.x + box.width * 0.62, box.y + 230, { steps: 4 });
+  await a.page.waitForTimeout(500);
+  await a.page.screenshot({ path: `${VERRE}01-commentaire-sur-photo.png` });
+  await a.page.screenshot({ path: `${VERRE}02-curseur-et-avatars.png`, clip: { x: box.x, y: 0, width: Math.min(900, box.width), height: 420 } });
+  await thread.getByRole('button', { name: 'Fermer' }).click();
+  await thread.waitFor({ state: 'detached' });
+  await a.page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: /^Sélection/ }).click();
+  // the right click, over the photo (beside the pin)
+  await frame(a.page, 'base').locator('h1').click({ button: 'right', position: { x: 12, y: 12 } });
+  const menu = a.page.getByRole('menu', { name: 'Menu de l’élément' });
+  await menu.waitFor(); await a.page.waitForTimeout(300);
+  isGlass(await look(menu), 'the right-click menu');
+  await a.page.screenshot({ path: `${VERRE}03-menu-clic-droit.png` });
+  await a.page.keyboard.press('Escape'); await menu.waitFor({ state: 'detached' });
+  // Ctrl K
+  await a.page.keyboard.press('Control+k');
+  const pal = a.page.getByRole('dialog', { name: 'Rechercher une action, une page, un calque' });
+  await pal.waitFor(); await a.page.waitForTimeout(300);
+  isGlass(await look(pal), 'Ctrl K');
+  await a.page.screenshot({ path: `${VERRE}04-ctrl-k.png` });
+  await a.page.keyboard.press('Escape'); await pal.waitFor({ state: 'detached' });
+  // toasts
+  for (const name of ['Titre de section', 'Copyright']) {
+    await a.page.getByText(name, { exact: true }).first().click();   // its row in « Calques »
+    await a.page.keyboard.press('Delete');
+    await a.page.waitForTimeout(260);
+  }
+  const toasts = a.page.locator('[data-toast]');
+  await until(async () => (await toasts.count()) === 2, 'two toasts');
+  await a.page.waitForTimeout(450);
+  isGlass(await look(toasts.first()), 'a toast');
+  assert.equal(await toasts.first().evaluate((el) => getComputedStyle(el).borderLeftWidth), '0px', 'no coloured edge');
+  await a.page.screenshot({ path: `${VERRE}05-notifications.png` });
+  // the top bar: « Publier » in the rainbow, « Partager » not
+  const pub = a.page.getByRole('button', { name: 'Publier', exact: true });
+  isRainbow(await look(pub), '« Publier » (top bar)');
+  notRainbow(await look(a.page.getByRole('button', { name: 'Partager' })), '« Partager »');
+  // « Partager »: « Inviter » in the rainbow, the role list in glass, the panel plain white
+  await a.page.getByRole('button', { name: 'Partager' }).click();
+  const sheet = a.page.getByRole('dialog', { name: 'Partager' });
+  await sheet.getByLabel('Inviter par e-mail').fill('fatou@exemple.com');
+  isRainbow(await look(sheet.getByRole('button', { name: 'Inviter' })), '« Inviter »');
+  assert.equal((await look(sheet)).bf, 'none', 'a side panel: plain white');
+  await sheet.getByRole('button', { name: 'Rôle : Éditeur' }).click();
+  const roles = a.page.getByRole('listbox', { name: 'Rôle' });
+  await roles.waitFor(); await a.page.waitForTimeout(300);
+  isGlass(await look(roles), 'a list of the kit');
+  await a.page.screenshot({ path: `${VERRE}06-partager-inviter.png` });
+  await a.page.keyboard.press('Escape');
+  await roles.waitFor({ state: 'detached' });
+  await a.page.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'detached' });
+  // « Publier »: the panel's button in the rainbow
+  await pub.click();
+  const ps = a.page.getByRole('dialog', { name: 'Publier' });
+  const now = ps.getByRole('button', { name: 'Publier maintenant' });
+  await now.waitFor(); await a.page.waitForTimeout(400);
+  isRainbow(await look(now), '« Publier maintenant »');
+  await a.page.screenshot({ path: `${VERRE}07-panneau-publier.png` });
+  await a.page.keyboard.press('Escape');
+  await ps.waitFor({ state: 'detached' });
+  // « Agent »: « Envoyer » and « Appliquer » in the rainbow, « Refuser » not
+  await a.page.getByRole('tab', { name: 'Agent' }).click();
+  const panel = a.page.getByRole('region', { name: 'Agent' });
+  await panel.getByLabel('Écrire à l’agent').fill('Un titre plus court.');
+  isRainbow(await look(panel.getByRole('button', { name: 'Envoyer' })), '« Envoyer » (agent)');
+  await panel.getByLabel('Écrire à l’agent').press('Enter');
+  const prop = panel.getByRole('group', { name: 'Proposition' });
+  await prop.getByRole('button', { name: 'Appliquer' }).waitFor();
+  isRainbow(await look(prop.getByRole('button', { name: 'Appliquer' })), '« Appliquer »');
+  notRainbow(await look(prop.getByRole('button', { name: 'Refuser' })), '« Refuser »');
+  await a.page.waitForTimeout(300);
+  await a.page.screenshot({ path: `${VERRE}08-agent-appliquer.png` });
+  assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+  await a.ctx.close(); await b.ctx.close();
+});
+
+await test('glass: with « reduce transparency » asked by the system, the floating things are plain white, nothing blurred', async () => {
+  const w = photoWorld(), hub = realtimeHub();
+  const a = await openPhoto(w, hub, KELLY);
+  const cdp = await a.ctx.newCDPSession(a.page);
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+  assert.equal(await a.page.evaluate(() => matchMedia('(prefers-reduced-transparency: reduce)').matches), true);
+  await frame(a.page, 'base').locator('h1').click({ button: 'right' });
+  const menu = a.page.getByRole('menu', { name: 'Menu de l’élément' });
+  await menu.waitFor(); await a.page.waitForTimeout(300);
+  const l = await look(menu);
+  assert.equal(l.bg, 'rgb(255, 255, 255)'); assert.equal(l.bf, 'none');
+  await a.page.screenshot({ path: `${VERRE}09-transparence-reduite.png` });
+  await a.page.keyboard.press('Escape');
+  await a.page.keyboard.press('Control+k');
+  const pal = a.page.getByRole('dialog', { name: 'Rechercher une action, une page, un calque' });
+  await pal.waitFor();
+  const p = await look(pal);
+  assert.equal(p.bg, 'rgb(255, 255, 255)'); assert.equal(p.bf, 'none');
+  assert.deepEqual(a.errors, []); await a.ctx.close();
+});
+
 await browser.close();
 const failed = results.filter((r) => r[0] !== 'ok');
 console.log(`\n${results.length - failed.length}/${results.length} studio collab checks passed`);
