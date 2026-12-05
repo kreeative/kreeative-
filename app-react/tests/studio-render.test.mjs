@@ -12,10 +12,11 @@ const SRC = new URL('../src/lib/', import.meta.url).pathname;
 const COPY = [['lib/studio/doc.ts', 'doc.ts'], ['lib/studio/history.ts', 'history.ts'], ['lib/studio/render.ts', 'render.ts'], ['lib/studio/jehre.ts', 'jehre.ts'],
   ['lib/studio/embed.ts', 'embed.ts'], ['lib/studio/blocks.ts', 'blocks.ts'], ['lib/studio/iconNames.ts', 'iconNames.ts'], ['lib/fonts.ts', 'fonts.ts'], ['components/ui/icons.ts', 'icons.ts'],
   ['lib/studio/fx.ts', 'fx.ts'], ['lib/studio/assets.ts', 'assets.ts'], ['lib/studio/vector.ts', 'vector.ts'], ['lib/studio/rich.ts', 'rich.ts'], ['lib/studio/a11y.ts', 'a11y.ts'],
-  ['lib/studio/library.ts', 'library.ts'], ['lib/studio/widgets.ts', 'widgets.ts'], ['lib/studio/sections.ts', 'sections.ts'], ['lib/studio/cms.ts', 'cms.ts']];
+  ['lib/studio/library.ts', 'library.ts'], ['lib/studio/widgets.ts', 'widgets.ts'], ['lib/studio/sections.ts', 'sections.ts'], ['lib/studio/cms.ts', 'cms.ts'],
+  ['lib/studio/i18n.ts', 'i18n.ts'], ['lib/studio/redirects.ts', 'redirects.ts'], ['lib/studio/checks.ts', 'checks.ts']];
 for (const [from, to] of COPY) {
   writeFileSync(join(dir, to), readFileSync(SRC + '../' + from, 'utf8')
-    .replace(/from '\.\/(doc|history|render|jehre|embed|blocks|iconNames|fx|assets|vector|rich|a11y|library|widgets|sections|cms)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'")
+    .replace(/from '\.\/(doc|history|render|jehre|embed|blocks|iconNames|fx|assets|vector|rich|a11y|library|widgets|sections|cms|i18n|redirects|checks)'/g, "from './$1.ts'").replace(/from '\.\.\/fonts'/g, "from './fonts.ts'")
     .replace(/from '\.\.\/\.\.\/components\/ui\/icons'/g, "from './icons.ts'"));
 }
 const D = await import(join(dir, 'doc.ts'));
@@ -199,14 +200,14 @@ function withBlocks(...ids) {
   return { doc, roots };
 }
 
-test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 7', () => {
+test('format 2: a version 1 document is upgraded (its empty blocks go, its nodes stay); a new one is version 8', () => {
   const v1 = JSON.parse(JSON.stringify(D.startDoc('Awa')));
   v1.version = 1; v1.blocks = {};
   const d = D.readDoc(v1);
-  assert.equal(d.version, 7);
+  assert.equal(d.version, 8);
   assert.equal('blocks' in d, false);
   assert.deepEqual(d.nodes, v1.nodes);
-  assert.equal(D.blankDoc().version, 7);
+  assert.equal(D.blankDoc().version, 8);
   assert.equal(D.readDoc({ version: 9, pages: v1.pages, nodes: v1.nodes }).pages[0].root !== v1.pages[0].root, true, 'an unknown format: an empty page');
   for (let i = 0; i < 3000; i++) assert.doesNotMatch('n' + D.newId(), /tag|meta|promo|badge/, 'no class name the connector reads');
 });
@@ -405,7 +406,7 @@ test('addresses: typed as she likes, checked (format, unique, reserved, the home
 test('format 3: a version 2 document opens unchanged (its home page kept); a version 3 one keeps its shared parts and settings', () => {
   const v2 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v2.version = 2;
   const d = D.readDoc(v2);
-  assert.equal(d.version, 7); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
+  assert.equal(d.version, 8); assert.deepEqual(d.pages, v2.pages); assert.deepEqual(d.nodes, v2.nodes);
   assert.equal(d.shared, undefined); assert.equal(d.site, undefined);
   let doc = D.addPage(D.startDoc('Awa'), { title: 'Contact' }).doc;
   const header = doc.nodes[doc.pages[0].root].children[0];
@@ -844,7 +845,7 @@ test('code: the « Code » panel gives a node\'s HTML and CSS; custom CSS is mad
 test('format 4: a version 3 document opens unchanged (no effects, no resources); a version 4 one keeps its resources', () => {
   const v3 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v3.version = 3;
   const d = D.readDoc(v3);
-  assert.equal(d.version, 7); assert.deepEqual(d.nodes, v3.nodes);
+  assert.equal(d.version, 8); assert.deepEqual(d.nodes, v3.nodes);
   assert.equal(d.components, undefined); assert.equal(d.textStyles, undefined); assert.equal(d.colors, undefined); assert.equal(d.code, undefined);
   let doc = D.startDoc('Awa');
   doc = A.createComponent(doc, [nodeOf(doc, 'Section').id], 'Bloc').doc;
@@ -1068,11 +1069,11 @@ test('media: the site\'s images, videos and files (sent here, or used), where ea
   assert.equal(L.usesOf(gone, 'https://cdn.exemple.com/c.webp'), 0);
   // the format
   const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
-  assert.equal(back.version, 7); assert.deepEqual(back.media, doc.media);
+  assert.equal(back.version, 8); assert.deepEqual(back.media, doc.media);
   assert.equal(D.readDoc({ ...JSON.parse(JSON.stringify(doc)), media: [{ id: 'x', url: 'javascript:1', kind: 'image', name: 'x' }] }).media, undefined, 'a broken media is dropped');
   const v4 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v4.version = 4;
   const up = D.readDoc(v4);
-  assert.equal(up.version, 7); assert.deepEqual(up.nodes, v4.nodes);
+  assert.equal(up.version, 8); assert.deepEqual(up.nodes, v4.nodes);
   assert.equal(D.readDoc({ ...v4, version: 7 }).pages.length, 1, 'an unknown version: an empty page');
 });
 
@@ -1126,10 +1127,10 @@ function validHtml(html) {
 test('format 6: the interactive blocks (widget, part) are kept; a version 5 document opens as 6 unchanged', () => {
   const { doc } = inserted(['form', 'tabs', 'accordion', 'carousel', 'counter', 'links']);
   const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
-  assert.equal(back.version, 7); assert.deepEqual(back.nodes, JSON.parse(JSON.stringify(doc.nodes)));
+  assert.equal(back.version, 8); assert.deepEqual(back.nodes, JSON.parse(JSON.stringify(doc.nodes)));
   const v5 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v5.version = 5;
   const up = D.readDoc(v5);
-  assert.equal(up.version, 7); assert.deepEqual(up.nodes, v5.nodes);
+  assert.equal(up.version, 8); assert.deepEqual(up.nodes, v5.nodes);
   assert.ok(Object.values(doc.nodes).some((n) => n.widget?.kind === 'form') && Object.values(doc.nodes).some((n) => n.part === 'slide'));
 });
 
@@ -1369,10 +1370,10 @@ test('CMS: a collection and its fields (every kind; the title stays first and ca
   assert.ok(!gone.cms.find((x) => x.id === j).fields.some((x) => x.id === f.num));
   assert.ok(gone.cms.find((x) => x.id === j).items.every((it) => !(f.num in it.values)), 'its values go with it');
   const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
-  assert.equal(back.version, 7); assert.deepEqual(back.cms, JSON.parse(JSON.stringify(doc.cms)));
+  assert.equal(back.version, 8); assert.deepEqual(back.cms, JSON.parse(JSON.stringify(doc.cms)));
   const v6 = JSON.parse(JSON.stringify(D.startDoc('Awa'))); v6.version = 6; v6.cms = doc.cms;
   const up = D.readDoc(v6);
-  assert.equal(up.version, 7); assert.equal(up.cms, undefined, 'a version 6 document has no CMS'); assert.deepEqual(up.nodes, v6.nodes);
+  assert.equal(up.version, 8); assert.equal(up.cms, undefined, 'a version 6 document has no CMS'); assert.deepEqual(up.nodes, v6.nodes);
   // a « Page de collection » whose collection is gone becomes an ordinary page
   const t = D.addPage(doc, { title: 'Journal', root: B.cmsPageNodes(doc.nodes, c), kind: 'cms', coll: j });
   const bad = JSON.parse(JSON.stringify(t.doc)); bad.cms = bad.cms.filter((x) => x.id !== j);
@@ -1581,6 +1582,205 @@ test('CMS: over 40 pages — the publish says which collection overflows (and ho
   d2 = D.insertNodes(d2, d2.pages.find((p) => p.id === big.id).root, [txt]);
   const s2 = R.renderSite(d2, { title: 'Awa', data: DATA });
   assert.deepEqual(s2.tooBig, ['/grande/']); assert.equal(s2.pages['/grande/'], undefined);
+});
+
+/* ------------------------------------------------------------------ chantier 8: settings, redirections, languages, warnings */
+const I = await import(join(dir, 'i18n.ts'));
+const RD = await import(join(dir, 'redirects.ts'));
+const CK = await import(join(dir, 'checks.ts'));
+
+test('format 8: the site\'s settings and languages are kept (only their right shape); a version 7 document opens as 8 without them', () => {
+  let doc = D.startDoc('Awa');
+  doc = D.setSettings(doc, {
+    redirects: [{ id: 'r1', from: '/blog/*', to: '/journal/*', code: 301 }, { id: 'r2', from: 3, to: '/x/', code: 301 }],
+    seo: { template: '%s — Awa', description: 'Des soins faits main.', noindex: 'oui', sitemap: false, canonical: 'http://evil.test' },
+    social: [{ kind: 'instagram', url: 'awa.beaute' }, { kind: 'myspace', url: 'x' }], forms: { mail: true, wa: 'oui' },
+    locales: [{ code: 'en', name: 'English' }, { code: 'EN!', name: 'x' }, { code: 'en', name: 'twice' }], tr: { en: { nodes: { a: 'Hello', b: 3 } }, de: { nodes: { a: 'Hallo' } } },
+  });
+  const back = D.readDoc(JSON.parse(JSON.stringify(doc)));
+  assert.equal(back.version, 8);
+  assert.deepEqual(back.redirects, [{ id: 'r1', from: '/blog/*', to: '/journal/*', code: 301 }]);
+  assert.deepEqual(back.seo, { template: '%s — Awa', description: 'Des soins faits main.', sitemap: false }, 'a canonical address must be https; noindex a yes / no');
+  assert.deepEqual(back.social, [{ kind: 'instagram', url: 'awa.beaute' }]);
+  assert.deepEqual(back.forms, { mail: true });
+  assert.deepEqual(back.locales, [{ code: 'en', name: 'English' }]);
+  assert.deepEqual(back.tr, { en: { nodes: { a: 'Hello' } } }, 'only the languages of the site, only words');
+  const v7 = JSON.parse(JSON.stringify(doc)); v7.version = 7;
+  const up = D.readDoc(v7);
+  assert.equal(up.version, 8); assert.equal(up.redirects, undefined); assert.equal(up.locales, undefined); assert.deepEqual(up.nodes, v7.nodes);
+});
+
+test('redirections: exact, a beginning with * (what it took put back), the longer beginning wins, a final slash or not; loops and bad forms are said', () => {
+  const list = [
+    { id: 'a', from: '/ancienne/', to: '/nouvelle/', code: 301 },
+    { id: 'b', from: '/blog/*', to: '/journal/*', code: 301 },
+    { id: 'c', from: '/blog/archives/*', to: '/journal/', code: 302 },
+    { id: 'd', from: '/promo/', to: 'https://wa.me/2250707070707', code: 302 },
+  ];
+  assert.deepEqual(RD.matchRedirect(list, '/ancienne'), { to: '/nouvelle/', code: 301, id: 'a' });
+  assert.deepEqual(RD.matchRedirect(list, '/blog/cheveux/routine/'), { to: '/journal/cheveux/routine/', code: 301, id: 'b' });
+  assert.deepEqual(RD.matchRedirect(list, '/blog'), { to: '/journal/', code: 301, id: 'b' });
+  assert.deepEqual(RD.matchRedirect(list, '/blog/archives/2025/'), { to: '/journal/', code: 302, id: 'c' }, 'the longer beginning');
+  assert.equal(RD.matchRedirect(list, '/blogue/'), null);
+  assert.deepEqual(RD.resolveRedirect(list, '/promo/'), { to: 'https://wa.me/2250707070707', code: 302 });
+  // a chain is followed; a loop is not
+  const chain = [{ id: 'x', from: '/a/', to: '/b/', code: 301 }, { id: 'y', from: '/b/', to: '/c/', code: 301 }];
+  assert.deepEqual(RD.resolveRedirect(chain, '/a/'), { to: '/c/', code: 301 });
+  const loop = [{ id: 'x', from: '/a/', to: '/b/', code: 301 }, { id: 'y', from: '/b/', to: '/a/', code: 301 }];
+  assert.equal(RD.resolveRedirect(loop, '/a/'), 'loop');
+  assert.deepEqual(RD.checkRedirects(loop), { x: 'loop', y: 'loop' });
+  const wloop = [{ id: 'x', from: '/blog/*', to: '/journal/*', code: 301 }, { id: 'y', from: '/journal/*', to: '/blog/*', code: 301 }];
+  assert.deepEqual(RD.checkRedirects(wloop), { x: 'loop', y: 'loop' }, 'two beginnings that send to each other');
+  assert.deepEqual(RD.checkRedirects([
+    { id: 'p', from: 'pas-une-adresse', to: '/x/', code: 301 }, { id: 'q', from: '/x/', to: 'javascript:alert(1)', code: 301 }, { id: 'r', from: '/y/', to: '/y/', code: 301 },
+    { id: 's', from: '/z/', to: '/zz/*', code: 301 }, { id: 't', from: '/', to: '/home/', code: 301 }, { id: 'u', from: '/k/', to: '/l/', code: 301 }, { id: 'v', from: '/k/', to: '/m/', code: 301 },
+  ]), { p: 'from', q: 'to', r: 'same', s: 'star', t: 'from', v: 'twice' });
+  assert.equal(RD.cleanFrom('Ancienne Page'), '/ancienne-page/');
+  assert.equal(RD.cleanFrom('https://awa.com/blog/*'), '/blog/*');
+  assert.equal(RD.cleanTo('http://awa.com/x'), 'https://awa.com/x');
+});
+
+test('référencement: a title template, a default description and share image, noindex for the whole site, another canonical address, no sitemap', () => {
+  let doc = D.addPage(D.startDoc('Awa'), { title: 'À propos' }).doc;
+  doc = D.setSettings(doc, { seo: { template: '%s — Awa Beauté', description: 'Des soins faits main, à Dakar comme à Abidjan.', image: 'https://img.exemple.com/partage.jpg', canonical: 'https://www.awa.com' } });
+  const o = { title: 'Awa Beauté', origin: 'https://awa-beaute.store.jehre.com' };
+  const about = R.renderPage(doc, { ...o, pageId: 'a-propos' });
+  assert.match(about, /<title>À propos — Awa Beauté<\/title>/);
+  assert.match(about, /<meta name="description" content="Des soins faits main, à Dakar comme à Abidjan\.">/);
+  assert.match(about, /<meta property="og:image" content="https:\/\/img\.exemple\.com\/partage\.jpg">/);
+  assert.match(about, /<link rel="canonical" href="https:\/\/www\.awa\.com\/a-propos\/">/);
+  assert.doesNotMatch(about, /noindex/);
+  assert.match(R.renderPage(doc, { ...o }), /<title>Awa Beauté<\/title>/, 'the home page keeps the site\'s name');
+  // her own title and description still win
+  const own = D.setPageMeta(doc, 'a-propos', { title: 'Notre histoire', description: 'Depuis 2019.' });
+  assert.match(R.renderPage(own, { ...o, pageId: 'a-propos' }), /<title>Notre histoire<\/title><meta name="description" content="Depuis 2019\.">/);
+  // the whole site hidden; no sitemap
+  const hidden = D.setSettings(doc, { seo: { ...doc.seo, noindex: true } });
+  const s1 = R.renderSite(hidden, { title: 'Awa', origin: o.origin });
+  assert.ok(Object.values(s1.pages).every((h) => h.includes('<meta name="robots" content="noindex">')));
+  assert.deepEqual(s1.sitemap, []);
+  const nomap = R.renderSite(D.setSettings(doc, { seo: { sitemap: false } }), { title: 'Awa', origin: o.origin });
+  assert.deepEqual(nomap.sitemap, []); assert.doesNotMatch(nomap.pages['/'], /noindex/);
+  assert.deepEqual(R.renderSite(doc, { title: 'Awa', origin: o.origin }).sitemap, ['/', '/a-propos/']);
+});
+
+test('languages: words translated per language (else the default ones), /en/ pages with lang, hreflang and their own links, the « Langue » block, translated CMS fields and page names', () => {
+  let doc = D.addPage(D.startDoc('Awa'), { title: 'Contact' }).doc;
+  doc = I.addLocale(I.addLocale(doc, 'en'), 'wo');
+  assert.deepEqual(doc.locales, [{ code: 'en', name: 'English' }, { code: 'wo', name: 'Wolof' }]);
+  assert.equal(I.addLocale(doc, 'fr'), doc, 'the default language is not added');
+  const home = doc.nodes[doc.pages[0].root];
+  const title = Object.values(doc.nodes).find((n) => n.tag === 'h1');
+  const sub = Object.values(doc.nodes).find((n) => n.text === 'Une phrase qui dit ce que vous faites.');
+  doc = I.setNodeText(doc, 'en', title.id, 'Awa Beauty');
+  doc = I.setPageTr(doc, 'en', 'contact', { title: 'Contact us', description: 'Write to us.' });
+  // a link to the contact page, and the « Langue » block
+  const link = D.makeNode('text', doc.nodes, { text: 'Écrire', href: 'page:contact' });
+  doc = D.insertNodes(doc, home.id, [link]);
+  doc = D.insertNodes(doc, home.id, B.build('langs', doc.nodes, null, doc));
+  // what is missing
+  assert.equal(I.isMissing(doc, 'en', title.id), false); assert.equal(I.isMissing(doc, 'en', sub.id), true);
+  const cov = I.coverage(doc, 'en');
+  assert.ok(cov.missingNodes.includes(sub.id) && !cov.missingNodes.includes(title.id)); assert.ok(cov.done >= 1 && cov.total > cov.done);
+  // localize: the translated words, the default ones elsewhere; the document itself never changes
+  const en = I.localize(doc, 'en');
+  assert.equal(en.nodes[title.id].text, 'Awa Beauty'); assert.equal(en.nodes[sub.id].text, sub.text);
+  assert.equal(doc.nodes[title.id].text, 'Awa');
+  // published: every page in each language, under /en/ and /wo/
+  const site = R.renderSite(doc, { title: 'Awa', origin: 'https://awa.store.jehre.com' });
+  assert.deepEqual(Object.keys(site.pages).sort(), ['/', '/contact/', '/en/', '/en/contact/', '/wo/', '/wo/contact/']);
+  const enHome = site.pages['/en/'];
+  assert.match(enHome, /<html lang="en">/); assert.match(enHome, /<h1[^>]*>Awa Beauty<\/h1>/);
+  assert.ok(enHome.includes('Une phrase qui dit ce que vous faites.'), 'not translated: the default words');
+  assert.match(enHome, /<a href="\/en\/contact\/">Écrire<\/a>/, 'her links stay in the language');
+  assert.match(enHome, /<link rel="canonical" href="https:\/\/awa\.store\.jehre\.com\/en\/">/);
+  for (const [l, p] of [['fr', '/'], ['en', '/en/'], ['wo', '/wo/'], ['x-default', '/']]) assert.ok(enHome.includes(`<link rel="alternate" hreflang="${l}" href="https://awa.store.jehre.com${p}">`), l);
+  assert.match(site.pages['/'], /<html lang="fr">/); assert.match(site.pages['/'], /<h1[^>]*>Awa<\/h1>/);
+  // the « Langue » block: a link to this page in each language, the one shown marked
+  assert.match(enHome, /<nav class="n[a-z0-9]{6}" aria-label="Langue"><a class="wlg" href="\/" hreflang="fr" lang="fr">Français<\/a><a class="wlg" href="\/en\/" hreflang="en" lang="en" aria-current="page">English<\/a><a class="wlg" href="\/wo\/" hreflang="wo" lang="wo">Wolof<\/a><\/nav>/);
+  // per-language page name and description
+  assert.match(site.pages['/en/contact/'], /<title>Contact us · Awa<\/title><meta name="description" content="Write to us\.">/);
+  assert.match(site.pages['/wo/contact/'], /<title>Contact · Awa<\/title>/);
+  assert.deepEqual(site.langOverflow, []);
+  // the preview reads /en/ too
+  assert.match(R.pageAt(doc, '/en/contact/', { title: 'Awa' }), /<html lang="en">/);
+  // a CMS text field translated; its item's page in English
+  let c = C.addCollection(doc, 'Journal'); doc = c.doc;
+  const it = C.addItem(doc, c.id, { title: 'Le karité' }); doc = C.updateItem(it.doc, c.id, it.id, { draft: false });
+  doc = D.addPage(doc, { title: 'Journal', root: B.cmsPageNodes(doc.nodes, doc.cms[0]), kind: 'cms', coll: c.id }).doc;
+  doc = I.setCmsText(doc, 'en', I.cmsKey(c.id, it.id, 'title'), 'Shea butter');
+  const s2 = R.renderSite(doc, { title: 'Awa', origin: 'https://awa.store.jehre.com' });
+  const slug = doc.cms[0].items[0].slug;
+  assert.match(s2.pages[`/en/journal/${slug}/`], /Shea butter/);
+  assert.match(s2.pages[`/journal/${slug}/`], /Le karité/);
+  // a language removed takes its words with it
+  const gone = I.removeLocale(doc, 'en');
+  assert.deepEqual(gone.locales, [{ code: 'wo', name: 'Wolof' }]); assert.equal(gone.tr?.en, undefined);
+});
+
+test('languages: over 40 pages, what does not fit is said by language', () => {
+  let doc = D.startDoc('Awa');
+  for (let i = 0; i < 24; i++) doc = D.addPage(doc, { title: `Page ${i}` }).doc;
+  doc = I.addLocale(doc, 'en');
+  const s = R.renderSite(doc, { title: 'Awa' });
+  assert.equal(Object.keys(s.pages).length, 40);
+  assert.deepEqual(s.langOverflow, [{ code: 'en', name: 'English', count: 10 }]);
+});
+
+test('networks: a « Réseaux sociaux » block with none of its own shows the site\'s; a new form takes the site\'s destination', () => {
+  let doc = D.setSettings(D.startDoc('Awa'), { social: [{ kind: 'instagram', url: 'awa.beaute' }, { kind: 'whatsapp', url: '+225 07 07 07 07 07' }], forms: { wa: true } });
+  const made = B.build('links', doc.nodes, null, doc);
+  assert.deepEqual(made[0].widget, { kind: 'links', links: [] });
+  doc = D.insertNodes(doc, doc.pages[0].root, made);
+  const html = R.renderPage(doc, { title: 'Awa' });
+  assert.ok(html.includes('href="https://www.instagram.com/awa.beaute/"')); assert.ok(html.includes('href="https://wa.me/2250707070707"'));
+  const form = B.build('form', doc.nodes, null, doc)[0];
+  assert.equal(form.widget.mail, false); assert.equal(form.widget.wa, true);
+  assert.equal(B.build('form', doc.nodes, null, D.startDoc('Awa'))[0].widget.mail, true, 'no default: as before');
+});
+
+test('statistics: a published page with no connector counts its visit (one known line); never with the connector, never in the preview', () => {
+  const doc = D.startDoc('Awa');
+  const s = R.renderSite(doc, { title: 'Awa', data: { slug: 'awa-beaute', fiche: null, promos: [], serviceCats: [] } });
+  assert.ok(s.pages['/'].includes(`${R.visitScript('awa-beaute')}</body>`));
+  assert.match(R.visitScript('awa-beaute'), /^<script>try\{if\(window\.parent===window\)navigator\.sendBeacon\('https:\/\/jehre\.com\/api\/visit',JSON\.stringify\(\{slug:'awa-beaute',path:location\.pathname\}\)\)\}catch\(e\)\{\}<\/script>$/);
+  assert.equal(R.visitScript('<x>'), '');
+  assert.doesNotMatch(R.pageAt(doc, '/', { title: 'Awa', data: { slug: 'awa-beaute', fiche: null, promos: [], serviceCats: [] } }), /api\/visit/);
+  const withBlocks = D.insertNodes(doc, doc.pages[0].root, B.build('products', doc.nodes, DATA));
+  const s2 = R.renderSite(withBlocks, { title: 'Awa', data: DATA });
+  assert.doesNotMatch(s2.pages['/'], /api\/visit/); assert.match(s2.pages['/'], /jeere-connect\.js/);
+});
+
+test('before publishing: links to a deleted page or section, images without words, pages without a description, an empty collection page, a form that only keeps its answers, redirections in a loop', () => {
+  let doc = D.addPage(D.startDoc('Awa'), { title: 'Contact' }).doc;
+  const home = doc.pages[0].root;
+  const a = D.makeNode('text', doc.nodes, { text: 'Vers contact', href: 'page:contact' });
+  const b = D.makeNode('text', { ...doc.nodes, [a.id]: 1 }, { text: 'Vers section', href: 'page:accueil#nulle-part' });
+  const img = D.makeNode('image', { ...doc.nodes, [a.id]: 1, [b.id]: 1 }, { src: 'https://img.exemple.com/karite.svg', alt: '' });
+  doc = D.insertNodes(D.insertNodes(D.insertNodes(doc, home, [a]), home, [b]), home, [img]);
+  doc = D.removePage(doc, 'contact');
+  const f = B.build('form', doc.nodes); f[0].widget = { ...f[0].widget, mail: false, wa: false };
+  doc = D.insertNodes(doc, home, f);
+  let c = C.addCollection(doc, 'Journal'); doc = c.doc;
+  doc = D.addPage(doc, { title: 'Journal', root: B.cmsPageNodes(doc.nodes, doc.cms[0]), kind: 'cms', coll: c.id }).doc;
+  doc = D.setSettings(doc, { redirects: [{ id: 'r1', from: '/a/', to: '/b/', code: 301 }, { id: 'r2', from: '/b/', to: '/a/', code: 301 }] });
+  const site = R.renderSite(doc, { title: 'Awa' });
+  const w = CK.publishWarnings(doc, site, null);
+  const by = (k) => w.filter((x) => x.kind === k);
+  assert.deepEqual(by('link').map((x) => [x.node, x.page]), [[a.id, 'accueil']]);
+  assert.match(by('link')[0].text, /^Lien « Vers contact » vers une page supprimée\.$/);
+  assert.deepEqual(by('anchor').map((x) => x.node), [b.id]);
+  assert.deepEqual(by('alt').map((x) => x.node), [img.id]);
+  assert.deepEqual(by('form').map((x) => x.node), [f[0].id]);
+  assert.deepEqual(by('desc').map((x) => x.page), ['accueil']);
+  assert.deepEqual(by('cms').map((x) => x.page), [doc.pages.find((p) => p.kind === 'cms').id]);
+  assert.deepEqual(by('redirect').map((x) => [x.text, x.where]), [['2 redirections en boucle.', 'redirects']]);
+  // fixed: nothing more to say about them
+  let ok = D.updateNode(D.updateNode(doc, img.id, { alt: 'Un pot de karité' }), a.id, { href: undefined });
+  ok = D.setSettings(D.setPageMeta(ok, 'accueil', { description: 'Soins.' }), { redirects: [] });
+  const w2 = CK.publishWarnings(ok, R.renderSite(ok, { title: 'Awa' }), null);
+  assert.deepEqual(w2.map((x) => x.kind).sort(), ['anchor', 'cms', 'form']);
+  assert.equal(CK.pageOfNode(doc, img.id), 'accueil');
 });
 
 const failed = results.filter((r) => r[0] !== 'ok').length;

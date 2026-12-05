@@ -9,6 +9,7 @@
    jehre.com/b/<slug>/ sends to that address; the cart and the payment stay on jehre.com/b/<slug>/panier|paiement/. */
 
 import { studioFiche } from './studio/jehre';
+import { checkRedirects, resolveRedirect, type RedirectRule } from './studio/redirects';
 
 export const SB_URL = process.env.JEERE_SB_URL || 'https://aezchxfvzfoqlvzchqyk.supabase.co';
 const SB_KEY = process.env.JEERE_SB_KEY || 'sb_publishable_w0gqMepSQZn-DWRboBOR1w_rh6-jg_w';
@@ -118,6 +119,20 @@ export async function studioPage(slug: string, rest: string): Promise<string | n
   if (clean && !/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/i.test(clean)) return null;
   const html = await rpc('studio_page', { p_slug: slug, p_path: '/' + (clean ? clean + '/' : '') });
   return typeof html === 'string' && html ? html : null;
+}
+
+/** Her Studio site's redirections (« Réglages du site › Redirections », published with it; migration
+    2026120814xxxx_jeere_studio_publish.sql › studio_redirects). None when the function is not there yet. */
+export async function studioRedirects(slug: string): Promise<RedirectRule[]> {
+  const r = await rpc('studio_redirects', { p_slug: slug });
+  return Array.isArray(r) ? (r as RedirectRule[]).filter((x) => x && typeof x.id === 'string' && typeof x.from === 'string' && typeof x.to === 'string' && (x.code === 301 || x.code === 302)).slice(0, 200) : [];
+}
+/** Where a Studio site's address sends (its redirections), or null: an address of her site, a path or https. */
+export function studioRedirect(rules: RedirectRule[], rest: string): { to: string; code: 301 | 302 } | null {
+  // only the well-formed ones, never in a loop (the Studio says which are not)
+  const bad = checkRedirects(rules);
+  const hit = resolveRedirect(rules.filter((r) => !bad[r.id]), '/' + String(rest || '').replace(/^\/+/, ''));
+  return hit && hit !== 'loop' ? hit : null;
 }
 
 /** Her Studio page with her published store in it, when the page has Jehre blocks (its connector draws it at once,

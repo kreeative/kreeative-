@@ -67,6 +67,35 @@ export async function listVersions(id: string): Promise<StudioVersion[] | null> 
 export async function saveVersion(id: string, label: string, doc: SiteDoc): Promise<boolean> { return (await rpc<string>('studio_version_save', { p_site: id, p_label: label, p_doc: doc })).ok; }
 export async function getVersion(id: string): Promise<unknown | null> { const r = await rpc<unknown>('studio_version_get', { p_version: id }); return r.ok ? r.data : null; }
 
+/* Chantier 8 (migration 20261208140000_jeere_studio_publish.sql). */
+export interface Published { id: string; createdAt: string; by: string | null }
+/** Her publications (the versions « Publié »), the newest first, with who published; before the migration: the
+ *  versions list, without who. */
+export async function publishHistory(id: string): Promise<Published[] | null> {
+  const r = await rpc<Published[]>('studio_publish_history', { p_site: id });
+  if (r.ok && Array.isArray(r.data)) return r.data;
+  const l = await listVersions(id);
+  return l ? l.filter((v) => v.label === 'Publié').map((v) => ({ id: v.id, createdAt: v.createdAt, by: null })) : null;
+}
+export interface SiteStats { total: number; kept: number; days: { d: string; n: number }[]; pages: { path: string; n: number }[]; countries: { country: string; n: number }[]; sources: { source: string; n: number }[]; devices: { device: string; n: number }[] }
+/** The visits of her store (store_visits, kept 30 days): the team reads them. null: not readable. */
+export async function siteStats(id: string, days: number): Promise<SiteStats | null> {
+  const r = await rpc<Partial<SiteStats> & { ok?: boolean }>('studio_stats', { p_site: id, p_days: days });
+  if (!r.ok || !r.data || r.data.ok === false) return null;
+  const arr = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
+  return { total: Number(r.data.total) || 0, kept: Number(r.data.kept) || 30, days: arr(r.data.days), pages: arr(r.data.pages), countries: arr(r.data.countries), sources: arr(r.data.sources), devices: arr(r.data.devices) };
+}
+/** Her own domain and where it stands (as her dashboard shows it): read with her published store. */
+export async function storeDomain(slug: string): Promise<{ domain: string | null; status: string | null } | null> {
+  if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)) return null;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/stores?slug=eq.${encodeURIComponent(slug)}&published=is.true&select=custom_domain,domain_status`, { headers: { apikey: SUPABASE_KEY, authorization: `Bearer ${SUPABASE_KEY}`, accept: 'application/json' } });
+    const rows = r.ok ? await r.json() as { custom_domain?: string | null; domain_status?: string | null }[] : null;
+    const row = Array.isArray(rows) ? rows[0] : undefined;
+    return row ? { domain: row.custom_domain ?? null, status: row.domain_status ?? null } : { domain: null, status: null };
+  } catch { return null; }
+}
+
 /* The entries of the site's forms (« Entrées »; migration 20261206120000_jeere_studio_forms.sql): the team reads and
    deletes them. Nothing else writes them but a visitor's form. */
 export async function listEntries(site: string): Promise<FormEntry[] | null> {

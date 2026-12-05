@@ -69,11 +69,13 @@ interface Props {
   apiRef: React.MutableRefObject<FrameApi | null>;
   /** the selection's box in the frame being edited (the rulers show it) */
   selBox: Rect | null;
+  /** texts marked on the page (a language: those not translated yet) */
+  mark?: string[];
 }
 
 /** The grey canvas: the three sizes side by side (Ordinateur 1200, Tablette 810, Téléphone 390), each in its own
  *  sandboxed iframe, panned and zoomed together; its rulers and guides; a rectangle drawn on it selects. */
-export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, show, rulers, siteId, alt, apiRef, selBox }: Props) {
+export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, show, rulers, siteId, alt, apiRef, selBox, mark }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const frames = useRef<Partial<Record<Breakpoint, HTMLIFrameElement | null>>>({});
   const ready = useRef<Set<Breakpoint>>(new Set());
@@ -88,7 +90,13 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   const liveKey = useMemo(() => pageId + '|' + (need.booking ? `${data?.slug ?? ''}:${blocksOf(doc, pageId).filter((n) => ['booking', 'appointment', 'services', 'hours'].includes(n.block!.kind)).map((n) => n.id).join(',')}:${fiche ? 1 : 0}` : 'x'), [doc, need, data, fiche, pageId]);
   const holdKey = (hold ?? []).join(',');
   const showKey = JSON.stringify(show ?? {});
-  const page = useMemo(() => ({ ...render(doc, { editor: true, data, pageId, fx: play ? 'play' : 'final', hold: holdKey ? holdKey.split(',') : [], show: JSON.parse(showKey) }), live, fx: play, fxJs: play ? FX_JS : '', pageId }), [doc, data, live, pageId, play, holdKey, showKey]);
+  const markKey = (mark ?? []).join(',');
+  const page = useMemo(() => {
+    const r = render(doc, { editor: true, data, pageId, fx: play ? 'play' : 'final', hold: holdKey ? holdKey.split(',') : [], show: JSON.parse(showKey) });
+    // a text still to translate: a thin dashed line around it (the page in edition: its own blue)
+    const marks = markKey ? `${markKey.split(',').map((id) => `[data-sid="${id}"]`).join(',')}{outline:1.5px dashed rgba(54,87,255,.6)!important;outline-offset:3px}` : '';
+    return { ...r, css: r.css + marks, live, fx: play, fxJs: play ? FX_JS : '', pageId };
+  }, [doc, data, live, pageId, play, holdKey, showKey, markKey]);
   useEffect(() => { ready.current.clear(); }, [liveKey]);
 
   /* the guides (in canvas pixels: x from the desktop's left edge, y from the top) */

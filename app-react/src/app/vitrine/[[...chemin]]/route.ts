@@ -1,4 +1,4 @@
-import { catalogueResponse, fetchPreview, fetchRow, JEHRE_HOST, modelPage, ownOrigin, SHOP_HOST, siteOf, STUDIO, studioPage, withStudioStore } from '@/lib/storeServer';
+import { catalogueResponse, fetchPreview, fetchRow, JEHRE_HOST, modelPage, ownOrigin, SHOP_HOST, siteOf, STUDIO, studioPage, studioRedirect, studioRedirects, withStudioStore } from '@/lib/storeServer';
 
 /* A store's own address: <slug>.store.jehre.com, or her domain once verified (étape 3: the work of the current site's
    api/store.js for these hosts). The current site's project, which holds those domains, passes each request here
@@ -6,7 +6,8 @@ import { catalogueResponse, fetchPreview, fetchRow, JEHRE_HOST, modelPage, ownOr
    - her site: the model she bought, or the site made for her, with her store in it (lib/storeServer modelPage);
    - /catalogue.csv: her products for Meta;
    - /panier, /paiement, /confirmation: the cart and the payment, on jehre.com/b/<slug>/ (as her site's buttons do);
-   - her Studio site: any page it published (one page per path, up to 40); /produits/<id>/ that it did not publish
+   - her Studio site: its redirections first (« Réglages du site › Redirections »; never for a model store);
+     any page it published (/en/… for its other languages) (one page per path, up to 40); /produits/<id>/ that it did not publish
      goes to /produits/?p=<id> (her product template); any other unknown path to her home page;
    - no site to show, or no store: jehre.com/b/<slug>/ says which (« Boutique en préparation » / « introuvable »). */
 
@@ -48,7 +49,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ chemin?:
 
   const site = await siteOf(row.slug);
   if (!site) return go('https://jehre.com/b/' + row.slug + '/', 302);
-  const html = site === STUDIO ? withStudioStore(await studioPage(row.slug, rest), row) : await modelPage(site, rest, row, ownOrigin(row));
+  // her Studio site: its redirections first (/blog/* → /journal/*; a loop is never followed). A model store never
+  // reads them: its answer is unchanged.
+  if (site === STUDIO) {
+    const [rules, own] = await Promise.all([studioRedirects(row.slug), studioPage(row.slug, rest)]);
+    const hit = studioRedirect(rules, rest);
+    if (hit) return new Response(null, { status: hit.code, headers: { Location: hit.to + (hit.to.includes('?') ? '' : qs), 'Cache-Control': row.preview ? 'no-store' : 'public, max-age=0, s-maxage=60' } });
+    const studioHtml = withStudioStore(own, row);
+    if (studioHtml) return page(studioHtml, row.preview ? 'private, no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
+  }
+  const html = site === STUDIO ? null : await modelPage(site, rest, row, ownOrigin(row));
   if (html) return page(html, row.preview ? 'private, no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
   // her Studio site: a product with no page of its own (added since, or a site of more than 40 pages) is shown by
   // her product template, /produits/?p=<id> (its connector reads the product there)

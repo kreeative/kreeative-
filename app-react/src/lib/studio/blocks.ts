@@ -49,6 +49,7 @@ export const INSERT_ITEMS: InsertItem[] = [
   { id: 'carousel', label: 'Carrousel', icon: 'image', section: 'Interactifs', words: 'diaporama slider défilant photos galerie' },
   { id: 'counter', label: 'Compteur', icon: 'chart', section: 'Interactifs', words: 'chiffre nombre statistique' },
   { id: 'links', label: 'Réseaux sociaux', icon: 'globe', section: 'Interactifs', words: 'instagram tiktok whatsapp facebook snapchat youtube x liens' },
+  { id: 'langs', label: 'Langue', icon: 'text', section: 'Interactifs', words: 'langues traduction anglais english wolof sélecteur' },
   { id: 'image', label: 'Image', icon: 'image', section: 'Médias', words: 'photo' },
   { id: 'video', label: 'Vidéo', icon: 'desktop', section: 'Médias', words: 'mp4 film' },
   { id: 'youtube', label: 'YouTube', icon: 'desktop', section: 'Médias', words: 'vidéo' },
@@ -266,12 +267,13 @@ export function build(id: InsertId, taken: Record<string, unknown>, data: StoreD
     case 'icon': t.add('icon', { icon: 'sparkle' }); break;
     case 'video': t.add('video', { src: '', video: { controls: true } }); break;
     case 'spacer': t.add('rect', { name: 'Espace' }, { widthMode: 'fill', width: undefined, heightMode: 'fixed', height: 64, fill: undefined }); break;
-    case 'form': formBlock(t); break;
+    case 'form': { const f = formBlock(t); if (doc?.forms) f.widget = { ...f.widget!, mail: !!doc.forms.mail, wa: !!doc.forms.wa }; break; }
     case 'tabs': tabsBlock(t); break;
     case 'accordion': accordionBlock(t); break;
     case 'carousel': carouselBlock(t, undefined, data); break;
     case 'counter': counterBlock(t); break;
-    case 'links': linksBlock(t, undefined, data); break;
+    case 'links': { const l = linksBlock(t, undefined, data); if (doc?.social?.length) l.widget = { kind: 'links', links: [] }; break; }
+    case 'langs': t.add('stack', { name: 'Langue', widget: { kind: 'langs' } }, { direction: 'row', gap: 16, align: 'center', widthMode: 'fit', padT: 0, padR: 0, padB: 0, padL: 0, size: 14 }); break;
     case 'youtube': case 'vimeo': case 'maps': case 'instagram': case 'tiktok': case 'spotify': case 'calendly': case 'iframe':
       t.add('embed', { name: INSERT_ITEMS.find((x) => x.id === id)!.label, embed: { kind: id, url: '' } }, { widthMode: 'fixed', heightMode: 'fixed', ...EMBED_SIZE[id] }); break;
     case 'products': {

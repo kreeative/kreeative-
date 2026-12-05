@@ -40,7 +40,15 @@
    that only hides what is past the first page once it runs: without it every item shows). A node bound to a field
    (`bind`) shows the item's words, picture or link. A « Page de collection » is drawn once per published item at
    <its path><slug>/, its <head> from the item's fields; renderSite also gives the site's sitemap (every published
-   address that search engines may read) and says what could not be published (over 40 pages, over 2 Mo). */
+   address that search engines may read) and says what could not be published (over 40 pages, over 2 Mo).
+
+   Version 8: the site's « Référencement » (a title template « %s — Awa », a default description and share image,
+   noindex for the whole site, no sitemap, another canonical address), its default networks (a « Réseaux sociaux »
+   block left empty shows them), and its languages (i18n.ts): every ordinary page and every item's page is also
+   published under /<code>/… for each language, drawn from localize() (what is not translated shows the default
+   words), with <html lang>, hreflang links between the versions (x-default: the default language), and the
+   « Langue » block (a link to this page in each language). A published page with no connector (no Jehre block)
+   carries one tiny known line that counts the visit for her statistics (the same signal the connector sends). */
 
 import {
   blockOf, BREAKPOINTS, EMBED_LABEL, homePage, isContainer, MAX_PAGES, pageLink, pageOf, pathTo, productTemplate, resolveStyle, subtree, type Breakpoint, type SiteDoc, type SitePage, type Style, type StudioNode, type TextStyle,
@@ -60,6 +68,7 @@ import { cleanFields, counterText, fieldHtml, socialIcon, socialUrl, SOCIAL_LABE
 import type { WidgetKind, WidgetPart } from './doc';
 import { cmsTemplates, isPlain, type CmsItem, type Collection } from './doc';
 import { allCollections, BUILTIN, boundHref, boundSrc, boundText, collectionOf, fieldOf, itemPages, listItems, publishedItems, type ItemCtx, type ValueCtx } from './cms';
+import { defaultLang, localize, localePath, siteLangs } from './i18n';
 
 /** The fonts offered in the Studio (all on Google Fonts): Poppins first, a short choice after. */
 export const STUDIO_FONT_IDS = ['poppins', 'inter', 'dm-sans', 'montserrat', 'manrope', 'space-grotesk', 'bricolage-grotesque', 'playfair', 'fraunces', 'lora', 'cormorant-garamond', 'dm-serif-display', 'caveat'];
@@ -490,6 +499,12 @@ interface Ctx {
   item?: ItemCtx;
   /** a « Liste CMS »'s « Voir plus » being drawn: its way */
   cmsMore?: 'more' | 'pages';
+  /** a language other than the default: its pages' paths begin with it (/en) */
+  prefix: string;
+  /** the page's path in the default language (the « Langue » block links to it in each language) */
+  basePath?: string;
+  /** the language drawn */
+  lang?: string;
 }
 
 /** the parts of an interactive block, in the page's order (never inside another block's) */
@@ -522,11 +537,11 @@ const shownOf = (r: StudioNode, ctx: Ctx): number => {
 };
 
 /** Where a link goes: a page of the site (by its id: it follows its address), or an address made safe. */
-export function linkHref(doc: SiteDoc, href: string | undefined): string | undefined {
+export function linkHref(doc: SiteDoc, href: string | undefined, prefix = ''): string | undefined {
   const pl = pageLink(href);
   if (!pl) return safeUrl(href);
   const pg = doc.pages.find((p) => p.id === pl.page && isPlain(p));
-  return pg ? pg.path + (pl.anchor ? `#${pl.anchor}` : '') : undefined;
+  return pg ? prefix + pg.path + (pl.anchor ? `#${pl.anchor}` : '') : undefined;
 }
 /** a product id that can be a path: /produits/<id>/ */
 const PATH_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -603,6 +618,7 @@ function widgetTags(doc: SiteDoc, n: StudioNode, ctx: Ctx, o: { tag: string; ext
   if (w?.kind === 'tabs') extra += ' data-wt=""';
   if (w?.kind === 'accordion') extra += ' data-wa=""';
   if (w?.kind === 'links' && !editor) extra += attr('aria-label', 'Réseaux sociaux');
+  if (w?.kind === 'langs' && !editor) { if (tag === 'div') tag = 'nav'; extra += attr('aria-label', 'Langue'); }
   if (w?.kind === 'carousel') {
     extra += ' data-wc=""';
     if (!editor) extra += ` role="region" aria-roledescription="carrousel" aria-label="${label}"${w.auto && w.auto > 0 ? ` data-auto="${Math.max(2, Math.min(30, Math.round(w.auto)))}"` : ''}`;
@@ -639,7 +655,7 @@ function widgetTags(doc: SiteDoc, n: StudioNode, ctx: Ctx, o: { tag: string; ext
 export function hasWidgetScript(doc: SiteDoc, pageId?: string): boolean {
   const list: FxNode[] = [];
   walk(doc, pageOf(doc, pageId).root, undefined, list);
-  return list.some(({ n }) => n.widget && n.widget.kind !== 'accordion' && n.widget.kind !== 'links');
+  return list.some(({ n }) => n.widget && n.widget.kind !== 'accordion' && n.widget.kind !== 'links' && n.widget.kind !== 'langs');
 }
 export { WIDGET_JS };
 
@@ -684,7 +700,7 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   const inner = (c: string, i: number, x: Ctx = ctx) => nodeHtml(doc, c, { ...x, parent: n, index: i, ...(n.widget ? { wroot: n } : {}), ...(inlineKids ? { inline: true } : {}) });
   let vi = 0;
   const kidsOf = (ids: string[], x: Ctx = ctx) => ids.map((c) => (doc.nodes[c] && !doc.nodes[c]!.hidden ? inner(c, vi++, x) : '')).join('');
-  let href = linkHref(doc, n.href);
+  let href = linkHref(doc, n.href, ctx.prefix);
   // a card's photo and name lead to her product's page (the connector keeps them on the product it shows)
   const p0 = ctx.product;
   if (p0 && ctx.productUrl && (n.role === 'photo' || n.role === 'name') && !blockOf(doc, n.id)?.block?.current) href = ctx.productUrl(p0.id);
@@ -732,7 +748,7 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
     const tg = (trig && !editor ? ' role="button" tabindex="0"' : '') + cnt;
     if (rich) {
       // her marks, lists and quotes: drawn from the data, every word escaped, every address made safe
-      const body = richHtml(rich, (h) => (editor ? safeUrl(linkHref(doc, h) ?? '') ?? '#' : linkHref(doc, h)));
+      const body = richHtml(rich, (h) => (editor ? safeUrl(linkHref(doc, h) ?? '') ?? '#' : linkHref(doc, h, ctx.prefix)));
       const t2 = hasBlocks(rich) ? 'div' : tag;
       return `<${t2} ${attrs(tg)}>${href && !editor && !hasBlocks(rich) ? `<a href="${esc(href)}"${tab}>${body}</a>` : body}</${t2}>`;
     }
@@ -785,8 +801,17 @@ function nodeHtml(doc: SiteDoc, id: string, ctx: Ctx): string {
   const willButton = !editor && ((wr && (n.part === 'submit' || n.part === 'prev' || n.part === 'next')) || (n.tag === 'button' && !href) || ((n.role === 'add' || n.role === 'dec' || n.role === 'inc') && !!p) || ctx.cmsMore === 'more');
   const itemOpen = (it: StudioNode | undefined): boolean => !!it && !!wr && partsOf(doc, wr, 'item').findIndex((x) => x.id === it.id) === shownOf(wr, ctx);
   if (willButton) inlineKids = true;
-  if (w?.kind === 'links') {
-    const list = (Array.isArray(w.links) ? w.links : []).filter((l) => l && SOCIAL_LABEL[l.kind]);
+  if (w?.kind === 'langs') {
+    // a link to this page in each language of the site (the one shown: aria-current)
+    const base = ctx.basePath ?? pageOf(doc, ctx.pageId).path, cur = ctx.lang ?? defaultLang(doc);
+    kids = siteLangs(doc).map((l) => {
+      const on = l.code === cur;
+      return editor ? `<span class="wlg"${on ? ' aria-current="page"' : ''}>${esc(l.name)}</span>`
+        : `<a class="wlg" href="${esc(localePath(doc, l.code, base))}" hreflang="${esc(l.code)}" lang="${esc(l.code)}"${on ? ' aria-current="page"' : ''}>${esc(l.name)}</a>`;
+    }).join('');
+  } else if (w?.kind === 'links') {
+    // none of its own: the site's networks (« Réglages du site › Réseaux »)
+    const list = (Array.isArray(w.links) && w.links.length ? w.links : doc.social ?? []).filter((l) => l && SOCIAL_LABEL[l.kind]);
     kids = list.map((l) => {
       const u = socialUrl(l.kind, l.url);
       if (!u && !editor) return '';
@@ -900,6 +925,8 @@ export interface RenderOpts {
   path?: string;
   /** a « Page de collection »: the item to draw (its id or its slug; else the one chosen for the canvas, else her first) */
   item?: string;
+  /** a language of the site (i18n.ts): the page drawn in it, its links to her pages under /<code>/ */
+  locale?: string;
 }
 /** the CMS of a drawing: every collection, how values are written */
 function cmsCtx(doc: SiteDoc, data: StoreData | null): { colls: Collection[]; vc: ValueCtx } {
@@ -912,7 +939,7 @@ function itemUrlFor(doc: SiteDoc, ctx: Ctx): (c: Collection, it: CmsItem) => str
   return (c, it) => {
     if (c.id === BUILTIN.produits) return ctx.productUrl?.(it.id);
     const t = tpls.find((p) => p.coll === c.id);
-    return t ? `${t.path}${it.slug}/` : undefined;
+    return t ? `${ctx.prefix}${t.path}${it.slug}/` : undefined;
   };
 }
 /** The item a page draws: a « Page de collection »'s (the one asked, else the one chosen for the canvas, else her
@@ -944,11 +971,14 @@ export function pageProductOf(page: SitePage, data: StoreData | null, want?: str
   return list.find((p) => p.id === (want ?? page.preview)) ?? (want ? undefined : list[0]);
 }
 /** The page's body and its stylesheet. */
-export function render(doc: SiteDoc, opts: RenderOpts = {}): Rendered {
+export function render(doc0: SiteDoc, opts: RenderOpts = {}): Rendered {
+  const lang = opts.locale && opts.locale !== defaultLang(doc0) && doc0.locales?.some((l) => l.code === opts.locale) ? opts.locale : undefined;
+  const doc = localize(doc0, lang);
   const page = pageOf(doc, opts.pageId);
   const data = opts.data ?? null;
   const fx = opts.fx ?? (opts.editor ? 'final' : 'publish');
-  const ctx: Ctx = { editor: !!opts.editor, fx, hold: new Set(opts.hold ?? []), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id), show: opts.show ?? {}, site: opts.site, path: opts.path, ...cmsCtx(doc, data) };
+  const ctx: Ctx = { editor: !!opts.editor, fx, hold: new Set(opts.hold ?? []), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data, opts.product), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id), show: opts.show ?? {}, site: opts.site, path: opts.path, ...cmsCtx(doc, data),
+    prefix: lang ? `/${lang}` : '', lang: lang ?? defaultLang(doc), basePath: opts.path ? (lang && opts.path.startsWith(`/${lang}/`) ? opts.path.slice(lang.length + 1) : opts.path) : page.path };
   ctx.item = pageItemCtx(doc, page, ctx, opts.item);
   return { html: nodeHtml(doc, page.root, ctx), css: css(doc, page.id, { fx }), fonts: fontsLink(doc) };
 }
@@ -1009,7 +1039,7 @@ export function nodeCode(doc: SiteDoc, id: string, o: { pageId?: string; data?: 
   const data = o.data ?? null;
   const n = doc.nodes[id];
   if (!n) return { html: '', css: '' };
-  const ctx: Ctx = { editor: false, fx: 'publish', hold: new Set(), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id), show: {}, ...cmsCtx(doc, data) };
+  const ctx: Ctx = { editor: false, fx: 'publish', hold: new Set(), index: 0, data, pageId: page.id, pageProduct: pageProductOf(page, data), productUrl: productUrlFor(doc, data), ov: overlaysOf(doc, page.id), show: {}, ...cmsCtx(doc, data), prefix: '' };
   ctx.item = pageItemCtx(doc, page, ctx);
   const html = nodeHtml(doc, id, ctx);
   const sheet = css(doc, page.id, { only: new Set(subtree(doc, id)) });
@@ -1072,10 +1102,21 @@ export interface PageOpts {
   site?: string;
   /** a « Page de collection »: its item (id or slug) */
   item?: string;
+  /** a language of the site (its pages under /<code>/…) */
+  locale?: string;
+  /** a published page: the line that counts a visit (when it has no connector, which counts it itself) */
+  visits?: boolean;
 }
+/** og:locale from a language code */
+const ogLocale = (l: string): string => (l === 'fr' ? 'fr_FR' : l === 'en' ? 'en_US' : l.replace('-', '_'));
 /** The <head> a page carries: its title, description, canonical address, social cards (og:*, twitter:*), the site's
  *  icon and colour, and what search engines read (JSON-LD: her store, and her product on a product's page). */
-export function headFor(doc: SiteDoc, o: PageOpts): { lang: string; head: string } {
+export function headFor(doc0: SiteDoc, o: PageOpts): { lang: string; head: string } {
+  const loc = o.locale && o.locale !== defaultLang(doc0) && doc0.locales?.some((l) => l.code === o.locale) ? o.locale : undefined;
+  const doc = localize(doc0, loc);
+  const seo = doc.seo ?? {};
+  const tpl = seo.template && seo.template.includes('%s') ? seo.template : '';
+  const named = (name: string) => (tpl ? tpl.replace(/%s/g, name) : `${name} · ${(o.title || '').trim() || 'Site'}`);
   const page = pageOf(doc, o.pageId);
   const data = o.data ?? null, f = data?.fiche ?? null;
   const prod = pageProductOf(page, data, o.product);
@@ -1092,19 +1133,27 @@ export function headFor(doc: SiteDoc, o: PageOpts): { lang: string; head: string
     const dsc = fieldOf(ci.coll, sf.description) ?? ci.coll.fields.find((x) => x.id !== 'title' && (x.kind === 'text' || x.kind === 'rich'));
     return { title: boundText(ic, sf.title && fieldOf(ci.coll, sf.title) ? sf.title : 'title')?.text ?? '', desc: dsc ? boundText(ic, dsc.id)?.text ?? '' : '', image: img ? boundSrc(ic, img.id) ?? '' : '' };
   })() : undefined;
-  const title = cv ? `${cv.title || page.title} · ${site}` : m.title ? fill(m.title) : prod ? `${prod.name} · ${site}` : page.path === '/' ? site : `${page.title} · ${site}`;
-  const desc = ((cv ? cv.desc || m.description || '' : prod && !m.description ? prod.description : fill(m.description ?? '')) || '').replace(/\s+/g, ' ').trim().slice(0, 300);
-  const image = absolute(safeUrl(cv?.image || prod?.image || m.image || homePage(doc).meta?.image, 'image'), o.origin);
-  const lang = m.lang ?? doc.site?.lang ?? 'fr';
-  const path = o.path ?? page.path;
-  const url = o.origin ? o.origin + path : undefined;
+  const title = cv ? named(cv.title || page.title) : m.title ? fill(m.title) : prod ? named(prod.name) : page.path === '/' ? site : named(page.title);
+  const desc = ((cv ? cv.desc || m.description || '' : prod && !m.description ? prod.description : fill(m.description ?? '')) || seo.description || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  // her own address for search engines (« Référencement › Adresse principale »), else the site's
+  const origin = seo.canonical && /^https:\/\/[a-z0-9.-]+$/.test(seo.canonical) ? seo.canonical : o.origin;
+  const image = absolute(safeUrl(cv?.image || prod?.image || m.image || homePage(doc).meta?.image || seo.image, 'image'), origin);
+  const lang = loc ?? m.lang ?? doc.site?.lang ?? 'fr';
+  const path = o.path ?? (loc ? `/${loc}` : '') + page.path;
+  const url = origin ? origin + path : undefined;
   const st = isObj(f?.store) ? (f!.store as Obj) : {};
   const out: string[] = [`<title>${esc(title)}</title>`];
   const meta = (k: string, v: string | undefined, by = 'name') => { if (v) out.push(`<meta ${by}="${k}" content="${esc(v)}">`); };
   meta('description', desc);
-  if (m.noindex || o.noindex) meta('robots', 'noindex');
+  if (m.noindex || o.noindex || seo.noindex) meta('robots', 'noindex');
   if (url) out.push(`<link rel="canonical" href="${esc(url)}">`);
-  const icon = absolute(safeUrl(doc.site?.favicon, 'image'), o.origin);
+  // its versions in the site's other languages (an ordinary page, an item's page)
+  if (origin && doc.locales?.length && (isPlain(page) || page.kind === 'cms')) {
+    const base = loc && path.startsWith(`/${loc}/`) ? path.slice(loc.length + 1) : path;
+    for (const l of siteLangs(doc)) out.push(`<link rel="alternate" hreflang="${esc(l.code)}" href="${esc(origin + localePath(doc, l.code, base))}">`);
+    out.push(`<link rel="alternate" hreflang="x-default" href="${esc(origin + base)}">`);
+  }
+  const icon = absolute(safeUrl(doc.site?.favicon, 'image'), origin);
   if (icon) out.push(`<link rel="icon" href="${esc(icon)}"><link rel="apple-touch-icon" href="${esc(icon)}">`);
   meta('theme-color', color(doc.site?.themeColor));
   meta('og:type', prod ? 'product' : cv ? 'article' : 'website', 'property');
@@ -1113,16 +1162,16 @@ export function headFor(doc: SiteDoc, o: PageOpts): { lang: string; head: string
   meta('og:description', desc, 'property');
   meta('og:url', url, 'property');
   meta('og:image', image, 'property');
-  meta('og:locale', lang === 'en' ? 'en_US' : 'fr_FR', 'property');
+  meta('og:locale', ogLocale(lang), 'property');
   meta('twitter:card', image ? 'summary_large_image' : 'summary');
   meta('twitter:title', title);
   meta('twitter:description', desc);
   meta('twitter:image', image);
   // what search engines read: her store; on a product's page, her product
-  if (f || o.origin) {
+  if (f || origin) {
     const num = whatsappNumber(f);
     const store: Obj = { '@context': 'https://schema.org', '@type': 'Store', name: (typeof st.name === 'string' && st.name.trim()) || site };
-    if (o.origin) store.url = o.origin + '/';
+    if (origin) store.url = origin + '/';
     if (image && !prod) store.image = image;
     if (storeAddress(f)) store.address = storeAddress(f);
     if (num.length >= 8) store.telephone = '+' + num;
@@ -1147,7 +1196,7 @@ export function headFor(doc: SiteDoc, o: PageOpts): { lang: string; head: string
 export function renderPage(doc: SiteDoc, o: PageOpts): string {
   const { pageId, data, withStore, product } = o;
   const page = pageOf(doc, pageId);
-  const r = render(doc, { pageId: page.id, data, product, site: o.site, path: o.path, item: o.item });
+  const r = render(doc, { pageId: page.id, data, product, site: o.site, path: o.path, item: o.item, locale: o.locale });
   const h = headFor(doc, o);
   const scripts = jehreScripts(doc, data?.slug, page.id);
   // « Aperçu »: the store read by the editor comes with the page, as her address's server does it
@@ -1157,7 +1206,12 @@ export function renderPage(doc: SiteDoc, o: PageOpts): string {
   return `<!doctype html><html lang="${h.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + h.head
     + '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    + `<link rel="stylesheet" href="${esc(r.fonts)}"><style>${r.css}</style>${fx}${store}${scripts}${track}</head><body>${r.html}</body></html>`;
+    + `<link rel="stylesheet" href="${esc(r.fonts)}"><style>${r.css}</style>${fx}${store}${scripts}${track}</head><body>${r.html}${o.visits && !scripts ? visitScript(data?.slug) : ''}</body></html>`;
+}
+/** her statistics: a published page without the connector says it was opened (the connector does it on the others) */
+export function visitScript(slug: string | undefined): string {
+  if (!slug || !/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug)) return '';
+  return `<script>try{if(window.parent===window)navigator.sendBeacon('https://jehre.com/api/visit',JSON.stringify({slug:'${slug}',path:location.pathname}))}catch(e){}</script>`;
 }
 
 /** « Publier »: every page at once, { path: html } (what studio_publish takes: at most 40, each at most 2 Mo). Her
@@ -1172,8 +1226,11 @@ export const MAX_PAGE_SIZE = 2_000_000;
 export interface SiteBuild {
   pages: Record<string, string>; mode: 'none' | 'each' | 'one'; sitemap: string[];
   overflow: { coll: string; name: string; count: number }[]; tooBig: string[]; taken: string[];
+  /** the pages of a language left out (40 pages at most) */
+  langOverflow: { code: string; name: string; count: number }[];
 }
-export function renderSite(doc: SiteDoc, o: { title: string; data?: StoreData | null; origin?: string; withStore?: boolean; site?: string }): SiteBuild {
+export function renderSite(doc: SiteDoc, o0: { title: string; data?: StoreData | null; origin?: string; withStore?: boolean; site?: string }): SiteBuild {
+  const o = { ...o0, visits: true };
   const data = o.data ?? null;
   const mode = productMode(doc, data);
   const pages: Record<string, string> = {};
@@ -1192,13 +1249,29 @@ export function renderSite(doc: SiteDoc, o: { title: string; data?: StoreData | 
     if (Object.keys(pages).length >= room) { const ov = overflow.get(ip.coll.id) ?? { coll: ip.coll.id, name: ip.coll.name, count: 0 }; ov.count++; overflow.set(ip.coll.id, ov); continue; }
     put(ip.path, renderPage(doc, { ...o, pageId: ip.page, item: ip.item.id, path: ip.path }));
   }
+  // her other languages: each ordinary page, then each item's page, under /<code>/
+  const langOverflow: { code: string; name: string; count: number }[] = [];
+  for (const l of siteLangs(doc).filter((x) => !x.isDefault)) {
+    const ld = localize(doc, l.code);
+    const want: { path: string; opts: PageOpts }[] = [
+      ...doc.pages.filter(isPlain).map((p) => ({ path: `/${l.code}${p.path}`, opts: { ...o, pageId: p.id, locale: l.code, path: `/${l.code}${p.path}` } })),
+      ...itemPages(ld).map((ip) => ({ path: `/${l.code}${ip.path}`, opts: { ...o, pageId: ip.page, item: ip.item.id, locale: l.code, path: `/${l.code}${ip.path}` } })),
+    ];
+    let left = 0;
+    for (const w of want) {
+      if (pages[w.path]) { taken.push(w.path); continue; }
+      if (Object.keys(pages).length >= room) { left++; continue; }
+      put(w.path, renderPage(doc, w.opts));
+    }
+    if (left) langOverflow.push({ code: l.code, name: l.name, count: left });
+  }
   if (tpl && Object.keys(pages).length < MAX_PAGES) {
     const list = productsOf(data?.fiche ?? null);
     put('/produits/', renderPage(doc, { ...o, pageId: tpl.id, product: list[0]?.id, path: '/produits/', noindex: mode === 'each' }));
     if (mode === 'each') for (const p of list) if (PATH_ID.test(p.id) && Object.keys(pages).length < MAX_PAGES) put(`/produits/${p.id}/`, renderPage(doc, { ...o, pageId: tpl.id, product: p.id, path: `/produits/${p.id}/` }));
   }
-  const sitemap = Object.entries(pages).filter(([, html]) => !/<meta name="robots" content="noindex">/.test(html)).map(([k]) => k);
-  return { pages, mode, sitemap, overflow: [...overflow.values()], tooBig, taken };
+  const sitemap = doc.seo?.sitemap === false ? [] : Object.entries(pages).filter(([, html]) => !/<meta name="robots" content="noindex">/.test(html)).map(([k]) => k);
+  return { pages, mode, sitemap, overflow: [...overflow.values()], tooBig, taken, langOverflow };
 }
 /** the sitemap of a published site (sitemaps.org), from its addresses */
 export function sitemapXml(origin: string, paths: string[]): string {
@@ -1211,7 +1284,23 @@ export function pageAt(doc: SiteDoc, address: string, o0: { title: string; data?
   const o = { ...o0, tracking: false };
   let u: URL;
   try { u = new URL(address, 'https://site.invalid'); } catch { return null; }
-  const path = u.pathname.endsWith('/') ? u.pathname : u.pathname + '/';
+  let path = u.pathname.endsWith('/') ? u.pathname : u.pathname + '/';
+  // a language of the site: /en/… is that page in English
+  const lm = /^\/([a-z]{2,3}(?:-[A-Z]{2})?)\//.exec(path);
+  const loc = lm && doc.locales?.some((l) => l.code === lm[1]) && lm[1] !== defaultLang(doc) ? lm[1]! : undefined;
+  if (loc) {
+    const rest = path.slice(loc.length + 1);
+    const pg = doc.pages.find((p) => isPlain(p) && p.path === rest);
+    if (pg) return renderPage(doc, { ...o, pageId: pg.id, locale: loc, path });
+    for (const t of cmsTemplates(doc)) {
+      if (!rest.startsWith(t.path)) continue;
+      const sl = /^([a-z0-9-]{1,80})\/$/.exec(rest.slice(t.path.length));
+      const c = collectionOf(doc, t.coll, o.data ?? null);
+      const it = sl && c?.items.find((x) => x.slug === sl[1]);
+      if (it) return renderPage(doc, { ...o, pageId: t.id, item: it.id, path, locale: loc });
+    }
+    path = rest;
+  }
   const tpl = productTemplate(doc);
   const m = /^\/produits\/(?:([A-Za-z0-9_-]{1,64})\/)?$/.exec(path);
   if (tpl && m) {

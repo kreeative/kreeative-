@@ -106,8 +106,23 @@ export function WidgetGroup({ doc, n, change, data, show, setShow, onEntries, se
       </Group>
     );
   }
+  if (w.kind === 'langs') {
+    return (
+      <Group title="Langue">
+        <p className={kit.hint}>{doc.locales?.length ? `Un lien par langue : ${[doc.site?.lang || 'fr', ...doc.locales.map((l) => l.code)].join(', ')}.` : 'Ajoutez une langue : Réglages du site › Langues.'}</p>
+      </Group>
+    );
+  }
   // links
   const links = w.links ?? [];
+  if (!links.length && doc.social?.length) {
+    return (
+      <Group title="Réseaux sociaux">
+        <p className={kit.hint}>Ceux du site : Réglages du site › Réseaux.</p>
+        <button type="button" className={kit.btn} onClick={() => setW({ links: doc.social!.map((x) => ({ ...x })) })}>Personnaliser</button>
+      </Group>
+    );
+  }
   const setLinks = (l: NonNullable<Widget['links']>) => setW({ links: l });
   const missing = SOCIAL_KINDS.filter((k) => !links.some((l) => l.kind === k));
   const wa = whatsappNumber(data?.fiche ?? null);
