@@ -10,8 +10,9 @@ import k from './kit.module.css';
    with its label (a dot when the value is set for this size only), a figure dragged by its letter, a choice among
    a few, the house list, a switch. */
 
-const CHEV = <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg>;
-const CHECK = <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2.5 6.3 5 8.7 9.5 3.6" /></svg>;
+/* the shared icons (Iconly), never a hand-drawn one */
+const CHEV = <Icon name="down" size={12} />;
+const CHECK = <Icon name="check" size={12} />;
 
 export function Group({ title, children, tool, open: start = true, reveal }: { title: string; children: ReactNode; tool?: ReactNode; open?: boolean; /** changed: the group opens and comes into view */ reveal?: number }) {
   const [open, setOpen] = useState(start);

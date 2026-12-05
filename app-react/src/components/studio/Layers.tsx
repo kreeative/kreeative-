@@ -88,7 +88,7 @@ export function Layers({ doc, pageId, sel, setSel, change, onHover, renameReq, o
           onClick={(ev) => { mine.current = true; if (ev.shiftKey) setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])); else { setSel([id]); onPick?.(id); } }}>
           {kids.length ? (
             <button type="button" className={e.twist} aria-label={open ? 'Replier' : 'Déplier'} onClick={(ev) => { ev.stopPropagation(); setClosed((c) => { const x = new Set(c); if (x.has(id)) x.delete(id); else x.add(id); return x; }); }}>
-              <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true" style={{ transform: open ? undefined : 'rotate(-90deg)' }}><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              <span style={{ display: 'inline-flex', transform: open ? undefined : 'rotate(-90deg)' }}><Icon name="down" size={10} /></span>
             </button>
           ) : <span className={e.twist} />}
           <Icon name={n.instance ? 'template' : n.block ? 'store' : ICON[n.type]} size={14} />

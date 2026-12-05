@@ -132,7 +132,10 @@ function draw(){
       rh.style.cssText = 'position:absolute;width:'+rs+'px;height:'+rs+'px;left:'+(rx - rs/2 + scrollX)+'px;top:'+(stemTop - rs + scrollY)+'px;background:#fff;box-shadow:inset 0 0 0 '+S(1)+'px '+BLUE+';border-radius:50%;box-sizing:border-box;pointer-events:auto;cursor:grab';
       appear(rh, 'sel:' + id + ':rot', 's-in 100ms ease-out');
       ui.appendChild(rh);
-      var stem = rect(rx - S(.5), stemTop, S(1), stemBottom - stemTop, BLUE); stem.setAttribute('data-stem', '');
+      /* the stem is drawn inside a box as wide as the middle handle and placed like it, so the browser rounds both
+         the same way: its line is exactly on the handle's and the circle's centre (a lone 1 px box could land a pixel off) */
+      var lw = S(1), stem = rect(rx - hs/2, stemTop, hs, stemBottom - stemTop, 'linear-gradient(90deg,transparent calc(50% - '+(lw/2)+'px),'+BLUE+' calc(50% - '+(lw/2)+'px),'+BLUE+' calc(50% + '+(lw/2)+'px),transparent calc(50% + '+(lw/2)+'px))');
+      stem.setAttribute('data-stem', '');
       appear(stem, 'sel:' + id + ':stem', 's-fade 100ms ease-out');
     }
     if (showDist) return;   /* the distances take the place of its size (nothing on top of another) */
