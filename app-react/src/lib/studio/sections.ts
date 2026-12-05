@@ -4,7 +4,7 @@
    Never a fake store: what comes from her store is hers (read when the site is made); the rest is a placeholder. */
 
 import { addPage, blankDoc, normalizeShared, type SiteDoc, type Style, type StudioNode } from './doc';
-import { accordionBlock, build, button, carouselBlock, counterBlock, formBlock, linksBlock, Tree, type SectionId } from './blocks';
+import { accordionBlock, build, FAQ_SERVICES, button, carouselBlock, counterBlock, formBlock, linksBlock, Tree, type SectionId } from './blocks';
 import { activePromos, productsOf, storeAddress, type StoreData } from './jehre';
 import { makeField } from './widgets';
 
@@ -345,6 +345,14 @@ export function servicesDoc(name: string, data: StoreData | null): SiteDoc {
     sections.push(s);
   }
   for (const id of ['testimonials', 'faq', 'contact'] as SectionId[]) {
+    if (id === 'faq') {
+      // questions about services, not about orders
+      const s = sec(t, 'FAQ', { align: 'center' }, { anchor: 'faq' });
+      head(t, s, 'Questions fréquentes', undefined, true);
+      accordionBlock(t, s, FAQ_SERVICES);
+      sections.push(s);
+      continue;
+    }
     const made = buildSection(id, { ...t.taken, ...Object.fromEntries(t.out.map((x) => [x.id, 1])) }, storeData, L);
     t.out.push(...made); sections.push(made[0]!);
   }

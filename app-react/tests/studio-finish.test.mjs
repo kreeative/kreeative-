@@ -643,6 +643,8 @@ await test('10. modèle de départ « Services » : une page de prestations (les
   const texts = Object.values(d.nodes).map((n) => n.text).filter(Boolean);
   for (const t of ['Awa Beauté', 'Prestations sur rendez-vous', 'Nos prestations', 'Comment ça se passe', 'Vous choisissez', 'Vous réservez', 'Questions fréquentes', 'Nous contacter', 'Réserver']) assert.ok(texts.includes(t), t);
   assert.ok(Object.values(d.nodes).some((n) => n.block?.kind === 'services'), 'her services, from her store');
+  for (const q of ['Comment réserver ?', 'Faut-il payer un acompte ?', 'Puis-je annuler ou décaler mon rendez-vous ?', 'Où se passe la prestation ?']) assert.ok(texts.includes(q), q);
+  assert.ok(!texts.includes('Comment passer commande ?') && !texts.includes('Quels sont les délais de livraison ?'), 'no shop questions');
   assert.ok(Object.values(d.nodes).some((n) => n.block?.kind === 'booking'), 'her booking');
   assert.ok(!Object.values(d.nodes).some((n) => /\d+\s?(F|FCFA|XOF|€)/.test(n.text ?? '')), 'no price written');
   assert.equal(d.shared.top.length, 1); assert.equal(d.shared.bottom.length, 1);
@@ -652,6 +654,9 @@ await test('10. modèle de départ « Services » : une page de prestations (les
   await base.getByRole('heading', { name: 'Nos prestations' }).waitFor();
   await page.waitForTimeout(800);
   await shot(page, 'fin-10b-modele-services.png');
+  await base.getByText('Comment réserver ?').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  await shot(page, 'fin-10c-services-questions.png');
   // without bookings in Jehre: three services to fill in, « Réserver » leads to the contact
   const bare = S.servicesDoc('Maison Ébène', null);
   const bt = Object.values(bare.nodes).map((n) => n.text);
