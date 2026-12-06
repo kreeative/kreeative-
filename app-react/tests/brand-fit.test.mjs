@@ -247,7 +247,7 @@ for (const [m, [path]] of Object.entries(PAGES)) {
     await page.goto(`https://e-${m}.store.jehre.com/produits/${path}/`);
     await settle(page);
     const back = await page.evaluate(() => document.querySelector('main').innerText);
-    for (const t of ['Des ondulations souples', 'Un gel douche onctueux', 'Une baguette allongée', 'Délavé à la pierre']) assert.ok(!back.includes(t), 'no model description on her product: ' + t);
+    for (const t of ['Des ondulations souples', 'Un gel douche onctueux', 'Une baguette allongée', 'Délavé à la pierre', '100 % cheveux humains', 'Cuir de vachette']) assert.ok(!back.includes(t), 'no model words on her product: ' + t);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
