@@ -17,7 +17,22 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="../legal/legal.css">
-  <style>.faq--doc { display: block; margin-top: 8px; } .faq--doc summary { font-size: 17px; } .faq--doc details p { padding-bottom: 18px; } .faq--doc .prices { margin: -8px 0 0; padding: 0 0 18px 1.2em; color: var(--muted); max-width: 40em; } .faq--doc .prices strong { color: var(--ink); font-weight: 600; }</style>
+  <link rel="stylesheet" href="../rainbow.css">
+  <style>
+    /* each question: a white card with rounded corners; open, its edge takes the logo's rainbow (like the buttons) */
+    .faq--doc { display: block; margin-top: 14px; }
+    .faq--doc .faq__list { border-top: 0; display: grid; gap: 10px; }
+    .faq--doc details { border: 1.5px solid transparent; border-radius: 18px; padding: 0 18px 0 20px;
+      background: linear-gradient(#fff, #fff) padding-box, linear-gradient(rgba(17, 17, 17, .12), rgba(17, 17, 17, .12)) border-box;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .04); transition: box-shadow .2s; }
+    .faq--doc details:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, .06); }
+    .faq--doc details[open] { background: linear-gradient(#fff, #fff) padding-box, var(--jr-edge) border-box; box-shadow: 0 6px 20px rgba(0, 0, 0, .06); }
+    .faq--doc summary { font-size: 17px; min-height: 60px; padding: 14px 0; }
+    .faq--doc summary::after { background-color: var(--grey-1); }
+    .faq--doc details p { padding-bottom: 18px; }
+    .faq--doc .prices { margin: -8px 0 0; padding: 0 0 18px 1.2em; color: var(--muted); max-width: 40em; }
+    .faq--doc .prices strong { color: var(--ink); font-weight: 600; }
+  </style>
   <script src="../zone.js" defer></script>
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
@@ -54,7 +69,7 @@
         <p><strong>1.</strong> Créez votre compte. <strong>2.</strong> Choisissez un modèle. <strong>3.</strong> Mettez vos produits, vos photos et votre logo, puis touchez «&nbsp;Publier&nbsp;». Votre site est en ligne.</p>
       </details>
       <details id="modeles">
-        <summary>C’est quoi, un modèle&nbsp;?</summary>
+        <summary>À quoi ressemble un modèle&nbsp;?</summary>
         <p>Un site déjà dessiné pour votre métier&nbsp;: soins et cosmétiques, perruques, streetwear, sacs, cils, ongles… Vous changez les textes, les couleurs, les photos et le nom. <a href="../modeles/"><strong>Voir les modèles</strong></a></p>
       </details>
       <details id="installation">
