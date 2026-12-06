@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Empty, PageHead } from '@/components/admin/AdminShell';
+import { PageHead } from '@/components/admin/AdminShell';
+import { HelpList, HelpNone } from '@/components/help/HelpAnswers';
 import { ButtonLink } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
-import { Icon } from '@/components/ui/Icon';
 import { HELP, HELP_THEMES, contactLink, searchHelp, type HelpItem } from '@/lib/help';
 import admin from '../admin.module.css';
 import styles from './aide.module.css';
@@ -34,7 +34,7 @@ export default function HelpPage() {
   }, []);
 
   const toggle = (id: string) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
-  const list = (items: HelpItem[]) => <ul className={admin.rows}>{items.map((x) => <Answer key={x.id} item={x} open={open.includes(x.id)} onToggle={() => toggle(x.id)} />)}</ul>;
+  const list = (items: HelpItem[]) => <HelpList items={items} open={open} onToggle={toggle} />;
 
   return (
     <>
@@ -50,9 +50,7 @@ export default function HelpPage() {
             {list(results)}
           </section>
         ) : (
-          <Empty icon="help" title="Aucune réponse" action={<ButtonLink href={contact.href} target="_blank" rel="noopener" icon={contact.whatsapp ? 'chat' : 'mail'}>{contact.label}</ButtonLink>}>
-            Écrivez-nous : une vraie personne vous répond.
-          </Empty>
+          <HelpNone query={query} />
         )) : HELP_THEMES.map((t) => {
           const items = HELP.filter((x) => x.theme === t.id);
           return items.length ? (
@@ -71,27 +69,5 @@ export default function HelpPage() {
         )}
       </div>
     </>
-  );
-}
-
-/** One question: its line, and once opened its steps, its capture and the button to the right screen. */
-function Answer({ item, open, onToggle }: { item: HelpItem; open: boolean; onToggle: () => void }) {
-  return (
-    <li id={item.id} className={styles.item}>
-      <button type="button" className={admin.row} aria-expanded={open} aria-controls={`${item.id}-a`} onClick={onToggle}>
-        <span className={admin.rowMain}><b className={styles.q}>{item.q}</b></span>
-        <span className={styles.chev} data-open={open ? '' : undefined}><Icon name="down" size={16} /></span>
-      </button>
-      {open ? (
-        <div className={styles.answer} id={`${item.id}-a`}>
-          <div className={styles.text}>
-            <ol className={styles.steps}>{item.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-            <ButtonLink href={item.action.href} variant="secondary" iconEnd="chevron">{item.action.label}</ButtonLink>
-          </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className={styles.shot} src={item.shot} alt={item.alt} loading="lazy" decoding="async" />
-        </div>
-      ) : null}
-    </li>
   );
 }
