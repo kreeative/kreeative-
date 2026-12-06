@@ -1222,7 +1222,7 @@ await test('booking pages (MINUIT): « Réserver » and « Mon rendez-vous » ar
   let site = page.frameLocator('iframe[title="Votre site"]');
   await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
   await page.getByRole('button', { name: 'Page : Accueil' }).click();
-  assert.deepEqual(await page.getByRole('listbox', { name: 'Page' }).getByRole('option').allInnerTexts(), ['Accueil', 'Réserver', 'Mon rendez-vous']);
+  assert.deepEqual(await page.getByRole('listbox', { name: 'Page' }).getByRole('option').allInnerTexts(), ['Accueil', 'Réserver', 'Mon rendez-vous', 'Mentions légales']);
   await page.getByRole('listbox', { name: 'Page' }).getByRole('option', { name: 'Réserver' }).click();
   await page.waitForFunction(() => document.querySelector('iframe[title="Votre site"]').getAttribute('src') === 'https://kreeative.xyz/concepts/minuit/reserver/');
   await site.locator('p.eyebrow[data-jeere-pickable]').waitFor({ timeout: 60000 });
@@ -1575,7 +1575,7 @@ await test('editor on a phone: a thin bar, her site on the whole screen, one bar
   await o.page.getByRole('navigation', { name: 'Outils du site' }).waitFor({ timeout: 30000 });
   await o.page.frameLocator('iframe[title="Votre site"]').locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
   await o.page.getByRole('button', { name: 'Page : Accueil' }).click();
-  assert.deepEqual(await o.page.getByRole('listbox', { name: 'Page' }).getByRole('option').allInnerTexts(), ['Accueil', 'Réserver', 'Mon rendez-vous'], 'its booking pages are edited too');
+  assert.deepEqual(await o.page.getByRole('listbox', { name: 'Page' }).getByRole('option').allInnerTexts(), ['Accueil', 'Réserver', 'Mon rendez-vous', 'Mentions légales'], 'its booking pages are edited too');
   await o.page.keyboard.press('Escape');
   w2.conflict = true;
   await o.page.getByRole('navigation', { name: 'Outils du site' }).getByRole('button', { name: 'Style', exact: true }).click();

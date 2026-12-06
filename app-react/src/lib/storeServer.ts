@@ -234,6 +234,13 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   }
   // the demo band and the demo words
   html = html.replace(/<p class="concept">[\s\S]*?<\/p>/g, '').replace(/<div class="concept-bar"[\s\S]*?<\/div>/g, '');
+  // ANSE's footer and checkout say its orders are tests (« Boutique de démonstration par Kreeative … — commandes test,
+  // aucun sac n'est expédié. Photos utilisées à titre d'illustration uniquement. »): on her store, only the credit stays
+  // (words taken out of a sentence, never an element)
+  html = html.replace(/(?:Boutique|Site|Studio) de démonstration par(?=\s*<a)/g, 'Modèle par')
+    .replace(/\s*—\s*commandes? test,? aucun (?:sac|produit|article) n['’]est expédié\.?(?:\s*Photos utilisées à titre d['’]illustration uniquement\.)?/gi, '.')
+    .replace(/\.\.(?=\s*·)/g, '.')
+    .replace(/\s*Commandes? test(?:&nbsp;|\u00a0|\s)*:\s*aucun (?:sac|produit|article) n['’]est expédié\./gi, '');
   html = html.replace(/\s*(?:—|-)\s*(?:boutique|site) de démonstration\.?/gi, '').replace(/<p class="avis__note-exemple">[\s\S]*?<\/p>/g, '');
   html = html.replace(/,? ?(?:studio|boutique|site) de démonstration ?:?/gi, ' :').replace(/ : :/g, ' :');
   html = html.replace(/\s*(?:·|—|-|\|)\s*Concept de site par Kreeative/gi, '');
@@ -269,7 +276,7 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   }
   // no city given: the model's city leaves the sentences of her site (« Sur rendez-vous · Abidjan » → « Sur rendez-vous »).
   // Never an element taken out: her changes are numbered in page order, a missing element would move them all.
-  if (row.slug !== model && !city) html = html.replace(/(?<=[\p{L}.!?)»])\s*(?:·|—|,)\s*Abidjan(?![\p{L}])/gu, '').replace(/\s+à Abidjan(?![\p{L}])/gu, '');
+  if (row.slug !== model && !city) html = html.replace(/(?<=[\p{L}.!?)»])\s*(?:·|—|,)\s*(?:Abidjan|ABIDJAN)(?![\p{L}])/gu, '').replace(/\s+à Abidjan(?![\p{L}])/gu, '');
   return html;
 }
 
