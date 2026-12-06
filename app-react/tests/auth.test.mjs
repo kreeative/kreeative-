@@ -79,6 +79,12 @@ await test('sign-up: an empty form says what is missing, and nothing is sent', a
   await page.goto(`${BASE}/compte/`); await page.waitForSelector('h1');
   assert.equal(await h1(page), 'Créez votre compte');
   await page.screenshot({ path: `${SHOTS}01-inscription-telephone.png`, fullPage: true });
+  // every African country can be chosen for the WhatsApp number (Côte d'Ivoire first), then the countries abroad
+  const dials = await page.getByLabel('Indicatif du pays').locator('option').allInnerTexts();
+  assert.equal(dials.length, 59); assert.equal(dials[0], '🇨🇮 +225 Côte d’Ivoire');
+  for (const d of ['🇲🇦 +212 Maroc', '🇨🇩 +243 RD Congo', '🇳🇬 +234 Nigeria', '🇿🇦 +27 Afrique du Sud', '🇨🇦 +1 Canada']) assert.ok(dials.includes(d), d);
+  await page.getByLabel('Indicatif du pays').selectOption('212');
+  assert.equal(await page.getByLabel('Indicatif du pays').locator('xpath=following-sibling::span[1]').innerText(), '🇲🇦 +212');
   await page.getByRole('button', { name: 'Créer mon compte' }).click();
   assert.equal(await page.locator('main [role="alert"]').count(), 4, 'first name, e-mail, password and consent');
   assert.equal(w.calls.filter((c) => c.path === '/auth/v1/otp').length, 0);

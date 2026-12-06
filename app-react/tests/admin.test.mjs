@@ -3917,6 +3917,45 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   assert.deepEqual(o.errors, []); await o.ctx.close();
 });
 
+await test('accueil: a friend joined with her link → a white card at the top (« Voir », close); closed, it never comes back for her', async () => {
+  const w = world({ referrals: friends() });
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/`);
+  const card = page.getByRole('status', { name: 'Parrainage' });
+  await card.waitFor();
+  assert.equal((await card.innerText()).replace(/\s+/g, ' ').trim(), 'Mariam et 3 autres amies se sont inscrites avec ton lien. Voir');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}p17-parrainage-notification-ordinateur.png` });
+  await card.getByRole('button', { name: 'Supprimer la notification' }).click();
+  await card.waitFor({ state: 'detached' });
+  await page.reload(); await page.getByRole('link', { name: 'Commandes' }).first().waitFor(); await page.waitForTimeout(800);
+  assert.equal(await page.getByRole('status', { name: 'Parrainage' }).count(), 0, 'closed stays closed');
+  // a new friend later: only her
+  w.referrals.unshift({ ...friends()[0], id: 'f5', firstName: 'Nadia' });
+  await page.reload();
+  await card.waitFor();
+  assert.match(await card.innerText(), /Nadia s’est inscrite avec ton lien\./);
+  assert.deepEqual(errors, []); await ctx.close();
+  // on a phone: at the top, nothing overflows; « Voir » opens the Parrainage page
+  const o = await open(browser, PHONE, world({ referrals: friends().slice(0, 1) }));
+  await o.page.goto(`${BASE}/admin/`);
+  const c2 = o.page.getByRole('status', { name: 'Parrainage' });
+  await c2.waitFor(); await o.page.waitForTimeout(500);
+  await noOverflow(o.page);
+  const box = await c2.boundingBox(); assert.ok(box.y < 40, 'at the top');
+  await o.page.screenshot({ path: `${SHOTS}p18-parrainage-notification-telephone.png` });
+  await c2.getByRole('link', { name: 'Voir' }).click();
+  await h1(o.page, 'Parrainage');
+  assert.deepEqual(o.errors, []); await o.ctx.close();
+});
+
+await test('accueil: no friend yet, no card', async () => {
+  const { page, ctx, errors } = await open(browser, PHONE, world());
+  await page.goto(`${BASE}/admin/`); await page.getByRole('link', { name: 'Commandes' }).first().waitFor(); await page.waitForTimeout(800);
+  assert.equal(await page.getByRole('status', { name: 'Parrainage' }).count(), 0);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('parrainage: without a friend yet, a short empty state', async () => {
   const { page, ctx, errors } = await open(browser, PHONE, world());
   await page.goto(`${BASE}/admin/parrainage/`); await h1(page, 'Parrainage');

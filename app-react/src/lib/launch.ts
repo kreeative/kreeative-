@@ -28,10 +28,23 @@ export async function launchOffer(): Promise<LaunchOffer | null> {
   } catch { return null; }
 }
 
-/** The countries Jehre's sellers call from: dial code, flag, name (the first is the default). */
+/** The countries Jehre's sellers call from: dial code, flag, name (the first is the default). West Africa first, then
+ *  Central Africa and the Maghreb where many clients are, then every other African country (A → Z), then abroad. */
 export const COUNTRIES: readonly [string, string, string][] = [
   ['225', '🇨🇮', 'Côte d’Ivoire'], ['221', '🇸🇳', 'Sénégal'], ['223', '🇲🇱', 'Mali'], ['226', '🇧🇫', 'Burkina Faso'],
   ['228', '🇹🇬', 'Togo'], ['229', '🇧🇯', 'Bénin'], ['227', '🇳🇪', 'Niger'], ['224', '🇬🇳', 'Guinée'],
-  ['237', '🇨🇲', 'Cameroun'], ['1', '🇨🇦', 'Canada'], ['33', '🇫🇷', 'France'], ['32', '🇧🇪', 'Belgique'],
-  ['41', '🇨🇭', 'Suisse'], ['44', '🇬🇧', 'Royaume-Uni'],
+  ['237', '🇨🇲', 'Cameroun'], ['243', '🇨🇩', 'RD Congo'], ['242', '🇨🇬', 'Congo'], ['241', '🇬🇦', 'Gabon'],
+  ['212', '🇲🇦', 'Maroc'],
+  ['27', '🇿🇦', 'Afrique du Sud'], ['213', '🇩🇿', 'Algérie'], ['244', '🇦🇴', 'Angola'], ['267', '🇧🇼', 'Botswana'],
+  ['257', '🇧🇮', 'Burundi'], ['238', '🇨🇻', 'Cap-Vert'], ['236', '🇨🇫', 'Centrafrique'], ['269', '🇰🇲', 'Comores'],
+  ['253', '🇩🇯', 'Djibouti'], ['20', '🇪🇬', 'Égypte'], ['291', '🇪🇷', 'Érythrée'], ['268', '🇸🇿', 'Eswatini'],
+  ['251', '🇪🇹', 'Éthiopie'], ['220', '🇬🇲', 'Gambie'], ['233', '🇬🇭', 'Ghana'], ['245', '🇬🇼', 'Guinée-Bissau'],
+  ['240', '🇬🇶', 'Guinée équatoriale'], ['254', '🇰🇪', 'Kenya'], ['266', '🇱🇸', 'Lesotho'], ['231', '🇱🇷', 'Liberia'],
+  ['218', '🇱🇾', 'Libye'], ['261', '🇲🇬', 'Madagascar'], ['265', '🇲🇼', 'Malawi'], ['230', '🇲🇺', 'Maurice'],
+  ['222', '🇲🇷', 'Mauritanie'], ['258', '🇲🇿', 'Mozambique'], ['264', '🇳🇦', 'Namibie'], ['234', '🇳🇬', 'Nigeria'],
+  ['256', '🇺🇬', 'Ouganda'], ['250', '🇷🇼', 'Rwanda'], ['239', '🇸🇹', 'Sao Tomé-et-Principe'], ['248', '🇸🇨', 'Seychelles'],
+  ['232', '🇸🇱', 'Sierra Leone'], ['252', '🇸🇴', 'Somalie'], ['249', '🇸🇩', 'Soudan'], ['211', '🇸🇸', 'Soudan du Sud'],
+  ['255', '🇹🇿', 'Tanzanie'], ['235', '🇹🇩', 'Tchad'], ['216', '🇹🇳', 'Tunisie'], ['260', '🇿🇲', 'Zambie'],
+  ['263', '🇿🇼', 'Zimbabwe'],
+  ['1', '🇨🇦', 'Canada'], ['33', '🇫🇷', 'France'], ['32', '🇧🇪', 'Belgique'], ['41', '🇨🇭', 'Suisse'], ['44', '🇬🇧', 'Royaume-Uni'],
 ];
