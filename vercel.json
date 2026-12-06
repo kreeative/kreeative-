@@ -1,9 +1,14 @@
 {
-  "rewrites": [
+  "routes": [
     {
-      "source": "/:path*",
+      "src": "^/$",
       "has": [{ "type": "host", "value": "fatimtraore.kreeative.xyz" }],
-      "destination": "/websites/fatim-traore/:path*"
+      "dest": "/websites/fatim-traore/index.html"
+    },
+    {
+      "src": "^/(.+)$",
+      "has": [{ "type": "host", "value": "fatimtraore.kreeative.xyz" }],
+      "dest": "/websites/fatim-traore/$1"
     }
   ]
 }
