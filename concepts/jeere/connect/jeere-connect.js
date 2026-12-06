@@ -1317,7 +1317,7 @@
       var pg = mk('div', 'display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:20px');
       list().slice(0, 8).forEach(function (p) {
         if (!p) return;
-        var c = mk('div', ''), ph = mk('div', 'aspect-ratio:1;border-radius:12px;overflow:hidden;background:rgba(17,17,17,.06);margin-bottom:10px');
+        var c = mk('div', ''), ph = mk('div', 'aspect-ratio:1;border-radius:12px;overflow:hidden;background:rgba(17,17,17,.06);margin-bottom:10px'); ph.setAttribute('data-jeere-ph', '');
         var src = httpsImg(p.image); if (src) { var pi = mk('img', 'display:block;width:100%;height:100%;object-fit:cover'); pi.src = src; pi.alt = ''; pi.loading = 'lazy'; ph.appendChild(pi); }
         c.appendChild(ph); c.appendChild(mk('div', 'font-weight:600;line-height:1.3', p.name)); c.appendChild(mk('div', 'opacity:.7;margin-top:2px', fmt(p.price)));
         if (str(p.id)) {   // her buyer orders it in one tap: into the cart, then the checkout
@@ -1368,6 +1368,14 @@
       if (!anchor || !anchor.parentNode || !node) return;
       node.setAttribute('data-jeere-added', a.id);
       anchor.parentNode.insertBefore(node, anchor.nextSibling);
+      // a dark page (MINUIT): her « Commander » buttons and the boxes of her pictures in light, never dark on dark
+      try {
+        var ink = rgbOf(window.getComputedStyle(node).color);
+        if (ink && lum(ink) > 0.5) {
+          Array.prototype.forEach.call(node.querySelectorAll('[data-jeere-go]'), function (b) { b.style.background = '#FFFFFF'; b.style.color = '#111111'; });
+          Array.prototype.forEach.call(node.querySelectorAll('[data-jeere-ph]'), function (d) { d.style.background = 'rgba(255,255,255,.08)'; });
+        }
+      } catch (e) { /* the drawn colours stay */ }
       tail[n] = node;
       if (keepSel === a.id) selEl = node;
     });

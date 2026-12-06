@@ -8,7 +8,7 @@ import { Check, Field, Select, TextArea } from '@/components/ui/Field';
 import { Notice } from '@/components/ui/Notice';
 import { SignaturePad } from '@/components/ui/SignaturePad';
 import { money } from '@/lib/format';
-import { INSTALL_EXTRA, INSTALL_EXTRA_CAD, INSTALL_PRODUCTS, INSTALL_TERMS_VERSION, buyModel, installCad, installFor, installTerms, modelBySlug, type Model } from '@/lib/models';
+import { INSTALL_EXTRA, INSTALL_EXTRA_CAD, INSTALL_PRODUCTS, INSTALL_TERMS_VERSION, SHOP_OPTION_CAD, SHOP_OPTION_PRICE, buyModel, installCad, installFor, installTerms, modelBySlug, type Model } from '@/lib/models';
 import { approxNote, chargedPrice, useZone, zprice } from '@/lib/zone';
 import { storeName } from '@/lib/stores';
 import { supabase } from '@/lib/supabase';
@@ -22,7 +22,9 @@ export default function InstallationPage() {
   const z = useZone();
   const { account, store } = useAdmin();
   const [model, setModel] = useState<Model | null | undefined>(undefined);
-  useEffect(() => { setModel(modelBySlug(new URLSearchParams(window.location.search).get('m') ?? '') ?? null); }, []);
+  // a booking site: selling products too (the option, +25 000 F), ticked on the Modèles page or here
+  const [withShop, setWithShop] = useState(false);
+  useEffect(() => { const q = new URLSearchParams(window.location.search); setModel(modelBySlug(q.get('m') ?? '') ?? null); setWithShop(q.get('produits') === '1'); }, []);
 
   const [shop, setShop] = useState('');
   const [sells, setSells] = useState('');
@@ -66,7 +68,8 @@ export default function InstallationPage() {
 
   const n = Math.max(1, Math.min(500, Math.round(Number(count.replace(/\D/g, '')) || 0)));
   const cad = z.pay === 'cad';
-  const install = cad ? installCad(n) : installFor(n), modelPrice = cad ? model.cad : model.price, total = modelPrice + install, text = installTerms(model, n, z);
+  const opt = !!model.rdv && withShop;
+  const install = cad ? installCad(n) : installFor(n), modelPrice = cad ? model.cad : model.price, total = modelPrice + install + (opt ? (cad ? SHOP_OPTION_CAD : SHOP_OPTION_PRICE) : 0), text = installTerms(model, n, z, opt);
   const show = (xof: number, c: number) => zprice(z, xof, c);
 
   async function submit() {
@@ -92,7 +95,7 @@ export default function InstallationPage() {
     }).select('id');
     const id = (data as { id: string }[] | null)?.[0]?.id;
     if (error || !id) { setBusy(false); setProblem('Le formulaire n’a pas pu être enregistré. Vérifiez votre connexion, puis réessayez.'); return; }
-    const r = await buyModel(model.slug, { storeId: store?.id, shopName: shop.trim(), sells: sells.trim(), installRequestId: id });
+    const r = await buyModel(model.slug, { storeId: store?.id, shopName: shop.trim(), sells: sells.trim(), installRequestId: id, shop: opt });
     if (!r.ok) { setBusy(false); setProblem(r.message); }
   }
 
@@ -108,6 +111,7 @@ export default function InstallationPage() {
             {errors.sells ? <p className={styles.err} role="alert">{errors.sells}</p> : null}
             <Field label="Nombre de produits à mettre en ligne" inputMode="numeric" maxLength={3} value={count} onChange={(e) => { setCount(e.target.value.replace(/\D/g, '')); ok('count'); }} error={errors.count}
               hint={`${INSTALL_PRODUCTS} produits compris. ${show(INSTALL_EXTRA, INSTALL_EXTRA_CAD)} par produit en plus.`} />
+            {model.rdv ? <Check checked={withShop} onChange={(e) => { setWithShop(e.target.checked); setAgree(false); }}>Vendre aussi des produits sur mon site (+{show(SHOP_OPTION_PRICE, SHOP_OPTION_CAD)})</Check> : null}
             <div className={styles.two}>
               <Select label="Vos photos sont prêtes ?" options={['Oui', 'Pas encore']} value={photos} onChange={(e) => setPhotos(e.target.value)} />
               <Select label="Vous avez un logo ?" options={['Oui', 'Non']} value={logo} onChange={(e) => setLogo(e.target.value)} />
@@ -136,7 +140,8 @@ export default function InstallationPage() {
             <div className={styles.total}>
               <div><span>Modèle {model.name}</span><b>{show(model.price, model.cad)}</b></div>
               <div><span>Installation · {n} produit{n > 1 ? 's' : ''}</span><b>{show(installFor(n), installCad(n))}</b></div>
-              <div className={styles.sum}><span>Total, payé une seule fois</span><b>{show(model.price + installFor(n), model.cad + installCad(n))}</b></div>{approxNote(z) ? <p className={styles.small}>{approxNote(z)}</p> : null}
+              {opt ? <div><span>Option vente de produits</span><b>{show(SHOP_OPTION_PRICE, SHOP_OPTION_CAD)}</b></div> : null}
+              <div className={styles.sum}><span>Total, payé une seule fois</span><b>{show(model.price + installFor(n) + (opt ? SHOP_OPTION_PRICE : 0), model.cad + installCad(n) + (opt ? SHOP_OPTION_CAD : 0))}</b></div>{approxNote(z) ? <p className={styles.small}>{approxNote(z)}</p> : null}
             </div>
             <Check checked={agree} disabled={!read} onChange={(e) => { setAgree(e.target.checked); ok('agree'); }} error={errors.agree}>J’ai lu ce formulaire. Il décrit exactement le travail commandé, et je l’accepte.</Check>
             <Field label="Votre nom légal" autoComplete="name" maxLength={120} placeholder="Prénom NOM" value={legal} onChange={(e) => { setLegal(e.target.value); ok('legal'); }} error={errors.legal} />

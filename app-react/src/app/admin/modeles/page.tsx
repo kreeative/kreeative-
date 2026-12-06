@@ -217,7 +217,7 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
       if (!r.ok) { setBusy(false); setError(r.message); }
       return;
     }
-    if (way === 'install') { window.location.assign(`/admin/modeles/installation/?m=${m.slug}`); return; }
+    if (way === 'install') { window.location.assign(`/admin/modeles/installation/?m=${m.slug}${m.rdv && shop ? '&produits=1' : ''}`); return; }
     if (wa.replace(/\D/g, '').length < 8) { setWaError('Écrivez un numéro WhatsApp complet, avec l’indicatif.'); return; }
     const quote = false;
     setBusy(true);
@@ -261,8 +261,8 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
               <TextArea label="Précisions" optional rows={3} maxLength={800} value={need} onChange={(e) => setNeed(e.target.value)} />
             </div>
           ) : null}
-          {m.rdv && way === 'self' ? <Check checked={shop} onChange={(e) => setShop(e.target.checked)}>Vendre aussi des produits sur mon site (+{zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)})</Check> : null}
-          <p className={styles.small}>{NOTE[way]}{m.rdv && way === 'self' ? ` Total : ${zprice(z, m.price + (shop ? SHOP_OPTION_PRICE : 0), m.cad + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{approxNote(z) ? ` ${approxNote(z)}` : ''}</p>
+          {m.rdv && way !== 'custom' ? <Check checked={shop} onChange={(e) => setShop(e.target.checked)}>Vendre aussi des produits sur mon site (+{zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)})</Check> : null}
+          <p className={styles.small}>{NOTE[way]}{m.rdv && way === 'self' ? ` Total : ${zprice(z, m.price + (shop ? SHOP_OPTION_PRICE : 0), m.cad + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{m.rdv && way === 'install' ? ` Total : à partir de ${zprice(z, m.price + installPrice(m) + (shop ? SHOP_OPTION_PRICE : 0), m.cad + INSTALL_CAD + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{approxNote(z) ? ` ${approxNote(z)}` : ''}</p>
         </>
       )}
       {error ? <Notice tone="error">{error}</Notice> : null}

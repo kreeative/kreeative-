@@ -86,6 +86,9 @@ const modelPrice = (slug: string, cur: Cur) => (cur === 'cad' ? CAD_MODEL[slug] 
 // an amount for a person: « 25000 FCFA » or « 59.99 CAD »
 const shown = (amount: number, cur: string) => (String(cur).toLowerCase() === 'xof' ? Math.round(amount) + ' FCFA' : (amount / 100).toFixed(2) + ' ' + String(cur).toUpperCase());
 const SHOP_OPTION = 'option-produits';
+// the option already paid for this store: written for it, or bought with her model before her store existed (her first
+// purchase comes a few seconds before her store is made: the row has no store, it is hers). The same rule in `orders`.
+const hasShopOption = async (storeId: string, owner: string) => UUID.test(storeId) && (await rows('model_purchases?select=id&model=eq.' + SHOP_OPTION + '&or=(store_id.eq.' + storeId + (UUID.test(owner) ? ',and(store_id.is.null,user_id.eq.' + owner + ')' : '') + ')&limit=1')).length > 0;
 // Parrainage (decided 4 Dec 2026): the friend 10 % off her model, the sponsor 10 % of its price as credit, 14 days later
 const REFERRAL_RATE = 0.10, REFERRAL_WAIT_DAYS = 14;
 
@@ -591,12 +594,13 @@ Deno.serve(async (req: Request) => {
   if (action === 'model') {
     const slug = str(b.model, 20).toLowerCase(), m = MODELS[slug];
     if (!m || slug === SHOP_OPTION) return fail(400, 'model', 'Ce modèle n’existe pas.');
-    const shopOpt = b.shop === true && RDV.includes(slug);
     let storeId = str(b.storeId, 40);
     if (storeId) {
       const st = (await rows('stores?select=id,owner&id=eq.' + (UUID.test(storeId) ? storeId : '00000000-0000-0000-0000-000000000000')))[0];
       if (!st || st.owner !== user.id) storeId = '';
     }
+    // the option, never paid twice for the same store
+    const shopOpt = b.shop === true && RDV.includes(slug) && !(storeId && await hasShopOption(storeId, user.id));
     const customer = await customerFor(user, name);
     const back = backUrl(b.returnUrl, SITE + '/admin/');
     const install = m.installIncluded === true || b.install === true;
@@ -633,9 +637,11 @@ Deno.serve(async (req: Request) => {
     const storeId = str(b.storeId, 40);
     const st = UUID.test(storeId) ? (await rows('stores?select=id,owner,slug,fiche&id=eq.' + storeId))[0] : null;
     if (!st || st.owner !== user.id) return fail(400, 'store', 'Cette boutique n’est pas à vous.');
-    const fm = isObj(st.fiche) && isObj((st.fiche as Obj).store) ? str(((st.fiche as Obj).store as Obj).model, 20) : '';
+    // her store's model; none written on it yet: the last model she bought (as her dashboard shows it)
+    let fm = isObj(st.fiche) && isObj((st.fiche as Obj).store) ? str(((st.fiche as Obj).store as Obj).model, 20) : '';
+    if (!MODELS[fm] || fm === SHOP_OPTION) fm = str((await rows('model_purchases?select=model&user_id=eq.' + user.id + '&model=neq.' + SHOP_OPTION + '&order=created_at.desc&limit=1'))[0]?.model, 20);
     if (!RDV.includes(fm)) return fail(400, 'model', 'Cette option est pour les sites de réservation.');
-    if ((await rows('model_purchases?select=id&model=eq.' + SHOP_OPTION + '&store_id=eq.' + storeId + '&limit=1')).length) return fail(409, 'exists', 'Cette boutique vend déjà des produits.');
+    if (await hasShopOption(storeId, user.id)) return fail(409, 'exists', 'Cette boutique vend déjà des produits.');
     const customer = await customerFor(user, name);
     const back = backUrl(b.returnUrl, SITE + '/admin/produits/');
     const cur = curOf(b.currency);

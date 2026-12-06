@@ -295,7 +295,9 @@ Deno.serve(async (req: Request) => {
     const RDV = ['regard', 'vernie', 'minuit'];
     const fst = isObj(fiche.store) ? fiche.store as Obj : {};
     if (RDV.includes(str(fst.model, 20))) {
-      const opt = await rows('model_purchases?select=id&model=eq.option-produits&store_id=eq.' + st.id + '&limit=1');
+      // the option for this store, or bought with her model before her store existed (no store on the row: hers)
+      const own = /^[0-9a-f-]{36}$/i.test(String(st.owner ?? '')) ? ',and(store_id.is.null,user_id.eq.' + st.owner + ')' : '';
+      const opt = await rows('model_purchases?select=id&model=eq.option-produits&or=(store_id.eq.' + st.id + own + ')&limit=1');
       if (!opt.length) return json({ ok: false, code: 'products_off', message: 'Cette boutique ne vend pas encore de produits en ligne. Écrivez-lui sur WhatsApp.' }, 400);
     }
     let promo: { id: string; code: string; discount: number } | null = null;

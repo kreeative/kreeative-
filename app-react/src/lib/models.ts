@@ -32,14 +32,15 @@ export const installFor = (n: number): number => INSTALL_PRICE + Math.max(0, Mat
 export const INSTALL_CAD = 24999;
 export const INSTALL_EXTRA_CAD = 1199;
 export const installCad = (n: number): number => INSTALL_CAD + Math.max(0, Math.round(n) - INSTALL_PRODUCTS) * INSTALL_EXTRA_CAD;
-export const INSTALL_TERMS_VERSION = 'installation-2026-11-25';
-/** What she signs, word for word (kept with her signature). */
-export function installTerms(m: Model, n: number, z: Zone = XOF_ZONE): string {
+export const INSTALL_TERMS_VERSION = 'installation-2026-12-06';
+/** What she signs, word for word (kept with her signature). `shop`: a booking site that sells products too (the option). */
+export function installTerms(m: Model, n: number, z: Zone = XOF_ZONE, shop = false): string {
   const extra = Math.max(0, n - INSTALL_PRODUCTS);
   const F = (xof: number, cad: number) => chargedPrice(z, xof, cad);
+  const opt = shop && !!m.rdv;
   return [
     `Installation de ma boutique par l’équipe Jehre · modèle ${m.name}`,
-    `1. Prix. Modèle ${m.name} : ${F(m.price, m.cad)}. Installation : ${F(installFor(n), installCad(n))}${extra ? ` (${F(INSTALL_PRICE, INSTALL_CAD)} pour 10 produits, plus ${extra} produit${extra > 1 ? 's' : ''} à ${F(INSTALL_EXTRA, INSTALL_EXTRA_CAD)})` : ' (jusqu’à 10 produits)'}. Total payé une seule fois : ${F(m.price + installFor(n), m.cad + installCad(n))}.`,
+    `1. Prix. Modèle ${m.name} : ${F(m.price, m.cad)}. Installation : ${F(installFor(n), installCad(n))}${extra ? ` (${F(INSTALL_PRICE, INSTALL_CAD)} pour 10 produits, plus ${extra} produit${extra > 1 ? 's' : ''} à ${F(INSTALL_EXTRA, INSTALL_EXTRA_CAD)})` : ' (jusqu’à 10 produits)'}.${opt ? ` Option vente de produits : ${F(SHOP_OPTION_PRICE, SHOP_OPTION_CAD)}.` : ''} Total payé une seule fois : ${F(m.price + installFor(n) + (opt ? SHOP_OPTION_PRICE : 0), m.cad + installCad(n) + (opt ? SHOP_OPTION_CAD : 0))}.`,
     `2. Ce qui est compris. Le modèle mis à mon nom, avec mon logo ; mes ${n} produit${n > 1 ? 's' : ''} déclaré${n > 1 ? 's' : ''} mis en ligne (photos, noms, prix, descriptions, tailles ou variantes) ; les réglages de ma boutique ; 2 séries de corrections après la remise du site.`,
     '3. Ce que je fournis. Les photos de mes produits ; pour chaque produit, son nom, son prix, sa description et ses tailles ou variantes ; mon logo si j’en ai un. Le travail commence quand tout est reçu.',
     `4. Ce qui n’est pas compris. Les produits au-delà des ${n} déclarés ; les corrections au-delà des 2 séries ; la prise de photos ; l’abonnement mensuel à la plateforme. Toute demande en dehors de ce formulaire fait l’objet d’un nouveau devis.`,
@@ -94,10 +95,12 @@ export async function myModels(): Promise<string[]> {
 export const SHOP_OPTION = 'option-produits';
 export const SHOP_OPTION_PRICE = 25000;
 export const SHOP_OPTION_CAD = 5999;
-export async function shopOptionStores(): Promise<string[]> {
+/** Is the option bought for this store? Bought with the model before her store existed (her first purchase comes before
+ *  her store is made), it was written without a store: it is hers, for her store (the server reads it the same way). */
+export async function hasShopOption(storeId: string): Promise<boolean> {
   const { data, error } = await supabase().rpc('my_models');
-  if (error || !Array.isArray(data)) return [];
-  return (data as { model?: unknown; store_id?: unknown }[]).filter((x) => x.model === SHOP_OPTION && typeof x.store_id === 'string').map((x) => String(x.store_id));
+  if (error || !Array.isArray(data)) return false;
+  return (data as { model?: unknown; store_id?: unknown }[]).some((x) => x.model === SHOP_OPTION && (x.store_id === storeId || x.store_id === null || x.store_id === undefined));
 }
 /** Opens the card payment of the option for one store (the server checks the store and the price). */
 export async function buyShopOption(storeId: string): Promise<Outcome> {
