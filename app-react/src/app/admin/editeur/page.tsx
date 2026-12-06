@@ -24,7 +24,7 @@ import { DraftPreview } from './Preview';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { DESK_TOUR, PHONE_TOUR, TOUR_KEY, Tour } from './Tour';
 import { imageFrame, photoTarget } from '@/lib/models';
-import { ADDED_KINDS, addedName, addedSections, categoriesOf, demoContacts, fieldLabel, hiddenItems, hiddenLabel, isBooking, linkLabel, modelBySlug, productChoices, sectionHidden, sectionSource, shopOptionStores, withBand, withImageFrame, withSectionHidden, withSectionSource, newAddedId, withAdded, withTextLook, type Added, type TextLook } from '@/lib/models';
+import { ADDED_KINDS, addedName, addedSections, categoriesOf, demoContacts, fieldLabel, hiddenItems, hiddenLabel, isBooking, linkLabel, modelBySlug, productChoices, sectionHidden, sectionSource, hasShopOption, withBand, withImageFrame, withSectionHidden, withSectionSource, newAddedId, withAdded, withTextLook, type Added, type TextLook } from '@/lib/models';
 import styles from './editeur.module.css';
 
 type Device = 'phone' | 'desktop';
@@ -112,7 +112,7 @@ export default function EditorPage() {
   // a booking site sells products only with the option: without it, no « Grille de produits » to add
   const booking = !!store && isBooking(store.slug, modelSlug);
   const [shopOn, setShopOn] = useState(true);
-  useEffect(() => { if (!booking || !storeId) { setShopOn(true); return; } let on = true; void shopOptionStores().then((ids) => { if (on) setShopOn(ids.includes(storeId)); }); return () => { on = false; }; }, [booking, storeId]);
+  useEffect(() => { if (!booking || !storeId) { setShopOn(true); return; } let on = true; void hasShopOption(storeId).then((ok) => { if (on) setShopOn(ok); }); return () => { on = false; }; }, [booking, storeId]);
   const kinds = booking && !shopOn ? ADDED_KINDS.filter((k) => k.type !== 'products') : ADDED_KINDS;
   const site = model?.url ?? '';
   const siteOrigin = site ? new URL(site).origin : '';

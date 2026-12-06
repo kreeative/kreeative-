@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { TisheProducts } from '@/components/tishe/TisheProducts';
 import { useAdmin } from '@/components/admin/AdminContext';
 import { zprice, useZone } from '@/lib/zone';
-import { SHOP_OPTION_CAD, SHOP_OPTION_PRICE, buyShopOption, modelBySlug, shopOptionStores, isBooking } from '@/lib/models';
+import { SHOP_OPTION_CAD, SHOP_OPTION_PRICE, buyShopOption, modelBySlug, hasShopOption, isBooking } from '@/lib/models';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button } from '@/components/ui/Button';
 import { moneyUnit } from '@/lib/format';
@@ -47,7 +47,20 @@ function ProductsPage() {
   const [optionOk, setOptionOk] = useState<boolean | null>(null);
   const [optBusy, setOptBusy] = useState(false);
   const [optError, setOptError] = useState('');
-  useEffect(() => { if (!booking || !store?.id) { setOptionOk(true); return; } let on = true; void shopOptionStores().then((ids) => { if (on) setOptionOk(ids.includes(store.id)); }); return () => { on = false; }; }, [booking, store?.id]);
+  // back from the card payment (?option=ok): the payment is written down a moment later, so it is asked again a few times
+  const [back, setBack] = useState<'' | 'ok' | 'annule'>('');
+  useEffect(() => { const v = new URLSearchParams(window.location.search).get('option'); if (v === 'ok' || v === 'annule') setBack(v); }, []);
+  useEffect(() => {
+    if (!booking || !store?.id) { setOptionOk(true); return; }
+    let on = true, tries = 0, timer = 0;
+    const ask = () => void hasShopOption(store.id).then((ok) => {
+      if (!on) return;
+      if (!ok && back === 'ok' && ++tries < 10) { timer = window.setTimeout(ask, 1500); return; }
+      setOptionOk(ok);
+    });
+    ask();
+    return () => { on = false; window.clearTimeout(timer); };
+  }, [booking, store?.id, back]);
   const file = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [photoError, setPhotoError] = useState('');
@@ -83,7 +96,9 @@ function ProductsPage() {
     close(); setQuery('');
   }, [storeId, close]);
 
-  if (store && booking && optionOk === false) return (<><PageHead title="Produits" /><Empty icon="tag" title="Vendre aussi des produits" action={store.role === 'owner' ? <Button busy={optBusy} onClick={async () => { setOptBusy(true); setOptError(''); const r = await buyShopOption(store.id); if (!r.ok) { setOptBusy(false); setOptError(r.message); } }}>Activer pour {zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)}</Button> : undefined}>Votre site de réservation peut aussi vendre des produits, avec panier et paiement. C’est une option à {zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)}, payée une seule fois.</Empty>{optError ? <Notice tone="error">{optError}</Notice> : null}</>);
+  if (store && booking && optionOk === null && back === 'ok') return (<><PageHead title="Produits" /><Empty icon="tag" title="Paiement reçu">Votre option s’active. Un instant…</Empty></>);
+  if (store && booking && optionOk === false && back === 'ok') return (<><PageHead title="Produits" /><Empty icon="tag" title="Paiement reçu">L’activation prend un peu plus de temps. Rechargez la page dans une minute.</Empty></>);
+  if (store && booking && optionOk === false) return (<><PageHead title="Produits" />{back === 'annule' ? <Notice tone="info">Paiement annulé. Rien n’a été prélevé.</Notice> : null}<Empty icon="tag" title="Vendre aussi des produits" action={store.role === 'owner' ? <Button busy={optBusy} onClick={async () => { setOptBusy(true); setOptError(''); const r = await buyShopOption(store.id); if (!r.ok) { setOptBusy(false); setOptError(r.message); } }}>Activer pour {zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)}</Button> : undefined}>Votre site de réservation peut aussi vendre des produits, avec panier et paiement. C’est une option à {zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)}, payée une seule fois.</Empty>{optError ? <Notice tone="error">{optError}</Notice> : null}</>);
   if (!store) return (<><PageHead title="Produits" /><Empty icon="tag" title="Pas encore de boutique">Créez votre boutique pour y ajouter vos produits.</Empty></>);
   const canEdit = store.role === 'owner' || store.role === 'agency' || store.role === 'editor';
 
