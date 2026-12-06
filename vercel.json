@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "fatimtraore.kreeative.xyz" }],
+      "destination": "/websites/fatim-traore/:path*"
+    }
+  ]
+}
