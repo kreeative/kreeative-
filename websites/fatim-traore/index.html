@@ -176,10 +176,9 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
 .pin{filter:drop-shadow(1px 2px 1px rgba(19,35,58,.35)) drop-shadow(4px 9px 7px rgba(19,35,58,.25))}
 
 /* tape */
-.tape{position:absolute;z-index:5;width:96px;height:28px;left:50%;top:-14px;margin-left:-48px;transform:rotate(var(--tr,-3deg));
-  background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(214,232,250,.5));
-  box-shadow:0 1px 2px rgba(19,35,58,.18);
-  clip-path:polygon(0 8%,4% 0,9% 10%,14% 2%,20% 9%,26% 0,100% 0,100% 6%,96% 14%,100% 22%,97% 32%,100% 44%,96% 56%,100% 68%,97% 80%,100% 92%,98% 100%,0 100%,3% 88%,0 76%,4% 64%,0 52%,3% 40%,0 28%,4% 18%)}
+.tape{position:absolute;z-index:5;width:118px;height:40px;left:50%;top:-18px;margin-left:-59px;transform:rotate(var(--tr,-3deg));
+  background:url(img/tape-1.webp) center/100% 100% no-repeat;opacity:.93;filter:drop-shadow(0 1px 1px rgba(19,35,58,.22))}
+.grid figure:nth-child(even) .tape{background-image:url(img/tape-2.webp)}
 
 /* portfolio: prints scattered on the desk */
 .grid figure{position:relative;box-shadow:var(--sh-1);background:linear-gradient(165deg,#ffffff,#eef3f8)}
@@ -222,7 +221,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
   .book{margin-bottom:46px}
   .spread::after{background:linear-gradient(to bottom,transparent 47%,rgba(0,0,0,.04) 49%,rgba(0,0,0,.16) 50%,rgba(255,255,255,.35) 50.6%,rgba(0,0,0,.03) 52%,transparent 55%)}
   .grid{column-gap:14px}.grid figure{margin-bottom:20px}
-  .tape{width:64px;height:20px;margin-left:-32px;top:-10px}
+  .tape{width:74px;height:25px;margin-left:-37px;top:-12px}
 }
 </style>
 </head>
