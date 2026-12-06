@@ -7,9 +7,9 @@ import { isMirror } from '@/lib/mirror';
 import { myReferrals, type Referral } from '@/lib/referral';
 import styles from './ReferralBanner.module.css';
 
-/* L'écran d'accueil de la marraine : une amie s'est inscrite avec son lien → une carte descend en haut de l'écran
-   (blanche, texte gris, aucun bord coloré). Elle reste jusqu'à ce que la marraine la ferme ; « Voir » ouvre la page
-   Parrainage. Fermée une fois, elle ne revient plus pour ces amies (gardé sur l'appareil). */
+/* L'écran d'accueil de la marraine : une amie s'est inscrite avec son lien → une carte parmi les autres, en haut de
+   l'accueil (blanche, texte gris, aucun bord coloré). Elle reste jusqu'à ce que la marraine la supprime (la croix) ;
+   « Voir » ouvre la page Parrainage. Supprimée une fois, elle ne revient plus pour ces amies (gardé sur l'appareil). */
 
 const SEEN_KEY = 'jeere-parrainage-vu';
 

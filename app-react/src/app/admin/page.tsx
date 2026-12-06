@@ -25,11 +25,10 @@ const TONE: Record<string, string> = { nouvelle: 'new', confirmee: 'go', prepare
 const STEPS_KEY = 'jehre-steps-hidden';
 interface Step { id: string; title: string; href: string; action: string; done: boolean; state?: string; out?: boolean }
 
-/** The Ivory Sukundu in view: its own page (its data stays on its site). Otherwise her home, and on top the news of
- *  a friend who joined with her link (ReferralBanner), until she closes it. */
+/** The Ivory Sukundu in view: its own page (its data stays on its site). */
 export default function AdminHomePage() {
   const { tishe } = useAdmin();
-  return tishe.on ? <TisheHome /> : <><AdminHome /><ReferralBanner /></>;
+  return tishe.on ? <TisheHome /> : <AdminHome />;
 }
 
 function AdminHome() {
@@ -102,6 +101,7 @@ function AdminHome() {
 
       <div className={home.layout}>
       <div className={home.mainCol}>
+      <ReferralBanner />
       <section className={home.today} aria-label="Aujourd’hui">
         <Link className={home.todayMain} href="/admin/commandes/"><span><small>Aujourd’hui</small><b>{todo.length ? `${plural(todo.length, 'commande', 'commandes')} à préparer` : 'Rien à préparer'}</b></span><Icon name="chevron" size={18} /></Link>
         {todo.length ? <Link className={home.todayBtn} href="/admin/commandes/"><Icon name="receipt" size={18} />Voir les commandes</Link>

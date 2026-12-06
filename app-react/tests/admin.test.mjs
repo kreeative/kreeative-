@@ -3917,7 +3917,7 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   assert.deepEqual(o.errors, []); await o.ctx.close();
 });
 
-await test('accueil: a friend joined with her link → a white card at the top (« Voir », close); closed, it never comes back for her', async () => {
+await test('accueil: a friend joined with her link → a white card among the others, at the top (« Voir », the cross deletes it); deleted, it never comes back for her', async () => {
   const w = world({ referrals: friends() });
   const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/`);
@@ -3936,13 +3936,16 @@ await test('accueil: a friend joined with her link → a white card at the top (
   await card.waitFor();
   assert.match(await card.innerText(), /Nadia s’est inscrite avec ton lien\./);
   assert.deepEqual(errors, []); await ctx.close();
-  // on a phone: at the top, nothing overflows; « Voir » opens the Parrainage page
+  // on a phone: nothing overflows; « Voir » opens the Parrainage page
   const o = await open(browser, PHONE, world({ referrals: friends().slice(0, 1) }));
   await o.page.goto(`${BASE}/admin/`);
   const c2 = o.page.getByRole('status', { name: 'Parrainage' });
   await c2.waitFor(); await o.page.waitForTimeout(500);
   await noOverflow(o.page);
-  const box = await c2.boundingBox(); assert.ok(box.y < 40, 'at the top');
+  // in the page, among the other cards: right above « Aujourd'hui », it does not float
+  const [b1, b2] = [await c2.boundingBox(), await o.page.getByRole('region', { name: 'Aujourd’hui' }).boundingBox()];
+  assert.ok(b1.y + b1.height <= b2.y && b2.y - (b1.y + b1.height) < 32, 'just above « Aujourd’hui »');
+  assert.equal(await c2.evaluate((el) => getComputedStyle(el).position), 'static');
   await o.page.screenshot({ path: `${SHOTS}p18-parrainage-notification-telephone.png` });
   await c2.getByRole('link', { name: 'Voir' }).click();
   await h1(o.page, 'Parrainage');
