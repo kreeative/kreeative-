@@ -27,7 +27,14 @@ const STORES = { 'ema-test': fiche(LONG), 'awa-test': fiche(SHORT, {}) };
 const MODELS = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
 const LONGNAME = 'BOUTIQUE LONGUENOM.CI';
 for (const m of Object.keys(MODELS)) STORES['m-' + m] = { version: 3, store: { name: LONGNAME, model: m, city: 'Abidjan' }, products: [] };
-const modelOf = (slug) => (slug && slug.startsWith('m-') ? slug.slice(2) : STORES[slug] ? 'soyeuse' : null);
+// her product on a model's product page: her description (her own line breaks), her category; the model's samples go
+const MY_DESC = 'Raw replica hair, coupe carré body wave.\n- Taille 18\n- 210g';
+const PAGES = { seve: ['gel-vanille', 'p1'], soyeuse: ['tissage-ondule', 'p1'], anse: ['citrine', 'p1'], michou: ['tshirt-racing', 'p4'] };
+for (const [m, [, id]] of Object.entries(PAGES)) {
+  STORES['d-' + m] = { version: 3, store: { name: 'EMA', model: m, city: 'Yaoundé' }, products: [{ id, name: 'Claudia Wig', price: 30000, category: 'Perruque', description: MY_DESC }] };
+  STORES['e-' + m] = { version: 3, store: { name: 'EMA', model: m, city: 'Yaoundé' }, products: [{ id, name: 'Claudia Wig', price: 30000, category: '', description: '' }] };
+}
+const modelOf = (slug) => (slug && /^[mde]-/.test(slug) ? slug.slice(2) : STORES[slug] ? 'soyeuse' : null);
 const row = (slug) => ({ id: 'id-' + slug, slug, fiche: STORES[slug], show_badge: true, published: true, published_at: '2026-11-01T10:00:00Z', custom_domain: null, domain_status: 'none', updated_at: '2026-11-01T10:00:00Z' });
 
 const sb = createServer((req, res) => {
@@ -213,6 +220,38 @@ await test('in the editor’s phone frame: her size of a text applies (smaller a
   await page.screenshot({ path: `${SHOTS}brand-fit-editeur.png` });
   await ctx.close();
 });
+
+for (const [m, [path]] of Object.entries(PAGES)) {
+  await test(`${MODELS[m]}: on the page of her product, her description (her lines kept) in place of the model's; its sample details go; her category above the name`, async () => {
+    const { ctx } = await context({ width: 390, height: 844 });
+    const page = await ctx.newPage();
+    const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`https://d-${m}.store.jehre.com/produits/${path}/`);
+    await settle(page);
+    const shown = await page.evaluate(() => {
+      const desc = [...document.querySelectorAll('[data-jeere-product] p')].find((p) => p.textContent.startsWith('Raw replica'));
+      const vis = (e) => !!e && getComputedStyle(e).display !== 'none';
+      return {
+        desc: desc ? desc.textContent : '', lines: desc ? desc.getBoundingClientRect().height / parseFloat(getComputedStyle(desc).lineHeight || '20') : 0, pre: desc ? getComputedStyle(desc).whiteSpace : '',
+        samples: [...document.querySelectorAll('[data-jeere-product] [class*="__specs"], [data-jeere-product] [class*="__details"], [data-jeere-product] [class*="__matiere"]')].filter(vis).length,
+        text: document.querySelector('main').innerText,
+      };
+    });
+    assert.equal(shown.desc, 'Raw replica hair, coupe carré body wave.\n- Taille 18\n- 210g', 'her description');
+    assert.equal(shown.pre, 'pre-line', 'her line breaks are kept');
+    assert.equal(shown.samples, 0, 'the model’s sample details are hidden');
+    for (const t of ['Des ondulations souples', 'Un gel douche onctueux', 'Une baguette allongée', 'Délavé à la pierre', '100 % cheveux humains', 'Cuir de vachette']) assert.ok(!shown.text.includes(t), 'no model words left: ' + t);
+    if (m !== 'michou') assert.match(shown.text, /Perruque/i, 'her category above the name');
+    await page.screenshot({ path: `${SHOTS}page-produit-${m}.png` });
+    // her product with no description: the model's page stays as it is (nothing hidden)
+    await page.goto(`https://e-${m}.store.jehre.com/produits/${path}/`);
+    await settle(page);
+    const back = await page.evaluate(() => document.querySelector('main').textContent);
+    assert.ok(['Des ondulations souples', 'Un gel douche onctueux', 'Une baguette allongée', 'Délavé à la pierre'].some((t) => back.includes(t)), 'the model’s description stays');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+}
 
 await browser.close();
 app.kill();
