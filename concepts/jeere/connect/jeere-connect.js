@@ -731,6 +731,13 @@
    * The texts and pictures of a designer model, numbered in page order (the demo band left out), changed in the
    * Jehre editor and kept in her fiche (store.site.t / store.site.i). Inside the editor, a click picks one. */
   var MODEL_NAMES = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
+  /* The model this page is: the model's own store (data-store is the model), else the model named by the server that
+   * serves her store (data-model), else the one of her fiche (store.model). On her store data-store is HER slug. */
+  var pageModel = MODEL_NAMES[slug] ? slug : (function () { var m = String((me && me.getAttribute('data-model')) || '').toLowerCase(); return MODEL_NAMES.hasOwnProperty(m) ? m : ''; })();
+  function modelName(fiche) {
+    if (!pageModel && isObj(fiche) && isObj(fiche.store) && typeof fiche.store.model === 'string' && MODEL_NAMES.hasOwnProperty(fiche.store.model)) pageModel = fiche.store.model;
+    return MODEL_NAMES[pageModel] || '';
+  }
   var TEXT_SEL = 'h1,h2,h3,h4,h5,p,li,blockquote,figcaption,dt,dd,small,a,button,span,strong,em,b,label';
   var INLINE = { B: 1, I: 1, EM: 1, STRONG: 1, BR: 1, SMALL: 1, U: 1, SPAN: 1 };
   var original = {}, editing = false, parentOrigin = '';
@@ -962,7 +969,7 @@
   function plain(t) {
     t = String(t || '');
     if (!PUA.test(t)) return t;
-    var model = MODEL_NAMES[slug] || '';
+    var model = MODEL_NAMES[pageModel] || '';
     return t.replace(/[A-Za-zÀ-ÿ\uE000-\uF8FF]+/g, function (w) {
       if (!PUA.test(w)) return w;
       if (w.length === model.length) {
@@ -1098,7 +1105,8 @@
     });
   }
   function brand(fiche) {
-    var name = isObj(fiche.store) ? str(fiche.store.name).trim() : '', model = MODEL_NAMES[slug];
+    var name = isObj(fiche.store) ? str(fiche.store.name).trim() : '', model = modelName(fiche);
+    brandName = name && model ? name : '';
     // a designer's model (the kit): her shop's name goes where the model wrote [data-jeere-shop-name]
     if (name) $$('[data-jeere-shop-name]').forEach(function (el) { if (el.textContent !== name) el.textContent = name; });
     if (!name || !model) return;
@@ -1109,8 +1117,15 @@
       // the name drawn in ornamental letters (a logo) is the model's name too: it becomes her store's name
       if (name !== model && PUA.test(node.nodeValue) && plain(node.nodeValue).indexOf(model) !== -1) node.nodeValue = plain(node.nodeValue);
       if (node.nodeValue.indexOf(model) !== -1) node.nodeValue = node.nodeValue.replace(re, '$1' + name);
+      // her name where the model's logo was: fitted to the screen on a phone (fitWords), whatever its length
+      if (node.nodeValue.indexOf(name) !== -1 && node.parentElement && !node.parentElement.closest('title, script, style')) node.parentElement.setAttribute('data-jeere-brand', '');
     }
     if (document.title.indexOf(model) !== -1) document.title = document.title.replace(re, '$1' + name);
+    // a logo that writes the model's name in small letters (SÈVE: « sève »)
+    $$('.logo, .brand, .logo__mark').forEach(function (el) {
+      if (el.children.length || (el.textContent || '').trim().toLowerCase() !== model.toLowerCase()) return;
+      el.textContent = name; el.setAttribute('data-jeere-brand', '');
+    });
   }
   /* Her order of the sections of a page (store.site.o[<page>] = their numbers, in the order she wants). The page
    * itself is not moved: the order is drawn with CSS, so every text and picture keeps its number and her changes
@@ -1196,6 +1211,8 @@
     o = isObj(o) ? o : {};
     var size = typeof o.size === 'number' && isFinite(o.size) && o.size >= 8 && o.size <= 320 ? Math.round(o.size) : null;
     el.style.fontSize = size === null ? was[0] : size + 'px';
+    // made smaller to fit a phone before: her new size is the one fitWords starts from (not the one it had)
+    if (el.hasAttribute('data-jeere-fs0')) el.setAttribute('data-jeere-fs0', el.style.fontSize);
     el.style.color = hexColor(o.color) ? o.color : was[1];
     el.style.fontWeight = o.bold === true ? '700' : was[2];
     el.style.textAlign = o.align === 'left' || o.align === 'center' || o.align === 'right' ? o.align : was[3];
@@ -1209,6 +1226,7 @@
     if (el.tagName === 'A' || el.tagName === 'BUTTON') {
       var bare = false; try { bare = parseFloat(window.getComputedStyle(el).paddingLeft) < 6; } catch (e) { bare = false; }
       var fill = hexColor(o.fill) ? o.fill : '#111111', dark = parseInt(fill.slice(1, 3), 16) * 0.299 + parseInt(fill.slice(3, 5), 16) * 0.587 + parseInt(fill.slice(5, 7), 16) * 0.114 < 150;
+      if (o.btn === 'fill' || o.btn === 'outline' || typeof o.round === 'boolean' || hexColor(o.fill) || hexColor(o.color)) el.setAttribute('data-jeere-btnx', ''); else el.removeAttribute('data-jeere-btnx');
       el.style.borderRadius = o.round === true ? '999px' : o.round === false ? '0px' : was[7];
       el.style.background = o.btn === 'fill' ? fill : o.btn === 'outline' ? 'transparent' : was[8];
       el.style.border = o.btn === 'fill' ? '1.5px solid ' + fill : o.btn === 'outline' ? '1.5px solid currentColor' : was[9];
@@ -1445,7 +1463,7 @@
   }
   function applyBrand(b) {
     var st = document.getElementById('jeere-brand');
-    if (!isObj(b) || !Object.keys(b).length) { if (st) st.parentNode.removeChild(st); brandFonts(null); return; }
+    if (!isObj(b) || !Object.keys(b).length) { brandBg = null; if (st) st.parentNode.removeChild(st); brandFonts(null); return; }
     if (!st) { st = document.createElement('style'); st.id = 'jeere-brand'; document.head.appendChild(st); }
     var c = function (v) { return hexColor(v) ? v : ''; }, css = '';
     var BTN = '.btn,.pill,.button,[class*="btn--"],[data-jeere-add],[data-jeere-checkout],[data-jeere-book],button[type="submit"]';
@@ -1456,6 +1474,7 @@
       css += ':root{--champ:linear-gradient(90deg, ' + mix(0, 0.28) + ', ' + mix(255, 0.62) + ' 50%, ' + mix(0, 0.28) + ')!important}';
     }
     if (c(b.bg)) css += 'html,body{background:' + b.bg + '!important}';
+    brandBg = c(b.bg) && !c(b.text) ? [parseInt(b.bg.slice(1, 3), 16), parseInt(b.bg.slice(3, 5), 16), parseInt(b.bg.slice(5, 7), 16)] : null;
     if (c(b.text)) css += 'body,h1,h2,h3,h4,h5,h6{color:' + b.text + '!important}';
     if (c(b.muted)) css += 'p,small,figcaption,li,dd{color:' + b.muted + '!important}';
     if (c(b.accent)) css += 'a:not(' + BTN + '){color:' + b.accent + '!important}::selection{background:' + b.accent + ';color:#fff}';
@@ -1465,7 +1484,8 @@
     if (b.btnStyle === 'outline') rule += 'background:transparent!important;border:1.5px solid ' + (c(b.btnBg) || 'currentColor') + '!important;color:' + (c(b.btnBg) || 'inherit') + '!important;';
     else { if (c(b.btnBg)) rule += 'background:' + b.btnBg + '!important;border-color:' + b.btnBg + '!important;'; if (c(b.btnText)) rule += 'color:' + b.btnText + '!important;'; }
     // a card that opens a booking or a product (a photo in it) is not a button: it keeps the model's own look
-    if (rule) css += BTN.split(',').map(function (x) { return x + ':not([data-jeere-x]):not(:has(img))'; }).join(',') + '{' + rule + '}';
+    // (a button she drew herself keeps her look; one she only gave a size of text keeps the brand's)
+    if (rule) css += BTN.split(',').map(function (x) { return x + ':not([data-jeere-btnx]):not(:has(img))'; }).join(',') + '{' + rule + '}';
     var lh = typeof b.logoH === 'number' && b.logoH >= 16 && b.logoH <= 120 ? Math.round(b.logoH) : 0;
     if (lh) css += '.logo__mark img,.brand img,a.logo img{height:' + lh + 'px!important}';
     try { css += brandFonts(b); } catch (e) { /* the model's own fonts stay */ }
@@ -1486,29 +1506,166 @@
   // A word of hers too wide for the screen (her name in a big title, on a phone) would widen the whole page and push
   // it off centre: that text is made just small enough for its longest word to fit. Only when it does not fit.
   var fitted = [];
+  var EDGE = 16, brandName = '';
+  // the width of the screen: on a phone, a text wider than it makes the page wider (innerWidth then grows with it)
+  function screenWidth() {
+    var w = window.innerWidth || document.documentElement.clientWidth || 0, vp = document.querySelector('meta[name="viewport"]');
+    if (vp && /device-width/.test(vp.getAttribute('content') || '') && window.screen && screen.width > 0 && window.top === window.self) w = Math.min(w, screen.width);
+    return w;
+  }   // on a phone, nothing she wrote comes closer than this to the edge of the screen
   function fitWords() {
-    fitted.forEach(function (el) { el.style.fontSize = el.getAttribute('data-jeere-fs0') || ''; el.removeAttribute('data-jeere-fs0'); });
+    $$('[data-jeere-ws0]').forEach(function (el) { el.style.whiteSpace = el.getAttribute('data-jeere-ws0'); el.style.overflowWrap = ''; el.removeAttribute('data-jeere-ws0'); });
+    fitted.forEach(function (el) { if (!el.hasAttribute('data-jeere-fs0')) return; el.style.fontSize = el.getAttribute('data-jeere-fs0'); el.removeAttribute('data-jeere-fs0'); if (el.hasAttribute('data-jeere-ws0')) { el.style.whiteSpace = el.getAttribute('data-jeere-ws0'); el.style.overflowWrap = ''; el.removeAttribute('data-jeere-ws0'); } });
     fitted = [];
-    var vw = window.innerWidth || document.documentElement.clientWidth;
+    var vw = screenWidth();
     if (!vw) return;
-    editTexts().forEach(function (el) {
+    // her texts, and her name where the model's logo was (the header, the big name of the banner, the footer)
+    var all = editTexts();
+    $$('[data-jeere-brand]').forEach(function (el) { if (all.indexOf(el) === -1 && !skip(el)) all.push(el); });
+    all.forEach(function (el) {
       var cs = window.getComputedStyle(el), fs = parseFloat(cs.fontSize) || 0;
-      if (fs < 20 || cs.display === 'none') return;
-      var pad = 16, par = el.parentElement;
-      if (par) { var pc = window.getComputedStyle(par); pad = Math.max(12, parseFloat(pc.paddingLeft) || 0, parseFloat(pc.paddingRight) || 0); }
-      var prev = el.style.width; el.style.width = 'min-content';
+      if (fs < 20 || cs.display === 'none' || (el.closest && el.closest(MARQ))) return;
+      // her name as an inline logo (SÈVE's footer): measured, and fitted, as a box of its own
+      var disp0 = null;
+      if (cs.display === 'inline') { if (!el.hasAttribute('data-jeere-brand')) return; disp0 = el.style.display; el.style.display = 'inline-block'; }
+      var pad = EDGE, par = el.parentElement;
+      if (par) { var pc = window.getComputedStyle(par); pad = Math.max(EDGE, parseFloat(pc.paddingLeft) || 0, parseFloat(pc.paddingRight) || 0); }
+      var room = vw - 2 * pad, prev = el.style.width;
+      // and never more than the boxes it sits in leave (a footer with its own margins; a box of a grid may have grown
+      // to hold the long name, the one around it has not)
+      for (var up = el.parentElement, d = 0; up && up !== document.body && d < 6; up = up.parentElement, d++) {
+        var us = window.getComputedStyle(up);
+        if (/^inline/.test(us.display) || us.display === 'contents' || /auto|scroll/.test(us.overflowX)) continue;
+        var inner = up.clientWidth - (parseFloat(us.paddingLeft) || 0) - (parseFloat(us.paddingRight) || 0);
+        if (inner > 40) room = Math.min(room, inner);
+      }
+      // her name alone where the model's one-word logo was: kept on one line, as the logo, while it stays at least
+      // half the logo's size (a very long name goes to the next line instead)
+      // (not in the header's row: there it shares the line with the menu or a button, and may take two lines)
+      var whole = brandName && el.hasAttribute('data-jeere-brand') && !(el.closest && el.closest('header, nav, .nav, .head')) && (el.textContent || '').replace(/\s+/g, ' ').trim() === brandName;
+      if (whole) {
+        var ws = el.style.whiteSpace; el.style.whiteSpace = 'nowrap'; el.style.width = 'max-content';
+        var one = el.getBoundingClientRect().width; el.style.width = prev;
+        if (one > 0 && Math.min(room, vw) / one >= 0.5) { if (!el.hasAttribute('data-jeere-ws0')) el.setAttribute('data-jeere-ws0', ws || ''); }
+        else el.style.whiteSpace = ws;
+      }
+      el.style.width = 'min-content';
       var need = el.getBoundingClientRect().width; el.style.width = prev;
-      var room = vw - 2 * pad;
-      if (need <= room + 0.5) return;
+      if (need <= room + 0.5) { if (disp0 !== null) el.style.display = disp0; return; }
       el.setAttribute('data-jeere-fs0', el.style.fontSize || '');
-      el.style.fontSize = (fs * room / need * 0.98).toFixed(2) + 'px';
       fitted.push(el);
+      // measured again after each try: spacing between the letters set in pixels does not shrink with the letters
+      for (var k = 0, to = fs; k < 4 && need > room + 0.5; k++) {
+        to = to * room / need * 0.98;
+        // never smaller than a readable size: then the word goes to the next line instead of out of the screen
+        if (to < 18) { to = 18; if (!el.hasAttribute('data-jeere-ws0')) el.setAttribute('data-jeere-ws0', el.style.whiteSpace || ''); el.style.whiteSpace = 'normal'; el.style.overflowWrap = 'anywhere'; el.style.fontSize = '18px'; break; }
+        el.style.fontSize = to.toFixed(2) + 'px';
+        el.style.width = 'min-content'; need = el.getBoundingClientRect().width; el.style.width = prev;
+      }
     });
   }
+  // her name in a row of the header (a logo beside a button) may still make the page wider than the phone: made
+  // smaller, step by step, until the page fits (never under 18 px)
+  function fitRow() {
+    var vw = screenWidth(), d = document.documentElement;
+    if (!vw || d.scrollWidth <= vw + 1) return;
+    $$('[data-jeere-brand]').filter(function (el) { return el.closest && el.closest('header, nav, .nav, .head'); }).forEach(function (el) {
+      for (var k = 0; k < 12 && d.scrollWidth > vw + 1; k++) {
+        var fs = parseFloat(window.getComputedStyle(el).fontSize) || 0;
+        if (fs <= 18) break;
+        if (!el.hasAttribute('data-jeere-fs0')) { el.setAttribute('data-jeere-fs0', el.style.fontSize || ''); fitted.push(el); }
+        el.style.fontSize = Math.max(18, fs * 0.92).toFixed(2) + 'px';
+      }
+    });
+  }
+  /* A button drawn with a frame or a colour (hers or the model's): its words never touch its outline. At least
+   * 10 px (or about one letter) on each side, more on a pill, and some room above and below; the letters spaced out
+   * by the model add their space after the last letter, so the left side gets it too. Her size of text changes the
+   * words, the room stays. */
+  var BTN_ALL = '.btn,.pill,.button,[class*="btn--"],[data-jeere-add],[data-jeere-checkout],[data-jeere-book],button,a[data-jeere-pad]';
+  function padButtons() {
+    $$(BTN_ALL).forEach(function (el) {
+      if (skip(el) || el.querySelector('img, svg, video, picture') || !(el.textContent || '').trim()) return;
+      var cs = window.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return;
+      var framed = (parseFloat(cs.borderLeftWidth) || 0) > 0 && cs.borderLeftStyle !== 'none';
+      var filled = !/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage !== 'none');
+      if (!framed && !filled) return;
+      var r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      var fs = parseFloat(cs.fontSize) || 12, ls = Math.max(0, parseFloat(cs.letterSpacing) || 0);
+      var rad = parseFloat(cs.borderTopLeftRadius) || 0, pill = rad >= r.height / 2 - 1;
+      var side = Math.round(Math.max(10, fs * (pill ? 1.2 : 1)));
+      var pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
+      if (pl < side + ls - 0.5) el.style.paddingLeft = (side + ls) + 'px';
+      if (pr < side - 0.5) el.style.paddingRight = side + 'px';
+      // room above and below the words: a button with no height of its own grows, one with a fixed height keeps it
+      var lh = parseFloat(cs.lineHeight) || fs * 1.2, up = Math.round(Math.max(6, fs * 0.6));
+      var pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+      if (r.height - lh < 2 * up - 0.5) {
+        if (pt < up) el.style.paddingTop = up + 'px';
+        if (pb < up) el.style.paddingBottom = up + 'px';
+        if (cs.height !== 'auto' && parseFloat(cs.height) < lh + 2 * up) el.style.height = 'auto';
+      }
+      if (cs.whiteSpace === 'nowrap' && el.scrollWidth > el.clientWidth + 1) el.style.whiteSpace = 'normal';
+    });
+  }
+  /* A row that scrolls sideways (the menu of a model on a phone): its last word can be scrolled clear of the edge
+   * and of what sits after it, and the row fades out where it is cut instead of a word cut in two. */
+  function scrollRows() {
+    $$('header *, nav, nav *').forEach(function (el) {
+      var cs = window.getComputedStyle(el);
+      if (!/auto|scroll/.test(cs.overflowX) || el.scrollWidth <= el.clientWidth + 1) {
+        if (el.hasAttribute('data-jeere-row-pad')) { el.style.paddingRight = el.getAttribute('data-jeere-row-pad'); el.style.webkitMaskImage = el.style.maskImage = ''; el.removeAttribute('data-jeere-row-pad'); }
+        return;
+      }
+      if (!el.hasAttribute('data-jeere-row-pad')) el.setAttribute('data-jeere-row-pad', el.style.paddingRight || '');
+      if ((parseFloat(cs.paddingRight) || 0) < EDGE) el.style.paddingRight = EDGE + 'px';
+      el.style.webkitMaskImage = el.style.maskImage = 'linear-gradient(90deg, #000 calc(100% - 28px), transparent)';
+    });
+  }
+  /* Her background (store.site.b.bg) under a text the model drew in a colour made for its own background: a text
+   * that cannot be read on hers (« Par » of « Par catégorie », dark on her dark red) takes white or near black,
+   * whichever reads. A colour she gave that text herself is never changed. */
+  function rgbOf(v) { var m = /rgba?\(([^)]+)\)/.exec(v || ''); if (!m) return null; var p = m[1].split(',').map(parseFloat); return p.length > 3 && p[3] < 0.5 ? null : p.slice(0, 3); }
+  function lum(c) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); }
+  function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  var brandBg = null;
+  function readable() {
+    $$('[data-jeere-cf]').forEach(function (el) { el.style.color = el.getAttribute('data-jeere-cf'); el.removeAttribute('data-jeere-cf'); });
+    if (!brandBg) return;
+    $$(TEXT_SEL).forEach(function (el) {
+      if (!ownNodes(el).length || skip(el)) return;
+      if (el.hasAttribute('data-jeere-x') && el.style.color) return;          // her own colour
+      var cs = window.getComputedStyle(el), fg = rgbOf(cs.color);
+      if (!fg || cs.display === 'none') return;
+      var n = el, bg = null;
+      while (n && n !== document.documentElement) {
+        var ns = window.getComputedStyle(n);
+        if (ns.backgroundImage && ns.backgroundImage !== 'none') return;     // on a picture: as the model drew it
+        bg = rgbOf(ns.backgroundColor);
+        if (bg) break;
+        n = n.parentElement;
+      }
+      if (!bg) bg = rgbOf(window.getComputedStyle(document.body).backgroundColor);
+      if (!bg || bg.join() !== brandBg.join() || contrast(fg, bg) >= 2.6) return;
+      el.setAttribute('data-jeere-cf', el.style.color || '');
+      el.style.color = contrast([255, 255, 255], bg) >= contrast([17, 17, 17], bg) ? '#FFFFFF' : '#111111';
+    });
+  }
+  function fitAll() {
+    try { readable(); } catch (e) { /* the model's colours */ }
+    try { padButtons(); } catch (e) { /* the model's buttons */ }
+    try { scrollRows(); } catch (e) { /* the model's rows */ }
+    try { fitWords(); fitRow(); } catch (e) { /* as it is */ }
+  }
+  // her texts are measured in the site's own fonts, once they are there
+  try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { setTimeout(fitAll, 0); }); } catch (e) { /* measured at once */ }
+  window.addEventListener('load', function () { setTimeout(fitAll, 0); });
   var fitTimer = 0;
-  window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(function () { try { fitWords(); } catch (e) { /* as it is */ } }, 150); });
+  window.addEventListener('resize', function () { clearTimeout(fitTimer); fitTimer = setTimeout(fitAll, 150); });
   function applySite(fiche) {
-    try { setTimeout(function () { wrapStacked(); fitWords(); }, 0); } catch (e) { /* the model's own line */ }
+    try { setTimeout(function () { wrapStacked(); fitAll(); }, 0); } catch (e) { /* the model's own line */ }
     prodCat = {};
     (Array.isArray(fiche.products) ? fiche.products : []).forEach(function (p) { if (isObj(p) && typeof p.id === 'string' && typeof p.category === 'string' && p.category.trim()) prodCat[p.id] = p.category.trim(); });
     var site = isObj(fiche.store) && isObj(fiche.store.site) ? fiche.store.site : {};
@@ -1642,7 +1799,9 @@
     // Shown inside Jehre (the model viewer, the editor): the demo band « Boutique de démonstration » is not shown.
     // The page keeps it for whoever reads its source and its legal page; a direct visit is sent to Jehre anyway.
     if (window.top !== window.self) {
-      try { var hide = document.createElement('style'); hide.textContent = '.concept,.concept-bar,.avis__note-exemple{display:none!important}'; document.head.appendChild(hide); } catch (e) { /* the band stays */ }
+      try { var hide = document.createElement('style'); hide.textContent = '.concept,.concept-bar,.avis__note-exemple{display:none!important}' +
+        // no scroll bar inside Jehre's frames (the page still scrolls with the wheel or the finger)
+        'html,body,*{scrollbar-width:none!important}html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}'; document.head.appendChild(hide); } catch (e) { /* the band stays */ }
       try { var tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), tn; while ((tn = tw.nextNode())) if (/[Bb]outique de démonstration par/.test(tn.nodeValue)) tn.nodeValue = tn.nodeValue.replace(/[Bb]outique de démonstration par/g, 'Modèle par'); } catch (e) { /* the words stay */ }
     }
     loadCart();
