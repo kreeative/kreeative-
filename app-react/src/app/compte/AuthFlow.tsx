@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Button, ButtonLink } from '@/components/ui/Button';
+import { Button } from '@/components/ui/Button';
 import { CodeInput } from '@/components/ui/CodeInput';
 import { PasswordField } from '@/components/ui/PasswordField';
 import { Check, Field } from '@/components/ui/Field';
@@ -14,13 +14,15 @@ import { COUNTRIES, launchOffer, type LaunchOffer } from '@/lib/launch';
 import { PASSWORD_RULE, currentUser, emailVerified, hasPassword, markPassword, resetPassword, maskEmail, normEmail, normPhone, sendCode, setPassword, signInPassword, validEmail, validPassword, verifyCode, type AuthFailure } from '@/lib/auth';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { claimReferral, cleanCode, forgetAmi, keepAmi, lookupReferral, readAmi } from '@/lib/referral';
+import { safeReturn, sessionHasEmailCode, twoFactorOn } from '@/lib/security';
+import { supabase } from '@/lib/supabase';
 import styles from './auth.module.css';
 
 /* The seller's account, one screen at a time:
      signup → code → store (its name, or « Je ne veux pas de boutique ») → done
-     login  → code → account
-   A seller who is already logged in lands on « account ». The pages that are not migrated yet (dashboard, editor)
-   are reached by their current addresses. */
+     login  → code (or password) → straight into the dashboard (or the page she asked for before logging in: ?retour=)
+     with the double check on: password → code received by e-mail → dashboard (the password alone opens nothing)
+   A seller who is already logged in is sent on at once. Her account's settings are in the dashboard (« Mon compte »). */
 
 type Step = 'loading' | 'signup' | 'login' | 'code' | 'password' | 'store' | 'done' | 'account';
 type Mode = 'signup' | 'login';
@@ -47,8 +49,7 @@ export function AuthFlow() {
   const [account, setAccount] = useState<Account | null>(null);
   const [byPass, setByPass] = useState(false);
   const [password, setPass] = useState('');
-  const [passOpen, setPassOpen] = useState(false);
-  const [passSaved, setPassSaved] = useState(false);
+  const [second, setSecond] = useState(false);      // the double check: her password was right, the code comes next
   const [resetSent, setResetSent] = useState(false);
   const recovering = useRef(false);
   const after = useRef<Step>('account');      // where she goes once her password exists
@@ -67,6 +68,11 @@ export function AuthFlow() {
   const [wanted, setWanted] = useState<Model | null>(null);
   useEffect(() => { const q = new URLSearchParams(window.location.search); if (q.get('suite') === 'modele') setWanted(modelBySlug(q.get('m') ?? '') ?? null); }, []);
   useEffect(() => { if (wanted && (step === 'account' || step === 'done')) window.location.replace(`/admin/modeles/?choisir=${wanted.slug}`); }, [wanted, step]);
+  // logged in: straight into the dashboard, or the page she asked for before logging in
+  useEffect(() => {
+    if (step !== 'account' || wanted) return;
+    window.location.replace(safeReturn(new URLSearchParams(window.location.search).get('retour')) ?? LINKS.dashboard);
+  }, [wanted, step]);
 
   // on arrival: remember where she comes from, and open her account if a session is already there
   useEffect(() => {
@@ -80,6 +86,13 @@ export function AuthFlow() {
       if (!user) { setStep(wanted); return; }
       // an e-mail never verified: a code sent to it verifies it (the login by code)
       if (!emailVerified(user)) { setEmail(user.email ?? ''); setMode('login'); setStep('login'); setFailure({ ok: false, kind: 'email', text: 'Vérifiez votre e-mail : recevez un code.' }); return; }
+      // the double check is on and this session came from the password alone: it opens nothing, she logs in again
+      if (hasPassword(user) && !recovering.current && !(await sessionHasEmailCode()) && (await twoFactorOn()) === true) {
+        await signOut();
+        if (!alive) return;
+        setEmail(user.email ?? ''); setMode('login'); setByPass(true); setStep('login');
+        return;
+      }
       const acc = await completeLogin(user).catch(() => readAccount());
       if (acc) void claimReferral();
       if (!alive) return;
@@ -165,6 +178,7 @@ export function AuthFlow() {
       setBusy(false);
       // a new seller names her store; one who has a name already (or who logs in) goes to her account
       after.current = mode === 'signup' && !acc.storeName ? 'store' : 'account';
+      setSecond(false);
       // the password she chose when signing up is given to her account now that her e-mail is confirmed
       if (mode === 'signup' && !hasPassword(r.user) && validPassword(password)) {
         const p = await setPassword(password);
@@ -191,6 +205,16 @@ export function AuthFlow() {
     setBusy(true);
     const r = await signInPassword(email, password);
     if (!r.ok) { setBusy(false); setFailure(r); return; }
+    // the double check: the session the password opened is closed at once (on the server too); only the code
+    // received by e-mail opens her account
+    if ((await twoFactorOn()) === true) {
+      try { await supabase().auth.signOut({ scope: 'local' }); } catch { /* the local session goes anyway */ }
+      const s = await sendCode({ email, create: false });
+      setBusy(false); setPass('');
+      if (!s.ok) { setFailure(s); return; }
+      setSecond(true); setCode(''); setWait(RESEND_AFTER); go('code');
+      return;
+    }
     try {
       const acc = await completeLogin(r.user, {});
       void claimReferral();
@@ -211,18 +235,18 @@ export function AuthFlow() {
     setBusy(false);
     if (r.ok) setResetSent(true); else setFailure(r);
   }
-  /** From her account page: her account gets a password, or a new one. */
+  /** Her account gets a password (right after the code, before the dashboard), or a new one (« Réinitialiser »). */
   async function savePassword(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    setPassSaved(false); setFailure(null);
+    setFailure(null);
     if (!validPassword(password)) { setErrors({ password: PASSWORD_RULE }); return; }
     setErrors({});
     setBusy(true);
     const r = await setPassword(password);
     setBusy(false);
     if (!r.ok) { setFailure(r); return; }
-    setPass(''); setPassOpen(false); setPassSaved(true);
+    setPass('');
     if (step === 'password') { const next = after.current; after.current = 'account'; go(next); }
   }
 
@@ -259,7 +283,7 @@ export function AuthFlow() {
     setBusy(false);
     setAccount(null);
     setEmail(''); setCode(''); setFirstName(''); setPhone(''); setConsent(false);
-    setMode('login');
+    setMode('login'); setSecond(false);
     go('login');
   }
 
@@ -337,10 +361,10 @@ export function AuthFlow() {
           {step === 'code' && (
             <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void checkCode(); }} noValidate>
               <Progress label={mode === 'signup' ? 'Créer un compte' : 'Connexion'} at={2} of={mode === 'signup' ? 3 : 2} />
-              <button type="button" className={styles.backBtn} onClick={() => go(mode)}><Icon name="back" size={16} />Changer d’adresse</button>
+              <button type="button" className={styles.backBtn} onClick={() => { setSecond(false); go(mode); }}><Icon name="back" size={16} />{second ? 'Retour' : 'Changer d’adresse'}</button>
               <div className={styles.head}>
-                <h1 ref={title} tabIndex={-1}>{mode === 'signup' ? 'Confirmez votre e-mail' : 'Entrez le code'}</h1>
-                <p>{mode === 'signup' ? 'Dernière étape : le code envoyé à ' : 'Code envoyé à '}<b>{maskEmail(normEmail(email))}</b>.</p>
+                <h1 ref={title} tabIndex={-1}>{second ? 'Double vérification' : mode === 'signup' ? 'Confirmez votre e-mail' : 'Entrez le code'}</h1>
+                <p>{second ? 'Mot de passe correct. Entrez le code reçu par e-mail à ' : mode === 'signup' ? 'Dernière étape : le code envoyé à ' : 'Code envoyé à '}<b>{maskEmail(normEmail(email))}</b>.</p>
               </div>
               <CodeInput label="Code reçu par e-mail" value={code} onChange={setCode} onComplete={(c) => void checkCode(c)} invalid={!!errors.code || failure?.kind === 'code'} disabled={busy} focusKey={codeKey} />
               {errors.code && <Notice tone="error">{errors.code}</Notice>}
@@ -400,23 +424,8 @@ export function AuthFlow() {
             </div>
           )}
 
-          {step === 'account' && account && (
-            <div className={styles.form}>
-              <div className={styles.head}>
-                <h1 ref={title} tabIndex={-1}>{account.firstName ? `Bonjour ${account.firstName}` : 'Votre compte'}</h1>
-                <p>Votre compte est ouvert sur cet appareil.</p>
-              </div>
-              <ButtonLink href={LINKS.dashboard} block icon="dashboard">Ouvrir mon tableau de bord</ButtonLink>
-              {passSaved ? <Notice tone="ok">Mot de passe enregistré.</Notice> : null}
-              {passOpen ? (
-                <form className={styles.pass} onSubmit={savePassword} noValidate>
-                  <PasswordField label="Nouveau mot de passe" value={password} onChange={(v) => { setPass(v); clearError('password'); }} error={errors.password} />
-                  {failure ? <Notice tone="error">{failure.text}</Notice> : null}
-                  <Button type="submit" variant="secondary" block busy={busy}>Enregistrer le mot de passe</Button>
-                </form>
-              ) : <Button variant="secondary" block icon="lock" onClick={() => { setPassOpen(true); setPassSaved(false); setPass(''); setErrors({}); setFailure(null); }}>Créer ou changer mon mot de passe</Button>}
-              <Button variant="quiet" block icon="logout" busy={busy && !passOpen} onClick={() => void logout()}>Se déconnecter</Button>
-            </div>
+          {step === 'account' && (
+            <CloudLoader label="Ouverture de votre tableau de bord…" />
           )}
         </section>
 

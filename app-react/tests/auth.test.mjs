@@ -13,11 +13,12 @@ mkdirSync(SHOTS, { recursive: true });
 
 const USER = { id: '11111111-2222-4333-8444-555555555555', aud: 'authenticated', role: 'authenticated', email: 'kady@exemple.com', created_at: '2026-11-23T10:00:00Z', email_confirmed_at: '2026-11-01T10:00:00Z', user_metadata: { first_name: 'Kady', has_password: true }, app_metadata: {} };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-const jwt = () => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER.id, email: USER.email, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
-const session = () => ({ access_token: jwt(), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'refresh', user: USER });
+// `amr`: how the session was opened, as the token says it ('otp': a code received by e-mail, 'password')
+const jwt = (amr = 'otp') => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER.id, email: USER.email, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, amr: [{ method: amr, timestamp: Math.floor(Date.now() / 1000) }] })}.sig`;
+const session = (amr) => ({ access_token: jwt(amr), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'refresh', user: USER });
 // an account that has no password yet (world.noPassword), until she saves one
 const userOf = (w) => (w.noPassword ? { ...USER, user_metadata: { first_name: 'Kady' } } : USER);
-const sessionOf = (w) => ({ ...session(), user: userOf(w) });
+const sessionOf = (w, amr) => ({ ...session(amr), user: userOf(w) });
 
 /** A page whose Supabase calls are answered here. `world` is the fake server: its profile row and what it received. */
 async function open(browser, viewport, world) {
@@ -25,6 +26,8 @@ async function open(browser, viewport, world) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // the dashboard has its own tests (admin.test.mjs): here, arriving there is enough
+  await page.route(`${BASE}/admin/**`, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Tableau de bord</title><h1>Tableau de bord</h1>' }));
   const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: body === undefined ? '' : JSON.stringify(body) });
   await page.route('https://aezchxfvzfoqlvzchqyk.supabase.co/**', async (route) => {
     const req = route.request(), url = new URL(req.url()), method = req.method();
@@ -39,11 +42,13 @@ async function open(browser, viewport, world) {
       if (body.token !== world.code) return json(route, 403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
       return json(route, 200, sessionOf(world));
     }
-    if (url.pathname === '/auth/v1/logout') return json(route, 204);
+    if (url.pathname === '/auth/v1/logout') { (world.logouts ??= []).push(url.searchParams.get('scope') ?? 'global'); return json(route, 204); }
+    // the double check (migration 20261210100000), on or off for this account
+    if (url.pathname === '/rest/v1/rpc/my_two_factor') return json(route, 200, world.two === true);
     if (url.pathname === '/auth/v1/recover') return json(route, 200, {});
     if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
       if (!world.password || body.password !== world.password || !world.known.includes(body.email)) return json(route, 400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
-      return json(route, 200, sessionOf(world));
+      return json(route, 200, sessionOf(world, 'password'));
     }
     if (url.pathname === '/auth/v1/user' && method === 'PUT') { if (body.password) { world.password = body.password; world.noPassword = false; } return json(route, 200, userOf(world)); }
     if (url.pathname === '/auth/v1/user') return json(route, 200, userOf(world));
@@ -64,6 +69,12 @@ const newWorld = (over = {}) => ({ code: '123456', known: [], calls: [], profile
 const typeCode = async (page, code) => { await page.locator('input[autocomplete="one-time-code"]').click(); await page.keyboard.type(code); };
 const h1 = (page) => page.locator('h1').innerText();
 const noOverflow = async (page) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, 'the page must not scroll sideways');
+
+/** Her session ends on this device (the button is in « Mon compte », tested with the dashboard): back to the login. */
+const logoutHere = async (page) => {
+  await page.evaluate(() => localStorage.removeItem('sb-aezchxfvzfoqlvzchqyk-auth-token'));
+  await page.goto(`${BASE}/compte/#connexion`); await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Connectez-vous');
+};
 
 const results = [];
 async function test(name, fn) {
@@ -161,7 +172,7 @@ await test('login: an address without an account offers to create one, and no ac
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('login: a wrong code is refused, the right one opens the account; logging out closes the session', async () => {
+await test('login: a wrong code is refused, the right one goes straight into the dashboard; the account page then sends there too', async () => {
   const w = newWorld({ known: ['kady@exemple.com'] }); Object.assign(w.profile, { first_name: 'Kady', store_name: 'Boutique Test', phone: '+2250707123456' });
   const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/compte/#connexion`); await page.waitForSelector('h1');
@@ -175,14 +186,10 @@ await test('login: a wrong code is refused, the right one opens the account; log
   assert.equal(await page.evaluate(() => localStorage.getItem('jeere-account')), null);
   assert.equal(await page.locator('input[autocomplete="one-time-code"]').inputValue(), '', 'the boxes are emptied');
   await page.keyboard.type('123456');                    // the first box has the focus again
-  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Bonjour Kady');
-  assert.doesNotMatch(await page.locator('main').innerText(), /Boutique Test|kady@exemple/, 'no list of her details: she may have several stores');
-  await page.screenshot({ path: `${SHOTS}09-mon-compte.png` });
-  await page.reload(); await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Bonjour Kady');   // the session is found again
-  await page.getByRole('button', { name: 'Se déconnecter' }).click();
-  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Connectez-vous');
-  assert.equal(await page.evaluate(() => localStorage.getItem('sb-aezchxfvzfoqlvzchqyk-auth-token')), null);
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('jeere-account')).loggedIn), false);
+  await page.waitForURL(`${BASE}/admin/`);
+  const acc = await page.evaluate(() => JSON.parse(localStorage.getItem('jeere-account')));
+  assert.equal(acc.loggedIn, true); assert.equal(acc.firstName, 'Kady'); assert.equal(acc.storeName, 'Boutique Test');
+  await page.goto(`${BASE}/compte/`); await page.waitForURL(`${BASE}/admin/`);   // the session is found again: no « Bonjour » page in between
   assert.deepEqual(errors, []); await ctx.close();
 });
 
@@ -197,7 +204,7 @@ await test('a pasted code fills every box; the code can be asked again only afte
   assert.equal(await page.getByRole('button', { name: 'Renvoyer le code' }).count(), 0);
   await page.evaluate(() => navigator.clipboard.writeText('Votre code : 123 456'));
   await page.locator('input[autocomplete="one-time-code"]').click(); await page.keyboard.press('Control+v');
-  await page.waitForFunction(() => /Bonjour|Votre compte/.test(document.querySelector('h1')?.textContent ?? ''));
+  await page.waitForURL(`${BASE}/admin/`);
   await ctx.close();
 });
 
@@ -220,11 +227,10 @@ await test('password: every account must have one. After the code she creates it
   assert.equal(w.calls.filter((c) => c.path === '/auth/v1/user' && c.method === 'PUT').length, 0);
   await page.getByLabel('Mot de passe', { exact: true }).fill('Karite#2026');
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Bonjour Kady');
+  await page.waitForURL(`${BASE}/admin/`);                // then, and only then, the dashboard
   assert.equal(w.calls.find((c) => c.path === '/auth/v1/user' && c.method === 'PUT').body.data.has_password, true, 'the account is marked as having a password');
   assert.equal(w.password, 'Karite#2026');
-  await page.getByRole('button', { name: 'Se déconnecter' }).click();
-  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Connectez-vous');
+  await logoutHere(page);
   // login with it: a wrong one is refused with a way out, the right one opens the account
   await page.getByRole('button', { name: 'Mot de passe', exact: true }).click();
   await page.getByLabel('Adresse e-mail').fill('kady@exemple.com');
@@ -234,12 +240,11 @@ await test('password: every account must have one. After the code she creates it
   await page.screenshot({ path: `${SHOTS}08-mot-de-passe-refuse.png`, fullPage: true });
   await page.getByLabel('Mot de passe', { exact: true }).fill('Karite#2026');
   await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Bonjour Kady');
+  await page.waitForURL(`${BASE}/admin/`);                // straight into the dashboard
   assert.equal(w.calls.some((c) => c.path === '/auth/v1/token' && c.body.password === 'Karite#2026'), true);
   // forgotten: « Réinitialiser » sends her the link, nothing more to read
-  await page.getByRole('button', { name: 'Se déconnecter' }).click();
-  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Connectez-vous');
-  await page.getByLabel('Mot de passe', { exact: true }).waitFor();      // the form remembers she uses her password
+  await logoutHere(page);
+  await page.getByRole('button', { name: 'Mot de passe', exact: true }).click();
   await page.getByLabel('Adresse e-mail').fill('kady@exemple.com');
   await page.getByRole('button', { name: 'Réinitialiser' }).click();
   await page.getByText('E-mail envoyé.').waitFor();
@@ -312,6 +317,61 @@ await test('referral: a failing referral server never blocks the sign-up', async
   await signUp(page);
   assert.ok(await page.evaluate(() => !!localStorage.getItem('jeere-ami')), 'kept for the next time');
   assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('double check on: the password alone opens nothing; the code received by e-mail then opens the dashboard', async () => {
+  const w = newWorld({ known: ['kady@exemple.com'], password: 'Karite#2026', two: true }); Object.assign(w.profile, { first_name: 'Kady', store_name: 'Boutique Test' });
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/compte/#connexion`); await page.waitForSelector('h1');
+  await page.getByRole('button', { name: 'Mot de passe', exact: true }).click();
+  await page.getByLabel('Adresse e-mail').fill('kady@exemple.com');
+  await page.getByLabel('Mot de passe', { exact: true }).fill('Karite#2026');
+  await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Double vérification');
+  // the session the password opened is already closed, on the server too; nothing of her account is written
+  assert.deepEqual(w.logouts, ['local']);
+  assert.equal(await page.evaluate(() => localStorage.getItem('sb-aezchxfvzfoqlvzchqyk-auth-token')), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem('jeere-account')), null);
+  assert.equal(w.calls.some((c) => c.path === '/rest/v1/profiles'), false, 'nothing of her profile is read');
+  const otp = w.calls.find((c) => c.path === '/auth/v1/otp');
+  assert.equal(otp.body.email, 'kady@exemple.com'); assert.equal(otp.body.create_user, false);
+  assert.match(await page.locator('main').innerText(), /Entrez le code reçu par e-mail à k•+@exemple\.com/);
+  await page.getByText('Code reçu par e-mail').first().waitFor();
+  await page.screenshot({ path: `${SHOTS}10-double-verification.png`, fullPage: true });
+  await typeCode(page, '000000');
+  await page.getByText('Ce code n’est pas le bon').waitFor();
+  assert.equal(page.url().includes('/admin/'), false);
+  await page.locator('input[autocomplete="one-time-code"]').click(); await page.keyboard.type('123456');
+  await page.waitForURL(`${BASE}/admin/`);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('jeere-account')).loggedIn), true);
+  await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('double check off: the password opens the dashboard at once, without a code', async () => {
+  const w = newWorld({ known: ['kady@exemple.com'], password: 'Karite#2026' }); Object.assign(w.profile, { first_name: 'Kady' });
+  const { page, ctx } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/compte/#connexion`); await page.waitForSelector('h1');
+  await page.getByRole('button', { name: 'Mot de passe', exact: true }).click();
+  await page.getByLabel('Adresse e-mail').fill('kady@exemple.com');
+  await page.getByLabel('Mot de passe', { exact: true }).fill('Karite#2026');
+  await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
+  await page.waitForURL(`${BASE}/admin/`);
+  assert.equal(w.calls.filter((c) => c.path === '/auth/v1/otp').length, 0);
+  await ctx.close();
+});
+
+await test('the page asked before the login comes back after it (?retour=); another site never does', async () => {
+  const w = newWorld({ known: ['kady@exemple.com'] }); Object.assign(w.profile, { first_name: 'Kady' });
+  const { page, ctx } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/compte/?retour=${encodeURIComponent('/admin/produits/')}#connexion`); await page.waitForSelector('h1');
+  await page.getByLabel('Adresse e-mail').fill('kady@exemple.com');
+  await page.getByRole('button', { name: 'Recevoir mon code' }).click();
+  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Entrez le code');
+  await typeCode(page, '123456');
+  await page.waitForURL(`${BASE}/admin/produits/`);
+  await page.goto(`${BASE}/compte/?retour=${encodeURIComponent('//exemple.org/piege')}`);
+  await page.waitForURL(`${BASE}/admin/`);
+  await ctx.close();
 });
 
 await browser.close();
