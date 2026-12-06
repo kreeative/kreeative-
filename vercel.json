@@ -86,6 +86,19 @@
       }
     },
     {
+      "src": "^/atlas(?:/.*)?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "(jehre\\.com|www\\.jehre\\.com|jeere\\.kreeative\\.xyz)"
+        }
+      ],
+      "status": 308,
+      "headers": {
+        "Location": "https://admin.jehre.com/"
+      }
+    },
+    {
       "src": "^/(admin|compte|atlas)$",
       "has": [
         {
