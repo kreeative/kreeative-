@@ -47,7 +47,7 @@ nav .logo{font:400 34px/1 var(--script);white-space:nowrap}
 .stack .sheet:nth-child(2){transform:rotate(3deg) translate(8px,4px)}
 .stack figure{position:absolute;inset:0;background:#fff;padding:14px 14px 0;transform:rotate(-1.5deg);box-shadow:0 8px 22px rgba(19,35,58,.18)}
 .stack figure img{width:100%;height:calc(100% - 14px);object-fit:cover;object-position:50% 20%;filter:grayscale(1) contrast(1.05)}
-.clip{position:absolute;top:-38px;left:22px;width:70px;transform:rotate(-14deg);z-index:3}
+.clip{position:absolute;top:-34px;left:34px;width:40px;height:auto;transform:rotate(-8deg);z-index:3}
 .note{position:absolute;font:400 30px/1 var(--script);color:var(--ink);white-space:nowrap;z-index:3}
 .note svg{position:absolute;width:52px;height:40px;stroke:var(--ink);fill:none;stroke-width:1.4}
 .n1{top:4%;right:-30%}.n1 svg{left:-46px;top:20px;transform:scaleX(-1) rotate(10deg)}
@@ -64,7 +64,7 @@ nav .logo{font:400 34px/1 var(--script);white-space:nowrap}
 .card .top{position:relative;display:grid;grid-template-columns:1fr 150px;border:1.5px dashed var(--line);padding:34px 0 34px 34px;margin-bottom:46px}
 .polaroid{background:#eef5fc;padding:26px 26px 74px;box-shadow:0 6px 18px rgba(19,35,58,.16);width:min(100%,470px);margin-top:-70px;transform:rotate(-1deg)}
 .polaroid img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 18%}
-.pin{position:absolute;top:-64px;left:calc(min(100%,470px) - 70px);width:46px;z-index:2;transform:rotate(18deg);filter:drop-shadow(1px 3px 2px rgba(19,35,58,.3))}
+.pin{position:absolute;top:-72px;left:calc(min(100%,470px) - 72px);width:34px;height:auto;z-index:2;transform:rotate(18deg);filter:drop-shadow(1px 3px 2px rgba(19,35,58,.3))}
 .card .side{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6px 0}
 .card .year{font:400 30px/1 var(--serif);font-weight:400;letter-spacing:.02em}
 .card .vert{writing-mode:vertical-rl;transform:rotate(180deg);display:flex;align-items:center;gap:6px}
@@ -135,7 +135,8 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
   .card .sheet{padding:56px 16px 20px}
   .card .top{grid-template-columns:1fr 66px;padding:18px 0 18px 14px;margin-bottom:28px}
   .polaroid{padding:12px 12px 40px;margin-top:-46px}
-  .pin{width:28px;top:-44px;left:calc(100% - 44px)}
+  .pin{width:22px;top:-48px;left:calc(100% - 44px)}
+  .clip{width:30px;left:22px;top:-26px}
   .card .year{font-size:15px}
   .card .vert b{font-size:22px}.card .vert i{font-size:42px}
   td{padding:8px 10px 12px;display:block;width:100%;border-top:none}
@@ -164,7 +165,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
 /* about: real photo prints */
 .stack .sheet{box-shadow:var(--sh-1);background:linear-gradient(160deg,#fff,#f1f5f9)}
 .stack figure{--r:-1.5deg;box-shadow:var(--sh-1);background:linear-gradient(160deg,#ffffff,#eef3f8)}
-.clip{filter:drop-shadow(2px 4px 3px rgba(19,35,58,.35))}
+.clip{filter:drop-shadow(1px 2px 1px rgba(19,35,58,.35)) drop-shadow(3px 7px 6px rgba(19,35,58,.22))}
 
 /* lifted paper sheet */
 .lift{position:relative}
@@ -172,7 +173,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
   background-image:linear-gradient(115deg,rgba(255,255,255,.35),rgba(255,255,255,0) 30%,rgba(255,255,255,0) 70%,rgba(19,35,58,.06)),url(img/paper.webp);background-size:100% 100%,cover}
 .js .card .sheet.in{transform:rotate(-.6deg)}
 .polaroid{--r:-1deg;position:relative;background:linear-gradient(170deg,#f6faff,#e5eef8);box-shadow:var(--sh-1)}
-.pin{filter:drop-shadow(2px 6px 4px rgba(19,35,58,.4))}
+.pin{filter:drop-shadow(1px 2px 1px rgba(19,35,58,.35)) drop-shadow(4px 9px 7px rgba(19,35,58,.25))}
 
 /* tape */
 .tape{position:absolute;z-index:5;width:96px;height:28px;left:50%;top:-14px;margin-left:-48px;transform:rotate(var(--tr,-3deg));
@@ -241,7 +242,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
     <div class="stack">
       <div class="sheet"></div><div class="sheet"></div>
       <figure data-tilt><img src="img/fatim-5.webp" alt="Fatim Traoré smiling, seated on a terrace at night"></figure>
-      <svg class="clip" viewBox="0 0 60 150" aria-hidden="true"><path d="M20 140 V30 a12 12 0 0 1 24 0 V120 a18 18 0 0 1 -36 0 V20 a22 22 0 0 1 44 0 V110" fill="none" stroke="#8a97a6" stroke-width="5" stroke-linecap="round"/></svg>
+      <img class="clip" src="img/paperclip.webp" alt="" aria-hidden="true">
       <span class="note n1">model<svg viewBox="0 0 52 40"><path d="M2 4 C20 4 36 14 48 34 M48 34 l-10 -3 M48 34 l1 -10"/></svg></span>
       <span class="note n2">5'11<svg viewBox="0 0 52 40"><path d="M2 20 C18 10 34 12 48 22 M48 22 l-9 -6 M48 22 l-10 5"/></svg></span>
       <span class="note n3">Seattle<svg viewBox="0 0 52 40"><path d="M2 6 C18 8 34 18 48 34 M48 34 l-10 -2 M48 34 l0 -10"/></svg></span>
@@ -258,7 +259,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
 <section class="card sky" id="card">
   <div class="sheet paper lift" data-reveal>
     <div class="top">
-      <svg class="pin" viewBox="0 0 40 200" aria-hidden="true"><defs><linearGradient id="m" x1="0" x2="1"><stop offset="0" stop-color="#6f7a88"/><stop offset=".45" stop-color="#f2f5f8"/><stop offset="1" stop-color="#7b8694"/></linearGradient></defs><rect x="6" y="4" width="24" height="34" rx="6" fill="url(#m)" stroke="#5f6a78" stroke-width="1"/><path d="M12 36 L12 168 M24 36 L28 166" fill="none" stroke="url(#m)" stroke-width="4.5" stroke-linecap="round"/><circle cx="20" cy="178" r="11" fill="none" stroke="url(#m)" stroke-width="4.5"/><path d="M12 168 Q12 178 20 178" fill="none" stroke="url(#m)" stroke-width="4.5"/></svg>
+      <img class="pin" src="img/safety-pin.webp" alt="" aria-hidden="true">
       <div class="polaroid" data-tilt><img src="img/fatim-7.webp" alt="Fatim Traoré smiling in a black dress under a chandelier"></div>
       <div class="side">
         <span class="year">2026</span>
