@@ -112,6 +112,21 @@ function storeOf(row: StoreRow): Obj {
   return isObj(f.store) ? f.store : {};
 }
 
+/** A word written with at least one ornamental (private) character, of the model's name's length, whose plain letters
+    are the model's own at their place: the model's name drawn as a logo. */
+function ornamentOf(word: string, model: string): boolean {
+  const chars = word.match(/&#x[0-9a-fA-F]+;|[\s\S]/g) || [];
+  const letters = Array.from(model);
+  if (chars.length !== letters.length) return false;
+  let pua = false;
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i]!;
+    if (c.length > 1 || /[\uE000-\uF8FF]/.test(c)) { const cp = c.length > 1 ? parseInt(c.slice(3, -1), 16) : c.codePointAt(0)!; if (cp < 0xe000 || cp > 0xf8ff) return false; pua = true; }
+    else if (c.toUpperCase() !== letters[i]!.toUpperCase()) return false;
+  }
+  return pua;
+}
+
 /** The model's (or her made-to-measure site's) page at `rest`, with her store in it. Null when it cannot be read. */
 export async function modelPage(model: string, rest: string, row: StoreRow, canonical: string): Promise<string | null> {
   const client = !!CLIENT_SITES[model];
@@ -128,8 +143,11 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   html = html.replace(/\bsrcset=("|')([^"']+)\1/g, (_all, q: string, v: string) => 'srcset=' + q + v.split(',').map((part) => { const t = part.trim().split(/\s+/), first = t[0] || ''; return /^(?:[a-z]+:|\/\/|data:)/i.test(first) ? part : [abs(first)].concat(t.slice(1)).join(' '); }).join(', ') + q);
   // every page of her site reads her store (the booking pages of a model do not carry the script)
   if (!client && !/jeere-connect\.js/.test(html)) html = html.replace('</head>', '<script src="https://jehre.com/connect/jeere-connect.js" data-store="' + row.slug + '" defer></script>\n</head>');
-  // her store, not the model's
+  // her store, not the model's; the connector from Jehre itself (an older address only redirects to it), told which
+  // model the page is (data-store names her store, not the model: the model's name in its logo is found by it)
+  if (!client) html = html.replace(/(<script\b[^>]*\bsrc=["'])(?:https?:)?\/\/[a-z0-9.-]+(\/connect\/jeere-(?:connect|booking)\.js)(?=["'?#])/gi, '$1https://jehre.com$2');
   html = html.replace(/data-store="[a-z0-9-]+"/g, 'data-store="' + row.slug + '"');
+  if (!client && MODEL_NAMES[model]) html = html.replace(/(<script\b[^>]*jeere-connect\.js[^>]*?)(\s+data-model="[^"]*")?(\s*(?:defer)?\s*>)/gi, (_all, a: string, _m: string, b: string) => a + ' data-model="' + model + '"' + b);
   // her published store comes with the page (the connector draws it at once), and the page waits hidden until her
   // texts and photos are in it, so the model's own never show for a moment (at most 1,5 s, then shown anyway)
   if (!client && isObj(row.fiche)) {
@@ -170,8 +188,13 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
     // « MICHOU » and « Michou » (the header logo); never the lower-case form, which is in the model's addresses
     const t = n.charAt(0) + n.slice(1).toLowerCase();
     [n, t].forEach((w) => { html = html.replace(new RegExp('(?<![\\p{L}/._-])' + escRe(w) + '(?![\\p{L}/._-])', 'gu'), textEsc(name)); });
+    // the name drawn in ornamental letters of the model's font (SOYEUSE's logo: private characters, often written
+    // &#xe020;), letter for letter the model's name where it has plain letters: it is her name too
+    html = html.replace(/(?:&#x[eEfF][0-9a-fA-F]{3};|[\uE000-\uF8FF]|[A-ZÀ-Þ])+/g, (w) => (ornamentOf(w, n) ? textEsc(name) : w));
+    // a logo that writes it in small letters (SÈVE: « sève »); only there, the word may be in her sentences
+    html = html.replace(new RegExp('(class="[^"]*\\b(?:logo|brand|logo__mark)\\b[^"]*"[^>]*>)(\\s*)' + escRe(n.toLocaleLowerCase('fr')) + '(\\s*<)', 'g'), (_a, a: string, b: string, c: string) => a + b + textEsc(name) + c);
   }
-  if (city && city !== 'Abidjan') html = html.replace(/(?<![\p{L}-])Abidjan(?![\p{L}])/gu, textEsc(city));
+  if (city && city !== 'Abidjan') html = html.replace(/(?<![\p{L}-])Abidjan(?![\p{L}])/gu, textEsc(city)).replace(/(?<![\p{L}-])ABIDJAN(?![\p{L}])/gu, textEsc(city.toLocaleUpperCase('fr')));
   // no city given: the model's city leaves the sentences of her site (« Sur rendez-vous · Abidjan » → « Sur rendez-vous »).
   // Never an element taken out: her changes are numbered in page order, a missing element would move them all.
   if (row.slug !== model && !city) html = html.replace(/(?<=[\p{L}.!?)»])\s*(?:·|—|,)\s*Abidjan(?![\p{L}])/gu, '').replace(/\s+à Abidjan(?![\p{L}])/gu, '');
