@@ -23,6 +23,11 @@ const LONG = 'EMAHAIRBOSS.CM', SHORT = 'AWA';
 const brandSite = { b: { bg: '#750E41', btnBg: '#750E41', shape: 'pill', btnText: '#111111', btnStyle: 'outline' } };
 const fiche = (name, site = brandSite) => ({ version: 3, store: { name, model: 'soyeuse', city: 'Yaoundé', site }, products: [] });
 const STORES = { 'ema-test': fiche(LONG), 'awa-test': fiche(SHORT, {}) };
+// every designer model, with a long name: her name everywhere the model wrote its own (never the model's)
+const MODELS = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
+const LONGNAME = 'BOUTIQUE LONGUENOM.CI';
+for (const m of Object.keys(MODELS)) STORES['m-' + m] = { version: 3, store: { name: LONGNAME, model: m, city: 'Abidjan' }, products: [] };
+const modelOf = (slug) => (slug && slug.startsWith('m-') ? slug.slice(2) : STORES[slug] ? 'soyeuse' : null);
 const row = (slug) => ({ id: 'id-' + slug, slug, fiche: STORES[slug], show_badge: true, published: true, published_at: '2026-11-01T10:00:00Z', custom_domain: null, domain_status: 'none', updated_at: '2026-11-01T10:00:00Z' });
 
 const sb = createServer((req, res) => {
@@ -39,7 +44,7 @@ const sb = createServer((req, res) => {
       return send(200, STORES[slug] ? [row(slug)] : []);
     }
     if (url.pathname === '/rest/v1/rpc/studio_published') return send(200, false);
-    if (url.pathname === '/rest/v1/rpc/store_model') return send(200, STORES[b.p_slug] ? 'soyeuse' : null);
+    if (url.pathname === '/rest/v1/rpc/store_model') return send(200, modelOf(b.p_slug));
     if (url.pathname.startsWith('/rest/v1/rpc/')) return send(200, null);
     send(404, {});
   });
@@ -119,6 +124,35 @@ for (const w of [390, 360]) {
     await page.evaluate(() => document.querySelector('.foot').scrollIntoView());
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}brand-fit-${w}-pied.png` });
+    await ctx.close();
+  });
+}
+
+
+for (const [m, NAME] of Object.entries(MODELS)) {
+  await test(`${NAME} at 360 px: the store's name replaces the model's in the header, the banner and the footer, never cut, never wider than the screen`, async () => {
+    const { ctx, loaded } = await context({ width: 360, height: 800 });
+    const page = await ctx.newPage();
+    await page.goto(`https://m-${m}.store.jehre.com/`);
+    await settle(page);
+    assert.ok(loaded.length && loaded.every((u) => u.startsWith('https://jehre.com/connect/')), 'the connector comes from jehre.com');
+    const r = await page.evaluate(([name, model]) => {
+      const vis = (el) => { const c = getComputedStyle(el); const b = el.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && b.width > 0 && b.height > 0; };
+      const zones = [...document.querySelectorAll('header, footer, .hero, [class*="hero"], .logo, .logo__mark, .brand, [class*="brand"]')].filter(vis);
+      const text = zones.map((z) => z.innerText).join(' \n ');
+      // the model's name as a name (in capitals); SÈVE also wrote its logo in small letters (« sève »). A word of a
+      // sentence (« votre regard ») is not her shop's name and stays.
+      const re = new RegExp('(^|[^\\p{L}])' + model + '(?![\\p{L}])', model === 'SÈVE' ? 'iu' : 'u');
+      const named = [...document.querySelectorAll('body *')].filter((el) => vis(el) && el.children.length === 0 && el.textContent.trim().toUpperCase() === name);
+      const edges = named.map((el) => { const rg = document.createRange(); rg.selectNodeContents(el); const b = rg.getBoundingClientRect(); return { left: b.left, right: innerWidth - b.right }; });
+      return { modelSeen: re.test(text), nameSeen: named.length, pua: /[-]/.test(document.body.innerText), sw: document.documentElement.scrollWidth, vw: innerWidth, edges };
+    }, [LONGNAME, NAME]);
+    assert.equal(r.pua, false, 'no ornamental letter of the model left');
+    assert.equal(r.modelSeen, false, `${NAME} still shown in the header, banner or footer`);
+    assert.ok(r.nameSeen >= 1, 'her name is shown');
+    assert.equal(r.sw, r.vw, 'the page is not wider than the screen');
+    for (const e of r.edges) assert.ok(e.left >= 15.5 && e.right >= 15.5, `her name too close to the edge: ${Math.round(e.left)} / ${Math.round(e.right)} px`);
+    await page.screenshot({ path: `${SHOTS}brand-fit-modele-${m}.png` });
     await ctx.close();
   });
 }
