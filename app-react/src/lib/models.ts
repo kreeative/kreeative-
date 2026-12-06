@@ -192,9 +192,9 @@ export const MODEL_PAGES: Record<string, ModelPage[]> = {
   soyeuse: [{ path: '', name: 'Accueil' }, { path: 'boutique/', name: 'Boutique' }, ...productTab('soyeuse'), { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
   michou: [{ path: '', name: 'Accueil' }, { path: 'boutique/', name: 'Boutique' }, ...productTab('michou'), { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
   anse: [{ path: '', name: 'Accueil' }, ...productTab('anse'), { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
-  regard: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }],
-  vernie: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }],
-  minuit: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }],
+  regard: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
+  vernie: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
+  minuit: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
 };
 /** The pages a link can go to (« Page » of a link): every page but « Produit ». */
 export const linkPages = <T extends ModelPage>(pages: T[]): T[] => pages.filter((p) => !p.product);
