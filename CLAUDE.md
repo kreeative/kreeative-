@@ -36,6 +36,7 @@ Ces règles valent pour chaque session. Elles passent avant toute habitude par d
 - Police : **Poppins** partout (site, inscription, tableau de bord, Atlas, Studio, courriels), en 400, 500, 600 ou 700. Ni Inter ni Outfit dans l'interface. Les polices proposées aux boutiques des vendeuses ne sont pas concernées.
 - L'arc-en-ciel est toujours l'arc-en-ciel complet du logo.
 - Aucun texte souligné : le gras sert à insister.
+- Aucune barre de défilement visible, nulle part (éditeurs, aperçus, panneaux) : le défilement reste, la barre est cachée.
 - Textes courts : les gens ne lisent pas.
 - Pas d'encadrés promotionnels ni de pastilles ajoutés sans demande.
 - Icônes : Iconly (Curved, Bold quand l'élément est actif).
