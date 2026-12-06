@@ -1,0 +1,19 @@
+/* Une notification : carte blanche, texte gris, aucun bord coloré. Elle descend de 16 px en apparaissant (le ressort
+   doux) et remonte en partant. Sur téléphone, en haut au milieu ; sur ordinateur, en haut à droite. */
+.banner { position: fixed; z-index: 90; top: calc(12px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 24px)); display: flex; align-items: center; gap: var(--sp-3); padding: 12px 8px 12px 16px; border-radius: var(--r); background: var(--white); color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgba(17, 17, 17, .16); animation: bannerIn var(--spring-soft-dur) var(--spring-soft) both; }
+.icon { flex: none; color: var(--ink); }
+.text { flex: 1; min-width: 0; margin: 0; }
+.text b { font-weight: 600; color: var(--ink); }
+.see { flex: none; padding: 6px 8px; border-radius: 8px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.see:hover, .close:hover { background: var(--grey-1); }
+.close:active { transform: scale(calc(1 - .03 * var(--m-k))); }
+.banner[data-leaving] { animation: bannerOut 180ms var(--ease-in) both; pointer-events: none; }
+@keyframes bannerIn { from { opacity: 0; transform: translate(-50%, calc(-16px * var(--m-k))); } }
+@keyframes bannerOut { to { opacity: 0; transform: translate(-50%, calc(-16px * var(--m-k))); } }
+
+@media (min-width: 900px) {
+  .banner { left: auto; right: 20px; transform: none; top: 20px; }
+  @keyframes bannerIn { from { opacity: 0; transform: translateY(calc(-16px * var(--m-k))); } }
+  @keyframes bannerOut { to { opacity: 0; transform: translateY(calc(-16px * var(--m-k))); } }
+}

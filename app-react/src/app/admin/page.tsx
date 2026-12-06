@@ -2,6 +2,7 @@
 
 import { hasPlan, monthOrders, usage } from '@/lib/billing';
 import { TisheHome } from '@/components/tishe/TisheHome';
+import { ReferralBanner } from '@/components/admin/ReferralBanner';
 import { useEffect as useMonthEffect, useState as useMonthState } from 'react';
 import { CARD_LABEL, cardState, cardStatus, type CardState } from '@/lib/card';
 import { CloudLoader } from '@/components/ui/CloudLoader';
@@ -24,10 +25,11 @@ const TONE: Record<string, string> = { nouvelle: 'new', confirmee: 'go', prepare
 const STEPS_KEY = 'jehre-steps-hidden';
 interface Step { id: string; title: string; href: string; action: string; done: boolean; state?: string; out?: boolean }
 
-/** The Ivory Sukundu in view: its own page (its data stays on its site). */
+/** The Ivory Sukundu in view: its own page (its data stays on its site). Otherwise her home, and on top the news of
+ *  a friend who joined with her link (ReferralBanner), until she closes it. */
 export default function AdminHomePage() {
   const { tishe } = useAdmin();
-  return tishe.on ? <TisheHome /> : <AdminHome />;
+  return tishe.on ? <TisheHome /> : <><AdminHome /><ReferralBanner /></>;
 }
 
 function AdminHome() {
