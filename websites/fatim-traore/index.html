@@ -195,10 +195,14 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
 /* editorial: an open magazine lying on the desk */
 .book{perspective:1800px;max-width:1060px;margin:0 auto 90px}
 .spread{margin:0;transform:rotateX(7deg);transform-origin:50% 100%;
-  box-shadow:0 2px 0 #f7fafd,0 3px 0 #d9e2ec,0 5px 0 #f4f8fb,0 6px 0 #cfd9e4,0 8px 0 #f1f6fa,0 9px 0 #c6d1dd,0 30px 40px -6px rgba(19,35,58,.35),0 60px 70px -30px rgba(19,35,58,.4)}
-.page::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:3}
-.page:first-child::after{background:linear-gradient(to left,rgba(10,20,35,.34),rgba(10,20,35,.10) 4%,rgba(10,20,35,0) 13%,rgba(10,20,35,0) 90%,rgba(255,255,255,.14))}
-.page:last-child::after{background:linear-gradient(to right,rgba(10,20,35,.30),rgba(10,20,35,.08) 4%,rgba(10,20,35,0) 12%,rgba(10,20,35,0) 88%,rgba(255,255,255,.12))}
+  position:relative;background-color:var(--sky-2);
+  box-shadow:0 2px 0 #f7fafd,0 3px 0 #d9e2ec,0 5px 0 #f4f8fb,0 6px 0 #cfd9e4,0 25px 50px -12px rgba(0,0,0,.18),0 4px 12px rgba(0,0,0,.08)}
+/* centre fold: the gutter dips, then catches light like glossy paper */
+.spread::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:11;
+  background:linear-gradient(to right,transparent 47%,rgba(0,0,0,.04) 49%,rgba(0,0,0,.16) 50%,rgba(255,255,255,.35) 50.8%,rgba(0,0,0,.03) 52%,transparent 55%)}
+/* paper grain over the whole spread, photos included; text stays selectable */
+.paper-overlay{position:absolute;inset:0;background-image:url(img/paper.webp);background-size:cover;mix-blend-mode:multiply;opacity:.45;pointer-events:none;z-index:10}
+
 .cutout{filter:drop-shadow(6px 10px 10px rgba(19,35,58,.28))}
 .col img{box-shadow:0 1px 2px rgba(0,0,0,.15),0 6px 12px rgba(19,35,58,.18)}
 .col .strip{box-shadow:0 3px 8px rgba(19,35,58,.15);position:relative;z-index:1}
@@ -216,7 +220,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
   .spread{transform:none}
   .card{overflow:hidden}
   .book{margin-bottom:46px}
-  .page:first-child::after,.page:last-child::after{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(0,0,0,0) 40%,rgba(0,0,0,.08))}
+  .spread::after{background:linear-gradient(to bottom,transparent 47%,rgba(0,0,0,.04) 49%,rgba(0,0,0,.16) 50%,rgba(255,255,255,.35) 50.6%,rgba(0,0,0,.03) 52%,transparent 55%)}
   .grid{column-gap:14px}.grid figure{margin-bottom:20px}
   .tape{width:64px;height:20px;margin-left:-32px;top:-10px}
 }
@@ -278,7 +282,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
 <section class="editorial paper">
   <div class="ed-title"><h2>Editorial</h2></div>
 
-  <div class="book" data-reveal><div class="spread">
+  <div class="book" data-reveal><div class="spread"><div class="paper-overlay" aria-hidden="true"></div>
     <div class="page blue">
       <span class="run">Fatim Traoré</span>
       <p class="quote">“live your life <em>to the</em> fullest.”</p>
@@ -292,7 +296,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
     </div>
   </div></div>
 
-  <div class="book" data-reveal><div class="spread">
+  <div class="book" data-reveal><div class="spread"><div class="paper-overlay" aria-hidden="true"></div>
     <div class="page white">
       <img class="full" src="img/fatim-2.webp" alt="Fatim Traoré, eyes closed, hands on her hips, under a chandelier">
       <span class="tag bl">seattle, wa</span>
