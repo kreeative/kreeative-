@@ -682,12 +682,12 @@
     var cat = Array.prototype.slice.call(page.querySelectorAll('p[class*="__cat"]'));
     var eb = h1 && h1.previousElementSibling;
     if (eb && eb.tagName === 'P' && /eyebrow/.test(eb.className) && cat.indexOf(eb) < 0) cat.push(eb);
-    samples.forEach(function (e) { keepOrig(e); e.style.display = mine ? 'none' : e.getAttribute('data-jeere-o-display'); });
+    // the model's sample details and its small line are never shown on her real product (they would read as hers)
+    samples.forEach(function (e) { keepOrig(e); e.style.display = 'none'; });
     cat.forEach(function (e) {
       keepOrig(e);
       if (p.category) { e.textContent = p.category; e.style.display = e.getAttribute('data-jeere-o-display'); }
-      else if (mine) e.style.display = 'none';
-      else { e.textContent = e.getAttribute('data-jeere-o-text'); e.style.display = e.getAttribute('data-jeere-o-display'); }
+      else e.style.display = 'none';
     });
   }
   function galleries() {
