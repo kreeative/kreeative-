@@ -245,6 +245,29 @@
     if (!originals || originals.has(el)) return;
     originals.set(el, { text: el.innerHTML, label: el.getAttribute('aria-label'), disabled: el.disabled === true });
   }
+  /* The product a product page shows: ?p=<id> (her cards add it), else the one her site names for this address
+   * (<meta name="jeere-product">: every product page is served from the model's one product page). */
+  function wantedProduct() {
+    var w = new URLSearchParams(location.search).get('p');
+    if (w) return w;
+    var m = document.querySelector('meta[name="jeere-product"]');
+    return m ? m.getAttribute('content') || '' : '';
+  }
+  /* The product page's own words that belong to the product (its description, the end of the « Boutique / … / »
+   * line): her product's, from Produits, never a fixed text of the page. Marked once, before the page's texts are
+   * numbered, the same way in the editor and on her site. */
+  function pageMain() {
+    if (!onProductPage()) return null;
+    return $$('main[data-jeere-product], [data-jeere-product][data-jeere-page]')[0] || document.querySelector('main [data-jeere-product]');
+  }
+  function markProductPage() {
+    var main = pageMain();
+    if (!main) return;
+    $$('[class*="__desc"]', main).forEach(function (el) { if (!el.hasAttribute('data-jeere-desc') && !el.querySelector('[data-jeere-name],[data-jeere-price]')) { el.setAttribute('data-jeere-desc', ''); el.setAttribute('data-jeere-page-desc', ''); } });
+    if (main.tagName === 'MAIN' && !main.querySelector('[data-jeere-desc]')) { var d = main.querySelector('.acc details p'); if (d) { d.setAttribute('data-jeere-desc', ''); d.setAttribute('data-jeere-page-desc', ''); } }
+    var fil = document.querySelector('.fil > span:last-child:not([aria-hidden])');
+    if (fil && !fil.children.length) fil.setAttribute('data-jeere-page-name', '');
+  }
   function idOf(el, attr) {
     var v = el.getAttribute(attr);
     if (v) return v;
@@ -315,7 +338,7 @@
       var auto = catalogs(fiche);
       Object.keys(auto).forEach(function (k) { own[k] = auto[k]; });
       // a product page opened from one of her cards (…/produits/…/?p=<id>): that product
-      var want = new URLSearchParams(location.search).get('p');
+      var want = wantedProduct();
       if (want && ID_RE.test(want) && (Array.isArray(fiche.products) ? fiche.products : []).some(function (p) { return p && p.id === want; })) {
         var pg = $$('main[data-jeere-product], [data-jeere-product][data-jeere-page]');
         if (!pg.length && /\/produits?\/[^/]+\/?$/.test(location.pathname)) { var f0 = document.querySelector('[data-jeere-product]'); if (f0) pg = [f0]; }
@@ -390,6 +413,19 @@
         el.setAttribute('src', p.image);
       }
     });
+    try {
+      var pm = $$('[data-jeere-page-desc]')[0], pid = pm ? idOf(pm, 'data-jeere-desc') : '', pp = pid && S.products[pid];
+      $$('[data-jeere-page-desc]').forEach(function (el) {
+        if (!el.hasAttribute('data-jeere-o-desc')) el.setAttribute('data-jeere-o-desc', el.textContent);
+        el.textContent = pp ? pp.description || '' : el.getAttribute('data-jeere-o-desc');
+        el.style.display = el.textContent.trim() ? '' : 'none';
+        el.style.whiteSpace = pp && /\n/.test(el.textContent) ? 'pre-line' : '';
+      });
+      $$('[data-jeere-page-name]').forEach(function (el) {
+        if (!el.hasAttribute('data-jeere-o-text')) el.setAttribute('data-jeere-o-text', el.textContent);
+        el.textContent = pp && pp.name ? pp.name : el.getAttribute('data-jeere-o-text');
+      });
+    } catch (e) { /* the model's words stay */ }
     try { cards(); } catch (e) { /* the cards keep the model's words */ }
     try { galleries(); } catch (e) { /* the page keeps its one photo */ }
     try { pageWords(); } catch (e) { /* the page keeps the model's words */ }
@@ -577,7 +613,7 @@
       var img = c.querySelector('img[data-jeere-photo]') || c.querySelector('img');
       if (img && !img.hasAttribute('data-jeere-model-src')) img.setAttribute('data-jeere-model-src', img.getAttribute('src') || '');
       var badges = $$('[class*="badge"], [class*="__tag"]', c).filter(function (e) { return !e.children.length; });
-      var lines = $$('[class*="__cat"], [class*="__detail"], [class*="__matiere"], [class*="__meta"]', c).filter(function (e) { return !e.querySelector('[data-jeere-price], [data-jeere-name]'); });
+      var lines = $$('[class*="__cat"], [class*="__detail"], [class*="__matiere"], [class*="__meta"]', c).filter(function (e) { return !e.querySelector('[data-jeere-price], [data-jeere-name]') && !/^(DL|UL|OL|TABLE)$/.test(e.tagName); });
       var olds = $$('[class*="__promo"], s', c);
       badges.concat(lines, olds).forEach(keepOrig);
       // on her store, a case showing the model's demo product (none of hers in it): hidden on her shop, a plain
@@ -776,8 +812,15 @@
   var TEXT_SEL = 'h1,h2,h3,h4,h5,p,li,blockquote,figcaption,dt,dd,small,a,button,span,strong,em,b,label';
   var INLINE = { B: 1, I: 1, EM: 1, STRONG: 1, BR: 1, SMALL: 1, U: 1, SPAN: 1 };
   var original = {}, editing = false, parentOrigin = '';
-  function pagePath() { var p = location.pathname.replace(/^\/concepts\/[a-z0-9-]+/, '').replace(/index\.html$/, ''); return p ? (p.charAt(p.length - 1) === '/' ? p : p + '/') : '/'; }
-  function skip(el) { return !!(el.closest && el.closest('[data-jeere-added], [data-jeere-note], [data-jeere-gallery], label.paiement, [data-pay], .concept, .concept-bar, .avis__note-exemple, script, style, noscript, [data-jeere-lines], [data-jeere-price], [data-jeere-name], [data-jeere-count], [data-jeere-total], [data-jeere-services], [data-jeere-social], [data-jeere-shop-name], [data-jeere-booking], [data-jeere-appointment], .jb, [hidden]')); }
+  // every product page of the model is one page for her changes (« /produits/ »): what she changes on « Page produit »
+  // in the editor shows on the page of each of her products, whatever its address (/produits/<nom>/)
+  function pagePath() {
+    var p = location.pathname.replace(/^\/concepts\/[a-z0-9-]+/, '').replace(/index\.html$/, '');
+    p = p ? (p.charAt(p.length - 1) === '/' ? p : p + '/') : '/';
+    return /^\/produits?\/[^/]+\/$/.test(p) ? '/produits/' : p;
+  }
+  function onProductPage() { return /\/produits?\/[^/]+\/?$/.test(location.pathname); }
+  function skip(el) { return !!(el.closest && el.closest('[data-jeere-added], [data-jeere-note], [data-jeere-gallery], label.paiement, [data-pay], .concept, .concept-bar, .avis__note-exemple, script, style, noscript, [data-jeere-lines], [data-jeere-price], [data-jeere-name], [data-jeere-page-name], [data-jeere-page-desc], [data-jeere-count], [data-jeere-total], [data-jeere-services], [data-jeere-social], [data-jeere-shop-name], [data-jeere-booking], [data-jeere-appointment], .jb, [hidden]')); }
   function editTexts() {
     return $$(TEXT_SEL).filter(function (el) {
       if (skip(el)) return false;
@@ -956,7 +999,9 @@
       else out.push({ el: el, kind: 't', key: base + '|t|' + (nt++), own: ownNodes(el).length > 0 && stacked(el) });
     });
     editImgs().forEach(function (el, n) { out.push({ el: el, kind: 'i', key: base + '|i|' + n }); });
-    $$('[data-jeere-product]').forEach(function (el) { var slot = el.getAttribute('data-jeere-slot-product') || el.getAttribute('data-jeere-product'); if (!skip(el.parentElement || el)) out.push({ el: el, kind: 'p', key: base + '|p|' + slot, ref: slot }); });
+    // (the product of a product page is not a case: it is the product the page is opened for, chosen in Produits)
+    var own = pageMain();
+    $$('[data-jeere-product]').forEach(function (el) { var slot = el.getAttribute('data-jeere-slot-product') || el.getAttribute('data-jeere-product'); if (el !== own && !skip(el.parentElement || el)) out.push({ el: el, kind: 'p', key: base + '|p|' + slot, ref: slot }); });
     $$('[data-jeere-services]').forEach(function (el, n) { out.push({ el: el, kind: 's', key: base + '|s|' + n }); });
     marquees().forEach(function (el, n) { out.push({ el: el, kind: 'm', key: base + '|m|' + n }); });
     ownTexts().forEach(function (el, n) { out.push({ el: el, kind: 't', key: base + '|o|' + n, own: true }); });
@@ -1055,7 +1100,7 @@
       });
     } catch (e) { /* no timing */ }
     var items = keyed(), mainName = '';
-    var want = new URLSearchParams(location.search).get('p');
+    var want = wantedProduct();
     if (want) {
       var main = $$('main[data-jeere-product], [data-jeere-product][data-jeere-page]')[0] || (/\/produits?\/?/.test(location.pathname) ? cardsAll[0] : null);
       var nm = main ? (main.matches('[data-jeere-name]') ? main : main.querySelector('[data-jeere-name]')) : null;
@@ -1524,7 +1569,17 @@
     var rad = b.shape === 'square' ? '0px' : b.shape === 'round' ? '10px' : b.shape === 'pill' ? '9999px' : '';
     var rule = '';
     if (rad) rule += 'border-radius:' + rad + '!important;';
-    if (b.btnStyle === 'outline') rule += 'background:transparent!important;border:1.5px solid ' + (c(b.btnBg) || 'currentColor') + '!important;color:' + (c(b.btnBg) || 'inherit') + '!important;';
+    if (b.btnStyle === 'outline') {
+      // an outlined button is drawn in her buttons' colour, on her background: the same colour as her background
+      // (her dark red for both) would leave no word and no outline to see. Then her buttons' text colour, if it
+      // reads on her background, else white or near black, whichever reads (her colours stay as she chose them).
+      var line = c(b.btnBg);
+      if (line && c(b.bg)) {
+        var hx = function (v) { return [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16)]; }, under = hx(b.bg);
+        if (contrast(hx(line), under) < 2.6) line = c(b.btnText) && contrast(hx(b.btnText), under) >= 2.6 ? b.btnText : contrast([255, 255, 255], under) >= contrast([17, 17, 17], under) ? '#FFFFFF' : '#111111';
+      }
+      rule += 'background:transparent!important;border:1.5px solid ' + (line || 'currentColor') + '!important;color:' + (line || 'inherit') + '!important;';
+    }
     else { if (c(b.btnBg)) rule += 'background:' + b.btnBg + '!important;border-color:' + b.btnBg + '!important;'; if (c(b.btnText)) rule += 'color:' + b.btnText + '!important;'; }
     // a card that opens a booking or a product (a photo in it) is not a button: it keeps the model's own look
     // (a button she drew herself keeps her look; one she only gave a size of text keeps the brand's)
@@ -1621,6 +1676,61 @@
       }
     });
   }
+  /* Her name where the model's logo was, with a short line under it (« HAIR · YAOUNDÉ »): the model's logo is drawn
+   * in its own letters, packed tight (SOYEUSE: line-height .82 and a negative margin); her name in plain letters
+   * would touch that line, and the line the menu under the header. At least 8 px between the bottom of her letters and
+   * the top of the line's letters, and 12 px between the line and what follows (the menu). A line the model lays over
+   * the name on purpose (VERNIE's « Nail studio » in script, with a negative margin) or beside it stays as it is. */
+  var AIR_NAME = 8, AIR_NEXT = 12, inkPen = null;
+  function inkOf(el) {
+    // where the letters themselves stand (not their line box): the baseline of the first and of the last line, and
+    // the height of these letters above and under it in the element's own font
+    var cs = window.getComputedStyle(el), words = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!words) return null;
+    if (cs.textTransform === 'uppercase') words = words.toLocaleUpperCase('fr'); else if (cs.textTransform === 'lowercase') words = words.toLocaleLowerCase('fr');
+    if (!inkPen) inkPen = document.createElement('canvas').getContext('2d');
+    inkPen.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    var m = inkPen.measureText(words), fs = parseFloat(cs.fontSize) || 0;
+    var up = m.actualBoundingBoxAscent > 0 ? m.actualBoundingBoxAscent : 0.75 * fs, down = m.actualBoundingBoxDescent > 0 ? m.actualBoundingBoxDescent : 0;
+    var st = 'display:inline-block;width:0;height:0;vertical-align:baseline;margin:0;padding:0;border:0';
+    var last = document.createElement('span'), first = document.createElement('span');
+    last.setAttribute('style', st); first.setAttribute('style', st);
+    el.appendChild(last); el.insertBefore(first, el.firstChild);
+    var base = last.getBoundingClientRect().bottom, base1 = first.getBoundingClientRect().bottom;
+    el.removeChild(last); el.removeChild(first);
+    var rg = document.createRange(); rg.selectNodeContents(el); var b = rg.getBoundingClientRect();
+    return { top: base1 - up, bottom: base + down, left: b.left, right: b.right, fs: fs };
+  }
+  function airBrand() {
+    $$('[data-jeere-air]').forEach(function (el) { var w = el.getAttribute('data-jeere-air').split('|'); el.style.marginTop = w[0]; el.style.paddingBottom = w[1]; el.removeAttribute('data-jeere-air'); });
+    if (!brandName) return;
+    var keep = function (el) { if (!el.hasAttribute('data-jeere-air')) el.setAttribute('data-jeere-air', el.style.marginTop + '|' + el.style.paddingBottom); };
+    var vis = function (el) { var c = window.getComputedStyle(el), r = el.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+    $$('[data-jeere-brand]').forEach(function (el) {
+      if (!vis(el) || (el.textContent || '').replace(/\s+/g, ' ').trim() !== brandName) return;
+      var line = el.nextElementSibling;
+      while (line && !vis(line)) line = line.nextElementSibling;
+      if (!line || line.children.length || !(line.textContent || '').trim() || (line.textContent || '').length > 60) return;
+      var ls = window.getComputedStyle(line);
+      if (ls.position === 'absolute' || ls.position === 'fixed' || (parseFloat(ls.marginTop) || 0) < -0.5 || /^inline/.test(ls.display) && ls.display !== 'inline-block' && ls.display !== 'inline-flex') return;
+      var a = inkOf(el), b = inkOf(line);
+      if (!a || !b || b.left >= a.right - 1 || b.right <= a.left + 1 || b.bottom <= a.bottom) return;   // beside it, not under it
+      // at least 8 px, and more under a big name (a third of a letter of it is still a small gap to the eye)
+      var gap = b.top - a.bottom, want = Math.max(AIR_NAME, Math.round(a.fs * 0.3));
+      if (gap < want - 0.5) { keep(line); line.style.marginTop = ((parseFloat(ls.marginTop) || 0) + want - gap).toFixed(1) + 'px'; b = inkOf(line); }
+      // what follows the line: the next box after the one the name and the line sit in (the menu under the header)
+      for (var box = line, d = 0; box && box !== document.body && d < 5; box = box.parentElement, d++) {
+        var nx = box.nextElementSibling;
+        while (nx && !vis(nx)) nx = nx.nextElementSibling;
+        if (!nx) continue;
+        var nr = nx.getBoundingClientRect();
+        if (nr.top < b.top) break;                 // beside it, not under it
+        var room = nr.top - b.bottom;
+        if (room < AIR_NEXT - 0.5) { var hold = box === line ? line : box; keep(hold); hold.style.paddingBottom = ((parseFloat(window.getComputedStyle(hold).paddingBottom) || 0) + AIR_NEXT - room).toFixed(1) + 'px'; }
+        break;
+      }
+    });
+  }
   /* A button drawn with a frame or a colour (hers or the model's): its words never touch its outline. At least
    * 10 px (or about one letter) on each side, more on a pill, and some room above and below; the letters spaced out
    * by the model add their space after the last letter, so the left side gets it too. Her size of text changes the
@@ -1674,11 +1784,23 @@
   function lum(c) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); }
   function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
   var brandBg = null;
+  var READ_SEL = TEXT_SEL + ',h6,summary,dl,td,th,legend,time,i,u,s,del,ins,mark,div';
+  var READ_SKIP = '[data-jeere-added], [data-jeere-note], .concept, .concept-bar, script, style, noscript, svg, [hidden]';
   function readable() {
+    // read and changed with no transition (a model's button fades its colour: read halfway, it would be neither the
+    // model's nor the one given, and a text once made readable would go back to unreadable)
+    var still = document.createElement('style');
+    still.textContent = '*,*::before,*::after{transition:none!important}';
+    document.head.appendChild(still);
+    try { readOn(); } finally { still.parentNode.removeChild(still); }
+  }
+  function readOn() {
     $$('[data-jeere-cf]').forEach(function (el) { el.style.color = el.getAttribute('data-jeere-cf'); el.removeAttribute('data-jeere-cf'); });
     if (!brandBg) return;
-    $$(TEXT_SEL).forEach(function (el) {
-      if (!ownNodes(el).length || skip(el)) return;
+    // every word of the page: the model's texts and also what Jehre writes in them (a product's name and price, the
+    // booking list, the cart's count…); not her own added sections nor the demo band
+    $$(READ_SEL).forEach(function (el) {
+      if (!ownNodes(el).length || (el.closest && el.closest(READ_SKIP))) return;
       if (el.hasAttribute('data-jeere-x') && el.style.color) return;          // her own colour
       var cs = window.getComputedStyle(el), fg = rgbOf(cs.color);
       if (!fg || cs.display === 'none') return;
@@ -1701,6 +1823,7 @@
     try { padButtons(); } catch (e) { /* the model's buttons */ }
     try { scrollRows(); } catch (e) { /* the model's rows */ }
     try { fitWords(); fitRow(); } catch (e) { /* as it is */ }
+    try { airBrand(); } catch (e) { /* as the model draws it */ }
   }
   // her texts are measured in the site's own fonts, once they are there
   try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { setTimeout(fitAll, 0); }); } catch (e) { /* measured at once */ }
@@ -1839,6 +1962,7 @@
   // her site waits, hidden, until her texts and photos are in it (never the model's for a moment); at most 1,5 s
   function reveal() { try { document.documentElement.classList.remove('jeere-wait'); } catch (e) { /* shown anyway */ } }
   function init() {
+    try { markProductPage(); } catch (e) { /* the page as the model wrote it */ }
     // Shown inside Jehre (the model viewer, the editor): the demo band « Boutique de démonstration » is not shown.
     // The page keeps it for whoever reads its source and its legal page; a direct visit is sent to Jehre anyway.
     if (window.top !== window.self) {

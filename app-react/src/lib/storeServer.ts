@@ -10,6 +10,7 @@
 
 import { studioFiche } from './studio/jehre';
 import { checkRedirects, resolveRedirect, type RedirectRule } from './studio/redirects';
+import { PRODUCT_PAGE } from './productPage';
 
 export const SB_URL = process.env.JEERE_SB_URL || 'https://aezchxfvzfoqlvzchqyk.supabase.co';
 const SB_KEY = process.env.JEERE_SB_KEY || 'sb_publishable_w0gqMepSQZn-DWRboBOR1w_rh6-jg_w';
@@ -181,11 +182,24 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   const client = !!CLIENT_SITES[model];
   const clean = String(rest || '').replace(/^\/+/, '').replace(/\.\.+/g, '');
   if (clean && !/^[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?$/i.test(clean)) return null;
-  const pageUrl = MODEL_ORIGIN + model + '/' + (clean && !clean.endsWith('/') ? clean + '/' : clean);
+  const asked = clean && !clean.endsWith('/') ? clean + '/' : clean;
+  // the page of one of her products (/produits/<nom>/, the address stays): always the model's one product page
+  // (lib/productPage), so what she changed on « Produit » in the editor is on each of them. The product is the one
+  // ?p= names (her cards add it), else the one the model's page of that address shows (told to the connector).
+  const tpl = !client ? PRODUCT_PAGE[model] : undefined;
+  let named = '';
+  if (tpl && asked !== tpl && /^produits\/[a-z0-9-]+\/$/i.test(asked)) {
+    let a: Response;
+    try { a = await fetch(MODEL_ORIGIN + model + '/' + asked, { signal: AbortSignal.timeout(4000), headers: { Accept: 'text/html' }, cache: 'no-store' }); } catch { return null; }
+    if (!a.ok || !/text\/html/.test(a.headers.get('content-type') || '')) return null;
+    named = (/\bdata-jeere-product="([A-Za-z0-9_-]{1,64})"/.exec(await a.text()) || [])[1] || '';
+  }
+  const pageUrl = MODEL_ORIGIN + model + '/' + (named || (tpl && asked === tpl) ? tpl : asked);
   let r: Response;
   try { r = await fetch(pageUrl, { signal: AbortSignal.timeout(4000), headers: { Accept: 'text/html' }, cache: 'no-store' }); } catch { return null; }
   if (!r.ok || !/text\/html/.test(r.headers.get('content-type') || '')) return null;
   let html = await r.text();
+  if (named) html = html.replace(/<head(\s[^>]*)?>/i, (h) => h + '\n<meta name="jeere-product" content="' + named + '">');
   const abs = (v: string) => { try { return new URL(v, pageUrl).href; } catch { return v; } };
   // pictures, styles and scripts from the Kreeative site; page links stay relative (her address)
   html = html.replace(/\b(src|href|poster)=("|')([^"']+)\2/g, (all, a: string, q: string, v: string) => (/^(?:[a-z]+:|\/\/|#|data:)/i.test(v) || !ASSET.test(v) ? all : a + '=' + q + abs(v) + q));

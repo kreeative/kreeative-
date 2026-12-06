@@ -1,5 +1,6 @@
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from './supabase';
 import type { Fiche } from './stores';
+import { PRODUCT_PAGE } from './productPage';
 import { chargedPrice, payCurrency, type Zone, XOF_ZONE } from './zone';
 
 /* The designer models: a site drawn for one trade, paid once. Same list, same prices and same words as the
@@ -182,16 +183,30 @@ export async function askTeam(o: { firstName: string; whatsapp: string; link: st
 /** Where each model's site lives. */
 export const modelSite = (slug: string): string => `https://kreeative.xyz/concepts/${slug}/`;
 
-/** The pages of each model, as tabs of the editor. */
-export const MODEL_PAGES: Record<string, { path: string; name: string }[]> = {
-  seve: [{ path: '', name: 'Accueil' }, { path: 'catalogue/', name: 'Catalogue' }, { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
-  soyeuse: [{ path: '', name: 'Accueil' }, { path: 'boutique/', name: 'Boutique' }, { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
-  michou: [{ path: '', name: 'Accueil' }, { path: 'boutique/', name: 'Boutique' }, { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
-  anse: [{ path: '', name: 'Accueil' }, { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
+/** The pages of each model, as tabs of the editor. « Produit »: the one page of all her products (lib/productPage),
+ *  shown with one of her products; not a page a link can go to (each product has its own address). */
+export type ModelPage = { path: string; name: string; product?: boolean };
+const productTab = (m: string): ModelPage[] => (PRODUCT_PAGE[m] ? [{ path: PRODUCT_PAGE[m], name: 'Produit', product: true }] : []);
+export const MODEL_PAGES: Record<string, ModelPage[]> = {
+  seve: [{ path: '', name: 'Accueil' }, { path: 'catalogue/', name: 'Catalogue' }, ...productTab('seve'), { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
+  soyeuse: [{ path: '', name: 'Accueil' }, { path: 'boutique/', name: 'Boutique' }, ...productTab('soyeuse'), { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
+  michou: [{ path: '', name: 'Accueil' }, { path: 'boutique/', name: 'Boutique' }, ...productTab('michou'), { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
+  anse: [{ path: '', name: 'Accueil' }, ...productTab('anse'), { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
   regard: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }],
   vernie: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }],
   minuit: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }],
 };
+/** The pages a link can go to (« Page » of a link): every page but « Produit ». */
+export const linkPages = <T extends ModelPage>(pages: T[]): T[] => pages.filter((p) => !p.product);
+/** The product « Produit » shows in the editor: her first product (none: the model's own). */
+export function productShown(fiche: Fiche | null | undefined): { id: string; name: string } | null {
+  const list: unknown[] = fiche && Array.isArray(fiche.products) ? fiche.products : [];
+  for (const p of list) {
+    const o = (p ?? {}) as { id?: unknown; name?: unknown };
+    if (typeof o.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(o.id)) return { id: o.id, name: typeof o.name === 'string' ? o.name : '' };
+  }
+  return null;
+}
 
 /** One thing of the page: a text (t), a picture (i), a category (c), a product case (p), the list of services (s). */
 export interface SiteItem { key: string; kind: 't' | 'i' | 'c' | 'p' | 's' | 'm'; ref: string; label: string; text: string; role: string; sec: number; src: string; long: boolean; tag: string; href: string; size: number; link: boolean; /** a case of the catalogue: it shows her products by itself, in her order */ auto?: boolean; /** a button: filled (not see-through) and rounded, as drawn now */ fill?: boolean; round?: boolean }
@@ -293,7 +308,7 @@ export const isBooking = (storeSlug: string | undefined, model: string): boolean
 
 /** What the editor opens for a store: the client's own site, else the model in use; null when she has neither.
  *  `key` is the name the site answers to in the conversation with the editor. */
-export function editorSite(storeSlug: string, model: string): { key: string; name: string; url: string; pages: { path: string; name: string }[] } | null {
+export function editorSite(storeSlug: string, model: string): { key: string; name: string; url: string; pages: ModelPage[] } | null {
   const own = CLIENT_SITES[storeSlug];
   if (own) return { key: storeSlug, name: own.name, url: own.url, pages: [{ path: '', name: 'Accueil' }] };
   const m = modelBySlug(model);

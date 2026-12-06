@@ -247,3 +247,5 @@ span.fold { cursor: default; }
 
 /* the note of the order page, at the top of the list of sections */
 .left .hint svg { vertical-align: -2px; }
+.productNote { top: auto; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); white-space: normal; width: max-content; max-width: calc(100% - 32px); text-align: left; }
+.left .hint a[data-product-link] { text-decoration: none; }
