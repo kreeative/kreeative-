@@ -39,7 +39,7 @@ Ces règles valent pour chaque session. Elles passent avant toute habitude par d
 - Aucune barre de défilement visible, nulle part (éditeurs, aperçus, panneaux) : le défilement reste, la barre est cachée.
 - Textes courts : les gens ne lisent pas.
 - Pas d'encadrés promotionnels ni de pastilles ajoutés sans demande.
-- Icônes : **Lucide** partout (lucide.dev), un seul jeu : trait seul, grille 24, épaisseur 2, bouts et jointures arrondis, couleur `currentColor`. Tailles : 18-20 px barres d'outils, 14-16 px panneaux, 12 px chevrons. Jamais de mélange de jeux, d'épaisseurs ou de remplissages. Une forme absente de Lucide se dessine sur la même grille et le même trait.
+- Icônes : Iconly (Curved, Bold quand l'élément est actif).
 - Notifications : carte blanche, texte gris clair, aucun bord coloré.
 - Affiches : fond blanc, vraies maquettes d'iPhone.
 - Pages légales : pas de droit ivoirien cité, pas de texte entre crochets à compléter.
@@ -50,7 +50,7 @@ Ces règles valent pour chaque session. Elles passent avant toute habitude par d
 - Tout compte a un e-mail vérifié et un mot de passe solide (8 caractères au moins, une majuscule, une minuscule, un chiffre et un symbole, cochés en direct). Le mot de passe se choisit dans le formulaire d’inscription ; le code reçu par e-mail sert seulement à confirmer l’adresse. La connexion se fait par code reçu par e-mail ou par mot de passe ; un compte sans mot de passe doit en créer un juste après le code, avant le tableau de bord. Mot de passe oublié : « Réinitialiser » envoie un lien qui ouvre son compte sur le champ du nouveau mot de passe. Textes au plus court.
 - Après une connexion, `src/lib/account.ts` écrit la copie locale `jeere-account` que lisent encore les pages non migrées. Ne pas changer sa forme.
 - Composants dans `src/components/ui/` (Button, Field, CodeInput, Notice, Icon). Une page se compose avec eux ; pas de champ ni de bouton dessiné dans une page.
-- Icônes : `Icon` (Lucide, paquet `lucide-react`), noms dans `icons.ts`.
+- Icônes : `Icon` (Iconly), reprises du site actuel dans `icons.ts`.
 - **L'éditeur repose uniquement sur les 7 modèles de designer** (SÈVE, SOYEUSE, MICHOU, ANSE, REGARD, VERNIE, MINUIT ; `src/lib/models.ts`). Il affiche le vrai site du modèle et dialogue avec lui (`connect/jeere-connect.js`) : textes, photos, sections masquées (`store.site`), produit de chaque case (`store.slots`). Jamais l'ancien moteur (`creer/data.js`, `render.js`), ses palettes (Sable, Menthe…), ses mises en page (Plateau, Cocody, Treichville) ni une boutique d'exemple. Sans modèle, l'éditeur renvoie vers la page Modèles.
 - Panneaux : `Sheet` (à droite sur ordinateur avec « Ouvrir en grand », tiroir du bas sur téléphone).
 - Avant chaque envoi : `npm run typecheck`, `npm run build`, puis `npm test` (navigateur réel, Supabase simulé : aucun courriel envoyé, aucun compte créé).
