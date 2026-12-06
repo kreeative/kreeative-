@@ -392,6 +392,7 @@
     });
     try { cards(); } catch (e) { /* the cards keep the model's words */ }
     try { galleries(); } catch (e) { /* the page keeps its one photo */ }
+    try { pageWords(); } catch (e) { /* the page keeps the model's words */ }
     $$('[data-jeere-add]').filter(outsideLines).forEach(function (b) {
       var id = idOf(b, 'data-jeere-add');
       if (!id) return;
@@ -625,6 +626,40 @@
         if (img.getAttribute('src') !== src) { img.removeAttribute('srcset'); img.removeAttribute('sizes'); img.setAttribute('src', src); }
         img.setAttribute('data-jeere-no-photo', src === NO_PHOTO ? '1' : '');
       }
+    });
+  }
+  /* A product page of hers: what the page says about the model's product becomes hers. The models write the
+   * description without data-jeere-desc (SÈVE, SOYEUSE, ANSE: a paragraph « …__desc »; MICHOU: « détails du produit »):
+   * her description goes there, her line breaks kept (« - Taille 18 » stays a line). The model's sample details beside
+   * it (SOYEUSE « 100 % cheveux humains… », ANSE « Matière… ») go once she wrote her own; its small line above the name
+   * (« Tissages · Body wave · 3 paquets ») becomes her category, or goes. Nothing is removed from the page (the editor
+   * counts its elements): only words and display change, and all comes back when her product has no description. */
+  function pageWords() {
+    var pages = $$('main[data-jeere-product], [data-jeere-product][data-jeere-page]');
+    if (!pages.length && /\/produits?\/[^/]+\/?$/.test(location.pathname)) { var first = document.querySelector('[data-jeere-product]'); if (first) pages = [first]; }
+    pages.forEach(function (page) {
+      var p = S.products && S.products[page.getAttribute('data-jeere-product')];
+      if (!p || !french(page)) return;
+      var desc = page.querySelector('[data-jeere-desc]') || page.querySelector('p[class*="__desc"]');
+      if (!desc) Array.prototype.some.call(page.querySelectorAll('details'), function (d) { var sm = d.querySelector('summary'); if (sm && /d[ée]tail|description/i.test(sm.textContent)) { desc = d.querySelector('p'); return !!desc; } return false; });
+      var samples = Array.prototype.slice.call(page.querySelectorAll('ul[class*="__specs"], dl[class*="__details"], p[class*="__matiere"]'));
+      var h1 = page.querySelector('h1');
+      var cat = Array.prototype.slice.call(page.querySelectorAll('p[class*="__cat"]'));
+      var eb = h1 && h1.previousElementSibling;
+      if (eb && eb.tagName === 'P' && /eyebrow/.test(eb.className) && cat.indexOf(eb) < 0) cat.push(eb);
+      var mine = p.description;
+      if (desc) {
+        keepOrig(desc);
+        if (mine) { if (desc.textContent !== mine) desc.textContent = mine; desc.style.whiteSpace = /\n/.test(mine) ? 'pre-line' : ''; }
+        else if (desc.textContent !== desc.getAttribute('data-jeere-o-text')) { desc.textContent = desc.getAttribute('data-jeere-o-text'); desc.style.whiteSpace = ''; }
+      }
+      samples.forEach(function (e) { keepOrig(e); e.style.display = mine ? 'none' : e.getAttribute('data-jeere-o-display'); });
+      cat.forEach(function (e) {
+        keepOrig(e);
+        if (p.category) { e.textContent = p.category; e.style.display = e.getAttribute('data-jeere-o-display'); }
+        else if (mine) e.style.display = 'none';
+        else { e.textContent = e.getAttribute('data-jeere-o-text'); e.style.display = e.getAttribute('data-jeere-o-display'); }
+      });
     });
   }
   function galleries() {
