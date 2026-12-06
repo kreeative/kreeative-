@@ -147,6 +147,78 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
   .grid figure{padding:6px 6px 0;margin-bottom:10px}
   .grid figcaption{font-size:18px;padding:6px 2px 8px}
 }
+
+/* ===== depth layer: real paper, prints, tape, book spreads, 3D tilt ===== */
+:root{--sh-1:0 1px 1px rgba(19,35,58,.14),0 2px 3px rgba(19,35,58,.10),0 8px 14px rgba(19,35,58,.12),0 24px 38px -14px rgba(19,35,58,.38)}
+[data-tilt]{--r:0deg;transform:rotate(var(--r));transition:transform .5s cubic-bezier(.2,.7,.2,1),box-shadow .5s;will-change:transform}
+[data-tilt].tilting{transition:transform .08s linear,box-shadow .3s}
+[data-tilt]::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:4;
+  background:radial-gradient(circle at var(--gx,25%) var(--gy,15%),rgba(255,255,255,.38),rgba(255,255,255,0) 46%),linear-gradient(135deg,rgba(255,255,255,.18),rgba(255,255,255,0) 38%,rgba(19,35,58,.05));
+  opacity:.55;transition:opacity .4s;mix-blend-mode:soft-light}
+[data-tilt].tilting::after{opacity:1}
+
+/* hero ink pressed into the paper */
+.hero h1{text-shadow:0 1px 0 rgba(255,255,255,.75),0 -1px 0 rgba(10,20,35,.18),0 10px 18px rgba(19,35,58,.12)}
+.hero .sub{text-shadow:0 1px 0 rgba(255,255,255,.7)}
+
+/* about: real photo prints */
+.stack .sheet{box-shadow:var(--sh-1);background:linear-gradient(160deg,#fff,#f1f5f9)}
+.stack figure{--r:-1.5deg;box-shadow:var(--sh-1);background:linear-gradient(160deg,#ffffff,#eef3f8)}
+.clip{filter:drop-shadow(2px 4px 3px rgba(19,35,58,.35))}
+
+/* lifted paper sheet */
+.lift{position:relative}
+.card .sheet{box-shadow:0 1px 1px rgba(19,35,58,.12),0 3px 6px rgba(19,35,58,.10),0 14px 24px rgba(19,35,58,.14),0 40px 60px -24px rgba(19,35,58,.45);
+  background-image:linear-gradient(115deg,rgba(255,255,255,.35),rgba(255,255,255,0) 30%,rgba(255,255,255,0) 70%,rgba(19,35,58,.06)),url(img/paper.webp);background-size:100% 100%,cover}
+.js .card .sheet.in{transform:rotate(-.6deg)}
+.polaroid{--r:-1deg;position:relative;background:linear-gradient(170deg,#f6faff,#e5eef8);box-shadow:var(--sh-1)}
+.pin{filter:drop-shadow(2px 6px 4px rgba(19,35,58,.4))}
+
+/* tape */
+.tape{position:absolute;z-index:5;width:96px;height:28px;left:50%;top:-14px;margin-left:-48px;transform:rotate(var(--tr,-3deg));
+  background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(214,232,250,.5));
+  box-shadow:0 1px 2px rgba(19,35,58,.18);
+  clip-path:polygon(0 8%,4% 0,9% 10%,14% 2%,20% 9%,26% 0,100% 0,100% 6%,96% 14%,100% 22%,97% 32%,100% 44%,96% 56%,100% 68%,97% 80%,100% 92%,98% 100%,0 100%,3% 88%,0 76%,4% 64%,0 52%,3% 40%,0 28%,4% 18%)}
+
+/* portfolio: prints scattered on the desk */
+.grid figure{position:relative;box-shadow:var(--sh-1);background:linear-gradient(165deg,#ffffff,#eef3f8)}
+.grid figure:nth-child(6n+1){--r:-1.6deg;--tr:-4deg}
+.grid figure:nth-child(6n+2){--r:1.2deg;--tr:3deg}
+.grid figure:nth-child(6n+3){--r:-.6deg;--tr:-2deg}
+.grid figure:nth-child(6n+4){--r:1.8deg;--tr:5deg}
+.grid figure:nth-child(6n+5){--r:-1.1deg;--tr:-6deg}
+.grid figure:nth-child(6n+6){--r:.8deg;--tr:2deg}
+.grid{column-gap:28px}.grid figure{margin-bottom:30px}
+.grid figure.tilting{box-shadow:0 2px 3px rgba(19,35,58,.12),0 18px 30px rgba(19,35,58,.22),0 46px 60px -20px rgba(19,35,58,.45);z-index:2}
+
+/* editorial: an open magazine lying on the desk */
+.book{perspective:1800px;max-width:1060px;margin:0 auto 90px}
+.spread{margin:0;transform:rotateX(7deg);transform-origin:50% 100%;
+  box-shadow:0 2px 0 #f7fafd,0 3px 0 #d9e2ec,0 5px 0 #f4f8fb,0 6px 0 #cfd9e4,0 8px 0 #f1f6fa,0 9px 0 #c6d1dd,0 30px 40px -6px rgba(19,35,58,.35),0 60px 70px -30px rgba(19,35,58,.4)}
+.page::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:3}
+.page:first-child::after{background:linear-gradient(to left,rgba(10,20,35,.34),rgba(10,20,35,.10) 4%,rgba(10,20,35,0) 13%,rgba(10,20,35,0) 90%,rgba(255,255,255,.14))}
+.page:last-child::after{background:linear-gradient(to right,rgba(10,20,35,.30),rgba(10,20,35,.08) 4%,rgba(10,20,35,0) 12%,rgba(10,20,35,0) 88%,rgba(255,255,255,.12))}
+.cutout{filter:drop-shadow(6px 10px 10px rgba(19,35,58,.28))}
+.col img{box-shadow:0 1px 2px rgba(0,0,0,.15),0 6px 12px rgba(19,35,58,.18)}
+.col .strip{box-shadow:0 3px 8px rgba(19,35,58,.15);position:relative;z-index:1}
+
+/* 3D button */
+.btn{box-shadow:0 6px 0 #070f1c,0 14px 22px rgba(19,35,58,.35);transition:transform .12s,box-shadow .12s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 0 #070f1c,0 18px 26px rgba(19,35,58,.38)}
+.btn:active{transform:translateY(5px);box-shadow:0 1px 0 #070f1c,0 6px 10px rgba(19,35,58,.3)}
+
+/* reveal on scroll */
+.js [data-reveal]{opacity:0;translate:0 40px;transition:opacity .9s ease,translate 1s cubic-bezier(.2,.7,.2,1)}
+.js [data-reveal].in{opacity:1;translate:0 0}
+@media (prefers-reduced-motion:reduce){[data-tilt],.js [data-reveal]{transition:none!important}.js [data-reveal]{opacity:1;translate:0 0}}
+@media (max-width:820px){
+  .spread{transform:none}
+  .card{overflow:hidden}
+  .book{margin-bottom:46px}
+  .page:first-child::after,.page:last-child::after{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(0,0,0,0) 40%,rgba(0,0,0,.08))}
+  .grid{column-gap:14px}.grid figure{margin-bottom:20px}
+  .tape{width:64px;height:20px;margin-left:-32px;top:-10px}
+}
 </style>
 </head>
 <body>
@@ -168,7 +240,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
   <div class="wrap">
     <div class="stack">
       <div class="sheet"></div><div class="sheet"></div>
-      <figure><img src="img/fatim-5.webp" alt="Fatim Traoré smiling, seated on a terrace at night"></figure>
+      <figure data-tilt><img src="img/fatim-5.webp" alt="Fatim Traoré smiling, seated on a terrace at night"></figure>
       <svg class="clip" viewBox="0 0 60 150" aria-hidden="true"><path d="M20 140 V30 a12 12 0 0 1 24 0 V120 a18 18 0 0 1 -36 0 V20 a22 22 0 0 1 44 0 V110" fill="none" stroke="#8a97a6" stroke-width="5" stroke-linecap="round"/></svg>
       <span class="note n1">model<svg viewBox="0 0 52 40"><path d="M2 4 C20 4 36 14 48 34 M48 34 l-10 -3 M48 34 l1 -10"/></svg></span>
       <span class="note n2">5'11<svg viewBox="0 0 52 40"><path d="M2 20 C18 10 34 12 48 22 M48 22 l-9 -6 M48 22 l-10 5"/></svg></span>
@@ -184,10 +256,10 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
 </section>
 
 <section class="card sky" id="card">
-  <div class="sheet paper">
+  <div class="sheet paper lift" data-reveal>
     <div class="top">
       <svg class="pin" viewBox="0 0 40 200" aria-hidden="true"><defs><linearGradient id="m" x1="0" x2="1"><stop offset="0" stop-color="#6f7a88"/><stop offset=".45" stop-color="#f2f5f8"/><stop offset="1" stop-color="#7b8694"/></linearGradient></defs><rect x="6" y="4" width="24" height="34" rx="6" fill="url(#m)" stroke="#5f6a78" stroke-width="1"/><path d="M12 36 L12 168 M24 36 L28 166" fill="none" stroke="url(#m)" stroke-width="4.5" stroke-linecap="round"/><circle cx="20" cy="178" r="11" fill="none" stroke="url(#m)" stroke-width="4.5"/><path d="M12 168 Q12 178 20 178" fill="none" stroke="url(#m)" stroke-width="4.5"/></svg>
-      <div class="polaroid"><img src="img/fatim-7.webp" alt="Fatim Traoré smiling in a black dress under a chandelier"></div>
+      <div class="polaroid" data-tilt><img src="img/fatim-7.webp" alt="Fatim Traoré smiling in a black dress under a chandelier"></div>
       <div class="side">
         <span class="year">2026</span>
         <span class="vert"><b>Model</b><i>card</i></span>
@@ -205,7 +277,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
 <section class="editorial paper">
   <div class="ed-title"><h2>Editorial</h2></div>
 
-  <div class="spread">
+  <div class="book" data-reveal><div class="spread">
     <div class="page blue">
       <span class="run">Fatim Traoré</span>
       <p class="quote">“live your life <em>to the</em> fullest.”</p>
@@ -217,9 +289,9 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
       <img class="full" src="img/fatim-6.webp" alt="Fatim Traoré seated, looking to the side">
       <div class="foot" style="color:#fff"><span>Issue #01</span><span>007</span></div>
     </div>
-  </div>
+  </div></div>
 
-  <div class="spread">
+  <div class="book" data-reveal><div class="spread">
     <div class="page white">
       <img class="full" src="img/fatim-2.webp" alt="Fatim Traoré, eyes closed, hands on her hips, under a chandelier">
       <span class="tag bl">seattle, wa</span>
@@ -234,21 +306,21 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
       </div>
       <div class="foot"><span>Issue #01</span><span>009</span></div>
     </div>
-  </div>
+  </div></div>
 </section>
 
 <section class="work sky" id="portfolio">
   <div class="wrap">
     <h2>Portfolio</h2>
     <div class="grid">
-      <figure><img src="img/fatim-3.webp" alt="Fatim Traoré smiling, hands on her hips"><figcaption>Fatim</figcaption></figure>
-      <figure><img src="img/fatim-5.webp" alt="Fatim Traoré seated, smiling"><figcaption>Seattle</figcaption></figure>
-      <figure><img src="img/fatim-7.webp" alt="Fatim Traoré standing, smiling"><figcaption>Night out</figcaption></figure>
-      <figure><img src="img/fatim-6.webp" alt="Fatim Traoré seated, looking to the side"><figcaption>Soft</figcaption></figure>
-      <figure><img src="img/fatim-2.webp" alt="Fatim Traoré, eyes closed"><figcaption>Glow</figcaption></figure>
-      <figure><img src="img/fatim-8.webp" alt="Fatim Traoré crouching"><figcaption>Pose</figcaption></figure>
-      <figure><img src="img/fatim-4.webp" alt="Fatim Traoré laughing"><figcaption>Joy</figcaption></figure>
-      <figure><img src="img/fatim-1.webp" alt="Fatim Traoré smiling under string lights"><figcaption>Candid</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-3.webp" alt="Fatim Traoré smiling, hands on her hips"><figcaption>Fatim</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-5.webp" alt="Fatim Traoré seated, smiling"><figcaption>Seattle</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-7.webp" alt="Fatim Traoré standing, smiling"><figcaption>Night out</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-6.webp" alt="Fatim Traoré seated, looking to the side"><figcaption>Soft</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-2.webp" alt="Fatim Traoré, eyes closed"><figcaption>Glow</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-8.webp" alt="Fatim Traoré crouching"><figcaption>Pose</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-4.webp" alt="Fatim Traoré laughing"><figcaption>Joy</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-1.webp" alt="Fatim Traoré smiling under string lights"><figcaption>Candid</figcaption></figure>
     </div>
   </div>
 </section>
@@ -260,5 +332,27 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
 </section>
 
 <footer class="paper">Fatim Traoré · Model · Seattle, WA</footer>
+<script>
+document.documentElement.classList.add('js');
+(function(){
+  var els=document.querySelectorAll('[data-reveal]');
+  if(!('IntersectionObserver' in window)){els.forEach(function(el){el.classList.add('in')});}
+  else{var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}})},{rootMargin:'0px 0px -8% 0px'});
+  els.forEach(function(el){io.observe(el)});}
+  if(!matchMedia('(hover:hover) and (pointer:fine)').matches||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  document.querySelectorAll('[data-tilt]').forEach(function(el){
+    var raf;
+    el.addEventListener('pointermove',function(ev){
+      var r=el.getBoundingClientRect(),x=(ev.clientX-r.left)/r.width,y=(ev.clientY-r.top)/r.height;
+      cancelAnimationFrame(raf);raf=requestAnimationFrame(function(){
+        el.classList.add('tilting');
+        el.style.transform='perspective(900px) rotateX('+((.5-y)*12).toFixed(2)+'deg) rotateY('+((x-.5)*14).toFixed(2)+'deg) rotate(var(--r)) translateZ(20px) scale(1.03)';
+        el.style.setProperty('--gx',(x*100).toFixed(1)+'%');el.style.setProperty('--gy',(y*100).toFixed(1)+'%');
+      });
+    });
+    el.addEventListener('pointerleave',function(){cancelAnimationFrame(raf);el.classList.remove('tilting');el.style.transform='';});
+  });
+})();
+</script>
 </body>
 </html>
