@@ -10,7 +10,7 @@ import { Menu } from '@/components/ui/Menu';
 import { useCropper } from '@/components/ui/useCropper';
 import { LinkPicker } from './Extras';
 import { CloudLoader } from '@/components/ui/CloudLoader';
-import { bandOf, categoriesOf, fieldLabel, productChoices, hiddenItems, hiddenLabel, imageFrame, linkLabel, linkOk, sectionHidden, sectionSource, withBand, withSectionHidden, withSectionSource, sectionLook, siteValue, textLook, withImageFrame, withSectionLook, withSiteEdit, withSlot, slotOf, withTextLook, type SiteMap, type SiteSection, type TextLook, photoTarget } from '@/lib/models';
+import { bandOf, linkPages, categoriesOf, fieldLabel, productChoices, hiddenItems, hiddenLabel, imageFrame, linkLabel, linkOk, sectionHidden, sectionSource, withBand, withSectionHidden, withSectionSource, sectionLook, siteValue, textLook, withImageFrame, withSectionLook, withSiteEdit, withSlot, slotOf, withTextLook, type SiteMap, type SiteSection, type TextLook, photoTarget } from '@/lib/models';
 import type { Fiche } from '@/lib/stores';
 import styles from './mobile.module.css';
 
@@ -24,6 +24,8 @@ export interface MobileEditorProps {
   published: boolean;
   pages: { path: string; name: string }[];
   path: string;
+  /** what follows the page's address in the frame (« Produit »: ?p=<her product>) */
+  query?: string;
   goPage: (p: string) => void;
   canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void;
   busy: boolean; dirty: boolean; save: (publish: boolean) => void;
@@ -226,7 +228,7 @@ export function MobileEditor(p: MobileEditorProps) {
     const own = siteValue(draft, 'k', item.key), value = own ?? '';
     drawer = { title: 'Lier à…', body: <>
       {linked ? <p className={styles.badge}><Icon name="link" size={14} />Lié à : {linked}</p> : null}
-      <LinkPicker key={item.key} value={value} fiche={draft} pages={p.pages} onChange={(v) => change((d) => withSiteEdit(d, 'k', item.key, v), `k:${item.key}`)} />
+      <LinkPicker key={item.key} value={value} fiche={draft} pages={linkPages(p.pages)} onChange={(v) => change((d) => withSiteEdit(d, 'k', item.key, v), `k:${item.key}`)} />
     </> };
   } else if (item && tool === 'imgLink') {
     const lk = item.key.replace('|i|', '|l|'), now = siteValue(draft, 'l', lk) ?? '', cats = categoriesOf(draft), prods = productChoices(productsNow);
@@ -342,7 +344,7 @@ export function MobileEditor(p: MobileEditorProps) {
       </header>
 
       <div className={styles.stage}>
-        <div className={styles.frame} data-tour="site"><iframe ref={p.frame} key={p.path} title="Votre site" src={p.site + p.path} /></div>
+        <div className={styles.frame} data-tour="site"><iframe ref={p.frame} key={p.path} title="Votre site" src={p.site + p.path + (p.query ?? '')} /></div>
       </div>
 
       {!item && !section && !drawer && !p.hideHint ? <p className={styles.hint0} role="note">Touchez un texte, une image ou un bouton pour le modifier</p> : null}

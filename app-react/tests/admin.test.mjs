@@ -757,7 +757,7 @@ await test('editor: a bar, the sections, HER model in the middle, the inspector;
   await site.getByText('Collection Test 2027').first().waitFor();
   // another page of the model, from the drop-down
   await page.getByRole('button', { name: 'Page : Accueil' }).click();
-  assert.deepEqual(await page.getByRole('listbox', { name: 'Page' }).getByRole('option').allInnerTexts(), ['Accueil', 'Boutique', 'Commande', 'Mentions légales']);
+  assert.deepEqual(await page.getByRole('listbox', { name: 'Page' }).getByRole('option').allInnerTexts(), ['Accueil', 'Boutique', 'Produit', 'Commande', 'Mentions légales']);
   await page.getByRole('listbox', { name: 'Page' }).getByRole('option', { name: 'Boutique' }).click();
   await page.waitForFunction(() => document.querySelector('iframe[title="Votre site"]').getAttribute('src') === 'https://kreeative.xyz/concepts/michou/boutique/');
   await left.getByText('Page Boutique').waitFor();
@@ -863,6 +863,47 @@ await test('editor, studio level: floating light panels, search, zoom, layout an
     await left.waitFor({ state: 'detached' });
     await noOverflow(page);
   }
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('editor: « Produit » is one of the pages; shown with her first product; a fixed text changed there is kept for every product page (/produits/); « Modifier ce produit » opens it in Produits', async () => {
+  const w = withModel(world(), 'soyeuse'); const { page, ctx, errors } = await open(browser, { width: 1440, height: 900 }, w);
+  await page.goto(`${BASE}/admin/editeur/`);
+  const left = page.getByRole('complementary', { name: 'Sections de la page' });
+  await left.getByRole('list').first().waitFor({ timeout: 60000 });
+  await page.getByRole('button', { name: 'Page : Accueil' }).click();
+  assert.deepEqual(await page.getByRole('listbox', { name: 'Page' }).getByRole('option').allInnerTexts(), ['Accueil', 'Boutique', 'Produit', 'Commande', 'Mentions légales']);
+  await page.getByRole('listbox', { name: 'Page' }).getByRole('option', { name: 'Produit' }).click();
+  // one page for all her products, shown with her first one (as her cards open it: ?p=<id>)
+  await page.waitForFunction(() => document.querySelector('iframe[title="Votre site"]').getAttribute('src') === 'https://kreeative.xyz/concepts/soyeuse/produits/tissage-lisse/?p=p1');
+  await left.getByText('Page Produit').waitFor();
+  const site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  await site.locator('h1').getByText('Beurre de karité brut').waitFor({ timeout: 15000 });
+  assert.equal((await site.locator('.fil > span:last-child').innerText()).toLowerCase(), 'beurre de karité brut', 'the line « Boutique / … » ends with her product');
+  assert.equal(await site.locator('.fiche__desc').innerText(), 'Pot de 250 g.', 'her description, not the model’s');
+  // the product itself is hers, in Produits: a short note and the link
+  const note = left.locator('[data-product-note]');
+  assert.match(await note.innerText(), /Valable pour tous vos produits/);
+  const link = note.getByRole('link', { name: 'Modifier ce produit' });
+  assert.equal(await link.getAttribute('href'), '/admin/produits/?produit=p1');
+  // the product of the page is not a case to fill: only the « Vous aimerez aussi » cases are
+  const map = await site.locator('body').evaluate(() => [...document.querySelectorAll('[data-jeere-pickable="p"]')].map((n) => n.closest('main > article') ? 'page' : 'case'));
+  assert.ok(!map.includes('page') && map.length >= 1, map.join(','));
+  // a fixed text of the page (the care advice), changed: kept under « /produits/ », for every product page
+  await site.locator('.acc details p').first().click();
+  const key = await page.waitForFunction(() => { const a = document.activeElement; const k = a && /INPUT|TEXTAREA/.test(a.tagName) && a.closest('[data-site-key]'); return k ? k.getAttribute('data-site-key') : null; }).then((h) => h.jsonValue());
+  assert.match(key, /^\/produits\/\|t\|\d+$/);
+  await page.locator(`[data-site-key="${key}"]`).locator('input, textarea').first().fill('Un bonnet en satin la nuit, toujours.');
+  await site.getByText('Un bonnet en satin la nuit, toujours.').waitFor();
+  await page.screenshot({ path: `${SHOTS}210-editeur-page-produit.png` });
+  await page.getByRole('button', { name: 'Publier' }).click();
+  await page.getByText(/Votre site est en ligne/).waitFor();
+  assert.deepEqual(w.stores[0].fiche.store.site.t, { [key]: 'Un bonnet en satin la nuit, toujours.' });
+  // « Modifier ce produit »: Produits, that product open
+  await link.click();
+  await page.waitForURL(/\/admin\/produits\/\?produit=p1$/);
+  await page.waitForFunction(() => [...document.querySelectorAll('input, textarea')].some((i) => i.value === 'Beurre de karité brut'), null, { timeout: 15000 });
   assert.deepEqual(errors, []); await ctx.close();
 });
 

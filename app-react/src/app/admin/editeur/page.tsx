@@ -24,6 +24,7 @@ import { DraftPreview } from './Preview';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { DESK_TOUR, PHONE_TOUR, TOUR_KEY, Tour } from './Tour';
 import { imageFrame, photoTarget } from '@/lib/models';
+import { linkPages, productShown } from '@/lib/models';
 import { ADDED_KINDS, addedName, addedSections, categoriesOf, demoContacts, fieldLabel, hiddenItems, hiddenLabel, isBooking, linkLabel, modelBySlug, productChoices, sectionHidden, sectionSource, hasShopOption, withBand, withImageFrame, withSectionHidden, withSectionSource, newAddedId, withAdded, withTextLook, type Added, type TextLook } from '@/lib/models';
 import styles from './editeur.module.css';
 
@@ -351,6 +352,12 @@ export default function EditorPage() {
   if (!model) return <Empty icon="template" title="Choisissez d’abord un modèle" action={<ButtonLink href="/admin/modeles/">Voir les modèles</ButtonLink>}>L’éditeur s’ouvre sur votre modèle : MICHOU, SÈVE, ANSE, REGARD… Choisissez le vôtre, puis revenez ici.</Empty>;
 
   const pageName = pages.find((p) => p.path === path)?.name ?? 'Accueil';
+  // « Produit »: one page for all her products, shown with her first product (?p=<id>, as her cards do)
+  const onProduct = !!pages.find((p) => p.path === path)?.product;
+  const shownProduct = onProduct ? productShown(draft) : null;
+  const frameQuery = shownProduct ? `?p=${encodeURIComponent(shownProduct.id)}` : '';
+  const productHref = shownProduct ? `/admin/produits/?produit=${encodeURIComponent(shownProduct.id)}` : '/admin/produits/';
+  const productNote = onProduct ? <>Valable pour tous vos produits. Nom, prix, photos, description : <a href={productHref} data-product-link=""><b>{shownProduct ? 'Modifier ce produit' : 'Produits'}</b></a></> : null;
   const wide = device === 'desktop';
   const frameW = wide ? Math.max(1280, room.w) : 390;
   const fit = Math.min(1, room.w / frameW);
@@ -361,7 +368,7 @@ export default function EditorPage() {
   const shown = needle ? sections.filter((x) => x.name.toLowerCase().includes(needle) || (map?.items ?? []).some((i) => i.sec === x.n && `${i.role} ${i.text}`.toLowerCase().includes(needle))) : sections;
   const url = storeUrl(store, modelSlug);
   const inspector = current ? (
-    <Inspector key={current.key} page={page} section={current} items={items} fiche={draft} userId={account.userId} focus={focus} pages={pages}
+    <Inspector key={current.key} page={page} section={current} items={items} fiche={draft} userId={account.userId} focus={focus} pages={linkPages(pages)}
       onTextLook={(key, patch, tag) => change((d) => withTextLook(d, key, patch), `x:${key}:${tag}`)} onFrame={(key, patch) => change((d) => withImageFrame(d, key, patch))}
       onSource={(cat) => change((d) => withSectionSource(d, current.key, cat))}
       onLogo={(v) => change((d) => { const st = { ...(d.store ?? {}) } as Record<string, unknown>; if (v) { st.logo = v; delete st.brand; } else delete st.logo; return { ...d, store: st }; })}
@@ -371,16 +378,17 @@ export default function EditorPage() {
   ) : null;
 
   const looseInspector = loose ? (
-    <Inspector key={loose.key} page={page} section={{ n: -1, key: `loose|${loose.key}`, name: loose.role || 'Élément', fixed: true, demo: false }} items={[loose]} fiche={draft} userId={account.userId} focus={loose.key} pages={pages} bare
+    <Inspector key={loose.key} page={page} section={{ n: -1, key: `loose|${loose.key}`, name: loose.role || 'Élément', fixed: true, demo: false }} items={[loose]} fiche={draft} userId={account.userId} focus={loose.key} pages={linkPages(pages)} bare
       onTextLook={(key, patch, tag) => change((d) => withTextLook(d, key, patch), `x:${key}:${tag}`)} onFrame={(key, patch) => change((d) => withImageFrame(d, key, patch))} onSource={() => undefined} onLogo={() => undefined} onBrand={() => undefined} onLook={() => undefined}
       onEdit={(kind, key, value) => change((d) => withSiteEdit(d, kind, key, value), `${kind}:${key}`)} onSlot={(slot, value) => change((d) => withSlot(d, page, slot, value))} />
   ) : null;
   const toasts = (<>
-      {previewing ? <DraftPreview site={site} path={path} modelKey={model.key} store={store.slug} fiche={draft} onClose={() => setPreviewing(false)} /> : null}
+      {previewing ? <DraftPreview site={site} path={path + frameQuery} modelKey={model.key} store={store.slug} fiche={draft} onClose={() => setPreviewing(false)} /> : null}
       {dropAsk ? <DropDraftDialog busy={dBusy} onDrop={() => void eraseDraft()} onStay={() => setDropAsk(false)} /> : null}
       {exitTo ? <LeaveDialog published={!!store.published} busy={busyAll} onSave={() => void saveAndLeave()} onDrop={() => { dropBackup(); go(exitTo); }} onStay={() => setExitTo(null)} /> : null}
       {recovered ? <Toast onDone={() => { setRecovered(null); dropBackup(); }} ms={15000} action={<button type="button" onClick={() => { change(() => recovered); setRecovered(null); }}>Reprendre</button>}>Des modifications non enregistrées ont été retrouvées.</Toast> : null}
       {tour && map ? <Tour steps={phone ? PHONE_TOUR : DESK_TOUR} onDone={endTour} /> : null}
+      {productNote && map && phone ? <p className={`${styles.payNotePhone} ${styles.productNote}`} data-product-note=""><Icon name="bag" size={14} /><span>{productNote}</span></p> : null}
       {path.includes('commande') && map && phone ? <p className={styles.payNotePhone}><Icon name="wallet" size={14} />Le paiement se règle dans <a href="/admin/paiements/"><b>Paiements</b></a>.</p> : null}
       {demo ? <Toast onDone={() => setDemo(null)} ms={15000} action={<button type="button" onClick={() => { setDemo(null); void save(true, true); }}>Publier quand même</button>}>Il reste une coordonnée d’exemple : « {demo.text.length > 40 ? `${demo.text.slice(0, 40)}…` : demo.text} ». Remplacez-la par la vôtre.</Toast> : null}
       {problem === 'conflict' ? <Toast onDone={clear} ms={12000} action={<button type="button" onClick={() => void reload()}>Recharger</button>}>Votre boutique a changé entre-temps. Rien n’a été écrasé.</Toast> : null}
@@ -398,7 +406,7 @@ export default function EditorPage() {
     ...(MODEL_COLORS[modelSlug || model.key] ?? []),
   ];
   if (phone) return (
-    <ColorPalette value={palette}><MobileEditor published={store.published} pages={pages} path={path} goPage={goPage} canUndo={past.length > 0} canRedo={future.length > 0} undo={undo} redo={redo}
+    <ColorPalette value={palette}><MobileEditor published={store.published} pages={pages} path={path} query={frameQuery} goPage={goPage} canUndo={past.length > 0} canRedo={future.length > 0} undo={undo} redo={redo}
       busy={busyAll} dirty={dirty} pending={pending} hasDraft={!!saved} onDropDraft={() => setDropAsk(true)} save={(pub) => void save(pub)} site={site} frame={frame} map={map} sections={sections} draft={draft} change={change} moveSection={moveSection}
       sel={sel} setSel={setSel} onHelp={() => setTour(true)} onPreview={() => setPreviewing(true)} hideHint={tour} onLeave={leave} userId={account.userId} modelName={modelBySlug(modelSlug)?.name ?? model.name} booking={!!modelBySlug(modelSlug)?.rdv}>{toasts}</MobileEditor></ColorPalette>
   );
@@ -437,6 +445,7 @@ export default function EditorPage() {
         {leftOpen || phone ? (
         <aside className={styles.left} aria-label="Sections de la page" data-tour="sections">
           <h2 className={styles.title}>{path === '' ? 'Page d’accueil' : `Page ${pageName}`}</h2>
+          {productNote ? <p className={styles.hint} data-product-note=""><Icon name="bag" size={14} /> {productNote}</p> : null}
           {path.includes('commande') && map ? <p className={styles.hint}><Icon name="wallet" size={14} /> Le paiement se règle dans <a href="/admin/paiements/"><b>Paiements</b></a>.</p> : null}
           {sections.length > 5 ? <input className={styles.search} type="search" placeholder="Rechercher..." aria-label="Rechercher une section ou un texte" value={query} onChange={(e) => setQuery(e.target.value)} /> : null}
           {map ? (
@@ -518,7 +527,7 @@ export default function EditorPage() {
 
         <div className={styles.stage} ref={stage} data-device={device} data-zoomed={zoom > 1 ? '' : undefined}>
           <div className={styles.frameBox} style={{ width: Math.round(frameW * scale), height: Math.round(frameH) }} data-device={device} data-tour="site">
-            <iframe ref={frame} key={path} title="Votre site" src={site + path} width={frameW} height={Math.round(frameH / scale)} style={{ transform: `scale(${scale})` }} />
+            <iframe ref={frame} key={path} title="Votre site" src={site + path + frameQuery} width={frameW} height={Math.round(frameH / scale)} style={{ transform: `scale(${scale})` }} />
           </div>
         </div>
 
@@ -553,7 +562,7 @@ export default function EditorPage() {
               <h2>{addedName(chosen)}</h2>
               <button type="button" className={styles.icon} onClick={() => setSel('')} aria-label="Fermer"><Icon name="close" size={16} /></button>
             </div>
-            <AddedInspector key={chosen.id} added={chosen} fiche={draft} pages={pages} userId={account.userId} onChange={(patch, tag) => patchAdded(chosen.id, patch, tag)} />
+            <AddedInspector key={chosen.id} added={chosen} fiche={draft} pages={linkPages(pages)} userId={account.userId} onChange={(patch, tag) => patchAdded(chosen.id, patch, tag)} />
           </aside>
         ) : null}
         {loose && !band && !phone ? (
