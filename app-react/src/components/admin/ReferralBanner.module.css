@@ -1,6 +1,6 @@
 /* Une notification parmi les cartes de l'accueil : carte blanche comme les autres, texte gris, aucun bord coloré.
    Supprimée, elle s'efface en se repliant. */
-.banner { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); padding: var(--sp-4) var(--sp-3) var(--sp-4) var(--sp-5); border-radius: var(--r-lg); background: var(--white); color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; box-shadow: var(--glass-hi), 0 0 0 1px var(--line); }
+.banner { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-3) var(--sp-4) var(--sp-5); border-radius: var(--r-lg); background: var(--white); color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; box-shadow: var(--glass-hi), 0 0 0 1px var(--line); }
 .icon { flex: none; color: var(--ink); }
 .text { flex: 1; min-width: 0; margin: 0; }
 .text b { font-weight: 600; color: var(--ink); }
