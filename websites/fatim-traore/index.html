@@ -246,6 +246,16 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
 .staple.s1{top:22px;left:22px}
 .staple.s2{top:22px;right:22px;--sr:38deg}
 @media (max-width:820px){.torn,.torn-wrap{height:40px}.torn{-webkit-mask-size:1012px 40px;mask-size:1012px 40px}.torn-wrap::after{background-size:1012px 40px}.staple{width:38px;transform:rotate(var(--sr,-38deg)) scale(.85)}.staple.s1{top:12px;left:10px}.staple.s2{top:12px;right:10px}}
+
+/* real mockups: magazine photographed on a table, real instant-film scans */
+.mag-photo{max-width:1180px;margin:0 auto 40px;-webkit-mask:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 5%,#000 92%,transparent);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(transparent,#000 5%,#000 92%,transparent);mask-composite:intersect}
+.mag-photo img{width:100%;height:auto}
+.polaroid.real{padding:0;background:none;box-shadow:none;filter:drop-shadow(0 1px 1px rgba(19,35,58,.18)) drop-shadow(0 10px 16px rgba(19,35,58,.22))}
+.polaroid.real img{aspect-ratio:auto;box-shadow:none}
+.grid figure{padding:0;background:none}
+.grid figure img{box-shadow:none}
+.grid figcaption{position:absolute;left:0;right:0;bottom:0;height:20.7%;display:flex;align-items:center;justify-content:center;padding:0;color:#1d2b40;mix-blend-mode:multiply}
+@media (max-width:820px){.mag-photo{margin:0 -16px 10px}}
 </style>
 </head>
 <body>
@@ -288,7 +298,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
     <span class="staple s1" aria-hidden="true"></span><span class="staple s2" aria-hidden="true"></span>
     <div class="top">
       <img class="pin" src="img/safety-pin.webp" alt="" aria-hidden="true">
-      <div class="polaroid" data-tilt><img src="img/fatim-7.webp" alt="Fatim Traoré smiling in a black dress under a chandelier"></div>
+      <div class="polaroid real" data-tilt><img src="img/pola-7.webp" alt="Polaroid of Fatim Traoré smiling in a black dress under a chandelier"></div>
       <div class="side">
         <span class="year">2026</span>
         <span class="vert"><b>Model</b><i>card</i></span>
@@ -306,36 +316,8 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
 <section class="editorial paper">
   <div class="ed-title"><h2>Editorial</h2></div>
 
-  <div class="book" data-reveal><div class="spread"><div class="paper-overlay" aria-hidden="true"></div><div class="halftone" aria-hidden="true"></div>
-    <div class="page blue">
-      <span class="run">Fatim Traoré</span>
-      <p class="quote">“live your life <em>to the</em> fullest.”</p>
-      <p class="dek">Model · 5'11 · Seattle, WA. Night out under the chandeliers.</p>
-      <img class="cutout" src="img/fatim-cutout.webp" alt="Fatim Traoré standing with her hands on her hips">
-      <div class="foot"><span>Issue #01</span><span>006</span></div>
-    </div>
-    <div class="page blue">
-      <img class="full" src="img/fatim-6.webp" alt="Fatim Traoré seated, looking to the side">
-      <div class="foot" style="color:#fff"><span>Issue #01</span><span>007</span></div>
-    </div>
-  </div></div>
-
-  <div class="book" data-reveal><div class="spread"><div class="paper-overlay" aria-hidden="true"></div><div class="halftone" aria-hidden="true"></div>
-    <div class="page white">
-      <img class="full" src="img/fatim-2.webp" alt="Fatim Traoré, eyes closed, hands on her hips, under a chandelier">
-      <span class="tag bl">seattle, wa</span>
-      <div class="foot" style="color:#fff"><span>Issue #01</span><span>008</span></div>
-    </div>
-    <div class="page white">
-      <span class="run">Fatim Traoré</span>
-      <div class="col">
-        <img src="img/fatim-8.webp" alt="Fatim Traoré crouching on a terrace">
-        <div class="strip"><b>Model</b><p>5'11 · Seattle, WA · @_fatimtraore_</p></div>
-        <img src="img/fatim-4.webp" alt="Fatim Traoré laughing on a terrace sofa">
-      </div>
-      <div class="foot"><span>Issue #01</span><span>009</span></div>
-    </div>
-  </div></div>
+  <figure class="mag-photo" data-reveal><img src="img/magazine-1.webp" alt="Open magazine on a table: a light blue page with the quote “live your life to the fullest.” and Fatim Traoré standing, facing a full-page photo of her seated on a terrace at night"></figure>
+  <figure class="mag-photo" data-reveal><img src="img/magazine-2.webp" alt="Open magazine on a table: a full-page photo of Fatim Traoré under a chandelier with the words seattle, wa, facing a page with two smaller photos of her and the caption Model, 5'11, Seattle, WA"></figure>
 </section>
 
 <section class="work sky" id="portfolio">
@@ -343,14 +325,14 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
   <div class="wrap">
     <h2>Portfolio</h2>
     <div class="grid">
-      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-3.webp" alt="Fatim Traoré smiling, hands on her hips"><figcaption>Fatim</figcaption></figure>
-      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-5.webp" alt="Fatim Traoré seated, smiling"><figcaption>Seattle</figcaption></figure>
-      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-7.webp" alt="Fatim Traoré standing, smiling"><figcaption>Night out</figcaption></figure>
-      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-6.webp" alt="Fatim Traoré seated, looking to the side"><figcaption>Soft</figcaption></figure>
-      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-2.webp" alt="Fatim Traoré, eyes closed"><figcaption>Glow</figcaption></figure>
-      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-8.webp" alt="Fatim Traoré crouching"><figcaption>Pose</figcaption></figure>
-      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-4.webp" alt="Fatim Traoré laughing"><figcaption>Joy</figcaption></figure>
-      <figure data-tilt data-reveal><span class="tape"></span><img src="img/fatim-1.webp" alt="Fatim Traoré smiling under string lights"><figcaption>Candid</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/pola-3.webp" alt="Fatim Traoré smiling, hands on her hips"><figcaption>Fatim</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/pola-5.webp" alt="Fatim Traoré seated, smiling"><figcaption>Seattle</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/pola-7.webp" alt="Fatim Traoré standing, smiling"><figcaption>Night out</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/pola-6.webp" alt="Fatim Traoré seated, looking to the side"><figcaption>Soft</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/pola-2.webp" alt="Fatim Traoré, eyes closed"><figcaption>Glow</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/pola-8.webp" alt="Fatim Traoré crouching"><figcaption>Pose</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/pola-4.webp" alt="Fatim Traoré laughing"><figcaption>Joy</figcaption></figure>
+      <figure data-tilt data-reveal><span class="tape"></span><img src="img/pola-1.webp" alt="Fatim Traoré smiling under string lights"><figcaption>Candid</figcaption></figure>
     </div>
   </div>
 </section>
