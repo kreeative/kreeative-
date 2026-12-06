@@ -284,9 +284,36 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
   .js .annot path{stroke-dashoffset:0}.js .annot text,.js .about .clip,.js .card .pin{opacity:1;translate:0 0}
   .js .grid figure::before,.js .polaroid.real::before{opacity:0}
 }
+
+/* ===== text pressed into the paper: ink that follows the fibres, multiplied into the page ===== */
+.hero h1,.about h2,.ed-title h2,.work h2,.contact h2,.card .year,.card .vert,.about .motto{filter:url(#ink);mix-blend-mode:multiply;text-shadow:none}
+.hero .sub,.about h3,.about p:not(.motto),td small,td span,.contact p,footer,.grid figcaption{filter:url(#print);mix-blend-mode:multiply;text-shadow:none}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<filter id="ink" x="-4%" y="-25%" width="108%" height="150%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="fibres"/>
+    <feDisplacementMap in="SourceGraphic" in2="fibres" scale="1.6" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+    <feGaussianBlur in="rough" stdDeviation="0.35" result="bleed"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.22" numOctaves="3" seed="13" result="blot"/>
+    <feColorMatrix in="blot" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.6 0 0 0 0.55" result="density"/>
+    <feTurbulence type="fractalNoise" baseFrequency="1.8" numOctaves="1" seed="5" result="speck"/>
+    <feColorMatrix in="speck" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.4 0 0 0 0.25" result="pores"/>
+    <feComposite in="bleed" in2="density" operator="in" result="inked"/>
+    <feComposite in="inked" in2="pores" operator="in"/>
+  </filter>
+  <filter id="print" x="-4%" y="-25%" width="108%" height="150%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="3" result="fibres"/>
+    <feDisplacementMap in="SourceGraphic" in2="fibres" scale="1" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="2" seed="21" result="blot"/>
+    <feColorMatrix in="blot" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.5 0 0 0 0.66" result="density"/>
+    <feTurbulence type="fractalNoise" baseFrequency="2.2" numOctaves="1" seed="9" result="speck"/>
+    <feColorMatrix in="speck" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1.6 0 0 0 0.2" result="pores"/>
+    <feComposite in="rough" in2="density" operator="in" result="inked"/>
+    <feComposite in="inked" in2="pores" operator="in"/>
+  </filter>
+</defs></svg>
 
 <nav class="paper">
   <div class="wrap">
@@ -309,7 +336,7 @@ footer{padding:30px 0 40px;text-align:center;font:500 11px/1.6 var(--sans);lette
       <img class="clip" src="img/paperclip.webp" alt="" aria-hidden="true">
       <svg class="annot" viewBox="-110 -40 620 640" aria-hidden="true">
         <g class="halo"><path pathLength="1" d="M450 60 C440 92 414 106 386 112 M386 112 l12 -11 M386 112 l15 3"/><path pathLength="1" d="M440 262 C424 278 404 286 384 290 M384 290 l9 -12 M384 290 l15 -1"/><path pathLength="1" d="M70 574 C98 566 112 552 122 526 M122 526 l-11 9 M122 526 l3 14"/></g><g class="ink"><path pathLength="1" d="M450 60 C440 92 414 106 386 112 M386 112 l12 -11 M386 112 l15 3"/><path pathLength="1" d="M440 262 C424 278 404 286 384 290 M384 290 l9 -12 M384 290 l15 -1"/><path pathLength="1" d="M70 574 C98 566 112 552 122 526 M122 526 l-11 9 M122 526 l3 14"/></g>
-        <text x="438" y="40">model</text><text x="446" y="256">5'11</text><text x="-36" y="592">Seattle</text>
+        <g filter="url(#ink)"><text x="438" y="40">model</text><text x="446" y="256">5'11</text><text x="-36" y="592">Seattle</text></g>
       </svg>
     </div>
     <div>
