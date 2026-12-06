@@ -487,7 +487,8 @@ Deno.serve(async (req: Request) => {
   try { const x = await req.json(); if (isObj(x)) b = x; } catch { /* empty */ }
   const action = String(b.action ?? '');
 
-  if (action === 'prices') return json({ ok: true, configured: !!STRIPE_KEY, studio: STUDIO, boutique: BOUTIQUE, cad: { boutique: CAD_PLAN, models: CAD_MODEL, install: CAD_INSTALL, installExtra: CAD_INSTALL_EXTRA }, domains: { fx: FX, margin: MARGIN, fixed: FIXED } });
+  // the public pages of jehre.com read their prices here (zone.js): a price changed above shows there by itself
+  if (action === 'prices') return json({ ok: true, configured: !!STRIPE_KEY, studio: STUDIO, boutique: BOUTIQUE, cad: { boutique: CAD_PLAN, models: CAD_MODEL, install: CAD_INSTALL, installExtra: CAD_INSTALL_EXTRA }, xof: { models: Object.fromEntries(Object.entries(MODELS).map(([k, m]) => [k, m.price])), install: { base: INSTALL_BASE, products: INSTALL_PRODUCTS, extra: INSTALL_EXTRA } }, domains: { fx: FX, margin: MARGIN, fixed: FIXED } });
   if (!STRIPE_KEY) return fail(503, 'not_configured', NOT_CONFIGURED);
   // the hourly run (cron « jehre-parrainages »): the sponsors' credits that are due
   if (action === 'referrals') {
