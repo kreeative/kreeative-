@@ -297,6 +297,36 @@
       "dest": "https://jehre-app.vercel.app/rdv/"
     },
     {
+      "src": "^/studio/?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "(jeere\\.kreeative\\.xyz|jehre\\.com)"
+        }
+      ],
+      "dest": "https://jehre-app.vercel.app/studio/"
+    },
+    {
+      "src": "^/studio/(?<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "(jeere\\.kreeative\\.xyz|jehre\\.com)"
+        }
+      ],
+      "dest": "https://jehre-app.vercel.app/studio/$id/"
+    },
+    {
+      "src": "^/studio/(?<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/apercu/?$",
+      "has": [
+        {
+          "type": "host",
+          "value": "(jeere\\.kreeative\\.xyz|jehre\\.com)"
+        }
+      ],
+      "dest": "https://jehre-app.vercel.app/studio/$id/apercu/"
+    },
+    {
       "src": "^/$",
       "has": [
         {
@@ -358,11 +388,5 @@
         }
       ]
     }
-  ],
-  "functions": {
-    "api/store.js": {
-      "includeFiles": "concepts/jeere/{b/index.html,creer/data.js,creer/render.js}",
-      "maxDuration": 10
-    }
-  }
+  ]
 }
