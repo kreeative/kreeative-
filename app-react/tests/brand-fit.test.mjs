@@ -243,11 +243,11 @@ for (const [m, [path]] of Object.entries(PAGES)) {
     for (const t of ['Des ondulations souples', 'Un gel douche onctueux', 'Une baguette allongée', 'Délavé à la pierre', '100 % cheveux humains', 'Cuir de vachette']) assert.ok(!shown.text.includes(t), 'no model words left: ' + t);
     if (m !== 'michou') assert.match(shown.text, /Perruque/i, 'her category above the name');
     await page.screenshot({ path: `${SHOTS}page-produit-${m}.png` });
-    // her product with no description: the model's page stays as it is (nothing hidden)
+    // her product with no description: the model's sample description is not shown as hers (its line is hidden)
     await page.goto(`https://e-${m}.store.jehre.com/produits/${path}/`);
     await settle(page);
-    const back = await page.evaluate(() => document.querySelector('main').textContent);
-    assert.ok(['Des ondulations souples', 'Un gel douche onctueux', 'Une baguette allongée', 'Délavé à la pierre'].some((t) => back.includes(t)), 'the model’s description stays');
+    const back = await page.evaluate(() => document.querySelector('main').innerText);
+    for (const t of ['Des ondulations souples', 'Un gel douche onctueux', 'Une baguette allongée', 'Délavé à la pierre']) assert.ok(!back.includes(t), 'no model description on her product: ' + t);
     assert.deepEqual(errors, []);
     await ctx.close();
   });

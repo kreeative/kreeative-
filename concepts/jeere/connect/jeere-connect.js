@@ -255,7 +255,8 @@
   }
   /* The product page's own words that belong to the product (its description, the end of the « Boutique / … / »
    * line): her product's, from Produits, never a fixed text of the page. Marked once, before the page's texts are
-   * numbered, the same way in the editor and on her site. */
+   * numbered, the same way in the editor and on her site. The models write the description without data-jeere-desc
+   * (SÈVE, SOYEUSE, ANSE: a paragraph « …__desc »; MICHOU: the paragraph of « détails du produit »). */
   function pageMain() {
     if (!onProductPage()) return null;
     return $$('main[data-jeere-product], [data-jeere-product][data-jeere-page]')[0] || document.querySelector('main [data-jeere-product]');
@@ -263,10 +264,11 @@
   function markProductPage() {
     var main = pageMain();
     if (!main) return;
-    $$('[class*="__desc"]', main).forEach(function (el) { if (!el.hasAttribute('data-jeere-desc') && !el.querySelector('[data-jeere-name],[data-jeere-price]')) { el.setAttribute('data-jeere-desc', ''); el.setAttribute('data-jeere-page-desc', ''); } });
-    if (main.tagName === 'MAIN' && !main.querySelector('[data-jeere-desc]')) { var d = main.querySelector('.acc details p'); if (d) { d.setAttribute('data-jeere-desc', ''); d.setAttribute('data-jeere-page-desc', ''); } }
+    var mark = function (el) { el.setAttribute('data-jeere-desc', ''); el.setAttribute('data-jeere-page-desc', ''); keepOrig(el); };
+    $$('[class*="__desc"]', main).forEach(function (el) { if (!el.hasAttribute('data-jeere-desc') && !el.querySelector('[data-jeere-name],[data-jeere-price]')) mark(el); });
+    if (!main.querySelector('[data-jeere-desc]')) $$('details', main).some(function (d) { var sm = d.querySelector('summary'), p = d.querySelector('p'); if (sm && p && /d[ée]tail|description/i.test(sm.textContent)) { mark(p); return true; } return false; });
     var fil = document.querySelector('.fil > span:last-child:not([aria-hidden])');
-    if (fil && !fil.children.length) fil.setAttribute('data-jeere-page-name', '');
+    if (fil && !fil.children.length) { fil.setAttribute('data-jeere-page-name', ''); keepOrig(fil); }
   }
   function idOf(el, attr) {
     var v = el.getAttribute(attr);
@@ -413,19 +415,6 @@
         el.setAttribute('src', p.image);
       }
     });
-    try {
-      var pm = $$('[data-jeere-page-desc]')[0], pid = pm ? idOf(pm, 'data-jeere-desc') : '', pp = pid && S.products[pid];
-      $$('[data-jeere-page-desc]').forEach(function (el) {
-        if (!el.hasAttribute('data-jeere-o-desc')) el.setAttribute('data-jeere-o-desc', el.textContent);
-        el.textContent = pp ? pp.description || '' : el.getAttribute('data-jeere-o-desc');
-        el.style.display = el.textContent.trim() ? '' : 'none';
-        el.style.whiteSpace = pp && /\n/.test(el.textContent) ? 'pre-line' : '';
-      });
-      $$('[data-jeere-page-name]').forEach(function (el) {
-        if (!el.hasAttribute('data-jeere-o-text')) el.setAttribute('data-jeere-o-text', el.textContent);
-        el.textContent = pp && pp.name ? pp.name : el.getAttribute('data-jeere-o-text');
-      });
-    } catch (e) { /* the model's words stay */ }
     try { cards(); } catch (e) { /* the cards keep the model's words */ }
     try { galleries(); } catch (e) { /* the page keeps its one photo */ }
     try { pageWords(); } catch (e) { /* the page keeps the model's words */ }
@@ -664,38 +653,41 @@
       }
     });
   }
-  /* A product page of hers: what the page says about the model's product becomes hers. The models write the
-   * description without data-jeere-desc (SÈVE, SOYEUSE, ANSE: a paragraph « …__desc »; MICHOU: « détails du produit »):
-   * her description goes there, her line breaks kept (« - Taille 18 » stays a line). The model's sample details beside
+  /* A product page of hers: what the page says about the model's product becomes hers. Her description in the
+   * paragraph marked by markProductPage, her line breaks kept (« - Taille 18 » stays a line); her name at the end of
+   * « Boutique / … ». Her product with no description: the paragraph is hidden (the model's sample text would read as
+   * hers); MICHOU's « détails du produit » with it, rather than opening on nothing. The model's sample details beside
    * it (SOYEUSE « 100 % cheveux humains… », ANSE « Matière… ») go once she wrote her own; its small line above the name
    * (« Tissages · Body wave · 3 paquets ») becomes her category, or goes. Nothing is removed from the page (the editor
-   * counts its elements): only words and display change, and all comes back when her product has no description. */
+   * counts its elements): only words and display change. */
   function pageWords() {
-    var pages = $$('main[data-jeere-product], [data-jeere-product][data-jeere-page]');
-    if (!pages.length && /\/produits?\/[^/]+\/?$/.test(location.pathname)) { var first = document.querySelector('[data-jeere-product]'); if (first) pages = [first]; }
-    pages.forEach(function (page) {
-      var p = S.products && S.products[page.getAttribute('data-jeere-product')];
-      if (!p || !french(page)) return;
-      var desc = page.querySelector('[data-jeere-desc]') || page.querySelector('p[class*="__desc"]');
-      if (!desc) Array.prototype.some.call(page.querySelectorAll('details'), function (d) { var sm = d.querySelector('summary'); if (sm && /d[ée]tail|description/i.test(sm.textContent)) { desc = d.querySelector('p'); return !!desc; } return false; });
-      var samples = Array.prototype.slice.call(page.querySelectorAll('ul[class*="__specs"], dl[class*="__details"], p[class*="__matiere"]'));
-      var h1 = page.querySelector('h1');
-      var cat = Array.prototype.slice.call(page.querySelectorAll('p[class*="__cat"]'));
-      var eb = h1 && h1.previousElementSibling;
-      if (eb && eb.tagName === 'P' && /eyebrow/.test(eb.className) && cat.indexOf(eb) < 0) cat.push(eb);
-      var mine = p.description;
-      if (desc) {
-        keepOrig(desc);
-        if (mine) { if (desc.textContent !== mine) desc.textContent = mine; desc.style.whiteSpace = /\n/.test(mine) ? 'pre-line' : ''; }
-        else if (desc.textContent !== desc.getAttribute('data-jeere-o-text')) { desc.textContent = desc.getAttribute('data-jeere-o-text'); desc.style.whiteSpace = ''; }
-      }
-      samples.forEach(function (e) { keepOrig(e); e.style.display = mine ? 'none' : e.getAttribute('data-jeere-o-display'); });
-      cat.forEach(function (e) {
-        keepOrig(e);
-        if (p.category) { e.textContent = p.category; e.style.display = e.getAttribute('data-jeere-o-display'); }
-        else if (mine) e.style.display = 'none';
-        else { e.textContent = e.getAttribute('data-jeere-o-text'); e.style.display = e.getAttribute('data-jeere-o-display'); }
-      });
+    var page = pageMain();
+    var pm = $$('[data-jeere-page-desc]')[0], pid = pm ? idOf(pm, 'data-jeere-desc') : page ? page.getAttribute('data-jeere-product') : '';
+    var p = pid && S.products && S.products[pid];
+    $$('[data-jeere-page-desc]').forEach(function (el) {
+      var words = p ? p.description || '' : el.getAttribute('data-jeere-o-text') || '';
+      if (el.textContent !== words) el.textContent = words;
+      el.style.whiteSpace = p && /\n/.test(words) ? 'pre-line' : '';
+      var box = el.parentElement && el.parentElement.tagName === 'DETAILS' ? el.parentElement : el;
+      box.style.display = words.trim() ? (box === el ? el.getAttribute('data-jeere-o-display') || '' : '') : 'none';
+    });
+    $$('[data-jeere-page-name]').forEach(function (el) {
+      var name = p && p.name ? p.name : el.getAttribute('data-jeere-o-text');
+      if (el.textContent !== name) el.textContent = name;
+    });
+    if (!page || !p || !french(page)) return;
+    var mine = p.description;
+    var samples = Array.prototype.slice.call(page.querySelectorAll('ul[class*="__specs"], dl[class*="__details"], p[class*="__matiere"]'));
+    var h1 = page.querySelector('h1');
+    var cat = Array.prototype.slice.call(page.querySelectorAll('p[class*="__cat"]'));
+    var eb = h1 && h1.previousElementSibling;
+    if (eb && eb.tagName === 'P' && /eyebrow/.test(eb.className) && cat.indexOf(eb) < 0) cat.push(eb);
+    samples.forEach(function (e) { keepOrig(e); e.style.display = mine ? 'none' : e.getAttribute('data-jeere-o-display'); });
+    cat.forEach(function (e) {
+      keepOrig(e);
+      if (p.category) { e.textContent = p.category; e.style.display = e.getAttribute('data-jeere-o-display'); }
+      else if (mine) e.style.display = 'none';
+      else { e.textContent = e.getAttribute('data-jeere-o-text'); e.style.display = e.getAttribute('data-jeere-o-display'); }
     });
   }
   function galleries() {
