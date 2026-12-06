@@ -23,6 +23,8 @@ export const SHOP_HOST = /^([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\.store\.jehre\.com$
 export const JEHRE_HOST = /^(jehre\.com|www\.jehre\.com|jeere\.kreeative\.xyz|kreeative\.xyz|localhost|127\.0\.0\.1)$|\.kreeative\.xyz$|\.vercel\.app$/;
 
 const MODEL_ORIGIN = 'https://kreeative.xyz/concepts/';
+/** Her country from her WhatsApp number's code (the countries of the sign-up form). */
+const DIAL_COUNTRY: Record<string, string> = { '225': 'Côte d’Ivoire', '221': 'Sénégal', '223': 'Mali', '226': 'Burkina Faso', '228': 'Togo', '229': 'Bénin', '227': 'Niger', '224': 'Guinée', '237': 'Cameroun', '243': 'RD Congo', '242': 'Congo', '241': 'Gabon', '212': 'Maroc', '1': 'Canada', '33': 'France', '32': 'Belgique' };
 export const MODEL_NAMES: Record<string, string> = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
 /** The sites made to measure for a client (on the Kreeative site too, under the store's own name). */
 export const CLIENT_SITES: Record<string, 1> = { 'sonia-luxury-hair': 1, lyzma: 1 };
@@ -258,6 +260,13 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
     html = html.replace(new RegExp('(class="[^"]*\\b(?:logo|brand|logo__mark)\\b[^"]*"[^>]*>)(\\s*)' + escRe(n.toLocaleLowerCase('fr')) + '(\\s*<)', 'g'), (_a, a: string, b: string, c: string) => a + b + textEsc(name) + c);
   }
   if (city && city !== 'Abidjan') html = html.replace(/(?<![\p{L}-])Abidjan(?![\p{L}])/gu, textEsc(city)).replace(/(?<![\p{L}-])ABIDJAN(?![\p{L}])/gu, textEsc(city.toLocaleUpperCase('fr')));
+  // the model's country after her city (« Yaoundé, Côte d'Ivoire ») becomes her country, read from her WhatsApp
+  // number (+237 → Cameroun); unknown, the country leaves the line (never a wrong country under her city)
+  if (city && city !== 'Abidjan') {
+    const dial = String(st.whatsapp || '').replace(/\D/g, '');
+    const country = Object.entries(DIAL_COUNTRY).find(([code]) => dial.startsWith(code))?.[1] ?? '';
+    if (country !== 'Côte d’Ivoire') html = html.replace(new RegExp('(' + escRe(textEsc(city)) + ')\\s*,\\s*Côte d(?:’|\'|&#39;|&rsquo;)Ivoire', 'gu'), (_a, c: string) => c + (country ? ', ' + textEsc(country) : ''));
+  }
   // no city given: the model's city leaves the sentences of her site (« Sur rendez-vous · Abidjan » → « Sur rendez-vous »).
   // Never an element taken out: her changes are numbered in page order, a missing element would move them all.
   if (row.slug !== model && !city) html = html.replace(/(?<=[\p{L}.!?)»])\s*(?:·|—|,)\s*Abidjan(?![\p{L}])/gu, '').replace(/\s+à Abidjan(?![\p{L}])/gu, '');
