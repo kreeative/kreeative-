@@ -333,3 +333,33 @@ export function searchHelp(query: string, list: HelpItem[] = HELP): HelpItem[] {
   const top = scored[0];
   return scored.filter((x) => x.hits === top!.hits && x.score >= top!.score * 0.3).map((x) => x.item);
 }
+
+/* ------------------------------------------------------------------------------------- les questions de la page */
+
+/** Les questions proposées dans l'aide du tableau de bord, selon la page où elle est (le début de l'adresse). */
+const BY_PAGE: [RegExp, string[]][] = [
+  [/^\/admin\/produits/, ['ajouter-produit', 'modifier-produit', 'photos-produit', 'categories']],
+  [/^\/admin\/commandes/, ['recevoir-commande', 'statut-commande', 'paiement-recu', 'livraison']],
+  [/^\/admin\/(editeur|le-site)/, ['couleurs', 'texte', 'police', 'photo-site']],
+  [/^\/admin\/branding/, ['logo', 'nom-modele', 'couleurs', 'police']],
+  [/^\/admin\/modeles/, ['changer-modele', 'installation', 'publier', 'couleurs']],
+  [/^\/admin\/paiements/, ['wave', 'mobile-money', 'carte', 'paiement-recu']],
+  [/^\/admin\/livraison/, ['livraison', 'recevoir-commande', 'statut-commande']],
+  [/^\/admin\/promos/, ['code-promo', 'modifier-produit']],
+  [/^\/admin\/paniers/, ['paniers', 'recevoir-commande']],
+  [/^\/admin\/(rendez-vous|prestations)/, ['prestations', 'confirmer-rdv', 'horaires']],
+  [/^\/admin\/domaine/, ['domaine-relier', 'domaine-acheter', 'partager-lien']],
+  [/^\/admin\/abonnement/, ['formule', 'gerer-abonnement', 'limite-commandes']],
+  [/^\/admin\/(mon-compte|equipe)/, ['changer-mot-de-passe', 'double-verification', 'associes', 'mot-de-passe-oublie']],
+  [/^\/admin\/parrainage/, ['parrainer']],
+  [/^\/admin\/parametres/, ['whatsapp', 'nom-modele', 'logo']],
+];
+const HOME = ['publier', 'ajouter-produit', 'partager-lien', 'recevoir-commande'];
+
+/** Les 3 ou 4 questions de la page où elle est (l'accueil, ou une page sans questions à elle : les plus courantes). */
+export function helpForPage(path: string): HelpItem[] {
+  const ids = BY_PAGE.find(([re]) => re.test(path))?.[1] ?? HOME;
+  const out = ids.map((id) => HELP.find((x) => x.id === id)).filter((x): x is HelpItem => !!x);
+  for (const id of HOME) { if (out.length >= 3) break; const x = HELP.find((h) => h.id === id); if (x && !out.includes(x)) out.push(x); }
+  return out.slice(0, 4);
+}

@@ -18,6 +18,7 @@ import { storeIcon, storeName, storeUrl } from '@/lib/stores';
 import { useAdmin } from './AdminContext';
 import { TISHE } from '@/lib/tishe';
 import { usePill } from '@/lib/motion';
+import { HelpBubble } from './HelpBubble';
 import styles from './AdminShell.module.css';
 
 interface NavItem { href: string; label: string; icon: IconName; group?: string; more?: boolean; /** a page outside this app (a plain link) */ ext?: boolean; /** opens in a new tab */ blank?: boolean }
@@ -236,6 +237,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </Sheet>
       ) : null}
 
+      {/* the help, in a small round button at the bottom right: not over the editor or a model shown full screen, not on
+          the page « Aide » itself, not on The Ivory Sukundu (its answers are Jehre's) */}
+      {tishe.on || /^\/admin\/(editeur|modeles\/apercu|aide)\/?$/.test(path) ? null : <HelpBubble path={path} helpPage={HELP_PAGE} />}
+
       {/* each page comes in with a soft fade. The editor and the model viewer cover the screen (position: fixed):
           they are not wrapped in anything that moves */}
       <main className={styles.main}>{gate ? <div className={styles.page}><CardGate need={gate} /></div> : /^\/admin\/(editeur|modeles\/apercu)\/?$/.test(path) ? children : <div key={path} className={styles.page}>{children}</div>}</main>
@@ -253,14 +258,5 @@ export function PageHead({ title, sub, action }: { title: string; sub?: string; 
   );
 }
 
-/** What a page shows when there is nothing yet: an icon, one sentence, one action. */
-export function Empty({ icon, title, children, action }: { icon: IconName; title: string; children?: ReactNode; action?: ReactNode }) {
-  return (
-    <div className={styles.empty}>
-      <span className={styles.emptyIcon}><Icon name={icon} size={24} /></span>
-      <h2>{title}</h2>
-      {children ? <p>{children}</p> : null}
-      {action}
-    </div>
-  );
-}
+/** What a page shows when there is nothing yet (its own file: the help panel uses it too). */
+export { Empty } from './Empty';
