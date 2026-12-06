@@ -23,6 +23,8 @@ import styles from './AdminShell.module.css';
 interface NavItem { href: string; label: string; icon: IconName; group?: string; more?: boolean; /** a page outside this app (a plain link) */ ext?: boolean; /** opens in a new tab */ blank?: boolean }
 /** Her account's settings (« Mon compte »): photo, password, double check, devices, data. */
 export const MY_ACCOUNT = '/admin/mon-compte/';
+/** The answers to the questions that come back (« Aide »): ../../app/admin/aide/, ../../lib/help.ts */
+export const HELP_PAGE = '/admin/aide/';
 // Atlas, Jehre's admin space, at its own address: for its team only (asked to the server, ../../lib/security.ts)
 const ATLAS: NavItem = { href: ATLAS_URL, label: 'Atlas', icon: 'shield', group: 'Équipe Jehre', more: true, ext: true, blank: true };
 // the founder's own websites (kreeative.xyz, Aïssa Kee, client sites), edited in the Studio: for her only
@@ -52,6 +54,7 @@ const SHOP: NavItem[] = [
   { href: '/admin/parrainage/', label: 'Parrainage', icon: 'users', more: true },
   { href: '/admin/domaine/', label: 'Nom de domaine', icon: 'external', more: true },
   { href: '/admin/parametres/', label: 'Paramètres', icon: 'gear', more: true },
+  { href: HELP_PAGE, label: 'Aide', icon: 'help', more: true },
 ];
 
 // The Ivory Sukundu: its own pages (its data stays on its site, ../../lib/tishe.ts)
@@ -224,6 +227,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       {panel === 'help' ? (
         <Sheet title="Aide" sub="Une vraie personne vous répond, en français." onClose={() => setPanel('')}>
           <ul className={styles.findList}>
+            <li><Link href={HELP_PAGE}><Icon name="help" size={18} /><span>Questions fréquentes</span></Link></li>
             <li><a href="mailto:bonjour@jehre.com"><Icon name="mail" size={18} /><span>Écrire à l’équipe Jehre</span></a></li>
             <li><button type="button" onClick={() => { try { window.localStorage.removeItem('jehre-steps-hidden'); } catch { /* nothing kept */ } window.location.assign('/admin/'); }}><Icon name="check" size={18} /><span>Afficher les premiers pas</span></button></li>
             <li><a href="/admin/editeur/?visite=1"><Icon name="edit" size={18} /><span>Revoir la visite de l’éditeur</span></a></li>
