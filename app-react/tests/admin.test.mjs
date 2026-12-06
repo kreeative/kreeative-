@@ -13,7 +13,9 @@ mkdirSync(SHOTS, { recursive: true });
 
 const USER = { id: '11111111-2222-4333-8444-555555555555', aud: 'authenticated', role: 'authenticated', email: 'kady@exemple.com', created_at: '2026-11-01T10:00:00Z', email_confirmed_at: '2026-11-01T10:00:00Z', user_metadata: { first_name: 'Kady', has_password: true }, app_metadata: {} };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-const session = () => ({ access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER.id, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'refresh', user: USER });
+// `amr`: how the session was opened (the token says it): 'otp' for a code received by e-mail, 'password' for the password
+const session = (amr = 'otp', user = USER) => ({ access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER.id, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, amr: [{ method: amr, timestamp: Math.floor(Date.now() / 1000) - 60 }] })}.sig`, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'refresh', user });
+const userOf = (w) => ({ ...USER, user_metadata: { ...USER.user_metadata, ...(w.meta ?? {}) } });
 const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
 
 const store = () => ({
@@ -33,7 +35,8 @@ const orders = (sid) => [
 
 async function open(browser, viewport, world, { logged = true } = {}) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2 });
-  if (logged) await ctx.addInitScript((s) => { window.localStorage.setItem('sb-aezchxfvzfoqlvzchqyk-auth-token', JSON.stringify(s)); }, session());
+  // world.once: the session is put in once per tab (a logout then stays a logout across pages)
+  if (logged) await ctx.addInitScript(([s, once]) => { if (once && window.sessionStorage.getItem('jehre-test-session')) return; window.sessionStorage.setItem('jehre-test-session', '1'); window.localStorage.setItem('sb-aezchxfvzfoqlvzchqyk-auth-token', JSON.stringify(s)); }, [session(world.amr, userOf(world)), !!world.once]);
   // the guided visit of the editor has its own test: elsewhere she has already seen it
   if (!world.firstVisit) await ctx.addInitScript(() => { window.localStorage.setItem('jehre-editor-tour', '1'); });
   // the payments guide too (its own test shows it the first time)
@@ -89,12 +92,18 @@ async function open(browser, viewport, world, { logged = true } = {}) {
     const body = (() => { try { return JSON.parse(req.postData() ?? '{}'); } catch { return {}; } })();
     world.calls.push({ method, path: url.pathname, query: url.search, body });
     const p = url.pathname;
-    if (p === '/auth/v1/user') return json(route, 200, USER);
-    if (p === '/auth/v1/logout') return json(route, 204);
-    if (p === '/rest/v1/profiles') return method === 'GET' ? json(route, 200, (req.headers().accept ?? '').includes('vnd.pgrst.object') ? world.profile : [world.profile]) : json(route, 204);
+    if (p === '/auth/v1/user') {
+      if (method === 'PUT') { (world.userPuts ??= []).push(body); if (body.data) world.meta = { ...(world.meta ?? {}), ...body.data }; }
+      return json(route, 200, userOf(world));
+    }
+    if (p === '/auth/v1/logout') { (world.logouts ??= []).push(url.searchParams.get('scope') ?? 'global'); return json(route, 204); }
+    // the double check (migration 20261210100000): read by any session; changed only right after a code received by e-mail
+    if (p === '/rest/v1/rpc/my_two_factor') return world.two === 'missing' ? json(route, 404, { code: 'PGRST202', message: 'Could not find the function public.my_two_factor' }) : json(route, 200, world.two === true);
+    if (p === '/rest/v1/rpc/set_my_two_factor') { if (world.lastAmr !== 'otp') return json(route, 200, { ok: false, reason: 'code' }); world.two = body.p_on; world.lastAmr = ''; return json(route, 200, { ok: true, on: body.p_on }); }
+    if (p === '/rest/v1/profiles') { if (method === 'PATCH') Object.assign(world.profile, body); return method === 'GET' ? json(route, 200, (req.headers().accept ?? '').includes('vnd.pgrst.object') ? world.profile : [world.profile]) : json(route, 204); }
     if (p === '/rest/v1/rpc/accept_store_invites') return json(route, 200, []);
     if (p === '/auth/v1/otp') return json(route, 200, {});
-    if (p === '/auth/v1/verify') { if (body.token !== '123456') return json(route, 403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }); if (world.atlas) world.atlas.state = 'in'; return json(route, 200, session()); }
+    if (p === '/auth/v1/verify') { if (body.token !== '123456') return json(route, 403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }); if (world.atlas) world.atlas.state = 'in'; world.lastAmr = 'otp'; return json(route, 200, session('otp', userOf(world))); }
     if (p === '/functions/v1/atlas') {
       const A = world.atlas;
       if (!A || A.state === 'denied') return json(route, 403, { ok: false, code: 'denied', message: 'Cet espace est réservé à l’équipe Jehre.' });
@@ -2313,7 +2322,7 @@ await test('floating menu and motion: the menu closes on a choice, Échap and a 
   await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
   // on a computer every page is already in the bar: her name opens no list, it goes straight to her account
   await page.getByRole('button', { name: /Kady/ }).click();
-  await page.waitForURL(/\/compte\/$/); assert.equal(await page.getByRole('menu').count(), 0);
+  await page.waitForURL(/\/admin\/mon-compte\/$/); assert.equal(await page.getByRole('menu').count(), 0);
   await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
   // one easing and one short duration for a press, as asked
   const press = await page.locator('aside nav a').first().evaluate((a) => { const c = getComputedStyle(a); return [c.transitionTimingFunction.split('),')[0] + ')', c.transitionDuration.split(',')[0]]; });
@@ -2902,7 +2911,7 @@ await test('the top bar on a phone floats like the bottom one: a glass capsule a
 
 await test('a product with several photos: on its page, small photos under the big one; a touch shows it big (MICHOU)', async () => {
   const w = withModel(world(), 'michou'); const { page, ctx, errors } = await open(browser, PHONE, w);
-  await page.goto(`${BASE}/compte/`);
+  await page.goto(`${BASE}/a-propos/`);      // a plain page of this app (the account page now sends a logged-in seller on)
   const pics = ['https://images.unsplash.com/photo-1588850561407-ed78c282e89b?w=640', 'https://images.unsplash.com/photo-1521369909029-2afed882baee?w=640', 'https://images.unsplash.com/photo-1575428652377-a2d80e2277fc?w=640'];
   await page.evaluate(() => { document.body.innerHTML = '<iframe id="f" title="Page produit" style="width:390px;height:844px;border:0" src="https://kreeative.xyz/concepts/michou/produits/casquette-etoile/"></iframe>'; });
   const frame = page.frameLocator('#f');
@@ -4103,6 +4112,168 @@ await test('home, « Votre boutique »: her site in the phone, online or not yet
   await b.page.waitForTimeout(800);
   await b.page.getByRole('region', { name: 'Votre boutique' }).screenshot({ path: `${SHOTS}146-apercu-en-ligne.png` });
   assert.deepEqual(b.errors, []); await b.ctx.close();
+});
+
+/* ——— « Mon compte », the double check, Atlas at admin.jehre.com ——— */
+await test('mon compte: photo (added, then removed), name and phone, a new password checked as she types', async () => {
+  const w = world({ once: true }); const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/mon-compte/`); await h1(page, 'Mon compte');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.getByLabel('Photo de profil').setInputFiles({ name: 'moi.png', mimeType: 'image/png', buffer: png });
+  await page.getByRole('dialog', { name: 'Recadrer la photo' }).getByRole('button', { name: 'Appliquer' }).click();
+  await page.getByRole('button', { name: 'Changer la photo' }).waitFor({ timeout: 15000 });
+  const pic = w.userPuts.find((b) => b.data?.avatar_url)?.data.avatar_url;
+  assert.match(pic, new RegExp(`/storage/v1/object/public/store-media/${USER.id}/[0-9a-f]{20}-\\d+\\.webp$`), 'kept with her other pictures, in her own folder');
+  assert.equal(await page.locator(`aside img[src="${pic}"]`).count(), 1, 'her photo replaces the letter in the menu');
+  await page.getByRole('button', { name: 'Retirer' }).click();
+  await page.getByRole('button', { name: 'Ajouter une photo' }).waitFor();
+  assert.equal(w.userPuts.at(-1).data.avatar_url, null);
+  // her name and phone; the e-mail is shown, not changed here
+  assert.equal(await page.getByLabel('Adresse e-mail').inputValue(), USER.email);
+  assert.equal(await page.getByLabel('Adresse e-mail').isDisabled(), true);
+  await page.getByLabel('Prénom').fill('Kadidia'); await page.getByLabel(/Téléphone/).fill('+225 07 07 99 88 77');
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await page.getByText('Enregistré.').waitFor();
+  const patch = w.calls.filter((c) => c.path === '/rest/v1/profiles' && c.method === 'PATCH').at(-1);
+  assert.deepEqual(patch.body, { first_name: 'Kadidia', phone: '+2250707998877' });
+  assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('jeere-account'))).firstName, 'Kadidia', 'the local copy the other pages read');
+  // a new password: every rule ticked as she types; a weak one is refused before anything is sent
+  await page.getByLabel('Nouveau mot de passe').fill('karite');
+  await page.getByRole('button', { name: 'Changer le mot de passe' }).click();
+  await page.getByText('Il manque encore un critère.').waitFor();
+  assert.equal(w.userPuts.filter((b) => b.password).length, 0);
+  await page.getByLabel('Nouveau mot de passe').fill('Karite#2027');
+  assert.equal(await page.locator('[aria-label="Votre mot de passe doit avoir"] li[data-ok]').count(), 5);
+  await page.getByRole('button', { name: 'Changer le mot de passe' }).click();
+  await page.getByText('Mot de passe enregistré.').waitFor();
+  assert.equal(w.userPuts.find((b) => b.password).password, 'Karite#2027');
+  // what Jehre keeps; the account is deleted by writing to the team (no deletion here)
+  const data = await page.getByRole('region', { name: 'Mes données' }).innerText();
+  assert.match(data, /Boutique Test/); assert.match(data, /kady@exemple\.com/); assert.match(data, /1 novembre 2026/);
+  assert.match(await page.getByRole('link', { name: 'Écrire à l’équipe' }).getAttribute('href'), /^mailto:bonjour@jehre\.com\?subject=Supprimer/);
+  await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('double check: switched on, then off, each time with a code received by e-mail; a wrong code changes nothing', async () => {
+  const w = world({ once: true }); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/mon-compte/`); await h1(page, 'Mon compte');
+  const sw = page.getByRole('switch', { name: 'Double vérification' });
+  await page.waitForFunction(() => !document.querySelector('[role="switch"]')?.disabled);
+  assert.equal(await sw.getAttribute('aria-checked'), 'false', 'off by default');
+  await sw.click();
+  await page.getByText('Activer : confirmez avec le code reçu par e-mail.').waitFor();
+  assert.equal(w.calls.filter((c) => c.path === '/auth/v1/otp').length, 0, 'nothing sent before she asks');
+  await page.getByRole('button', { name: 'Recevoir le code' }).click();
+  await page.locator('input[autocomplete="one-time-code"]').waitFor();
+  const otp = w.calls.find((c) => c.path === '/auth/v1/otp');
+  assert.equal(otp.body.email, USER.email); assert.equal(otp.body.create_user, false);
+  await page.screenshot({ path: `${SHOTS}190-double-verification-code.png`, fullPage: true });
+  await page.locator('input[autocomplete="one-time-code"]').click(); await page.keyboard.type('000000');
+  await page.getByText('Ce code n’est pas le bon').waitFor();
+  assert.equal(w.calls.filter((c) => c.path === '/rest/v1/rpc/set_my_two_factor').length, 0, 'a wrong code never reaches the setting');
+  await page.locator('input[autocomplete="one-time-code"]').click(); await page.keyboard.type('123456');
+  await page.getByText('Double vérification activée.').waitFor();
+  assert.equal(w.two, true); assert.equal(await sw.getAttribute('aria-checked'), 'true');
+  assert.deepEqual(w.calls.filter((c) => c.path === '/rest/v1/rpc/set_my_two_factor').map((c) => c.body), [{ p_on: true }]);
+  await sw.click();
+  await page.getByText('Désactiver : confirmez avec le code reçu par e-mail.').waitFor();
+  await page.getByRole('button', { name: 'Recevoir le code' }).click();
+  await page.locator('input[autocomplete="one-time-code"]').click(); await page.keyboard.type('123456');
+  await page.getByText('Double vérification désactivée.').waitFor();
+  assert.equal(w.two, false); assert.equal(await sw.getAttribute('aria-checked'), 'false');
+  await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('double check: not on the server yet, the switch says « Bientôt disponible » and sends nothing', async () => {
+  const w = world({ once: true, two: 'missing' }); const { page, ctx } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/mon-compte/`); await page.getByText('Bientôt disponible.').waitFor();
+  assert.equal(await page.getByRole('switch', { name: 'Double vérification' }).isDisabled(), true);
+  await ctx.close();
+});
+
+await test('double check on: a session opened with the password alone does not open the dashboard (logged out, back to the login)', async () => {
+  const w = world({ once: true, two: true, amr: 'password' }); const { page, ctx } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/`); await page.waitForURL('**/compte/#connexion');
+  assert.ok(w.logouts.includes('local'), 'the session is ended on the server too');
+  assert.equal(await page.evaluate(() => localStorage.getItem('sb-aezchxfvzfoqlvzchqyk-auth-token')), null);
+  assert.equal(w.calls.some((c) => c.path === '/rest/v1/rpc/my_stores'), false, 'nothing of her stores is asked');
+  await ctx.close();
+});
+
+await test('mon compte: « Se déconnecter de tous les appareils » ends every session; « Se déconnecter » this one only', async () => {
+  const w = world({ once: true }); const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/mon-compte/`); await h1(page, 'Mon compte');
+  await page.getByRole('button', { name: 'Se déconnecter de tous les appareils' }).click();
+  await page.getByRole('button', { name: 'Oui, partout' }).click();
+  await page.waitForURL('**/compte/#connexion');
+  assert.deepEqual(w.logouts, ['global']);
+  assert.equal(await page.evaluate(() => localStorage.getItem('sb-aezchxfvzfoqlvzchqyk-auth-token')), null);
+  assert.deepEqual(errors, []); await ctx.close();
+  const w2 = world({ once: true }); const o = await open(browser, PHONE, w2);
+  await o.page.goto(`${BASE}/admin/mon-compte/`); await h1(o.page, 'Mon compte');
+  await o.page.getByRole('button', { name: 'Se déconnecter', exact: true }).click();
+  await o.page.waitForURL('**/compte/#connexion');
+  assert.deepEqual(w2.logouts, ['local']); await o.ctx.close();
+});
+
+await test('the avatar opens « Mon compte » (phone: the letter at the top)', async () => {
+  const w = world(); const { page, ctx } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
+  await page.getByRole('link', { name: 'Mon compte' }).first().click();
+  await page.waitForURL(/\/admin\/mon-compte\/$/); await h1(page, 'Mon compte');
+  await ctx.close();
+});
+
+await test('the « Atlas » button: for its team only, as the server says (absent for a seller)', async () => {
+  const w = world(); const { page, ctx } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
+  for (let i = 0; i < 60 && !w.calls.some((c) => c.path === '/functions/v1/atlas'); i++) await page.waitForTimeout(50);
+  assert.equal(w.calls.find((c) => c.path === '/functions/v1/atlas').body.action, 'me', 'asked to the server');
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByRole('link', { name: 'Atlas' }).count(), 0);
+  await ctx.close();
+  // a member whose e-mail code is older than 12 hours is still a member: the button is there
+  const a = atlasWorld('admin', 'code'); const o = await open(browser, DESK, a);
+  await o.page.goto(`${BASE}/admin/`); await h1(o.page, 'Bonjour Kady');
+  const btn = o.page.getByRole('link', { name: 'Atlas' });
+  await btn.waitFor();
+  assert.equal(await btn.getAttribute('href'), 'https://admin.jehre.com/');
+  await o.page.screenshot({ path: `${SHOTS}191-bouton-atlas.png` });
+  await o.ctx.close();
+});
+
+await test('admin.jehre.com: Atlas at the root for its team; /atlas/ comes back to the root; a seller sees « Accès réservé »; the app installs', async () => {
+  const port = new URL(BASE).port || '80';
+  const hostBrowser = await chromium.launch({ args: ['--host-resolver-rules=MAP admin.jehre.com 127.0.0.1'] });
+  const ADMIN = `http://admin.jehre.com:${port}`;
+  try {
+    const w = atlasWorld('fondatrice'); const { page, ctx, errors } = await open(hostBrowser, DESK, w);
+    await page.goto(`${ADMIN}/`);
+    await page.getByRole('heading', { name: 'Vue d’ensemble' }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/', 'the address stays the root');
+    assert.equal(await page.title(), 'Atlas · Jehre');
+    assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'), '/atlas.webmanifest');
+    assert.equal(await page.locator('meta[name="apple-mobile-web-app-capable"]').getAttribute('content'), 'yes');
+    assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'), '/atlas-apple-touch-icon.png');
+    const man = await page.evaluate(async () => (await fetch('/atlas.webmanifest')).json());
+    assert.equal(man.name, 'Atlas · Jehre'); assert.equal(man.display, 'standalone'); assert.equal(man.start_url, '/');
+    for (const ic of man.icons) assert.equal(await page.evaluate(async (src) => (await fetch(src)).headers.get('content-type'), ic.src), 'image/png', ic.src);
+    await page.goto(`${ADMIN}/atlas/`); await page.getByRole('heading', { name: 'Vue d’ensemble' }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/');
+    await page.screenshot({ path: `${SHOTS}192-atlas-admin-jehre-com.png` });
+    assert.deepEqual(errors, []); await ctx.close();
+    const s = await open(hostBrowser, DESK, atlasWorld('lecture', 'denied'));
+    await s.page.goto(`${ADMIN}/`);
+    await s.page.getByRole('heading', { name: 'Accès réservé' }).waitFor();
+    assert.equal(await s.page.getByRole('link', { name: 'Aller sur jehre.com' }).getAttribute('href'), 'https://jehre.com/');
+    await s.page.screenshot({ path: `${SHOTS}193-atlas-acces-reserve.png` });
+    await s.ctx.close();
+    // not logged in on this address: the login comes back to Atlas
+    const n = await open(hostBrowser, DESK, atlasWorld('fondatrice'), { logged: false });
+    await n.page.goto(`${ADMIN}/`);
+    assert.equal(await n.page.getByRole('link', { name: 'Se connecter' }).getAttribute('href'), '/compte/?retour=%2F#connexion');
+    await n.ctx.close();
+  } finally { await hostBrowser.close(); }
 });
 
 await browser.close();

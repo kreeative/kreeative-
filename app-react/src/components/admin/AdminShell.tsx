@@ -8,7 +8,8 @@ import Link from 'next/link';
 import { Sheet } from '@/components/ui/Sheet';
 import { useOrders } from '@/components/admin/useOrders';
 import { productsOf } from '@/lib/stores';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { ATLAS_URL } from '@/lib/security';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon, Logo, type IconName } from '@/components/ui/Icon';
 import { signOut } from '@/lib/account';
@@ -19,7 +20,11 @@ import { TISHE } from '@/lib/tishe';
 import { usePill } from '@/lib/motion';
 import styles from './AdminShell.module.css';
 
-interface NavItem { href: string; label: string; icon: IconName; group?: string; more?: boolean; /** a page outside this app (a plain link) */ ext?: boolean }
+interface NavItem { href: string; label: string; icon: IconName; group?: string; more?: boolean; /** a page outside this app (a plain link) */ ext?: boolean; /** opens in a new tab */ blank?: boolean }
+/** Her account's settings (« Mon compte »): photo, password, double check, devices, data. */
+export const MY_ACCOUNT = '/admin/mon-compte/';
+// Atlas, Jehre's admin space, at its own address: for its team only (asked to the server, ../../lib/security.ts)
+const ATLAS: NavItem = { href: ATLAS_URL, label: 'Atlas', icon: 'shield', group: 'Équipe Jehre', more: true, ext: true, blank: true };
 // the founder's own websites (kreeative.xyz, Aïssa Kee, client sites), edited in the Studio: for her only
 const MY_SITES: NavItem = { href: '/studio/mes-sites/', label: 'Mes sites', icon: 'pages', group: 'Kreeative', more: true, ext: true };
 // a booking model (REGARD, VERNIE, MINUIT): appointments and services come first, as orders and products do for a shop
@@ -66,10 +71,11 @@ const TISHE_NAV: NavItem[] = [
 
 /** The frame of the dashboard: the store and the menu on the left (a bar at the bottom on a phone), the page on the right. */
 export function AdminShell({ children }: { children: ReactNode }) {
-  const { account, stores, store, selectStore, model, tishe } = useAdmin();
+  const { account, stores, store, selectStore, model, tishe, avatar, atlas } = useAdmin();
+  const router = useRouter();
   const [founder, setFounder] = useState(false);
   useEffect(() => { let on = true; void sitesEditor(account.userId).then((x) => { if (on) setFounder(x); }); return () => { on = false; }; }, [account.userId]);
-  const NAV = useMemo(() => { const base = tishe.on ? TISHE_NAV : isBooking(store?.slug, model) ? [...RDV, ...SHOP.slice(1).map((n) => ({ ...n, more: true }))] : SHOP; return founder ? [...base, MY_SITES] : base; }, [model, store?.slug, tishe.on, founder]);
+  const NAV = useMemo(() => { const base = tishe.on ? TISHE_NAV : isBooking(store?.slug, model) ? [...RDV, ...SHOP.slice(1).map((n) => ({ ...n, more: true }))] : SHOP; return [...base, ...(founder ? [MY_SITES] : []), ...(atlas ? [ATLAS] : [])]; }, [model, store?.slug, tishe.on, founder, atlas]);
   // the stores of the switcher: hers, then The Ivory Sukundu for the founder and its partners
   const picks = [...stores.map((s) => ({ id: s.id, name: storeName(s) })), ...(tishe.allowed ? [{ id: 'ext:tishe', name: TISHE.name }] : [])];
   const pickId = tishe.on ? 'ext:tishe' : store?.id ?? '';
@@ -96,8 +102,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
   useEffect(() => { setPanel(''); setQuery(''); }, [path]);
   const sheet = useRef<HTMLDivElement>(null);
   useSwipeDown(sheet, closeMenu, menu);      // « Plus » on a phone: pulled down, it closes
-  // on a computer every page is already in the bar: her name goes straight to her account. On a phone it is « Plus ».
-  const openAccount = () => { if (window.matchMedia('(min-width: 821px)').matches) { window.location.assign('/compte/'); return; } if (menu) closeMenu(); else setMenu(true); };
+  // on a computer every page is already in the bar: her name goes straight to « Mon compte ». On a phone it is « Plus ».
+  const openAccount = () => { if (window.matchMedia('(min-width: 821px)').matches) { router.push(MY_ACCOUNT); return; } if (menu) closeMenu(); else setMenu(true); };
   // links written for the current dashboard (« Choisir ce modèle » on a model's demo: /admin/#boutique/modele/<nom>)
   useEffect(() => {
     const m = /^#boutique(?:\/modele\/([a-z]+))?/.exec(window.location.hash);
@@ -152,7 +158,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             return (
               <Fragment key={n.href}>
                 {n.group ? <p className={styles.group}>{n.group}</p> : null}
-                {n.ext ? <a href={n.href} className={[styles.item, n.more ? styles.more : ''].join(' ')}><Icon name={n.icon} size={18} /><span>{n.label}</span></a>
+                {n.ext ? <a href={n.href} {...(n.blank ? { target: '_blank', rel: 'noopener' } : {})} className={[styles.item, n.more ? styles.more : ''].join(' ')}><Icon name={n.icon} size={18} /><span>{n.label}</span></a>
                   : <Link href={n.href} className={[styles.item, on ? styles.on : '', n.more ? styles.more : ''].join(' ')} aria-current={on ? 'page' : undefined}><Icon name={n.icon} size={18} /><span>{n.label}</span></Link>}
               </Fragment>
             );
@@ -163,7 +169,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
         <div className={styles.me} ref={me}>
           <button type="button" className={styles.meBtn} aria-expanded={menu && !leaving} aria-haspopup="menu" onClick={openAccount}>
-            <span className={styles.avatar} aria-hidden="true">{initial}</span>
+            <span className={styles.avatar} aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : initial}</span>
             <span className={styles.plus}><Icon name="menu" size={20} /><span>Plus</span></span>
             <span className={styles.meName}>{account.firstName || 'Mon compte'}</span>
             <span className={styles.chev}><Icon name="down" size={14} /></span>
@@ -172,8 +178,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <div className={styles.menuScrim} data-leaving={leaving || undefined} onClick={closeMenu} aria-hidden="true" />
             <div className={styles.menu} ref={sheet} role="menu" data-leaving={leaving || undefined} onClick={(e) => { if ((e.target as Element).closest('a, button')) closeMenu(); }}>
               <span className={styles.menuHandle} aria-hidden="true" />
-              {NAV.filter((n) => n.more).map((n) => (n.ext ? <a key={n.href} role="menuitem" href={n.href} className={styles.moreItem}><Icon name={n.icon} size={18} />{n.label}</a> : <Link key={n.href} role="menuitem" href={n.href} className={styles.moreItem}><Icon name={n.icon} size={18} />{n.label}</Link>))}
-              <a role="menuitem" href="/compte/"><Icon name="user" size={18} />Mon compte</a>
+              {NAV.filter((n) => n.more).map((n) => (n.ext ? <a key={n.href} role="menuitem" href={n.href} {...(n.blank ? { target: '_blank', rel: 'noopener' } : {})} className={styles.moreItem}><Icon name={n.icon} size={18} />{n.label}</a> : <Link key={n.href} role="menuitem" href={n.href} className={styles.moreItem}><Icon name={n.icon} size={18} />{n.label}</Link>))}
+              <Link role="menuitem" href={MY_ACCOUNT}><Icon name="user" size={18} />Mon compte</Link>
               <button role="menuitem" type="button" onClick={() => void logout()}><Icon name="logout" size={18} />Se déconnecter</button>
             </div>
           </>) : null}
@@ -198,7 +204,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <div className={styles.topActs}>
             {store ? <button type="button" className={styles.topBtn} onClick={() => setPanel('search')} aria-label="Rechercher"><Icon name="search" size={20} /></button> : null}
             <button type="button" className={styles.topBtn} onClick={() => setPanel('help')} aria-label="Aide"><Icon name="info" size={20} /></button>
-            <a className={styles.topMe} href="/compte/" aria-label="Mon compte">{initial}</a>
+            <Link className={styles.topMe} href={MY_ACCOUNT} aria-label="Mon compte">{avatar ? <img src={avatar} alt="" /> : initial}</Link>
           </div>
         </header>
       )}
@@ -221,7 +227,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <li><a href="mailto:bonjour@jehre.com"><Icon name="mail" size={18} /><span>Écrire à l’équipe Jehre</span></a></li>
             <li><button type="button" onClick={() => { try { window.localStorage.removeItem('jehre-steps-hidden'); } catch { /* nothing kept */ } window.location.assign('/admin/'); }}><Icon name="check" size={18} /><span>Afficher les premiers pas</span></button></li>
             <li><a href="/admin/editeur/?visite=1"><Icon name="edit" size={18} /><span>Revoir la visite de l’éditeur</span></a></li>
-            <li><a href="/compte/"><Icon name="user" size={18} /><span>Mon compte</span></a></li>
+            <li><Link href={MY_ACCOUNT}><Icon name="user" size={18} /><span>Mon compte</span></Link></li>
           </ul>
         </Sheet>
       ) : null}

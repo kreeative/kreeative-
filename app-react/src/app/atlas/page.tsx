@@ -18,6 +18,7 @@ import { MODELS, SHOP_OPTION, SHOP_OPTION_CAD } from '@/lib/models';
 import styles from './atlas.module.css';
 import { MailTab } from './Mail';
 import { Referrals } from './Referrals';
+import { onAtlasHost } from '@/lib/security';
 
 type Tab = 'vue' | 'comptes' | 'boutiques' | 'achats' | 'parrainages' | 'courriels' | 'direct' | 'admins' | 'journal';
 const TABS: [Tab, string][] = [['vue', 'Vue d’ensemble'], ['comptes', 'Comptes'], ['boutiques', 'Boutiques'], ['achats', 'Achats'], ['parrainages', 'Parrainages'], ['courriels', 'Courriels'], ['direct', 'En direct'], ['admins', 'Administrateurs'], ['journal', 'Journal']];
@@ -49,8 +50,10 @@ export default function AtlasPage() {
   useEffect(() => { void check(); }, [check]);
 
   if (state === 'loading') return <CloudLoader full label="Ouverture d’Atlas…" />;
-  if (state === 'login') return <Gate title="Atlas" text="Connectez-vous avec votre compte Jehre."><ButtonLink href="/compte/#connexion" icon="user">Se connecter</ButtonLink></Gate>;
-  if (state === 'denied') return <Gate title="Atlas" text={message || 'Cet espace est réservé à l’équipe Jehre.'}><ButtonLink variant="secondary" href="/admin/" icon="back">Mon tableau de bord</ButtonLink></Gate>;
+  // admin.jehre.com answers Atlas at its root: the login comes back there (its session is kept on this address)
+  if (state === 'login') return <Gate title="Atlas" text="Connectez-vous avec votre compte Jehre."><ButtonLink href={`/compte/?retour=${encodeURIComponent(onAtlasHost() ? '/' : '/atlas/')}#connexion`} icon="user">Se connecter</ButtonLink></Gate>;
+  // checked by the server at every opening (the « atlas » function: her e-mail in jehre_admins)
+  if (state === 'denied') return <Gate title="Accès réservé" text={message || 'Cet espace est réservé à l’équipe Jehre.'}><ButtonLink variant="secondary" href="https://jehre.com/" icon="back">Aller sur jehre.com</ButtonLink></Gate>;
   if (state === 'code') return <CodeStep email={email} onDone={() => { setState('loading'); void check(); }} />;
   return <Space role={role} email={email} />;
 }
@@ -106,7 +109,7 @@ function Space({ role, email }: { role: AtlasRole; email: string }) {
   return (
     <div className={styles.app}>
       <header className={styles.top}>
-        <a href="/admin/" className={styles.brand} aria-label="Mon tableau de bord"><Logo height={32} rainbow /><b>Atlas</b></a>
+        <a href={onAtlasHost() ? 'https://jehre.com/admin/' : '/admin/'} className={styles.brand} aria-label="Mon tableau de bord"><Logo height={32} rainbow /><b>Atlas</b></a>
         <span className={styles.me}><span className={styles.pill}>{ROLE_LABEL[role]}</span><span className={styles.muted}>{email}</span></span>
       </header>
       <nav className={styles.tabs} aria-label="Atlas">
