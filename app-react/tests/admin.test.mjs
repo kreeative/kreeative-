@@ -3428,15 +3428,24 @@ await test('The Ivory Sukundu in the new dashboard: in the switcher for the foun
   page.on('dialog', (dl) => dl.accept());
   await page.goto(`${BASE}/admin/`);
   await page.locator('#store-pick').selectOption('ext:tishe');
-  await page.getByRole('heading', { name: 'The Ivory Sukundu', level: 1 }).waitFor();
+  // the same home as every store: « Bonjour », the store's name under it, today's card, the figures, the last orders,
+  // its site (online) in the phone on the right
+  await page.getByRole('heading', { name: /^Bonjour/, level: 1 }).waitFor();
+  await page.locator('main').getByText('The Ivory Sukundu', { exact: true }).first().waitFor();
   assert.ok(w.tisheCalls.some((c) => c.action === 'jeere' && c.accessToken), 'signed in with her Jehre session');
-  await page.getByText('À commander chez le fournisseur').waitFor();
-  await page.getByRole('link', { name: /#1007/ }).waitFor();
+  const todayCard = page.getByRole('region', { name: 'Aujourd’hui' });
+  await todayCard.getByText('1 commande à commander').waitFor();
+  for (const t of ['Ventes aujourd’hui', 'Ventes sur 7 jours', 'À commander', 'En attente du suivi']) await page.locator('dl dt', { hasText: t }).first().waitFor();
+  await page.getByRole('link', { name: /N° 1007 · Ama K\./ }).waitFor();
   assert.equal(await page.getByRole('link', { name: 'Voir la boutique' }).first().getAttribute('href'), 'https://www.theivorysukundu.com');
+  const shop = page.getByRole('region', { name: 'Votre boutique' });
+  await shop.getByText('En ligne', { exact: true }).waitFor();
+  assert.equal(await shop.locator('iframe').getAttribute('src'), 'https://www.theivorysukundu.com');
+  assert.equal(await shop.getByRole('link', { name: 'Personnaliser' }).getAttribute('href'), '/admin/le-site/');
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}170-tishe-accueil.png`, fullPage: true });
-  // Commandes: filtered from Accueil's figure, then an order in the side panel
-  await page.getByRole('link', { name: /À commander chez le fournisseur/ }).click();
+  // Commandes: filtered from today's card, then an order in the side panel
+  await todayCard.getByRole('link', { name: /à commander/ }).click();
   await page.getByRole('heading', { name: 'Commandes', level: 1 }).waitFor();
   assert.equal(await page.getByRole('group', { name: 'Filtrer les commandes' }).getByRole('button', { pressed: true }).innerText(), 'À commander · 1');
   await page.getByRole('button', { name: /#1007/ }).click();
@@ -3478,19 +3487,30 @@ await test('a partner of The Ivory Sukundu without a store of her own opens on i
   ] } });
   const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/admin/`);
-  await page.getByRole('heading', { name: 'The Ivory Sukundu', level: 1 }).waitFor();
+  await page.getByRole('heading', { name: /^Bonjour/, level: 1 }).waitFor();
+  await page.getByRole('region', { name: 'Aujourd’hui' }).waitFor();
   await page.screenshot({ path: `${SHOTS}196-partenaire-tishe-direct.png` });
+  // nothing wider than the phone: the periods and the sales card stay inside the screen
+  for (const width of [390, 430, 375, 360, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(200);
+    const over = await page.evaluate(() => [...document.querySelectorAll('main *')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > window.innerWidth + 1; }).map((e) => e.tagName + '.' + (e.className || '')).slice(0, 5));
+    assert.deepEqual(over, [], `nothing past the right edge at ${width} px`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   // the top bar shows the store's own icon, not a letter
   assert.match(await page.locator('header img').first().getAttribute('src'), /theivorysukundu\.com\/apple-touch-icon/);
-  // the three figures level on a phone (« Panier moy. »), the bars from light to dark blue
+  // the three figures level on a phone (« Panier moy. »)
   await page.getByRole('button', { name: '6 derniers mois' }).click();
   await page.waitForTimeout(300);
   const labels = await page.locator('main').evaluate((m) => [...m.querySelectorAll('span')].filter((x) => /^Panier/.test(x.textContent || '') && x.offsetParent).map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
   assert.ok(labels.includes('Panier moy.'), 'Panier moy. on a phone: ' + labels.join(' | '));
-  const blues = await page.getByRole('img', { name: 'Ventes par mois' }).locator('span span').evaluateAll((xs) => xs.map((x) => getComputedStyle(x).backgroundColor).filter((c, i, a) => c && a.indexOf(c) === i));
-  assert.ok(blues.length >= 2 && blues.every((c) => /rgb\(\d+, \d+, \d+\)/.test(c)), 'several blues: ' + blues.join(' '));
+  // the bars in shades of yellow (never blue): the best month the deep gold
+  const colours = await page.getByRole('img', { name: 'Ventes par mois' }).locator('span span').evaluateAll((xs) => xs.filter((x) => x.getBoundingClientRect().height > 0).map((x) => getComputedStyle(x).backgroundColor));
+  assert.ok(colours.length >= 1 && colours.every((c) => { const [r, g, b] = c.match(/\d+/g).map(Number); return r > 200 && g > 140 && b < 130; }), 'yellow bars: ' + colours.join(' '));
+  assert.ok(colours.includes('rgb(208, 148, 6)'), 'the best month in deep gold: ' + colours.join(' '));
   await page.getByRole('img', { name: 'Ventes par mois' }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `${SHOTS}197-tishe-barres-bleues.png` });
+  await page.screenshot({ path: `${SHOTS}197-tishe-barres-jaunes.png` });
   assert.deepEqual(errors, []); await ctx.close();
 });
 

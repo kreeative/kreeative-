@@ -2,6 +2,7 @@
 
 import { hasPlan, monthOrders, usage } from '@/lib/billing';
 import { TisheHome } from '@/components/tishe/TisheHome';
+import { TISHE } from '@/lib/tishe';
 import { ReferralBanner } from '@/components/admin/ReferralBanner';
 import { useEffect as useMonthEffect, useState as useMonthState } from 'react';
 import { CARD_LABEL, cardState, cardStatus, type CardState } from '@/lib/card';
@@ -28,7 +29,8 @@ interface Step { id: string; title: string; href: string; action: string; done: 
 /** The Ivory Sukundu in view: its own page (its data stays on its site). */
 export default function AdminHomePage() {
   const { tishe } = useAdmin();
-  return tishe.on ? <TisheHome /> : <AdminHome />;
+  // The Ivory Sukundu: the same home as every store, its site (online) in the phone on the right
+  return tishe.on ? <TisheHome preview={<StorePreview url={TISHE.site} name="The Ivory Sukundu" published thumb="" draft={null} slug="tishe" fiche={{} as Fiche} edit="/admin/le-site/" />} /> : <AdminHome />;
 }
 
 function AdminHome() {
@@ -183,7 +185,7 @@ function MonthBanner({ storeId, plan, owner }: { storeId: string; plan: string |
 
 /** « Votre boutique », on the right of the home page (from 1200 px): her site in a phone, online or not, its
  *  address, and the three things she does with it: customise, see, share. */
-function StorePreview({ url, name, published, thumb, draft, slug, fiche }: { url: string; name: string; published: boolean; thumb: string; draft: { key: string; url: string } | null; slug: string; fiche: Fiche }) {
+function StorePreview({ url, name, published, thumb, draft, slug, fiche, edit = '/admin/editeur/' }: { url: string; name: string; published: boolean; thumb: string; draft: { key: string; url: string } | null; slug: string; fiche: Fiche; edit?: string }) {
   const [shared, setShared] = useMonthState(false);
   // not online yet: her site as she made it (the model's page, given her store as the editor's « Aperçu » does),
   // never the model's own picture
@@ -234,7 +236,7 @@ function StorePreview({ url, name, published, thumb, draft, slug, fiche }: { url
           </div>
         </div>
       </div>
-      <ButtonLink block href="/admin/editeur/" icon="edit">Personnaliser</ButtonLink>
+      <ButtonLink block href={edit} icon="edit">Personnaliser</ButtonLink>
       <div className={home.previewActs}>
         <ButtonLink variant="secondary" href={url} target="_blank" rel="noopener" icon="eye">Voir</ButtonLink>
         <button type="button" className={home.shareBtn} onClick={() => void share()}><Icon name="up" size={18} />{shared ? 'Lien copié' : 'Partager'}</button>

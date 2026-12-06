@@ -142,7 +142,8 @@ await tx.route('https://aezchxfvzfoqlvzchqyk.supabase.co/**', async (r) => {
 });
 const tp = await tx.newPage(); const txErr = []; tp.on('pageerror', (e) => txErr.push(e.message));
 await tp.goto(BASE + '/admin/#miroir=abcdefghijklmnop5678&m=sophie%40exemple.com&n=Sophie&e=1', { waitUntil: 'load' });
-await tp.getByRole('heading', { name: 'The Ivory Sukundu', level: 1 }).waitFor({ timeout: 15000 });
+await tp.getByRole('heading', { name: /^Bonjour/, level: 1 }).waitFor({ timeout: 15000 });
+await tp.getByRole('region', { name: 'Aujourd’hui' }).waitFor();
 await tp.screenshot({ path: SHOTS + 'mirror-partenaire-tishe.png' });
 const txWrite = await tp.evaluate(async () => (await fetch('https://www.theivorysukundu.com/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'update', id: 'x', status: 'cancelled' }) })).status);
 console.log('partner mirror: The Ivory Sukundu shown | store calls:', txSent.join(' · '), '| a change while read only →', txWrite);

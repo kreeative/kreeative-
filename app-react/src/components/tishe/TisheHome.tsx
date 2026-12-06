@@ -1,16 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { PageHead } from '@/components/admin/AdminShell';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
-import { Icon, type IconName } from '@/components/ui/Icon';
-import { plural } from '@/lib/format';
+import { Icon } from '@/components/ui/Icon';
+import { plural, when } from '@/lib/format';
 import { cents, dollars, TISHE, tisheCall, TISHE_STATUS, type TisheLegacy, type TisheOrderRow } from '@/lib/tishe';
 import { useAdmin } from '@/components/admin/AdminContext';
 import { TisheError, TisheGate, tisheDrop, useLegacy, useOverview } from './useTishe';
 import styles from './tishe.module.css';
+import admin from '@/app/admin/admin.module.css';
+import home from '@/app/admin/home.module.css';
 
 const PERIODS: [string, string, number][] = [['mois', 'Ce mois-ci', 0], ['3m', '3 derniers mois', 3], ['6m', '6 derniers mois', 6], ['12m', '12 derniers mois', 12], ['tout', 'Depuis le début', -1]];
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -33,12 +35,13 @@ function buckets(key: string, all: { at: Date }[]): Bucket[] {
   return out;
 }
 
-/** A sales bar's blue: light for the weakest period, dark for the best (in between, in proportion). */
-function barBlue(sum: number, low: number, max: number): string {
-  const t = max > low ? (sum - low) / (max - low) : 1;
-  const light = [191, 219, 254], dark = [29, 78, 216];   // #BFDBFE → #1D4ED8
-  const c = light.map((v, k) => Math.round(v + (dark[k]! - v) * Math.max(0, Math.min(1, t))));
-  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+/** The sales bars, in shades of yellow: a light yellow for the smallest sales, the logo's yellow in the middle, a deep
+ *  gold for the best (in proportion to the period's best). */
+const YELLOWS = [[248, 224, 128], [240, 196, 20], [208, 148, 6]] as const;
+function barGold(sum: number, max: number): string {
+  const x = (max > 0 ? Math.max(0, Math.min(1, sum / max)) : 1) * (YELLOWS.length - 1), i = Math.min(Math.floor(x), YELLOWS.length - 2), f = x - i;
+  const a = YELLOWS[i]!, b = YELLOWS[i + 1]!;
+  return `rgb(${a.map((v, k) => Math.round(v + (b[k]! - v) * f)).join(', ')})`;
 }
 
 export function TishePill({ status }: { status: TisheOrderRow['status'] }) {
@@ -62,15 +65,12 @@ export function LegacyRow({ x, who }: { x: TisheLegacy; who: boolean }) {
   return <li>{x.out ? <a className={styles.orow} href={x.href} target="_blank" rel="noopener">{inner}</a> : <Link className={styles.orow} href={x.href}>{inner}</Link>}</li>;
 }
 
-function Kpi({ icon, label, value, sub, href }: { icon: IconName; label: string; value: string; sub: string; href?: string }) {
-  const body = <><span className={styles.kLabel}><Icon name={icon} size={16} />{label}</span><span className={styles.kValue}>{value}</span><span className={styles.kSub}>{sub}</span></>;
-  return href ? <Link className={styles.kpi} href={href}>{body}</Link> : <div className={styles.kpi}>{body}</div>;
-}
-
-/** Accueil of The Ivory Sukundu: what is paid, by period (old Shopify store included), in Canadian dollars; what
- *  waits to be ordered from the supplier or tracked; the last orders. */
-export function TisheHome() { return <TisheGate title="The Ivory Sukundu"><Home /></TisheGate>; }
-function Home() {
+/** Accueil of The Ivory Sukundu: the same home as every store on Jehre (the date, « Bonjour », today's card, the
+ *  figures with their coloured icons, the last orders, its site in a phone on the right), with what is its own: the
+ *  orders to place with the supplier, those waiting for a tracking number, and its sales by period (old Shopify store
+ *  included, in Canadian dollars). `preview` is the home page's « Votre boutique » panel. */
+export function TisheHome({ preview }: { preview?: ReactNode }) { return <TisheGate title="The Ivory Sukundu"><Home preview={preview} /></TisheGate>; }
+function Home({ preview }: { preview?: ReactNode }) {
   const { account } = useAdmin();
   const { data: o, error, reload } = useOverview();
   const legacy = useLegacy();
@@ -85,9 +85,15 @@ function Home() {
   bk.forEach((b) => { const xs = all.filter((x) => x.at >= b.from && x.at < b.to); b.sum = xs.reduce((n, x) => n + x.amount, 0); b.n = xs.length; });
   const tot = bk.reduce((n, b) => n + b.sum, 0), cnt = bk.reduce((n, b) => n + b.n, 0);
   const max = bk.reduce((m, b) => Math.max(m, b.sum), 0) || 1, many = bk.length > 14;
-  // the smallest month that sold: the lightest blue; the best one: the darkest
-  const low = Math.min(...bk.filter((b) => b.sum > 0).map((b) => b.sum), max);
+  // the smallest period that sold: the palest colour; the best one: the fullest
   const s = o.setup ?? {};
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const week = new Date(today.getTime() - 6 * 864e5);
+  const since = (d: Date) => all.filter((x) => x.at >= d);
+  const sum = (xs: { amount: number }[]) => xs.reduce((n, x) => n + x.amount, 0);
+  const toOrder = o.stats.todo.toOrder, waiting = o.stats.todo.awaitingTracking;
+  const hello = account.firstName ? `Bonjour ${account.firstName}` : 'Bonjour';
+  const date = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
   async function setup() {
     setFixing('busy');
     try { const j = await tisheCall<{ webhook?: boolean }>('setup', {}, account.userId); setFixing(j.webhook ? 'Les commandes payées arrivent maintenant toutes seules.' : 'La réparation n’a pas marché.'); tisheDrop('overview'); }
@@ -95,47 +101,78 @@ function Home() {
   }
   return (
     <>
-      <PageHead title="The Ivory Sukundu" sub="Vos ventes, ancienne boutique Shopify comprise. Montants payés, en dollars canadiens."
-        action={<ButtonLink variant="secondary" icon="external" href={TISHE.site} target="_blank" rel="noopener">Voir la boutique</ButtonLink>} />
-      <div className={styles.page}>
-        {!s.stripe || s.testMode || (s.stripe && !s.webhook) || !s.resend ? (
-          <section className={styles.warn}>
-            {!s.stripe ? <p><b>La boutique ne peut pas encore encaisser.</b> La clé Stripe n’est pas branchée sur le site : à ajouter sur Vercel (projet « tishe »), Settings › Environment Variables : <code>STRIPE_SECRET_KEY</code>.</p> : null}
-            {s.stripe && s.testMode ? <p>Stripe est en mode test : les paiements ne sont pas réels.</p> : null}
-            {s.stripe && !s.webhook ? <p>Les commandes payées n’arrivent pas toutes seules. <Button variant="secondary" busy={fixing === 'busy'} onClick={() => void setup()}>Réparer</Button>{fixing && fixing !== 'busy' ? ` ${fixing}` : ''}</p> : null}
-            {!s.resend ? <p>Les e-mails aux clientes ne partent pas (Resend n’est pas branché sur le site).</p> : null}
-          </section>
-        ) : null}
+      <p className={home.date}>{date}</p>
+      <PageHead title={hello} sub="The Ivory Sukundu"
+        action={<ButtonLink variant="secondary" icon="eye" href={TISHE.site} target="_blank" rel="noopener">Voir la boutique</ButtonLink>} />
+      {!s.stripe || s.testMode || (s.stripe && !s.webhook) || !s.resend ? (
+        <section className={styles.warn}>
+          {!s.stripe ? <p><b>La boutique ne peut pas encore encaisser.</b> La clé Stripe n’est pas branchée sur le site : à ajouter sur Vercel (projet « tishe »), Settings › Environment Variables : <code>STRIPE_SECRET_KEY</code>.</p> : null}
+          {s.stripe && s.testMode ? <p>Stripe est en mode test : les paiements ne sont pas réels.</p> : null}
+          {s.stripe && !s.webhook ? <p>Les commandes payées n’arrivent pas toutes seules. <Button variant="secondary" busy={fixing === 'busy'} onClick={() => void setup()}>Réparer</Button>{fixing && fixing !== 'busy' ? ` ${fixing}` : ''}</p> : null}
+          {!s.resend ? <p>Les e-mails aux clientes ne partent pas (Resend n’est pas branché sur le site).</p> : null}
+        </section>
+      ) : null}
+
+      <div className={home.layout}>
+      <div className={home.mainCol}>
+      <section className={home.today} aria-label="Aujourd’hui">
+        <Link className={home.todayMain} href="/admin/commandes/?statut=new"><span><small>Aujourd’hui</small><b>{toOrder ? `${plural(toOrder, 'commande', 'commandes')} à commander` : 'Rien à commander'}</b></span><Icon name="chevron" size={18} /></Link>
+        <Link className={home.todayBtn} href={toOrder ? '/admin/commandes/?statut=new' : '/admin/commandes/'}><Icon name="receipt" size={18} />Voir les commandes</Link>
+      </section>
+
+      <h2 className={home.section}>Vos ventes</h2>
+      <dl className={`${admin.kpis} ${styles.four}`}>
+        <div><span className={home.chip} data-tone="green" aria-hidden="true"><Icon name="wallet" size={22} /></span><dt>Ventes aujourd’hui</dt><dd>{dollars(sum(since(today)))}</dd><small>{plural(since(today).length, 'commande', 'commandes')}</small></div>
+        <div><span className={home.chip} data-tone="violet" aria-hidden="true"><Icon name="chart" size={22} /></span><dt>Ventes sur 7 jours</dt><dd>{dollars(sum(since(week)))}</dd><small>{plural(since(week).length, 'commande', 'commandes')}</small></div>
+        <div><span className={home.chip} data-tone="orange" aria-hidden="true"><Icon name="refresh" size={22} /></span><dt>À commander</dt><dd>{toOrder}</dd><small>chez le fournisseur</small></div>
+        <div><span className={home.chip} data-tone="blue" aria-hidden="true"><Icon name="truck" size={22} /></span><dt>En attente du suivi</dt><dd>{waiting}</dd><small>sans numéro de suivi</small></div>
+      </dl>
+
+      <section className={`${admin.card} ${styles.history}`}>
+        <div className={admin.cardHead}><h2>Historique</h2><span className={styles.note}>En $ CA, Shopify compris</span></div>
         <div className={styles.periods} role="group" aria-label="Période">
           {PERIODS.map(([k, l]) => <button key={k} type="button" aria-pressed={key === k} onClick={() => setKey(k)}>{l}</button>)}
         </div>
-        <section className={styles.card}>
-          <div className={styles.sum}>
-            <div><span className={styles.kLabel}><Icon name="wallet" size={16} />Ventes</span><span className={styles.sumV}>{dollars(tot)}</span></div>
-            <div><span className={styles.kLabel}><Icon name="receipt" size={16} />Commandes</span><span className={styles.sumV}>{cnt}</span></div>
-            <div><span className={styles.kLabel}><Icon name="bag" size={16} />Panier<span className={styles.wide}>moyen</span><span className={styles.narrow}>moy.</span></span><span className={styles.sumV}>{dollars(cnt ? tot / cnt : 0)}</span></div>
-          </div>
-          <div className={styles.chart} role="img" aria-label={`Ventes par ${many ? 'jour' : 'mois'}`}>
-            <div className={styles.plot}>
-              {bk.map((b, i) => { const tip = `${b.long} · ${dollars(b.sum)} · ${plural(b.n, 'commande', 'commandes')}`; return (
-                <span key={i} className={styles.col} tabIndex={0} title={tip} aria-label={tip}><span className={styles.bar} style={{ height: `${b.sum ? Math.max(3, Math.round((b.sum / max) * 100)) : 0}%`, background: barBlue(b.sum, low, max) }} /></span>
-              ); })}
-            </div>
-            <div className={styles.axis}>{bk.map((b, i) => <span key={i}>{!many || i === 0 || (i + 1) % 5 === 0 || i === bk.length - 1 ? b.label : ''}</span>)}</div>
-          </div>
-        </section>
-        <div className={styles.kpis}>
-          <Kpi icon="refresh" label="À commander chez le fournisseur" value={String(o.stats.todo.toOrder)} sub="Commandes payées, pas encore passées" href="/admin/commandes/?statut=new" />
-          <Kpi icon="truck" label="En attente du suivi" value={String(o.stats.todo.awaitingTracking)} sub="Commandées, sans numéro de suivi" href="/admin/commandes/?statut=ordered" />
-          <Kpi icon="chart" label="Depuis le début" value={dollars(all.reduce((n, x) => n + x.amount, 0))} sub={`${plural(all.length, 'commande', 'commandes')}, Shopify compris`} />
+        <div className={styles.sum}>
+          <div><span className={styles.kLabel}><Icon name="wallet" size={16} />Ventes</span><span className={styles.sumV}>{dollars(tot)}</span></div>
+          <div><span className={styles.kLabel}><Icon name="receipt" size={16} />Commandes</span><span className={styles.sumV}>{cnt}</span></div>
+          <div><span className={styles.kLabel}><Icon name="bag" size={16} />Panier<span className={styles.wide}>moyen</span><span className={styles.narrow}>moy.</span></span><span className={styles.sumV}>{dollars(cnt ? tot / cnt : 0)}</span></div>
         </div>
-        <section className={styles.card}>
-          <div className={styles.cardHead}><h2>Dernières commandes</h2><Link href="/admin/commandes/">Toutes les commandes</Link></div>
-          <ul className={styles.orows}>
-            {o.orders.slice(0, 5).map((x) => <TisheRow key={x.id} o={x} />)}
-            {legacy.map((x) => <LegacyRow key={x.number} x={x} who />)}
-          </ul>
-        </section>
+        <div className={styles.chart} role="img" aria-label={`Ventes par ${many ? 'jour' : 'mois'}`}>
+          <div className={styles.plot}>
+            {bk.map((b, i) => { const tip = `${b.long} · ${dollars(b.sum)} · ${plural(b.n, 'commande', 'commandes')}`; return (
+              <span key={i} className={styles.col} tabIndex={0} title={tip} aria-label={tip}><span className={styles.bar} style={{ height: `${b.sum ? Math.max(3, Math.round((b.sum / max) * 100)) : 0}%`, background: barGold(b.sum, max) }} /></span>
+            ); })}
+          </div>
+          <div className={styles.axis}>{bk.map((b, i) => <span key={i}>{!many || i === 0 || (i + 1) % 5 === 0 || i === bk.length - 1 ? b.label : ''}</span>)}</div>
+        </div>
+      </section>
+
+      <section className={admin.card}>
+        <div className={admin.cardHead}><h2>Dernières commandes</h2><Link href="/admin/commandes/">Tout voir</Link></div>
+        <ul className={admin.rows}>
+          {o.orders.slice(0, 5).map((x) => (
+            <li key={x.id}>
+              <Link href={`/admin/commandes/?tx=${encodeURIComponent(x.id)}`} className={admin.row}>
+                <span className={admin.rowMain}><b>N° {x.number ?? '—'} · {x.name || x.email || 'Cliente'}</b><small className={home.meta}>{when(x.createdAt)}<TishePill status={x.status} /></small></span>
+                <span className={admin.amount}>{cents(x.total, x.currency)}</span>
+                <Icon name="chevron" size={16} />
+              </Link>
+            </li>
+          ))}
+          {o.orders.length < 5 ? legacy.slice(0, 5 - o.orders.length).map((x) => (
+            <li key={x.number}>
+              <a href={x.href} target={x.out ? '_blank' : undefined} rel={x.out ? 'noopener' : undefined} className={admin.row}>
+                <span className={admin.rowMain}><b>N° {x.number} · ancienne boutique Shopify</b><small className={home.meta}>{when(x.createdAt)}<span className={styles.pill} data-tone="ok">Livrée</span></small></span>
+                <span className={admin.amount}>{dollars(x.total)}</span>
+                <Icon name="chevron" size={16} />
+              </a>
+            </li>
+          )) : null}
+        </ul>
+      </section>
+      </div>
+      {preview}
       </div>
     </>
   );

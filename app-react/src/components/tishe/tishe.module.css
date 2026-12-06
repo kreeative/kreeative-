@@ -136,3 +136,12 @@ a.kpi:hover { box-shadow: var(--glass-hi), 0 0 0 1px var(--line-2); }
 .fieldImg { display: flex; align-items: center; gap: 10px; }
 .fieldImg img { width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: var(--grey-1); }
 @media (max-width: 1100px) { .edBody { grid-template-columns: minmax(0, 1fr); } .side { max-height: none; } }
+
+/* Accueil: the sales by period, in the same white card as « Dernières commandes »; nothing wider than the screen */
+.history { display: grid; gap: var(--sp-3); min-width: 0; }
+.history > div:first-child { margin-bottom: 0; }
+.history .periods { margin-top: -4px; }
+.history .sum { margin-top: var(--sp-2); }
+.note { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+/* the four figures of the home: two by two (never three and one alone) */
+dl.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
