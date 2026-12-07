@@ -10,7 +10,7 @@ import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
 import { money } from '@/lib/format';
 import { approxNote, useZone, zprice } from '@/lib/zone';
-import { CUSTOM_FROM, CUSTOM_SITES, INSTALL_CAD, INSTALL_EXTRA, INSTALL_EXTRA_CAD, MODELS, SHOP_OPTION_CAD, SHOP_OPTION_PRICE, askTeam, buyModel, installPrice, modelBySlug, modelPreview, modelThumb, withModel, type Model } from '@/lib/models';
+import { CUSTOM_FROM, CUSTOM_SITES, INSTALL_CAD, INSTALL_EXTRA, INSTALL_EXTRA_CAD, MODELS, SHOP_OPTION_CAD, SHOP_OPTION_LATER_CAD, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_PRICE, askTeam, buyModel, installPrice, modelBySlug, modelPreview, modelThumb, withModel, type Model } from '@/lib/models';
 import { createStore, saveFiche, storeName, storeUrl } from '@/lib/stores';
 import { Icon } from '@/components/ui/Icon';
 import { myReferralOffer, type ReferralOffer } from '@/lib/referral';
@@ -261,7 +261,7 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
               <TextArea label="Précisions" optional rows={3} maxLength={800} value={need} onChange={(e) => setNeed(e.target.value)} />
             </div>
           ) : null}
-          {m.rdv && way !== 'custom' ? <Check checked={shop} onChange={(e) => setShop(e.target.checked)}>Vendre aussi des produits sur mon site (+{zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)})</Check> : null}
+          {m.rdv && way !== 'custom' ? <Check checked={shop} onChange={(e) => setShop(e.target.checked)} hint={`${zprice(z, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_LATER_CAD)} plus tard.`}>Vendre aussi des produits sur mon site (+{zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)})</Check> : null}
           <p className={styles.small}>{NOTE[way]}{m.rdv && way === 'self' ? ` Total : ${zprice(z, m.price + (shop ? SHOP_OPTION_PRICE : 0), m.cad + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{m.rdv && way === 'install' ? ` Total : à partir de ${zprice(z, m.price + installPrice(m) + (shop ? SHOP_OPTION_PRICE : 0), m.cad + INSTALL_CAD + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{approxNote(z) ? ` ${approxNote(z)}` : ''}</p>
         </>
       )}

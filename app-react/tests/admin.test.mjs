@@ -3337,7 +3337,7 @@ await test('home with her store in a phone on the right; pages use the width; Ab
   const o = await open(browser, DESK, w2);
   await o.page.goto(`${BASE}/admin/produits/`);
   await o.page.getByText('Vendre aussi des produits').waitFor();
-  await o.page.getByRole('button', { name: /^Activer pour 25.000.FCFA$/ }).click();
+  await o.page.getByRole('button', { name: /^Activer pour 35.000.FCFA$/ }).click();
   await o.page.getByText('Paiement simulé : rien n’est prélevé.').waitFor();
   const opt = w2.calls.find((c) => c.path === '/functions/v1/billing' && c.body.action === 'shop_option');
   assert.equal(opt.body.storeId, w2.stores[0].id);
