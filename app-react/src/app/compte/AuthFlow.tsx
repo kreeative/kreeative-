@@ -176,8 +176,10 @@ export function AuthFlow() {
       setAccount(acc);
       setStoreName(acc.storeName);
       setBusy(false);
-      // a new seller names her store; one who has a name already (or who logs in) goes to her account
-      after.current = mode === 'signup' && !acc.storeName ? 'store' : 'account';
+      // a new seller names her store; one who has a name already (or who logs in) goes to her account, and so does a
+      // designer (she came from /designers/: no store, back to her space)
+      const designer = /^\/designers\//.test(safeReturn(new URLSearchParams(window.location.search).get('retour')) ?? '');
+      after.current = mode === 'signup' && !acc.storeName && !designer ? 'store' : 'account';
       setSecond(false);
       // the password she chose when signing up is given to her account now that her e-mail is confirmed
       if (mode === 'signup' && !hasPassword(r.user) && validPassword(password)) {
