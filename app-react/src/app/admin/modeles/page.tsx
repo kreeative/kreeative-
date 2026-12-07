@@ -87,6 +87,31 @@ export default function ModelsPage() {
       {message ? <div className={styles.notice}><Notice tone={message.tone} action={message.edit ? <ButtonLink href={store ? `/admin/editeur/?b=${store.id}` : '/admin/editeur/'} icon="edit">Modifier mon site</ButtonLink> : undefined}>{message.text}</Notice></div> : null}
       {problem ? <div className={styles.notice}><Notice tone="error">{problem === 'conflict' ? 'Votre boutique a été modifiée ailleurs. Rechargez la page, puis réessayez.' : 'Le modèle n’a pas pu être enregistré. Vérifiez votre connexion, puis réessayez.'}</Notice></div> : null}
   </>);
+  const card = (m: Model) => {
+    const mine = owned.includes(m.slug);
+    return (
+      <li key={m.slug} className={styles.card} data-tier={m.tier}>
+        <a className={styles.shot} href={modelPreview(m.slug)} aria-label={`Voir la démo du modèle ${m.name}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={modelThumb(m.slug)} alt="" width={640} height={400} loading="lazy" decoding="async" />
+          {m.simple ? null : <span className={styles.example} aria-hidden="true">Exemple de mise en page</span>}
+        </a>
+        <div className={styles.body}>
+          <p className={styles.name}>{m.name}</p>
+          <p className={styles.kind}>{m.kind}</p>
+          <p className={styles.price}>{m.installIncluded ? <span>À partir de </span> : null}<strong>{zprice(z, m.price, m.cad)}</strong>{m.was ? <> <s>{zprice(z, m.was, m.wasCad ?? m.cad * 2)}</s></> : null}{offer && !mine ? <span className={styles.offerPrice}>−10 % : <b>{zprice(z, less(m.price), less(m.cad))}</b></span> : null}</p>
+          <div className={styles.acts}>
+            {current === m.slug ? <ButtonLink href={store ? `/admin/editeur/?b=${store.id}` : '/admin/editeur/'} icon="edit" aria-label={`Modifier mon site ${m.name}`}>Modifier</ButtonLink>
+              : mine ? <Button busy={busy} onClick={() => void use(m)}>Utiliser ce modèle</Button>
+                : <Button onClick={() => setOpen(m)} aria-label={`Choisir le modèle ${m.name}`}>Choisir</Button>}
+            <ButtonLink variant="secondary" href={modelPreview(m.slug)}>Voir la démo</ButtonLink>
+          </div>
+          {mine ? <p className={styles.small}>{current === m.slug ? <b>Modèle utilisé</b> : null}{current === m.slug ? ' · ' : ''}Acheté · il est à vous</p> : null}
+        </div>
+      </li>
+    );
+  };
+
   const mineNow = current ? modelBySlug(current) : undefined;
   if (store && mineNow && !all && !arriving) {
     const others = MODELS.filter((m) => owned.includes(m.slug) && m.slug !== mineNow.slug);
@@ -140,30 +165,7 @@ export default function ModelsPage() {
       {offer ? <p className={styles.offer}><Icon name="sparkle" size={18} /><span><b>−10 % offerts par {offer.name}</b>, jusqu’au {new Date(offer.expiresAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</span></p> : null}
 
       <ul className={styles.grid}>
-        {MODELS.map((m) => {
-          const mine = owned.includes(m.slug);
-          return (
-            <li key={m.slug} className={styles.card} data-tier={m.tier}>
-              <a className={styles.shot} href={modelPreview(m.slug)} aria-label={`Voir la démo du modèle ${m.name}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={modelThumb(m.slug)} alt="" width={640} height={400} loading="lazy" decoding="async" />
-                <span className={styles.example} aria-hidden="true">Exemple de mise en page</span>
-              </a>
-              <div className={styles.body}>
-                <p className={styles.name}>{m.name}</p>
-                <p className={styles.kind}>{m.kind}</p>
-                <p className={styles.price}>{m.installIncluded ? <span>À partir de </span> : null}<strong>{zprice(z, m.price, m.cad)}</strong>{m.was ? <> <s>{zprice(z, m.was, m.wasCad ?? m.cad * 2)}</s></> : null}{offer && !mine ? <span className={styles.offerPrice}>−10 % : <b>{zprice(z, less(m.price), less(m.cad))}</b></span> : null}</p>
-                <div className={styles.acts}>
-                  {current === m.slug ? <ButtonLink href={store ? `/admin/editeur/?b=${store.id}` : '/admin/editeur/'} icon="edit" aria-label={`Modifier mon site ${m.name}`}>Modifier</ButtonLink>
-                    : mine ? <Button busy={busy} onClick={() => void use(m)}>Utiliser ce modèle</Button>
-                      : <Button onClick={() => setOpen(m)} aria-label={`Choisir le modèle ${m.name}`}>Choisir</Button>}
-                  <ButtonLink variant="secondary" href={modelPreview(m.slug)}>Voir la démo</ButtonLink>
-                </div>
-                {mine ? <p className={styles.small}>{current === m.slug ? <b>Modèle utilisé</b> : null}{current === m.slug ? ' · ' : ''}Acheté · il est à vous</p> : null}
-              </div>
-            </li>
-          );
-        })}
+        {MODELS.filter((m) => !m.simple).map(card)}
         {CUSTOM_SITES.map((c) => (
           <li key={c.slug} className={styles.card} data-tier="gold">
             <a className={styles.shot} href={c.demo} aria-label={`Voir la démo du site ${c.name}`}>
@@ -182,6 +184,8 @@ export default function ModelsPage() {
             </div>
           </li>
         ))}
+        {/* « Partir de zéro »: DÉPART, the least expensive, closes the list */}
+        {MODELS.filter((m) => m.simple).map(card)}
       </ul>
 
       {open ? <Choose key={open.slug} model={open} onClose={close} firstName={account.firstName} phone={account.phone} email={account.email ?? ''}
@@ -212,7 +216,7 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
 
   async function go() {
     setError(''); setWaError('');
-    if (way === 'self' || m.installIncluded) {
+    if (way === 'self' || m.installIncluded || m.simple) {
       setBusy(true);
       const r = await buyModel(m.slug, { storeId, shopName, sells, shop: !!m.rdv && shop });
       if (!r.ok) { setBusy(false); setError(r.message); }
@@ -243,10 +247,10 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
       <a className={styles.big} href={modelPreview(m.slug)} aria-label={`Voir la démo du modèle ${m.name}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={modelThumb(m.slug)} alt="" width={640} height={400} />
-        <span className={styles.example} aria-hidden="true">Exemple de mise en page</span>
+        {m.simple ? null : <span className={styles.example} aria-hidden="true">Exemple de mise en page</span>}
       </a>
-      <h2 className={styles.question}>Comment voulez-vous l’installer ?</h2>
-      {m.installIncluded ? <p className={styles.lead}><strong>{zprice(z, m.price, m.cad)}</strong>, payé une seule fois, installation par notre équipe incluse.</p> : (
+      {m.simple ? <p className={styles.lead}><strong>{zprice(z, m.price, m.cad)}</strong>, payé une seule fois. Vous ajoutez vous-même vos produits, vos photos et vos textes.{approxNote(z) ? ` ${approxNote(z)}` : ''}</p> : <h2 className={styles.question}>Comment voulez-vous l’installer ?</h2>}
+      {m.simple ? null : m.installIncluded ? <p className={styles.lead}><strong>{zprice(z, m.price, m.cad)}</strong>, payé une seule fois, installation par notre équipe incluse.</p> : (
         <>
           <div className={styles.opts} role="radiogroup" aria-label="Qui installe votre boutique">
             {options.map((o) => <ChoiceCard key={o.id} type="radio" name="model-way" value={o.id} checked={way === o.id} onChange={() => pick(o.id)} title={o.title} aside={o.price} text={o.text} />)}
@@ -264,7 +268,7 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
       {error ? <Notice tone="error">{error}</Notice> : null}
       <div className={styles.foot}>
         <Button variant="secondary" onClick={onClose}>Plus tard</Button>
-        <Button busy={busy} onClick={() => void go()}>{m.installIncluded ? ACTION.self : ACTION[way]}</Button>
+        <Button busy={busy} onClick={() => void go()}>{m.installIncluded || m.simple ? ACTION.self : ACTION[way]}</Button>
       </div>
     </Modal>
   );

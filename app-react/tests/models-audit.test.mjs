@@ -1,4 +1,5 @@
-// The audit of the 7 designer models (SÈVE, SOYEUSE, MICHOU, ANSE; REGARD, VERNIE, MINUIT), every page, with stores
+// The audit of the 7 designer models (SÈVE, SOYEUSE, MICHOU, ANSE; REGARD, VERNIE, MINUIT) and of DÉPART (the free
+// model « Partir de zéro », read from this repository: concepts/jeere/connect/depart/), every page, with stores
 // that make them work hard: a long name and a short one, a city of another country (Yaoundé, +237) and no city at
 // all, a light background and two dark ones she chose (#750E41, #0B0B0B) with outlined buttons of the same colour,
 // her sizes of text on a title and a button, products with and without a description, a category, a photo (and the
@@ -19,7 +20,7 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { probe } from './audit-probe.mjs';
 
@@ -36,8 +37,14 @@ const PRODUCT_TS = readFileSync(new URL('../src/lib/productPage.ts', import.meta
 const PORT = 3189, SB_PORT = 3190, BASE = `http://localhost:${PORT}`;
 const LIVE = !!process.env.LIVE;
 const KX = 'https://kreeative.xyz/concepts/';
+const CONNECT_DIR = new URL('../../concepts/jeere/connect/', import.meta.url).pathname;
+// where a model's pages are read: kreeative.xyz; DÉPART from this repository, served by the stand-in below (as
+// jehre.com/connect/depart/ will serve it)
+const SITE = (m) => (m === 'depart' ? `http://localhost:${SB_PORT}/connect/depart/` : KX + m + '/');
+const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', json: 'application/json', svg: 'image/svg+xml' };
+const connectFile = (pathname) => { const f = CONNECT_DIR + pathname.replace(/^\/connect\//, '').replace(/\/$/, '/index.html'); return existsSync(f) ? { status: 200, contentType: TYPES[f.split('.').pop()] || 'application/octet-stream', body: readFileSync(f) } : { status: 404, contentType: 'text/plain', body: 'not found' }; };
 
-const ALL = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
+const ALL = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT', depart: 'DÉPART' };
 // ONLY=seve,minuit: a few models only (while looking into one)
 const NAMES = Object.fromEntries(Object.entries(ALL).filter(([m]) => !process.env.ONLY || process.env.ONLY.split(',').includes(m)));
 const RDV = { regard: 1, vernie: 1, minuit: 1 };
@@ -91,6 +98,7 @@ if (!LIVE) {
       const send = (status, data, type = 'application/json') => { res.writeHead(status, { 'content-type': type }); res.end(type === 'application/json' ? JSON.stringify(data) : data); };
       // Jehre's frame (the editor, the dashboard's preview): the model's page itself, given her store by message
       if (url.pathname === '/cadre/') return send(200, `<!doctype html><meta charset="utf-8"><body style="margin:0"><iframe id="f" style="width:${url.searchParams.get('w') || 390}px;height:800px;border:0" src="${url.searchParams.get('u')}"></iframe><script>window.__msgs=[];addEventListener('message',function(e){window.__msgs.push(e.data)});</script>`, 'text/html');
+      if (url.pathname.startsWith('/connect/')) { const f = connectFile(url.pathname); res.writeHead(f.status, { 'content-type': f.contentType }); return res.end(f.body); }
       if (url.pathname === '/rest/v1/stores') { const slug = (url.searchParams.get('slug') || '').replace(/^eq\./, ''); return send(200, STORES[slug] ? [row(slug)] : []); }
       if (url.pathname === '/rest/v1/rpc/studio_published') return send(200, false);
       if (url.pathname === '/rest/v1/rpc/store_model') return send(200, modelOf(b.p_slug));
@@ -99,7 +107,7 @@ if (!LIVE) {
     });
   });
   await new Promise((r) => sb.listen(SB_PORT, r));
-  app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT)], { cwd: APP, env: { ...process.env, JEERE_SB_URL: `http://127.0.0.1:${SB_PORT}` }, stdio: ['ignore', 'pipe', 'pipe'] });
+  app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT)], { cwd: APP, env: { ...process.env, JEERE_SB_URL: `http://127.0.0.1:${SB_PORT}`, JEERE_DEPART_URL: `http://127.0.0.1:${SB_PORT}/connect/depart/` }, stdio: ['ignore', 'pipe', 'pipe'] });
   await new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('the app did not start (run npm run build first)')), 30000);
     app.stdout.on('data', (d) => { if (/Ready|started/i.test(String(d))) { clearTimeout(t); resolve(); } });
@@ -127,6 +135,7 @@ async function context(viewport) {
     await ctx.route(/facebook\.(com|net)|googletagmanager|google-analytics|analytics\.tiktok|snapchat|doubleclick/, (route) => route.abort());
     return ctx;
   }
+  await ctx.route('https://jehre.com/connect/**', (route) => route.fulfill(connectFile(new URL(route.request().url()).pathname)));
   await ctx.route(/\/connect\/jeere-(connect|booking)\.js/, (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: /booking/.test(route.request().url()) ? BOOKING : CONNECT }));
   await ctx.route('https://jehre.com/api/**', (route) => route.fulfill({ status: 204, body: '' }));
   // Jehre's cart (tested in store-cart / shop-option): reached, never loaded here
@@ -155,13 +164,13 @@ async function samplesOf(m) {
   if (SAMPLES[m]) return SAMPLES[m];
   const ctx = await browser.newContext({ javaScriptEnabled: false });
   const page = await ctx.newPage();
-  const html = await (await fetch(KX + m + '/')).text();
-  await page.goto(KX + m + '/', { waitUntil: 'domcontentloaded' });
+  const html = await (await fetch(SITE(m))).text();
+  await page.goto(SITE(m), { waitUntil: 'domcontentloaded' });
   const demo = await page.evaluate(() => [...document.querySelectorAll('[data-jeere-product]')].map((el) => ({ id: el.getAttribute('data-jeere-product'), name: (el.querySelector('[data-jeere-name]') || {}).textContent || '', price: parseInt(((el.querySelector('[data-jeere-price]') || {}).textContent || '0').replace(/\D/g, ''), 10) || 0 })).filter((x, i, l) => x.id && l.findIndex((y) => y.id === x.id) === i));
   const paths = [...new Set([...html.matchAll(/href="(?:\.\.\/)*(produits\/[a-z0-9-]+\/)"/g)].map((x) => x[1]))];
   const per = [], names = new Set();
   for (const p of paths) {
-    await page.goto(KX + m + '/' + p, { waitUntil: 'domcontentloaded' });
+    await page.goto(SITE(m) + p, { waitUntil: 'domcontentloaded' });
     const got = await page.evaluate(() => {
       const all = [...document.querySelectorAll('[data-jeere-product]')];
       const main = all.find((el) => !(el.parentElement && el.parentElement.querySelectorAll(':scope > [data-jeere-product]').length > 1));
@@ -220,7 +229,7 @@ async function linkAlive(m, href) {
   const p = u.pathname.replace(/^\//, '');
   if (/^(panier|paiement|confirmation)\//.test(p)) return true;
   const k = m + '/' + p;
-  if (!(k in okLinks)) okLinks[k] = fetch(KX + k, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
+  if (!(k in okLinks)) okLinks[k] = fetch(SITE(m) + p, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
   return okLinks[k];
 }
 
@@ -231,16 +240,16 @@ await test('chaque page de chaque modèle (lue sur kreeative.xyz) est dans la li
     const seen = new Set(['']), q = [''];
     while (q.length) {
       const p = q.shift();
-      const t = await (await fetch(KX + m + '/' + p)).text();
+      const t = await (await fetch(SITE(m) + p)).text();
       for (const [, h] of t.matchAll(/href="([^"#?]*)/g)) {
         if (/^(https?:|mailto|tel|\/\/|\/)/.test(h) || /\.[a-z0-9]{2,5}$/i.test(h)) continue;
-        const abs = new URL(h, KX + m + '/' + p).href; if (!abs.startsWith(KX + m + '/')) continue;
-        const rel = abs.slice((KX + m + '/').length);
+        const abs = new URL(h, SITE(m) + p).href; if (!abs.startsWith(SITE(m))) continue;
+        const rel = abs.slice(SITE(m).length);
         if (!seen.has(rel)) { seen.add(rel); if (!rel.startsWith('produits/')) q.push(rel); }
       }
     }
     for (const p of seen) {
-      if (p.startsWith('produits/')) { if (!TPL[m]) missing.push(`${NAMES[m]} : pages produit sans page « Produit »`); continue; }
+      if (p.startsWith('produits/') || (TPL[m] && p === TPL[m])) { if (!TPL[m]) missing.push(`${NAMES[m]} : pages produit sans page « Produit »`); continue; }
       if (!PAGES[m].includes(p)) missing.push(`${NAMES[m]} : ${p || 'accueil'}`);
     }
   }
@@ -258,7 +267,7 @@ for (const m of Object.keys(NAMES)) {
 }
 const FOUND = {};
 if (!LIVE) {
-  await test(`ses boutiques sur les 7 modèles : ${JOBS.length} pages mesurées (3 boutiques, 360 / 390 / 1440 px)`, async () => {
+  await test(`ses boutiques sur les 8 modèles : ${JOBS.length} pages mesurées (3 boutiques, 360 / 390 / 1440 px)`, async () => {
     await pool(JOBS, 6, async (j) => {
       const c = CASES[j.k], s = await samplesOf(j.m), slug = `${j.k}-${j.m}`, path = j.p.replace(/\?.*$/, '');
       const shot = j.vw === 360 && j.k !== 'n' ? `${SHOTS}audit-${slug}-${(path || 'accueil').replace(/\//g, '-').replace(/-$/, '')}${j.p.includes('?') ? '-' + j.p.split('=')[1] : ''}.png` : null;
@@ -290,9 +299,9 @@ if (!LIVE) {
       for (const p of [...PAGES[m], ...(TPL[m] ? [TPL[m]] : [])]) {
         for (const edit of p === '' ? [true, false] : [true]) {
           // « Produit » shows her first product (the editor adds ?p=)
-          await page.goto(`http://localhost:${SB_PORT}/cadre/?w=390&u=${encodeURIComponent(KX + m + '/' + p + (p && p === TPL[m] ? '?p=a1' : ''))}`);
+          await page.goto(`http://localhost:${SB_PORT}/cadre/?w=390&u=${encodeURIComponent(SITE(m) + p + (p && p === TPL[m] ? '?p=a1' : ''))}`);
           await page.waitForFunction(() => window.__msgs.some((x) => x && x.jeereConnect === 'ready'), null, { timeout: 20000 });
-          const frame = page.frames().find((f) => f.url().startsWith(KX + m + '/'));
+          const frame = page.frames().find((f) => f.url().startsWith(SITE(m)));
           const send = (fi) => page.evaluate(([f, e, st, key]) => { window.__msgs = []; document.getElementById('f').contentWindow.postMessage({ jeerePreview: key, fiche: f, edit: e, store: st }, '*'); }, [fi, edit, `l-${m}`, m]);
           await send(f0);
           if (edit) await page.waitForFunction(() => window.__msgs.some((x) => x && x.jeereMap), null, { timeout: 15000 });
@@ -307,7 +316,7 @@ if (!LIVE) {
           const loose = await frame.evaluate(() => {
             const vis = (el) => { for (let n = el; n && n !== document.documentElement; n = n.parentElement) { const c = getComputedStyle(n); if (c.display === 'none' || c.visibility === 'hidden') return false; } const b = el.getBoundingClientRect(); return b.width > 1 && b.height > 1; };
             const own = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
-            const JEHRE = '[data-jeere-page-name], [data-jeere-page-desc], [data-jeere-name], [data-jeere-price], [data-jeere-pickable], [data-jeere-product], [data-jeere-added], [data-jeere-lines], [data-jeere-services], [data-jeere-booking], [data-jeere-appointment], [data-jeere-count], [data-jeere-total], [data-jeere-social], .jb, [data-jeere-note], [data-jeere-gallery], label.paiement, [data-pay], form, dialog, [role="dialog"], [aria-hidden="true"], #panier, .panier, select, option, script, style, noscript, [data-jeere-logo-img]';
+            const JEHRE = '[data-jeere-shop-name], [data-jeere-page-name], [data-jeere-page-desc], [data-jeere-name], [data-jeere-price], [data-jeere-pickable], [data-jeere-product], [data-jeere-added], [data-jeere-lines], [data-jeere-services], [data-jeere-booking], [data-jeere-appointment], [data-jeere-count], [data-jeere-total], [data-jeere-social], .jb, [data-jeere-note], [data-jeere-gallery], label.paiement, [data-pay], form, dialog, [role="dialog"], [aria-hidden="true"], #panier, .panier, select, option, script, style, noscript, [data-jeere-logo-img]';
             // « Modèle par Kreeative » (and the model's notes signed by Kreeative) is never edited, by rule
             const t = [...document.body.querySelectorAll('*')].filter((el) => own(el) && vis(el) && !el.closest(JEHRE) && !/Kreeative|kreeative\.xyz|^\s*Jehre\s*$/.test(el.textContent) && el.tagName !== 'SUP').map((el) => el.textContent.replace(/\s+/g, ' ').trim().slice(0, 50));
             const i = [...document.images].filter((im) => vis(im) && !im.closest(JEHRE)).map((im) => im.alt || im.src.split('/').pop());
@@ -404,16 +413,16 @@ if (LIVE) {
 }
 
 /* ---------------------------------------------------------------- a city typed as code never runs (editor and preview) */
-await test('Sécurité : une ville écrite comme du code (<img onerror>, « $& ») reste du texte dans l’éditeur et l’aperçu, sur les 7 modèles', async () => {
+await test('Sécurité : une ville écrite comme du code (<img onerror>, « $& ») reste du texte dans l’éditeur et l’aperçu, sur les 8 modèles', async () => {
   const ctx = await context({ width: 1000, height: 900 });
   const page = await ctx.newPage();
   const probs = [];
   const EVIL = '<img src=x onerror="window.__pwned=1">$&$1';
   for (const m of Object.keys(NAMES)) {
     for (const edit of [false, true]) {
-      await page.goto(`http://localhost:${SB_PORT}/cadre/?w=390&u=${encodeURIComponent(KX + m + '/')}`);
+      await page.goto(`http://localhost:${SB_PORT}/cadre/?w=390&u=${encodeURIComponent(SITE(m))}`);
       await page.waitForFunction(() => window.__msgs.some((x) => x && x.jeereConnect === 'ready'), null, { timeout: 20000 });
-      const frame = page.frames().find((f) => f.url().startsWith(KX + m + '/'));
+      const frame = page.frames().find((f) => f.url().startsWith(SITE(m)));
       const f0 = structuredClone(STORES[`l-${m}`]); f0.store.city = EVIL;
       // sent twice: the second time the model's texts are put back from what was kept (where the city was written)
       for (let i = 0; i < 2; i++) { await page.evaluate(([f, e, st, key]) => { window.__msgs = []; document.getElementById('f').contentWindow.postMessage({ jeerePreview: key, fiche: f, edit: e, store: st }, '*'); }, [f0, edit, `l-${m}`, m]); await page.waitForTimeout(600); }

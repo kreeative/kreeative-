@@ -8,6 +8,8 @@ export const PRODUCT_PAGE: Record<string, string> = {
   soyeuse: 'produits/tissage-lisse/',
   michou: 'produits/tshirt-masque/',
   anse: 'produits/citrine/',
+  // DÉPART (« Partir de zéro »): one product page for every product, told which by ?p=<id>
+  depart: 'produit/',
 };
 /** The key of the product page in store.site (the connector's pagePath() for any /produits/<nom>/). */
 export const PRODUCT_KEY = '/produits/';
