@@ -106,6 +106,11 @@ Deno.serve(async (req: Request) => {
   });
   let s = await send(true);
   if (!s.ok && attachments.length) s = await send(false);
-  if (!s.ok) { await forget(id); return json({ ok: false, code: 'send', status: s.status, why: (await s.text().catch(() => '')).slice(0, 300) }, 502); }
+  if (!s.ok) {
+    await forget(id);
+    // Resend's own words stay in the function's logs: the caller is anyone, it only learns that it failed
+    console.error('mailforward: send failed', s.status, (await s.text().catch(() => '')).slice(0, 300));
+    return json({ ok: false, code: 'send', message: 'Le message n’a pas pu être transféré.' }, 502);
+  }
   return json({ ok: true, forwarded: id, to: to[0], files: attachments.length });
 });

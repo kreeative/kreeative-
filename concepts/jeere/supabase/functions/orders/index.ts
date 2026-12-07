@@ -158,6 +158,31 @@ const admin = (path: string, init: RequestInit = {}) => fetch(SUPABASE_URL + '/r
 });
 async function rows(path: string) { const r = await admin(path); return r.ok ? await r.json() as Obj[] : []; }
 
+/* ------------------------------------------------------------------ e-mail limits (public.jeere_mail_quota) */
+// The public forms (orders, bookings) e-mail an address anyone types: at most 5 e-mails a day to one mailbox,
+// all stores together (the same count in `bookings`).
+// An address the way its mailbox sees it: case, a « +tag » and Gmail's dots do not make another person.
+function mailboxOf(email: string) {
+  const [l = '', d = ''] = email.trim().toLowerCase().split('@');
+  const dom = d === 'googlemail.com' ? 'gmail.com' : d;
+  const local = l.split('+')[0];
+  return (dom === 'gmail.com' ? local.replace(/\./g, '') : local) + '@' + dom;
+}
+async function sha256(s: string) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  return Array.from(h).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+// one more e-mail under `key` if fewer than `limit` went out in the last `seconds` (counted and written at once, in
+// the database: migration jeere_mail_quota). Without it (not applied yet, or the database down) the e-mail still goes.
+async function quota(key: string, limit: number, seconds: number): Promise<boolean> {
+  try {
+    const r = await admin('rpc/jeere_mail_quota', { method: 'POST', body: JSON.stringify({ p_key: key, p_limit: limit, p_seconds: seconds }) });
+    if (!r.ok) { console.warn('jeere_mail_quota: ' + r.status + ' (migration jeere_mail_quota appliquée ?)'); return true; }
+    return (await r.json()) !== false;
+  } catch { return true; }
+}
+const recipientOk = async (to: string) => quota('to:' + await sha256(mailboxOf(to)), 5, 86400);
+
 // A push notification to the store's owner and team (the `push` function); never blocks nor breaks the caller
 async function notify(storeId: unknown, title: string, body: string, url: string, tag: string) {
   try {
@@ -322,7 +347,7 @@ Deno.serve(async (req: Request) => {
     const rc = render(st, 'confirmation', order);
     // the buyer may answer the shop's PUBLIC contact address only, never its private log-in address
     const publicReply = typeof st.contact_email === 'string' ? st.contact_email : '';
-    if (rc.on && customer.email) sent.push({ kind: 'confirmation', to: customer.email, at: new Date().toISOString(), ...(await send(st, customer.email, rc, publicReply)) });
+    if (rc.on && customer.email) sent.push({ kind: 'confirmation', to: customer.email, at: new Date().toISOString(), ...(await recipientOk(customer.email) ? await send(st, customer.email, rc, publicReply) : { ok: false, reason: 'limit' }) });
     const rn = render(st, 'nouvelle', order);
     if (rn.on && shop) sent.push({ kind: 'nouvelle', to: shop, at: new Date().toISOString(), ...(await send(st, shop, rn, customer.email)) });
     if (sent.length) await admin('orders?id=eq.' + saved.id, { method: 'PATCH', body: JSON.stringify({ emails: sent }) });

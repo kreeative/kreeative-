@@ -50,6 +50,14 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 type Obj = Record<string, unknown>;
+// a secret compared in constant time (no early exit on the first different character): `want` is the real one
+function sameSecret(got: string | null, want: string): boolean {
+  if (!want) return false;
+  const a = new TextEncoder().encode(got ?? ''), b = new TextEncoder().encode(want);
+  let d = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) d |= (a[i] ?? 0) ^ b[i];
+  return d === 0;
+}
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -194,6 +202,32 @@ const admin = (path: string, init: RequestInit = {}) => fetch(SUPABASE_URL + '/r
   ...init, headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET, 'Content-Type': 'application/json', Prefer: 'return=representation', ...(init.headers ?? {}) }
 });
 async function rows(path: string) { const r = await admin(path); return r.ok ? await r.json() as Obj[] : []; }
+
+/* ------------------------------------------------------------------ e-mail limits (public.jeere_mail_quota) */
+// The public forms (orders, bookings) e-mail an address anyone types: at most 5 e-mails a day to one mailbox,
+// all stores together. A signed-in account e-mails its clients: at most 30 an hour (bookings).
+// An address the way its mailbox sees it: case, a « +tag » and Gmail's dots do not make another person.
+function mailboxOf(email: string) {
+  const [l = '', d = ''] = email.trim().toLowerCase().split('@');
+  const dom = d === 'googlemail.com' ? 'gmail.com' : d;
+  const local = l.split('+')[0];
+  return (dom === 'gmail.com' ? local.replace(/\./g, '') : local) + '@' + dom;
+}
+async function sha256(s: string) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  return Array.from(h).map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+// one more e-mail under `key` if fewer than `limit` went out in the last `seconds` (counted and written at once, in
+// the database: migration jeere_mail_quota). Without it (not applied yet, or the database down) the e-mail still goes.
+async function quota(key: string, limit: number, seconds: number): Promise<boolean> {
+  try {
+    const r = await admin('rpc/jeere_mail_quota', { method: 'POST', body: JSON.stringify({ p_key: key, p_limit: limit, p_seconds: seconds }) });
+    if (!r.ok) { console.warn('jeere_mail_quota: ' + r.status + ' (migration jeere_mail_quota appliquée ?)'); return true; }
+    return (await r.json()) !== false;
+  } catch { return true; }
+}
+const recipientOk = async (to: string) => quota('to:' + await sha256(mailboxOf(to)), 5, 86400);
+const accountOk = (userId: string) => quota('account:' + userId, 30, 3600);
 const STORE_COLS = 'id,slug,owner,fiche,notifications,contact_email,custom_domain,published';
 async function storeBySlug(slug: string) { return /^[a-z0-9-]{3,40}$/.test(slug) ? (await rows('stores?select=' + STORE_COLS + '&published=is.true&slug=eq.' + slug))[0] : undefined; }
 async function storeById(id: string) { return UUID.test(id) ? (await rows('stores?select=' + STORE_COLS + '&id=eq.' + id))[0] : undefined; }
@@ -394,15 +428,19 @@ async function send(store: Obj, to: string, m: { subject: string; text: string; 
   });
   return { ok: r.ok, reason: r.ok ? '' : 'resend_' + r.status };
 }
-// Sends one kind to the client (or the shop) and remembers it on the appointment
-async function mail(st: Obj, S: Settings, a: Obj, kind: Kind) {
+// Sends one kind to the client (or the shop) and remembers it on the appointment. `by`: who asks — 'public' (the
+// booking page, or a client with her link: 5 a day to one address), the signed-in account's id (30 an hour), or
+// 'cron' (the reminder): only e-mails to the client are counted, never the shop's own.
+async function mail(st: Obj, S: Settings, a: Obj, kind: Kind, by: string) {
   const m = renderMail(st, S, kind, a);
   if (!m) return null;
   const c = isObj(a.customer) ? a.customer : {};
   const publicReply = typeof st.contact_email === 'string' ? st.contact_email : '';
-  const to = MAILS[kind].to === 'client' ? str(c.email, 120) : await ownerEmail(st);
+  const toClient = MAILS[kind].to === 'client';
+  const to = toClient ? str(c.email, 120) : await ownerEmail(st);
   if (!to) return null;
-  const r = await send(st, to, m, MAILS[kind].to === 'client' ? publicReply : str(c.email, 120));
+  const allowed = !toClient || by === 'cron' || (by === 'public' ? await recipientOk(to) : await accountOk(by));
+  const r = allowed ? await send(st, to, m, toClient ? publicReply : str(c.email, 120)) : { ok: false, reason: 'limit' };
   const sent = (Array.isArray(a.emails) ? a.emails as Obj[] : []).concat([{ kind, to, at: new Date().toISOString(), ...r }]);
   a.emails = sent;
   await admin('appointments?id=eq.' + a.id, { method: 'PATCH', body: JSON.stringify({ emails: sent }) });
@@ -532,8 +570,8 @@ Deno.serve(async (req: Request) => {
     if (!ins.ok) return json({ ok: false, code: 'server', message: 'Le rendez-vous n’a pas pu être enregistré.' }, 500);
     const saved = (await ins.json())[0] as Obj;
     const sent: Obj[] = [];
-    const r1 = await mail(st, S, saved, S.autoConfirm ? 'rdv_confirmation' : 'rdv_demande'); if (r1) sent.push({ kind: 'client', ok: r1.ok });
-    const r2 = await mail(st, S, saved, 'rdv_nouveau'); if (r2) sent.push({ kind: 'boutique', ok: r2.ok });
+    const r1 = await mail(st, S, saved, S.autoConfirm ? 'rdv_confirmation' : 'rdv_demande', 'public'); if (r1) sent.push({ kind: 'client', ok: r1.ok });
+    const r2 = await mail(st, S, saved, 'rdv_nouveau', 'public'); if (r2) sent.push({ kind: 'boutique', ok: r2.ok });
     await notify(st.id, (S.autoConfirm ? 'Nouveau rendez-vous' : 'Demande de rendez-vous') + ' n° ' + number,
       customer.name + ' · ' + p.svc.name + ' · ' + frDate(S.timezone, startMs).replace(/ \d{4}$/, '') + ' à ' + frTime(S.timezone, startMs), '/admin/#rendez-vous', 'rdv-' + st.id + '-' + number);
     return json({ ok: true, token, manageUrl: row.manage_url, appointment: publicView(st, S, saved, now), emails: sent, emailsReady: !!RESEND_KEY });
@@ -558,7 +596,7 @@ Deno.serve(async (req: Request) => {
       const up = await admin('appointments?id=eq.' + a.id, { method: 'PATCH', body: JSON.stringify({ status: 'annule', updated_at: new Date().toISOString() }) });
       if (!up.ok) return json({ ok: false, code: 'server' }, 500);
       a.status = 'annule';
-      await mail(st, S, a, 'rdv_annule');
+      await mail(st, S, a, 'rdv_annule', 'public');
       await notify(st.id, 'Rendez-vous annulé n° ' + a.number, str((a.customer as Obj).name, 80) + ' a annulé · ' + frDate(S.timezone, Date.parse(String(a.starts_at))).replace(/ \d{4}$/, '') + ' à ' + frTime(S.timezone, Date.parse(String(a.starts_at))), '/admin/#rendez-vous', 'rdv-' + st.id + '-' + a.number);
       return json({ ok: true, appointment: publicView(st, S, a, now) });
     }
@@ -582,7 +620,7 @@ Deno.serve(async (req: Request) => {
     if (!up.ok) return json({ ok: false, code: 'server' }, 500);
     const saved = (await up.json())[0] as Obj;
     saved.emails = (Array.isArray(saved.emails) ? saved.emails as Obj[] : []).filter((x) => x.kind !== 'rdv_rappel'); // a new reminder for the new day
-    await mail(st, S, saved, 'rdv_deplace');
+    await mail(st, S, saved, 'rdv_deplace', 'public');
     await notify(st.id, 'Rendez-vous déplacé n° ' + a.number, str((a.customer as Obj).name, 80) + ' · ' + frDate(S.timezone, startMs).replace(/ \d{4}$/, '') + ' à ' + frTime(S.timezone, startMs), '/admin/#rendez-vous', 'rdv-' + st.id + '-' + a.number);
     return json({ ok: true, appointment: publicView(st, S, saved, now) });
   }
@@ -591,7 +629,7 @@ Deno.serve(async (req: Request) => {
   if (action === 'remind') {
     const cfg = await rows('jeere_cron?select=secret&id=eq.1');
     const want = cfg[0] && typeof cfg[0].secret === 'string' ? cfg[0].secret : '';
-    if (!want || req.headers.get('x-jeere-cron') !== want) return json({ ok: false, code: 'forbidden' }, 403);
+    if (!sameSecret(req.headers.get('x-jeere-cron'), want)) return json({ ok: false, code: 'forbidden' }, 403);
     const due = await rows('appointments?select=' + APPT_COLS + '&status=eq.confirme&starts_at=gte.' + encodeURIComponent(new Date(now + 2 * 3600000).toISOString()) + '&starts_at=lte.' + encodeURIComponent(new Date(now + 26 * 3600000).toISOString()) + '&order=starts_at&limit=300');
     const todo = due.filter((a) => !(Array.isArray(a.emails) ? a.emails as Obj[] : []).some((x) => x.kind === 'rdv_rappel') && str((isObj(a.customer) ? a.customer : {}).email, 120)
       && Date.parse(String(a.created_at)) < now - 3 * 3600000); // booked just now: she has her confirmation
@@ -603,7 +641,7 @@ Deno.serve(async (req: Request) => {
       if (!cache.has(sid)) { const st = await storeById(sid); cache.set(sid, st ? { st, S: (await settingsOf(sid)).S } : null); }
       const x = cache.get(sid);
       if (!x) continue;
-      const r = await mail(x.st, x.S, a, 'rdv_rappel');
+      const r = await mail(x.st, x.S, a, 'rdv_rappel', 'cron');
       if (r && r.ok) sent++;
     }
     return json({ ok: true, sent, pending: todo.length });
@@ -700,7 +738,7 @@ Deno.serve(async (req: Request) => {
     if (await conflict(ins)) return json({ ok: false, code: 'taken', message: 'Ce créneau est déjà occupé.' }, 409);
     if (!ins.ok) return json({ ok: false, code: 'server', message: 'Le rendez-vous n’a pas pu être enregistré.' }, 500);
     const saved = (await ins.json())[0] as Obj;
-    if (customer.email) await mail(st, S, saved, 'rdv_confirmation');
+    if (customer.email) await mail(st, S, saved, 'rdv_confirmation', user.id);
     return json({ ok: true, appointment: out(saved) });
   }
 
@@ -724,8 +762,8 @@ Deno.serve(async (req: Request) => {
     if (await conflict(up)) return json({ ok: false, code: 'taken', message: 'Ce créneau a été repris par un autre rendez-vous.' }, 409);
     if (!up.ok) return json({ ok: false, code: 'server' }, 500);
     const saved = (await up.json())[0] as Obj;
-    if (status === 'confirme' && was === 'en_attente') await mail(st, S, saved, 'rdv_confirme');
-    if (status === 'annule' && was !== 'annule' && b.silent !== true) await mail(st, S, saved, 'rdv_annule');
+    if (status === 'confirme' && was === 'en_attente') await mail(st, S, saved, 'rdv_confirme', user.id);
+    if (status === 'annule' && was !== 'annule' && b.silent !== true) await mail(st, S, saved, 'rdv_annule', user.id);
     return json({ ok: true, appointment: out(saved) });
   }
   if (action === 'deposit') {
@@ -754,7 +792,7 @@ Deno.serve(async (req: Request) => {
     if (await conflict(up)) return json({ ok: false, code: 'taken', message: 'Ce créneau est déjà occupé.' }, 409);
     if (!up.ok) return json({ ok: false, code: 'server' }, 500);
     const saved = (await up.json())[0] as Obj;
-    if (b.silent !== true) await mail(st, S, saved, 'rdv_deplace');
+    if (b.silent !== true) await mail(st, S, saved, 'rdv_deplace', user.id);
     return json({ ok: true, appointment: out(saved) });
   }
 

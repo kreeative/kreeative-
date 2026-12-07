@@ -23,6 +23,14 @@ const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
 const MAX_ADDS = 25; // per call: the next call (an hour later at most) takes the rest
 
 type Obj = Record<string, unknown>;
+// a secret compared in constant time (no early exit on the first different character): `want` is the real one
+function sameSecret(got: string | null, want: string): boolean {
+  if (!want) return false;
+  const a = new TextEncoder().encode(got ?? ''), b = new TextEncoder().encode(want);
+  let d = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) d |= (a[i] ?? 0) ^ b[i];
+  return d === 0;
+}
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const db = (path: string) => fetch(SUPABASE_URL + '/rest/v1/' + path, { headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET } });
 const vercel = (path: string, init: RequestInit = {}) => fetch('https://api.vercel.com' + path + (path.includes('?') ? '&' : '?') + 'teamId=' + TEAM_ID, {
@@ -51,7 +59,7 @@ Deno.serve(async (req: Request) => {
   if (!SECRET) return json({ ok: false, code: 'config' }, 500);
   const cfg = await db('jeere_cron?select=secret&id=eq.1').then((r) => (r.ok ? r.json() : [])).catch(() => []) as Obj[];
   const want = cfg[0] && typeof cfg[0].secret === 'string' ? cfg[0].secret as string : '';
-  if (!want || req.headers.get('x-jeere-cron') !== want) return json({ ok: false, code: 'forbidden' }, 403);
+  if (!sameSecret(req.headers.get('x-jeere-cron'), want)) return json({ ok: false, code: 'forbidden' }, 403);
   if (!VERCEL_TOKEN) return json({ ok: false, code: 'no_vercel' }, 503);
   let b: Obj = {};
   try { const x = await req.json(); if (x && typeof x === 'object') b = x as Obj; } catch { /* empty */ }
