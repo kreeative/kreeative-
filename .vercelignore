@@ -1,0 +1,3 @@
+# Jehre — never published on the static site (jehre.com, kreeative.xyz): the server functions and the database
+# rules live in Supabase, not on Vercel. No page, script or api/ function of the site reads these files.
+/concepts/jeere/supabase/
