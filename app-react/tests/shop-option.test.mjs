@@ -26,8 +26,9 @@ const sp = (s) => String(s ?? '').replace(/\s/g, ' ');
 
 const results = [];
 async function test(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   try { await fn(); results.push(['ok', name]); console.log('  ✓', name); }
-  catch (e) { results.push(['FAIL', name]); console.log('  ✗', name, '\n   ', String(e.message).split('\n').slice(0, 8).join('\n    ')); }
+  catch (e) { results.push(['FAIL', name]); console.log('  ✗', name, '\n   ', String(e.message).split('\n').slice(0, process.env.LONG ? 40 : 8).join('\n    ')); }
 }
 
 /* ------------------------------------------------------------------ the dashboard, Supabase answered here */
@@ -116,7 +117,7 @@ for (const [vp, tag] of [[PHONE, 'telephone'], [DESK, 'ordinateur']]) {
     const w = world('regard', { models: [] }); delete w.stores[0].fiche.store.model;
     const { page, ctx, errors } = await openAdmin(browser, vp, w);
     const sheet = await openModel(page, 'regard');
-    const box = sheet.getByRole('checkbox', { name: /Vendre aussi des produits sur mon site \(\+25.000.FCFA\)/ });
+    const box = sheet.getByRole('checkbox', { name: /Vendre aussi des produits.*\+25.000.FCFA/ });
     await box.waitFor();
     assert.match(sp(await sheet.textContent()), /Total : 50 000 FCFA\./);
     // taken now 25 000 F; a short grey line says it costs more later
@@ -139,7 +140,7 @@ for (const [vp, tag] of [[PHONE, 'telephone'], [DESK, 'ordinateur']]) {
     const { page, ctx, errors } = await openAdmin(browser, vp, w);
     const sheet = await openModel(page, 'regard');
     await sheet.getByRole('radio', { name: /Jehre installe tout pour moi/ }).check();
-    const box = sheet.getByRole('checkbox', { name: /Vendre aussi des produits sur mon site/ });
+    const box = sheet.getByRole('checkbox', { name: /Vendre aussi des produits/ });
     await box.waitFor();
     assert.match(sp(await sheet.textContent()), /Total : à partir de 150 000 FCFA\./);
     await box.check();
@@ -151,7 +152,7 @@ for (const [vp, tag] of [[PHONE, 'telephone'], [DESK, 'ordinateur']]) {
     await page.waitForURL(/\/admin\/modeles\/installation\/\?m=regard&produits=1$/);
     await page.getByRole('heading', { name: 'Formulaire d’installation' }).waitFor();
     // the form: the option ticked, its line, the total; the text she signs says it
-    assert.equal(await page.getByRole('checkbox', { name: /Vendre aussi des produits sur mon site/ }).isChecked(), true);
+    assert.equal(await page.getByRole('checkbox', { name: /Vendre aussi des produits/ }).isChecked(), true);
     assert.equal(await page.getByText('35 000 FCFA plus tard.', { exact: true }).count(), 1);
     const total = page.getByRole('region', { name: 'Signature' });
     assert.match(sp(await total.textContent()), /Option vente de produits25 000 FCFA/);
@@ -183,7 +184,7 @@ await test('Installation sans l’option : pas de ligne, total 150 000 F, le pai
   const w = world('vernie', { models: [] }); delete w.stores[0].fiche.store.model;
   const { page, ctx, errors } = await openAdmin(browser, DESK, w);
   await page.goto(`${BASE}/admin/modeles/installation/?m=vernie&produits=1`);
-  const box = page.getByRole('checkbox', { name: /Vendre aussi des produits sur mon site/ });
+  const box = page.getByRole('checkbox', { name: /Vendre aussi des produits/ });
   await box.waitFor();
   await box.uncheck();
   const total = page.getByRole('region', { name: 'Signature' });
@@ -207,7 +208,7 @@ await test('Hors zone franc CFA : 119,99 $ + 59,99 $ = 179,98 $ CA (seule) ; à 
   const w = world('minuit', { models: [], zone: { pay: 'cad', show: 'CAD', rate: 1 } }); delete w.stores[0].fiche.store.model;
   const { page, ctx, errors } = await openAdmin(browser, DESK, w);
   const sheet = await openModel(page, 'minuit');
-  const box = sheet.getByRole('checkbox', { name: /Vendre aussi des produits sur mon site \(\+59,99.\$.CA\)/ });
+  const box = sheet.getByRole('checkbox', { name: /Vendre aussi des produits.*\+59,99.\$.CA/ });
   await box.check();
   assert.match(sp(await sheet.textContent()), /Total : 179,98 \$ CA\./);
   assert.match(sp(await sheet.textContent()), /83,99 \$ CA plus tard\./);
@@ -216,6 +217,93 @@ await test('Hors zone franc CFA : 119,99 $ + 59,99 $ = 179,98 $ CA (seule) ; à 
   await box.uncheck();
   assert.match(sp(await sheet.textContent()), /Total : à partir de 369,98 \$ CA\./);
   assert.deepEqual(errors, []); await ctx.close();
+});
+
+/** the card's place and the rainbow around the chosen choices, read in the page */
+const looks = (page) => page.evaluate(() => {
+  const d = document.querySelector('[role="dialog"]'), r = d.getBoundingClientRect();
+  const edge = (n) => { const c = n.closest('label'), cs = getComputedStyle(c); return { rainbow: /gradient/.test(cs.backgroundImage) && cs.borderTopColor === 'rgba(0, 0, 0, 0)', border: cs.borderTopColor }; };
+  const radios = [...d.querySelectorAll('input[type="radio"]')].map((i) => ({ on: i.checked, ...edge(i) }));
+  const shop = d.querySelector('input[type="checkbox"]');
+  return { left: r.left, right: window.innerWidth - r.right, top: r.top, bottom: window.innerHeight - r.bottom, width: r.width, vw: window.innerWidth,
+    scroll: d.scrollHeight > d.clientHeight, bar: d.offsetWidth - d.clientWidth, radios, shop: shop ? { on: shop.checked, ...edge(shop) } : null,
+    wide: [...d.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().right > window.innerWidth + 1 || n.getBoundingClientRect().left < -1).map((n) => n.className || n.tagName).slice(0, 4),
+    doc: document.documentElement.scrollWidth - window.innerWidth };
+});
+
+for (const [vp, tag] of [[{ width: 360, height: 760 }, '360'], [PHONE, 'iphone14'], [DESK, '1440']]) {
+  await test(`Fenêtre d’achat (${tag}) : une carte flottante centrée (ni sur le côté, ni « Ouvrir en grand ») ; le choix entouré d’arc-en-ciel ; « Vendre aussi des produits » en carte, cochable ; rien ne déborde ; Échap ferme`, async () => {
+    const w = world('minuit', { models: [] }); delete w.stores[0].fiche.store.model;
+    const { page, ctx, errors } = await openAdmin(browser, vp, w);
+    const sheet = await openModel(page, 'minuit');
+    await page.waitForTimeout(500);
+    assert.equal(await page.getByRole('button', { name: 'Ouvrir en grand' }).count(), 0);
+    let l = await looks(page);
+    // centred, floating: the same room on the left and on the right, never stuck to an edge
+    assert.ok(Math.abs(l.left - l.right) <= 2, `centrée (${l.left} / ${l.right})`);
+    if (vp.width > 820) { assert.ok(l.width <= 561 && l.width >= 520, `≈ 560 px (${l.width})`); assert.ok(l.top >= 20 && l.bottom >= 20, `flottante (${l.top} / ${l.bottom})`); }
+    else { assert.ok(l.left >= 15.5 && l.left <= 16.5, `16 px des bords (${l.left})`); assert.ok(l.bottom >= 15.5 && l.top >= 15.5, `pas collée en bas (${l.top} / ${l.bottom})`); }
+    assert.equal(l.bar, 0, 'aucune barre de défilement');
+    // the chosen way in rainbow, the others a thin grey edge
+    assert.deepEqual(l.radios.map((x) => x.on), [true, false, false]);
+    assert.deepEqual(l.radios.map((x) => x.rainbow), [true, false, false], JSON.stringify(l.radios));
+    // « Vendre aussi des produits »: a card of its own, ticked by a tap anywhere on it, then in rainbow
+    const card = sheet.locator('label', { has: page.getByRole('checkbox', { name: /Vendre aussi des produits/ }) });
+    assert.match(sp(await card.innerText()), /Vendre aussi des produits\s*Panier et paiement sur votre site · \+25 000 FCFA\s*35 000 FCFA plus tard\./);
+    assert.equal(l.shop.rainbow, false);
+    await card.getByText('Panier et paiement sur votre site', { exact: false }).click();
+    await page.waitForTimeout(350);
+    l = await looks(page);
+    assert.equal(l.shop.on, true); assert.equal(l.shop.rainbow, true);
+    assert.match(sp(await sheet.textContent()), /Total : 75 000 FCFA\./);
+    await sheet.getByText('Jehre installe tout pour moi').click(); await page.waitForTimeout(350);
+    l = await looks(page);
+    assert.deepEqual(l.radios.map((x) => x.rainbow), [false, true, false]);
+    await sheet.getByText('Je remplis moi-même').click(); await page.waitForTimeout(350);
+    l = await looks(page);
+    assert.deepEqual(l.wide, [], `déborde : ${l.wide.join(', ')}`); assert.ok(l.doc <= 0);
+    await sheet.evaluate((n) => { n.scrollTop = 0; }); await page.waitForTimeout(200);
+    await page.screenshot({ path: `${SHOTS}achat-minuit-${tag}.png` });
+    if (l.scroll) { await sheet.evaluate((n) => { n.scrollTop = n.scrollHeight; }); await page.waitForTimeout(200); await page.screenshot({ path: `${SHOTS}achat-minuit-${tag}-bas.png` }); }
+    // the keyboard stays in the card
+    for (let i = 0; i < 14; i++) await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')), true, 'le focus reste dans la fenêtre');
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    assert.deepEqual(errors, []); await ctx.close();
+  });
+}
+
+await test('Fenêtre d’achat : un clic à côté et la croix la ferment', async () => {
+  const w = world('minuit', { models: [] }); delete w.stores[0].fiche.store.model;
+  const { page, ctx, errors } = await openAdmin(browser, DESK, w);
+  await openModel(page, 'minuit');
+  await page.mouse.click(30, 450);
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  const sheet = await openModel(page, 'minuit');
+  await sheet.getByRole('button', { name: 'Fermer' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('Formulaire d’installation : « Vendre aussi des produits » en carte, entourée d’arc-en-ciel cochée, grise décochée ; rien ne déborde', async () => {
+  for (const [vp, tag] of [[{ width: 360, height: 760 }, '360'], [PHONE, 'iphone14'], [DESK, '1440']]) {
+    const w = world('minuit', { models: [] }); delete w.stores[0].fiche.store.model;
+    const { page, ctx, errors } = await openAdmin(browser, vp, w);
+    await page.goto(`${BASE}/admin/modeles/installation/?m=minuit&produits=1`);
+    const box = page.getByRole('checkbox', { name: /Vendre aussi des produits/ });
+    await box.waitFor();
+    const edge = () => box.evaluate((i) => { const cs = getComputedStyle(i.closest('label')); return /gradient/.test(cs.backgroundImage) && cs.borderTopColor === 'rgba(0, 0, 0, 0)'; });
+    assert.equal(await box.isChecked(), true); assert.equal(await edge(), true);
+    assert.match(sp(await page.locator('label', { has: box }).innerText()), /Vendre aussi des produits\s*Panier et paiement sur votre site · \+25 000 FCFA\s*35 000 FCFA plus tard\./);
+    const o = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth - window.innerWidth, wide: [...document.querySelectorAll('main *')].filter((n) => n.getBoundingClientRect().right > window.innerWidth + 1).map((n) => n.className || n.tagName).slice(0, 4) }));
+    assert.ok(o.doc <= 0 && !o.wide.length, JSON.stringify(o));
+    await box.scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, -120)); await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}installation-vendre-aussi-${tag}.png` });
+    await box.uncheck(); await page.waitForTimeout(300);
+    assert.equal(await edge(), false);
+    assert.deepEqual(errors, []); await ctx.close();
+  }
 });
 
 await test('Un modèle boutique (SÈVE) et le site sur mesure : jamais la case', async () => {

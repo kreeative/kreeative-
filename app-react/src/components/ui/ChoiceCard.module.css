@@ -1,0 +1,30 @@
+/* a choice as a card; chosen: the logo's full rainbow around it (the same edge as the page she is on in the menu) */
+.card {
+  display: flex; gap: 12px; align-items: flex-start; min-width: 0; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px;
+  background: var(--white); cursor: pointer;
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background-color var(--dur) var(--ease);
+}
+@media (hover: hover) { .card:not([data-on]):hover { border-color: var(--line-2); } }
+.card[data-on] {
+  border-color: transparent;
+  background: linear-gradient(var(--white), var(--white)) padding-box, var(--rainbow) border-box;
+  box-shadow: 0 6px 18px -10px rgba(106, 76, 255, .35), 0 6px 18px -12px rgba(232, 70, 124, .35);
+}
+.card:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.round { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--ink); cursor: pointer; }
+.box {
+  appearance: none; -webkit-appearance: none; flex: none; width: 20px; height: 20px; margin: 1px 0 0; border-radius: 6px; background: var(--white);
+  box-shadow: inset 0 0 0 1.5px var(--line-2); cursor: pointer; transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.box:checked {
+  background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 10.4 8.7 13.5 14.5 7'/%3E%3C/svg%3E") center / 20px no-repeat;
+  box-shadow: none;
+}
+.box:focus-visible, .round:focus-visible { outline: 0; }
+
+.body { display: block; flex: 1; min-width: 0; }
+.title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-weight: 600; font-size: 15px; line-height: 1.4; color: var(--ink); }
+.title b { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.text { display: block; margin-top: 3px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.hint { display: block; margin-top: 4px; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
