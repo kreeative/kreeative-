@@ -27,7 +27,7 @@ import styles from './auth.module.css';
 type Step = 'loading' | 'signup' | 'login' | 'code' | 'password' | 'store' | 'done' | 'account';
 type Mode = 'signup' | 'login';
 const RESEND_AFTER = 60;
-const LINKS = { home: '/', dashboard: '/admin/', editor: '/creer/', models: '/admin/#boutique', privacy: '/confidentialite/', terms: '/mentions-legales/' };
+const LINKS = { home: '/', dashboard: '/admin/', models: '/admin/#boutique', privacy: '/confidentialite/', terms: '/mentions-legales/' };
 
 export function AuthFlow() {
   const [step, setStep] = useState<Step>('loading');
@@ -418,7 +418,6 @@ export function AuthFlow() {
               </div>
               <ul className={styles.choices}>
                 <li><a className={styles.choice} href={LINKS.models}><Icon name="template" size={22} /><span><b>Choisir un modèle</b><small>Des boutiques déjà dessinées. Changez les textes et les photos.</small></span><Icon name="arrow" size={18} /></a></li>
-                <li><a className={styles.choice} href={LINKS.editor}><Icon name="edit" size={22} /><span><b>Ouvrir l’éditeur</b><small>Composez votre boutique vous-même, section par section.</small></span><Icon name="arrow" size={18} /></a></li>
                 <li><a className={styles.choice} href={LINKS.dashboard}><Icon name="dashboard" size={22} /><span><b>Aller au tableau de bord</b><small>Commandes, produits, paiements, livraison et réglages.</small></span><Icon name="arrow" size={18} /></a></li>
               </ul>
             </div>

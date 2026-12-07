@@ -135,6 +135,9 @@ await test('sign-up: code, store name, « Compte créé »; the profile and the 
   await page.screenshot({ path: `${SHOTS}04-boutique.png`, fullPage: true });
   await page.getByRole('button', { name: 'Créer mon compte' }).click();
   await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Compte créé');
+  // the choices: a model or the dashboard, no editor from scratch (a store is bought)
+  await page.getByRole('link', { name: /Choisir un modèle/ }).waitFor();
+  assert.equal(await page.getByRole('link', { name: /Ouvrir l’éditeur/ }).count(), 0, 'no editor from scratch');
   assert.equal(w.profile.store_name, 'Boutique Test');
   const acc = await page.evaluate(() => JSON.parse(localStorage.getItem('jeere-account')));
   assert.equal(acc.userId, USER.id); assert.equal(acc.storeName, 'Boutique Test'); assert.equal(acc.firstName, 'Kady'); assert.equal(acc.loggedIn, true); assert.equal(acc.version, 1);
