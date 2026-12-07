@@ -258,6 +258,9 @@
    * numbered, the same way in the editor and on her site. The models write the description without data-jeere-desc
    * (SÈVE, SOYEUSE, ANSE: a paragraph « …__desc »; MICHOU: the paragraph of « détails du produit »). */
   function pageMain() {
+    // a kit model marks its product page itself (data-jeere-page, the kit's rule), whatever its address (DÉPART: /produit/)
+    var kit = $$('[data-jeere-product][data-jeere-page]')[0];
+    if (kit) return kit;
     if (!onProductPage()) return null;
     return $$('main[data-jeere-product], [data-jeere-product][data-jeere-page]')[0] || document.querySelector('main [data-jeere-product]');
   }
@@ -266,6 +269,9 @@
     if (!main) return;
     var mark = function (el) { el.setAttribute('data-jeere-desc', ''); el.setAttribute('data-jeere-page-desc', ''); keepOrig(el); };
     $$('[class*="__desc"]', main).forEach(function (el) { if (!el.hasAttribute('data-jeere-desc') && !el.querySelector('[data-jeere-name],[data-jeere-price]')) mark(el); });
+    // a kit model (DÉPART) writes its product's description [data-jeere-desc] itself: her product's, or nothing when
+    // her product has none (never the model's sample words)
+    $$('[data-jeere-desc]', main).forEach(function (el) { if (!el.getAttribute('data-jeere-desc') && !el.hasAttribute('data-jeere-page-desc') && el.parentElement && el.parentElement.closest('[data-jeere-product]') === main) mark(el); });
     if (!main.querySelector('[data-jeere-desc]')) $$('details', main).some(function (d) { var sm = d.querySelector('summary'), p = d.querySelector('p'); if (sm && p && /d[ée]tail|description/i.test(sm.textContent)) { mark(p); return true; } return false; });
     var fil = document.querySelector('.fil > span:last-child:not([aria-hidden])');
     if (fil && !fil.children.length) { fil.setAttribute('data-jeere-page-name', ''); keepOrig(fil); }
@@ -804,7 +810,7 @@
   /* ---------------------------------------------------------------- her changes to the page
    * The texts and pictures of a designer model, numbered in page order (the demo band left out), changed in the
    * Jehre editor and kept in her fiche (store.site.t / store.site.i). Inside the editor, a click picks one. */
-  var MODEL_NAMES = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
+  var MODEL_NAMES = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT', depart: 'DÉPART' };
   /* The model this page is: the model's own store (data-store is the model), else the model named by the server that
    * serves her store (data-model), else the one of her fiche (store.model). On her store data-store is HER slug. */
   var pageModel = MODEL_NAMES[slug] ? slug : (function () { var m = String((me && me.getAttribute('data-model')) || '').toLowerCase(); return MODEL_NAMES.hasOwnProperty(m) ? m : ''; })();
@@ -817,8 +823,11 @@
   var original = {}, editing = false, parentOrigin = '';
   // every product page of the model is one page for her changes (« /produits/ »): what she changes on « Page produit »
   // in the editor shows on the page of each of her products, whatever its address (/produits/<nom>/)
+  // where a model lives, left out of its pages' addresses: a model on kreeative.xyz (/concepts/<modèle>/), DÉPART on
+  // jehre.com (/connect/depart/, « Partir de zéro »); on her store the same pages are at the root
+  var SITE_DIR = /^\/(?:concepts\/[a-z0-9-]+|connect\/depart)(?=\/|$)/;
   function pagePath() {
-    var p = location.pathname.replace(/^\/concepts\/[a-z0-9-]+/, '').replace(/index\.html$/, '');
+    var p = location.pathname.replace(SITE_DIR, '').replace(/index\.html$/, '');
     p = p ? (p.charAt(p.length - 1) === '/' ? p : p + '/') : '/';
     return /^\/produits?\/[^/]+\/$/.test(p) ? '/produits/' : p;
   }
@@ -1415,7 +1424,7 @@
     var c = prodCat[id];
     return shopHref() + (c ? '#' + catSlug(c) : '');
   }
-  function siteBase() { var m = /^\/concepts\/[a-z0-9-]+\//.exec(location.pathname); return m ? m[0] : '/'; }
+  function siteBase() { var m = SITE_DIR.exec(location.pathname); return m ? m[0] + '/' : '/'; }
   /* Where a link goes: « page:<path>[#part] » (a page of this site), « p:<id> » (one of her products), or an
    * https / mailto / tel address. Anything else gives '' (the model's own link stays). */
   function resolveLink(to) {
