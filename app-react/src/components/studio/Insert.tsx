@@ -1,10 +1,12 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { INSERT_ITEMS, searchItems, type InsertId, type InsertSection, type SectionId } from '@/lib/studio/blocks';
 import { iconLabel, searchIcons } from '@/lib/studio/iconNames';
 import { productsOf, type StoreData } from '@/lib/studio/jehre';
+import { PREFABS, prefabDoc, type PrefabId } from '@/lib/studio/prefab';
+import { BASE_CSS, render } from '@/lib/studio/render';
 import { kit } from './Kit';
 import e from './editor.module.css';
 
@@ -12,8 +14,10 @@ const SECTIONS: InsertSection[] = ['Éléments', 'Interactifs', 'Médias', 'Sect
 
 /** « Insérer »: what can be put on the page, found by a word. A click puts it into the selected container (or
  *  just after the selected element; else at the end of the page). A section goes on the page, after the selected one. */
-export function Insert({ onInsert, onIcon, data }: { onInsert: (id: InsertId) => void; onIcon: (name: IconName) => void; data: StoreData | null }) {
+export function Insert({ onInsert, onIcon, onPrefab, data }: { onInsert: (id: InsertId) => void; onIcon: (name: IconName) => void; onPrefab: (id: PrefabId) => void; data: StoreData | null }) {
   const [q, setQ] = useState('');
+  const word = q.trim().toLowerCase();
+  const prefabs = PREFABS.filter((x) => !word || `pages toutes faites page ${x.label}`.toLowerCase().includes(word));
   const items = useMemo(() => searchItems(q), [q]);
   const icons = useMemo(() => (q.trim() ? searchIcons(q).slice(0, 24) : []), [q]);
   const count = productsOf(data?.fiche ?? null).length;
@@ -23,6 +27,18 @@ export function Insert({ onInsert, onIcon, data }: { onInsert: (id: InsertId) =>
         <Icon name="search" size={14} />
         <input className={kit.input} type="search" aria-label="Rechercher un élément" placeholder="Rechercher" value={q} onChange={(ev) => setQ(ev.target.value)} spellCheck={false} />
       </div>
+      {prefabs.length ? (
+        <section className={e.insertSec} aria-label="Pages toutes faites">
+          <h3>Pages toutes faites</h3>
+          <div className={e.sectionGrid}>
+            {prefabs.map((x) => (
+              <button key={x.id} type="button" className={e.sectionTile} onClick={() => onPrefab(x.id)} title={x.label}>
+                <PrefabThumb id={x.id} data={data} /><span>{x.label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
       {SECTIONS.map((sec) => {
         const list = items.filter((it) => it.section === sec);
         if (!list.length) return null;
@@ -58,9 +74,29 @@ export function Insert({ onInsert, onIcon, data }: { onInsert: (id: InsertId) =>
           </div>
         </section>
       ) : null}
-      {!items.length && !icons.length ? <p className={e.nothing}>Rien ne correspond.</p> : null}
+      {!items.length && !icons.length && !prefabs.length ? <p className={e.nothing}>Rien ne correspond.</p> : null}
     </div>
   );
+}
+
+/** a ready-made page, drawn small: its real first page (the Studio's renderer, her store), 1200 px wide, its top */
+function PrefabThumb({ id, data }: { id: PrefabId; data: StoreData | null }) {
+  const html = useMemo(() => {
+    const doc = prefabDoc(id, data);
+    const r = render(doc, { data, pageId: doc.pages[0]!.id });
+    return `<!doctype html><html><head><meta charset="utf-8">${r.fonts ? `<link rel="stylesheet" href="${r.fonts}">` : ''}<style>${BASE_CSS}html,body{overflow:hidden}${r.css}</style></head><body>${r.html}</body></html>`;
+  }, [id, data]);
+  // drawn at 1200 px, then scaled to the tile's width
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const on = () => el.style.setProperty('--k', String(el.clientWidth / 1200));
+    on();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(on);
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, []);
+  return <span ref={box} className={e.prefabThumb} aria-hidden="true"><iframe title="" srcDoc={html} sandbox="allow-same-origin" tabIndex={-1} loading="lazy" /></span>;
 }
 
 /* a section, drawn small: its blocks in greys (ink: titles and buttons) */

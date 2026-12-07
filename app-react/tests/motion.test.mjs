@@ -174,7 +174,7 @@ await test('the tools: ONE pill slides between them; 4 fast clicks end on the ri
     const tick = () => { const ps = bar.querySelectorAll('[data-pill]'); window.__pill.counts.add(ps.length); ps.forEach((p) => { window.__pill.minOpacity = Math.min(window.__pill.minOpacity, Number(getComputedStyle(p).opacity)); }); if (!window.__pill.stop) requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   });
-  for (const name of ['Cadre', 'Texte', 'Rectangle', 'Ovale']) await bar.getByRole('button', { name, exact: true }).click({ delay: 0 });
+  for (const name of ['Cadre', 'Texte', 'Image', 'Main']) await bar.getByRole('button', { name, exact: true }).click({ delay: 0 });
   await page.waitForTimeout(450);
   const s = await page.evaluate(() => { window.__pill.stop = true; return { counts: [...window.__pill.counts], min: window.__pill.minOpacity }; });
   assert.deepEqual(s.counts, [1], 'always one pill');
@@ -186,8 +186,13 @@ await test('the tools: ONE pill slides between them; 4 fast clicks end on the ri
     return { tool: on.getAttribute('aria-label'), dx: Math.abs(p.left - r.left), dy: Math.abs(p.top - r.top), dw: Math.abs(p.width - r.width) };
   });
   let at = await where();
-  assert.equal(at.tool, 'Ovale');
-  assert.ok(at.dx < 1 && at.dy < 1 && at.dw < 1, `the pill on « Ovale » (${JSON.stringify(at)})`);
+  assert.equal(at.tool, 'Main');
+  assert.ok(at.dx < 1 && at.dy < 1 && at.dw < 1, `the pill on « Main » (${JSON.stringify(at)})`);
+  // a shape by its key: the pill goes to « Formes », which shows that shape
+  await page.keyboard.press('o');
+  await page.waitForTimeout(450);
+  at = await where();
+  assert.equal(at.tool, 'Formes'); assert.ok(at.dx < 1 && at.dw < 1, 'the pill on « Formes »');
   // the keyboard moves the same pill
   await page.keyboard.press('Escape');
   await page.waitForTimeout(450);
