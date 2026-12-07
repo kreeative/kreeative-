@@ -23,17 +23,25 @@ export function HelpAnswer({ item, open, onToggle }: { item: HelpItem; open: boo
         <span className={admin.rowMain}><b className={styles.q}>{item.q}</b></span>
         <span className={styles.chev} data-open={open ? '' : undefined}><Icon name="down" size={16} /></span>
       </button>
-      {open ? (
-        <div className={styles.answer} id={`${item.id}-a`}>
-          <div className={styles.text}>
-            <ol className={styles.steps}>{item.steps.map((s) => <li key={s}>{s}</li>)}</ol>
-            <ButtonLink href={item.action.href} variant="secondary" iconEnd="chevron">{item.action.label}</ButtonLink>
-          </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className={styles.shot} src={item.shot} alt={item.alt} loading="lazy" decoding="async" />
-        </div>
-      ) : null}
+      {open ? <HelpBody item={item} id={`${item.id}-a`} /> : null}
     </li>
+  );
+}
+
+/** An answer: its steps, the button to the right screen, its capture (a question opened on the page, a message of
+ *  the help's conversation). Laid out by the room it has: one column when narrow, two when wide. */
+export function HelpBody({ item, id }: { item: HelpItem; id?: string }) {
+  return (
+    <div className={styles.body}>
+      <div className={styles.answer} id={id}>
+        <div className={styles.text}>
+          <ol className={styles.steps}>{item.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+          <ButtonLink href={item.action.href} variant="secondary" iconEnd="chevron">{item.action.label}</ButtonLink>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className={styles.shot} src={item.shot} alt={item.alt} loading="lazy" decoding="async" />
+      </div>
+    </div>
   );
 }
 
