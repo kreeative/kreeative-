@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p 3100",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/server-security.test.mjs && node tests/auth.test.mjs && node tests/admin.test.mjs && node tests/help.test.mjs && node tests/mirror.test.mjs && node tests/designers.test.mjs && node tests/store-cart.test.mjs && node tests/shop-option.test.mjs && node tests/depart.test.mjs && node tests/vitrine.test.mjs && node tests/brand-fit.test.mjs && node tests/product-page.test.mjs && node tests/models-audit.test.mjs && node tests/studio-render.test.mjs && node tests/studio.test.mjs && node tests/studio-collab.test.mjs && node tests/studio-finish.test.mjs && node tests/motion.test.mjs && node tests/studio-ui-qa.test.mjs"
+    "test": "node tests/server-security.test.mjs && node tests/auth.test.mjs && node tests/admin.test.mjs && node tests/help.test.mjs && node tests/mirror.test.mjs && node tests/designers.test.mjs && node tests/store-cart.test.mjs && node tests/shop-option.test.mjs && node tests/vitrine.test.mjs && node tests/brand-fit.test.mjs && node tests/product-page.test.mjs && node tests/models-audit.test.mjs && node tests/studio-render.test.mjs && node tests/studio.test.mjs && node tests/studio-collab.test.mjs && node tests/studio-finish.test.mjs && node tests/motion.test.mjs && node tests/studio-ui-qa.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

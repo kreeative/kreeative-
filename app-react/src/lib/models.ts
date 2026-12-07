@@ -21,8 +21,6 @@ export interface Model {
   rdv?: boolean;
   /** shown in a metal outline: gold for the premium sites, silver for the favourites */
   tier?: 'gold' | 'silver';
-  /** sold alone, the simplest way (DÉPART): no installation by the team, no made-to-measure, no option */
-  simple?: boolean;
 }
 
 /** The installation by the team: 100 000 F for up to 10 products and 2 rounds of changes, 5 000 F per product
@@ -61,14 +59,7 @@ export const MODELS: Model[] = [
   { slug: 'regard', name: 'REGARD', kind: 'Cils et sourcils · rendez-vous', desc: 'Vos clientes réservent en ligne : prestation, jour, heure, acompte.', price: 50000, cad: 11999, rdv: true, tier: 'silver' },
   { slug: 'vernie', name: 'VERNIE', kind: 'Ongles · rendez-vous', desc: 'Carte des prestations, demandes à confirmer, rappel la veille.', price: 50000, cad: 11999, rdv: true },
   { slug: 'minuit', name: 'MINUIT', kind: 'Cils et ongles · rendez-vous', desc: 'Noir et champagne, tarifs, conditions, offre du mois.', price: 50000, cad: 11999, rdv: true },
-  // « Partir de zéro »: the simple and clean site of the designers' kit (concepts/jeere/connect/depart/, served on
-  // jehre.com), the least expensive; shown last on the Modèles page
-  { slug: 'depart', name: 'DÉPART', kind: 'Partir de zéro · tout métier', desc: 'Un site simple et propre : votre nom, votre logo, vos couleurs, vos produits.', price: 10000, cad: 2399, simple: true },
 ];
-
-/** The models of the gallery to come, sold by graphic designers: Jehre keeps 30 % of each sale (the designer 70 %).
- *  Nothing of the gallery is built yet. */
-export const GALLERY_JEHRE_SHARE = 0.3;
 
 /** The colours each model is drawn with (read from its own style sheet): offered first wherever she picks a colour. */
 export const MODEL_COLORS: Record<string, [string, string][]> = {
@@ -79,7 +70,6 @@ export const MODEL_COLORS: Record<string, [string, string][]> = {
   regard: [['#0D0B0A', 'Encre'], ['#4A2C1B', 'Brun'], ['#F4EFE9', 'Poudre'], ['#6F6862', 'Gris']],
   vernie: [['#F6F4F1', 'Ivoire'], ['#5C544E', 'Taupe'], ['#F2E6A8', 'Beurre'], ['#4A443F', 'Encre'], ['#EFECE8', 'Sable']],
   minuit: [['#0A0A0A', 'Noir'], ['#E3D9CC', 'Champagne'], ['#F3EFE9', 'Ivoire'], ['#161514', 'Charbon'], ['#A8A099', 'Gris']],
-  depart: [['#16161A', 'Encre'], ['#F6F5F2', 'Lin'], ['#E4572E', 'Corail'], ['#7A7770', 'Gris']],
 };
 
 export const modelBySlug = (slug: string): Model | undefined => MODELS.find((m) => m.slug === slug);
@@ -194,7 +184,7 @@ export async function askTeam(o: { firstName: string; whatsapp: string; link: st
    c: categories, h: hidden sections) and `store.slots` (which product goes in which case). */
 
 /** Where each model's site lives. */
-export const modelSite = (slug: string): string => (slug === 'depart' ? 'https://jehre.com/connect/depart/' : `https://kreeative.xyz/concepts/${slug}/`);
+export const modelSite = (slug: string): string => `https://kreeative.xyz/concepts/${slug}/`;
 
 /** The pages of each model, as tabs of the editor. « Produit »: the one page of all her products (lib/productPage),
  *  shown with one of her products; not a page a link can go to (each product has its own address). */
@@ -208,7 +198,6 @@ export const MODEL_PAGES: Record<string, ModelPage[]> = {
   regard: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
   vernie: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
   minuit: [{ path: '', name: 'Accueil' }, { path: 'reserver/', name: 'Réserver' }, { path: 'rendez-vous/', name: 'Mon rendez-vous' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
-  depart: [{ path: '', name: 'Accueil' }, { path: 'catalogue/', name: 'Catalogue' }, ...productTab('depart'), { path: 'commande/', name: 'Commande' }, { path: 'mentions-legales/', name: 'Mentions légales' }],
 };
 /** The pages a link can go to (« Page » of a link): every page but « Produit ». */
 export const linkPages = <T extends ModelPage>(pages: T[]): T[] => pages.filter((p) => !p.product);
