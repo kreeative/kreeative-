@@ -1196,16 +1196,21 @@
   var MODEL_CITY = 'Abidjan', MODEL_COUNTRY = 'Côte d[’\'&#39;]Ivoire', shownCity = '', shownCountry = '';
   var LET = 'A-Za-zÀ-ÖØ-öø-ÿ';
   function reEsc(t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
-  function placeWords(s, from, city, country) {
+  function escHtml(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+  // html: the string is HTML (the model's texts kept for the editor, put back with innerHTML): her city and country go
+  // in escaped, never as markup. Replacements are functions, so « $& » or « $1 » in a city stay plain letters.
+  function placeWords(s, from, city, country, html) {
+    var put = html ? escHtml : function (t) { return t; };
     // the city shown before (or the model's) becomes the one asked now
     from.forEach(function (w) {
       if (!w || w === city) return;
-      s = s.replace(new RegExp('(^|[^' + LET + '-])' + reEsc(w) + '(?![' + LET + '])', 'g'), '$1' + city)
-        .replace(new RegExp('(^|[^' + LET + '-])' + reEsc(w.toLocaleUpperCase('fr')) + '(?![' + LET + '])', 'g'), '$1' + city.toLocaleUpperCase('fr'));
+      var up = city.toLocaleUpperCase('fr');
+      s = s.replace(new RegExp('(^|[^' + LET + '-])' + reEsc(html ? escHtml(w) : w) + '(?![' + LET + '])', 'g'), function (_a, b) { return b + put(city); })
+        .replace(new RegExp('(^|[^' + LET + '-])' + reEsc(html ? escHtml(w.toLocaleUpperCase('fr')) : w.toLocaleUpperCase('fr')) + '(?![' + LET + '])', 'g'), function (_a, b) { return b + put(up); });
     });
     if (city !== MODEL_CITY) {
-      var was = [MODEL_COUNTRY]; if (shownCountry) was.push(reEsc(shownCountry));
-      s = s.replace(new RegExp('(' + reEsc(city) + ')\\s*,\\s*(?:' + was.join('|') + ')', 'g'), function (_a, c) { return c + (country ? ', ' + country : ''); });
+      var was = [MODEL_COUNTRY]; if (shownCountry) was.push(reEsc(html ? escHtml(shownCountry) : shownCountry));
+      s = s.replace(new RegExp('(' + reEsc(put(city)) + ')\\s*,\\s*(?:' + was.join('|') + ')', 'g'), function (_a, c) { return c + (country ? ', ' + put(country) : ''); });
     }
     return s;
   }
@@ -1228,7 +1233,7 @@
     if (country === 'Côte d’Ivoire') country = '';
     var target = city || MODEL_CITY, from = [MODEL_CITY];
     if (shownCity && shownCity !== target) from.push(shownCity);
-    var fix = function (s) { s = demoWords(placeWords(s, from, target, city && city !== MODEL_CITY ? country : '')); return city ? s : placeGone(s); };
+    var fix = function (s, html) { s = demoWords(placeWords(s, from, target, city && city !== MODEL_CITY ? country : '', html)); return city ? s : placeGone(s); };
     var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), node;
     while ((node = w.nextNode())) {
       // her own words (written in the editor) are hers: never changed
@@ -1237,7 +1242,7 @@
     }
     document.title = fix(document.title);
     // the model's own texts kept for the editor (put back when she empties hers) say her city too
-    for (var k in original) if (original.hasOwnProperty(k) && typeof original[k] === 'string') original[k] = fix(original[k]);
+    for (var k in original) if (original.hasOwnProperty(k) && typeof original[k] === 'string') original[k] = fix(original[k], true);
     $$('[data-jeere-own]').forEach(function (el) { try { el.setAttribute('data-jeere-own', JSON.stringify((JSON.parse(el.getAttribute('data-jeere-own')) || []).map(function (v) { return typeof v === 'string' ? fix(v) : v; }))); } catch (e) { /* kept */ } });
     shownCity = city && city !== MODEL_CITY ? city : '';
     shownCountry = city && city !== MODEL_CITY ? country : '';
