@@ -155,7 +155,8 @@ await test('DÉPART : « Payer par carte » demande à billing le modèle depart
     const { page, ctx, errors } = await openAdmin(browser, DESK, w);
     await page.goto(`${BASE}/admin/modeles/?choisir=depart`);
     const sheet = page.getByRole('dialog');
-    if (zone === 'cad') assert.match(sp(await sheet.textContent()), /23,99 \$/);
+    // her money comes from /api/geo, read after the window opens: wait for it
+    if (zone === 'cad') { await sheet.getByText(/23,99/).first().waitFor({ timeout: 10000 }); assert.match(sp(await sheet.textContent()), /23,99 \$/); }
     await sheet.getByRole('button', { name: 'Payer par carte' }).click();
     await page.waitForURL(/checkout\.stripe\.com/);
     const call = paid(w)[0];
