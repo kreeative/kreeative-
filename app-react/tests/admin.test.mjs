@@ -1,7 +1,7 @@
 // End-to-end checks of the dashboard (home, orders, products), in a real browser, against the built app.
 // Supabase is answered by this file: nothing is read from or written to the real database.
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const require = createRequire(import.meta.url);
@@ -537,18 +537,15 @@ await test('the product panel opens full page and comes back; on a phone it is a
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('models: the seven designer models, the GUILLEMOT premium site and DÉPART (« Partir de zéro », the least expensive, last), with their price, « Choisir » and the real demo; gold and silver outlines', async () => {
+await test('models: the seven designer models and the GUILLEMOT premium site, with their price, « Choisir » and the real demo; gold and silver outlines', async () => {
   const w = world(); const { page, ctx, errors } = await open(browser, DESK, w);
-  // DÉPART's card picture: this repository's (jehre.com serves it once published)
-  await page.route('https://jehre.com/studio/sites/thumbs/concepts--depart.webp', (route) => route.fulfill({ status: 200, contentType: 'image/webp', body: readFileSync(new URL('../../concepts/jeere/studio/sites/thumbs/concepts--depart.webp', import.meta.url)) }));
   await page.goto(`${BASE}/admin/modeles/`); await h1(page, 'Modèles de designer');
   await page.getByText('Un site dessiné pour votre métier, payé une seule fois. Vous le remplissez vous-même, ou notre équipe l’installe pour vous.').waitFor();
   const cards = page.locator('main ul > li');
-  assert.equal(await cards.count(), 9);
-  // the gallery shows each model as an example of layout (its photos become plain frames on her store); DÉPART has
-  // no photos of its own, only empty frames
+  assert.equal(await cards.count(), 8);
+  // the gallery shows each model as an example of layout (its photos become plain frames on her store)
   assert.equal(await page.getByText('Exemple de mise en page', { exact: true }).count(), 8);
-  assert.deepEqual(await cards.evaluateAll((els) => els.map((li) => li.getAttribute('data-tier') ?? '')), ['', '', 'silver', 'gold', 'silver', '', '', 'gold', ''], 'ANSE and GUILLEMOT in gold, MICHOU and REGARD in silver');
+  assert.deepEqual(await cards.evaluateAll((els) => els.map((li) => li.getAttribute('data-tier') ?? '')), ['', '', 'silver', 'gold', 'silver', '', '', 'gold'], 'ANSE and GUILLEMOT in gold, MICHOU and REGARD in silver');
   await page.waitForFunction(() => [...document.querySelectorAll('main ul > li img')].every((i) => i.complete), null, { timeout: 30000 });
   await page.screenshot({ path: `${SHOTS}133-galerie-exemple.png` });
   const seen = await cards.evaluateAll((els) => els.map((li) => ({
@@ -561,10 +558,7 @@ await test('models: the seven designer models, the GUILLEMOT premium site and D�
     ['SÈVE', 'Soins et cosmétiques', '50 000 FCFA', ''], ['SOYEUSE', 'Perruques et tissages', '50 000 FCFA', ''],
     ['MICHOU', 'Streetwear', '100 000 FCFA', ''], ['ANSE', 'Maroquinerie', '300 000 FCFA', ''],
     ['REGARD', 'Cils et sourcils · rendez-vous', '50 000 FCFA', ''], ['VERNIE', 'Ongles · rendez-vous', '50 000 FCFA', ''],
-    ['MINUIT', 'Cils et ongles · rendez-vous', '50 000 FCFA', ''], ['GUILLEMOT', 'Restaurant gastronomique', '300 000 FCFA', ''],
-    ['DÉPART', 'Partir de zéro · tout métier', '10 000 FCFA', '']]);
-  assert.deepEqual(seen[8].demo, ['/admin/modeles/apercu/?m=depart|null', '/admin/modeles/apercu/?m=depart|null']);
-  assert.deepEqual(seen[8].buttons, ['Choisir', 'Voir la démo']);
+    ['MINUIT', 'Cils et ongles · rendez-vous', '50 000 FCFA', ''], ['GUILLEMOT', 'Restaurant gastronomique', '300 000 FCFA', '']]);
   assert.match(await cards.nth(3).innerText(), /À partir de\s+300\s000\sFCFA/);
   assert.deepEqual(seen[7].demo.slice(0, 2), ['https://jehre.com/modeles/guillemot/|null', 'mailto:bonjour@jehre.com?subject=Mod%C3%A8le%20GUILLEMOT|null']);
   for (const [i, slug] of ['seve', 'soyeuse', 'michou', 'anse', 'regard', 'vernie', 'minuit'].entries()) {

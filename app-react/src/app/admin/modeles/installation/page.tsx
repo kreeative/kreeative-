@@ -25,7 +25,7 @@ export default function InstallationPage() {
   const [model, setModel] = useState<Model | null | undefined>(undefined);
   // a booking site: selling products too (the option, +25 000 F), ticked on the Modèles page or here
   const [withShop, setWithShop] = useState(false);
-  useEffect(() => { const q = new URLSearchParams(window.location.search); const mm = modelBySlug(q.get('m') ?? ''); setModel(mm && !mm.simple ? mm : null); setWithShop(q.get('produits') === '1'); }, []);
+  useEffect(() => { const q = new URLSearchParams(window.location.search); setModel(modelBySlug(q.get('m') ?? '') ?? null); setWithShop(q.get('produits') === '1'); }, []);
 
   const [shop, setShop] = useState('');
   const [sells, setSells] = useState('');

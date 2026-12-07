@@ -23,14 +23,9 @@ export const SHOP_HOST = /^([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\.store\.jehre\.com$
 export const JEHRE_HOST = /^(jehre\.com|www\.jehre\.com|jeere\.kreeative\.xyz|kreeative\.xyz|localhost|127\.0\.0\.1)$|\.kreeative\.xyz$|\.vercel\.app$/;
 
 const MODEL_ORIGIN = 'https://kreeative.xyz/concepts/';
-/** The models that live on jehre.com itself: DÉPART (« Partir de zéro »), the starter site of the designers' kit. */
-const JEHRE_MODELS: Record<string, string> = { depart: 'https://jehre.com/connect/depart/' };
-/** Where a model's pages are read (JEERE_DEPART_URL: DÉPART read elsewhere, the tests; its pictures, styles and scripts
-    keep their public address). */
-const originOf = (model: string): string => (model === 'depart' && process.env.JEERE_DEPART_URL) || JEHRE_MODELS[model] || MODEL_ORIGIN + model + '/';
 /** Her country from her WhatsApp number's code (the countries of the sign-up form). */
 const DIAL_COUNTRY: Record<string, string> = { '225': 'Côte d’Ivoire', '221': 'Sénégal', '223': 'Mali', '226': 'Burkina Faso', '228': 'Togo', '229': 'Bénin', '227': 'Niger', '224': 'Guinée', '237': 'Cameroun', '243': 'RD Congo', '242': 'Congo', '241': 'Gabon', '212': 'Maroc', '1': 'Canada', '33': 'France', '32': 'Belgique' };
-export const MODEL_NAMES: Record<string, string> = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT', depart: 'DÉPART' };
+export const MODEL_NAMES: Record<string, string> = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
 /** The sites made to measure for a client (on the Kreeative site too, under the store's own name). */
 export const CLIENT_SITES: Record<string, 1> = { 'sonia-luxury-hair': 1, lyzma: 1 };
 const ASSET = /\.(?:css|js|mjs|webp|avif|png|jpe?g|gif|svg|ico|woff2?|ttf|otf|mp4|webm|json)(?:[?#].*)?$/i;
@@ -155,8 +150,7 @@ export function withStudioStore(html: string | null, row: StoreRow): string | nu
     show (the old simple store). */
 export async function siteOf(slug: string): Promise<string | null> {
   if (await hasStudioSite(slug)) return STUDIO;
-  // (a store named « depart » is not DÉPART's own store: DÉPART has none)
-  return (await boughtModel(slug)) || ((MODEL_NAMES[slug] && !JEHRE_MODELS[slug]) || CLIENT_SITES[slug] ? slug : null);
+  return (await boughtModel(slug)) || (MODEL_NAMES[slug] || CLIENT_SITES[slug] ? slug : null);
 }
 
 /** Her own address: her domain once verified, else <slug>.store.jehre.com. */
@@ -198,18 +192,17 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   let named = '';
   if (tpl && asked !== tpl && /^produits\/[a-z0-9-]+\/$/i.test(asked)) {
     let a: Response;
-    try { a = await fetch(originOf(model) + asked, { signal: AbortSignal.timeout(4000), headers: { Accept: 'text/html' }, cache: 'no-store' }); } catch { return null; }
+    try { a = await fetch(MODEL_ORIGIN + model + '/' + asked, { signal: AbortSignal.timeout(4000), headers: { Accept: 'text/html' }, cache: 'no-store' }); } catch { return null; }
     if (!a.ok || !/text\/html/.test(a.headers.get('content-type') || '')) return null;
     named = (/\bdata-jeere-product="([A-Za-z0-9_-]{1,64})"/.exec(await a.text()) || [])[1] || '';
   }
-  const pageUrl = (client ? MODEL_ORIGIN + model + '/' : originOf(model)) + (named || (tpl && asked === tpl) ? tpl : asked);
+  const pageUrl = MODEL_ORIGIN + model + '/' + (named || (tpl && asked === tpl) ? tpl : asked);
   let r: Response;
   try { r = await fetch(pageUrl, { signal: AbortSignal.timeout(4000), headers: { Accept: 'text/html' }, cache: 'no-store' }); } catch { return null; }
   if (!r.ok || !/text\/html/.test(r.headers.get('content-type') || '')) return null;
   let html = await r.text();
   if (named) html = html.replace(/<head(\s[^>]*)?>/i, (h) => h + '\n<meta name="jeere-product" content="' + named + '">');
-  const pub = JEHRE_MODELS[model] ? pageUrl.replace(originOf(model), JEHRE_MODELS[model]) : pageUrl;
-  const abs = (v: string) => { try { return new URL(v, pub).href; } catch { return v; } };
+  const abs = (v: string) => { try { return new URL(v, pageUrl).href; } catch { return v; } };
   // pictures, styles and scripts from the Kreeative site; page links stay relative (her address)
   html = html.replace(/\b(src|href|poster)=("|')([^"']+)\2/g, (all, a: string, q: string, v: string) => (/^(?:[a-z]+:|\/\/|#|data:)/i.test(v) || !ASSET.test(v) ? all : a + '=' + q + abs(v) + q));
   html = html.replace(/\bsrcset=("|')([^"']+)\1/g, (_all, q: string, v: string) => 'srcset=' + q + v.split(',').map((part) => { const t = part.trim().split(/\s+/), first = t[0] || ''; return /^(?:[a-z]+:|\/\/|data:)/i.test(first) ? part : [abs(first)].concat(t.slice(1)).join(' '); }).join(', ') + q);
@@ -227,7 +220,7 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   }
   // the model's checkout script names the model's demo store (var SLUG = '<model>'): her orders must reach HER
   // store, so the script is read here and given her name (served inline as a data: script, still deferred)
-  const ck = originOf(model) + 'commande/commande.js';
+  const ck = MODEL_ORIGIN + model + '/commande/commande.js';
   if (!client && html.includes(ck)) {
     try {
       const j = await fetch(ck, { signal: AbortSignal.timeout(3000), cache: 'no-store' });
