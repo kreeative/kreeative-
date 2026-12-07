@@ -15,6 +15,7 @@
 .error { font-size: var(--fs-xs); line-height: 1.45; color: var(--err-ink); font-weight: 500; }
 
 .check { display: grid; gap: 6px; }
+.checkHint { display: block; margin-top: 2px; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); }
 .checkRow { display: flex; gap: var(--sp-3); align-items: flex-start; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); cursor: pointer; }
 .box {
   appearance: none; -webkit-appearance: none; flex: none; width: 20px; height: 20px; margin: 1px 0 0; border-radius: 6px; background: var(--white);

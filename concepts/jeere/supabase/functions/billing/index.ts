@@ -71,6 +71,9 @@ const MODELS: Record<string, { name: string; price: number; installIncluded?: bo
   'option-produits': { name: 'Option vente de produits', price: 25000 }
 };
 const RDV = ['regard', 'vernie', 'minuit'];
+// the same option bought LATER, alone, from the Produits page (action shop_option): 35 000 F / 83,99 $ CA (decided 7 Dec
+// 2026: taken with the model it stays 25 000 F / 59,99 $ CA, to make it worth deciding at the start)
+const SHOP_OPTION_LATER = 35000, CAD_SHOP_OPTION_LATER = 8399;
 // Outside the franc CFA zones, everything is charged in Canadian dollars (the currency of Jehre's Stripe account, so no
 // conversion on her side), with Stripe's Adaptive Pricing: the buyer sees and pays in her own money and pays the
 // conversion. Cents. Decided 25 Nov 2026: plans 9 / 19 / 39 / 75 / 149 $ CA; one-time prices in ,99.
@@ -83,6 +86,7 @@ const domainCad = (usd: number) => Math.ceil(usd * USD_CAD * (1 + MARGIN) + 5) *
 type Cur = 'xof' | 'cad';
 const curOf = (v: unknown): Cur => (v === 'cad' ? 'cad' : 'xof');
 const modelPrice = (slug: string, cur: Cur) => (cur === 'cad' ? CAD_MODEL[slug] : MODELS[slug].price);
+const shopOptionLater = (cur: Cur) => (cur === 'cad' ? CAD_SHOP_OPTION_LATER : SHOP_OPTION_LATER);
 // an amount for a person: « 25000 FCFA » or « 59.99 CAD »
 const shown = (amount: number, cur: string) => (String(cur).toLowerCase() === 'xof' ? Math.round(amount) + ' FCFA' : (amount / 100).toFixed(2) + ' ' + String(cur).toUpperCase());
 const SHOP_OPTION = 'option-produits';
@@ -337,7 +341,7 @@ async function recordModel(session: Obj) {
   if (slug === SHOP_OPTION) { await teamMail('Option vente de produits payée', 'Boutique : ' + (str(md.shop_name, 60) || '?') + ' (' + storeId + ')\nPayé : ' + shown(paid, cur) + ' (Stripe ' + str(session.id, 80) + ')'); return; }
   if (md.shop === '1' && RDV.includes(slug)) await admin('model_purchases', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({
     session_id: str(session.id, 110) + ':produits', user_id: UUID.test(userId) ? userId : null, store_id: UUID.test(storeId) ? storeId : null, model: SHOP_OPTION,
-    amount: modelPrice(SHOP_OPTION, cur), currency: cur, email: str(cd.email, 120), phone: str(cd.phone, 30), shop_name: str(md.shop_name, 60), sells: str(md.sells, 120), install: false
+    amount: Math.round(Number(md.shop_amount)) > 0 ? Math.round(Number(md.shop_amount)) : modelPrice(SHOP_OPTION, cur), currency: cur, email: str(cd.email, 120), phone: str(cd.phone, 30), shop_name: str(md.shop_name, 60), sells: str(md.sells, 120), install: false
   }) });
   const install = md.install === '1';
   // the signed form: marked paid, and its content goes to the team and back to her
@@ -488,7 +492,7 @@ Deno.serve(async (req: Request) => {
   const action = String(b.action ?? '');
 
   // the public pages of jehre.com read their prices here (zone.js): a price changed above shows there by itself
-  if (action === 'prices') return json({ ok: true, configured: !!STRIPE_KEY, studio: STUDIO, boutique: BOUTIQUE, cad: { boutique: CAD_PLAN, models: CAD_MODEL, install: CAD_INSTALL, installExtra: CAD_INSTALL_EXTRA }, xof: { models: Object.fromEntries(Object.entries(MODELS).map(([k, m]) => [k, m.price])), install: { base: INSTALL_BASE, products: INSTALL_PRODUCTS, extra: INSTALL_EXTRA } }, domains: { fx: FX, margin: MARGIN, fixed: FIXED } });
+  if (action === 'prices') return json({ ok: true, configured: !!STRIPE_KEY, studio: STUDIO, boutique: BOUTIQUE, cad: { boutique: CAD_PLAN, models: CAD_MODEL, install: CAD_INSTALL, installExtra: CAD_INSTALL_EXTRA, shopOptionLater: CAD_SHOP_OPTION_LATER }, xof: { models: Object.fromEntries(Object.entries(MODELS).map(([k, m]) => [k, m.price])), install: { base: INSTALL_BASE, products: INSTALL_PRODUCTS, extra: INSTALL_EXTRA }, shopOptionLater: SHOP_OPTION_LATER }, domains: { fx: FX, margin: MARGIN, fixed: FIXED } });
   if (!STRIPE_KEY) return fail(503, 'not_configured', NOT_CONFIGURED);
   // the hourly run (cron « jehre-parrainages »): the sponsors' credits that are due
   if (action === 'referrals') {
@@ -625,7 +629,7 @@ Deno.serve(async (req: Request) => {
       mode: 'payment', locale: 'fr', client_reference_id: user.id, ...(customer ? { customer } : { customer_email: user.email || undefined }),
       line_items: items,
       phone_number_collection: { enabled: true }, allow_promotion_codes: !referral,
-      metadata: { kind: 'model', user_id: user.id, model: slug, store_id: storeId, shop_name: str(b.shopName, 60), sells: str(b.sells, 120), install: install ? '1' : '0', install_request: req ? String(req.id) : '', shop: shopOpt ? '1' : '0', currency: cur, referral },
+      metadata: { kind: 'model', user_id: user.id, model: slug, store_id: storeId, shop_name: str(b.shopName, 60), sells: str(b.sells, 120), install: install ? '1' : '0', install_request: req ? String(req.id) : '', shop: shopOpt ? '1' : '0', shop_amount: shopOpt ? String(modelPrice(SHOP_OPTION, cur)) : '', currency: cur, referral },
       payment_intent_data: { description: 'Modèle ' + m.name, metadata: { kind: 'model', model: slug } },
       success_url: withParam(back, 'modele=ok&nom=' + slug), cancel_url: withParam(back, 'modele=annule')
     }, cur);
@@ -648,14 +652,14 @@ Deno.serve(async (req: Request) => {
     const cur = curOf(b.currency);
     const session = await checkout({
       mode: 'payment', locale: 'fr', client_reference_id: user.id, ...(customer ? { customer } : { customer_email: user.email || undefined }),
-      line_items: [{ quantity: 1, price_data: { currency: cur, unit_amount: modelPrice(SHOP_OPTION, cur), product_data: { name: 'Option vente de produits', description: 'Panier et paiement des produits sur votre site de réservation. Payée une seule fois.' } } }],
+      line_items: [{ quantity: 1, price_data: { currency: cur, unit_amount: shopOptionLater(cur), product_data: { name: 'Option vente de produits', description: 'Panier et paiement des produits sur votre site de réservation. Payée une seule fois.' } } }],
       phone_number_collection: { enabled: true },
       metadata: { kind: 'model', user_id: user.id, model: SHOP_OPTION, store_id: storeId, shop_name: str(isObj(st.fiche) && isObj((st.fiche as Obj).store) ? ((st.fiche as Obj).store as Obj).name : '', 60), install: '0', currency: cur },
       payment_intent_data: { description: 'Option vente de produits', metadata: { kind: 'model', model: SHOP_OPTION } },
       success_url: withParam(back, 'option=ok'), cancel_url: withParam(back, 'option=annule')
     }, cur);
     if (!session.ok) return fail(502, 'stripe', stripeError(session.data));
-    return json({ ok: true, url: session.data.url, price: modelPrice(SHOP_OPTION, cur), currency: cur });
+    return json({ ok: true, url: session.data.url, price: shopOptionLater(cur), currency: cur });
   }
 
   if (action === 'domain') {

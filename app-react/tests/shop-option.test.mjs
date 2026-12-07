@@ -68,7 +68,8 @@ async function openAdmin(browser, viewport, w) {
     if (p === '/auth/v1/user') return json(route, 200, USER);
     if (p === '/rest/v1/profiles') return method === 'GET' ? json(route, 200, (req.headers().accept ?? '').includes('vnd.pgrst.object') ? w.profile : [w.profile]) : json(route, 204);
     if (p === '/rest/v1/rpc/my_models') { if (w.modelsLate > 0) { w.modelsLate--; return json(route, 200, w.models.filter((x) => x.model !== 'option-produits')); } return json(route, 200, w.models); }
-    if (p === '/rest/v1/rpc/my_stores') return json(route, 200, w.stores.map((x) => ({ id: x.id, slug: x.slug })));
+    if (p === '/rest/v1/rpc/my_stores') return json(route, 200, w.role && w.role !== 'owner' ? [] : w.stores.map((x) => ({ id: x.id, slug: x.slug })));
+    if (p === '/rest/v1/store_members') return json(route, 200, w.role && w.role !== 'owner' ? w.stores.map((x) => ({ store_id: x.id, role: w.role })) : []);
     if (p === '/rest/v1/rpc/my_referral_code') return json(route, 200, 'kady-beaute');
     if (p === '/rest/v1/install_requests') { if (method === 'POST') { const row = { ...body, id: 'cccccccc-0000-4000-8000-00000000000' + (w.installs.length + 1) }; w.installs.push(row); return json(route, 201, [{ id: row.id }]); } return json(route, 200, w.installs); }
     if (p === '/functions/v1/billing') {
@@ -79,7 +80,10 @@ async function openAdmin(browser, viewport, w) {
       if (body.action === 'shop_option') {
         if (!RDV.includes(w.stores[0].fiche.store.model)) return json(route, 400, { ok: false, message: 'Cette option est pour les sites de réservation.' });
         if (has) return json(route, 409, { ok: false, message: 'Cette boutique vend déjà des produits.' });
-        return json(route, 200, { ok: true, url: 'https://checkout.stripe.com/c/pay/option', price: 25000 });
+        // the option bought later: 35 000 F / 83,99 $ CA (with the model it stays 25 000 F / 59,99 $ CA); only the owner
+        if (w.role && w.role !== 'owner') return json(route, 400, { ok: false, message: 'Cette boutique n’est pas à vous.' });
+        w.optionPrice = body.currency === 'cad' ? 8399 : 35000;
+        return json(route, 200, { ok: true, url: 'https://checkout.stripe.com/c/pay/option', price: w.optionPrice, currency: body.currency === 'cad' ? 'cad' : 'xof' });
       }
       if (body.action === 'model') return json(route, 200, { ok: true, url: 'https://checkout.stripe.com/c/pay/modele', price: 0 });
       return json(route, 400, { ok: false });
@@ -115,6 +119,10 @@ for (const [vp, tag] of [[PHONE, 'telephone'], [DESK, 'ordinateur']]) {
     const box = sheet.getByRole('checkbox', { name: /Vendre aussi des produits sur mon site \(\+25.000.FCFA\)/ });
     await box.waitFor();
     assert.match(sp(await sheet.textContent()), /Total : 50 000 FCFA\./);
+    // taken now 25 000 F; a short grey line says it costs more later
+    const later = sheet.getByText('35 000 FCFA plus tard.', { exact: true });
+    assert.equal(await later.count(), 1);
+    assert.equal(await later.evaluate((n) => n.tagName), 'SMALL');
     await box.check();
     assert.match(sp(await sheet.textContent()), /Total : 75 000 FCFA\./);
     await box.scrollIntoViewIfNeeded();
@@ -138,11 +146,13 @@ for (const [vp, tag] of [[PHONE, 'telephone'], [DESK, 'ordinateur']]) {
     assert.match(sp(await sheet.textContent()), /Total : à partir de 175 000 FCFA\./);
     await box.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SHOTS}modeles-installation-option-${tag}.png` });
+    assert.equal(await sheet.getByText('35 000 FCFA plus tard.', { exact: true }).count(), 1);
     await sheet.getByRole('button', { name: 'Remplir le formulaire' }).click();
     await page.waitForURL(/\/admin\/modeles\/installation\/\?m=regard&produits=1$/);
     await page.getByRole('heading', { name: 'Formulaire d’installation' }).waitFor();
     // the form: the option ticked, its line, the total; the text she signs says it
     assert.equal(await page.getByRole('checkbox', { name: /Vendre aussi des produits sur mon site/ }).isChecked(), true);
+    assert.equal(await page.getByText('35 000 FCFA plus tard.', { exact: true }).count(), 1);
     const total = page.getByRole('region', { name: 'Signature' });
     assert.match(sp(await total.textContent()), /Option vente de produits25 000 FCFA/);
     assert.match(sp(await total.textContent()), /Total, payé une seule fois175 000 FCFA/);
@@ -200,6 +210,7 @@ await test('Hors zone franc CFA : 119,99 $ + 59,99 $ = 179,98 $ CA (seule) ; à 
   const box = sheet.getByRole('checkbox', { name: /Vendre aussi des produits sur mon site \(\+59,99.\$.CA\)/ });
   await box.check();
   assert.match(sp(await sheet.textContent()), /Total : 179,98 \$ CA\./);
+  assert.match(sp(await sheet.textContent()), /83,99 \$ CA plus tard\./);
   await sheet.getByRole('radio', { name: /Jehre installe tout pour moi/ }).check();
   assert.match(sp(await sheet.textContent()), /Total : à partir de 429,97 \$ CA\./);
   await box.uncheck();
@@ -223,17 +234,22 @@ await test('Un modèle boutique (SÈVE) et le site sur mesure : jamais la case',
 });
 
 for (const [vp, tag] of [[PHONE, 'telephone'], [DESK, 'ordinateur']]) {
-  await test(`Produits (${tag}) : sans l’option, l’offre à 25 000 F ; paiement annulé ; retour payé (l’option arrive un peu après) ; puis ses produits`, async () => {
+  await test(`Produits (${tag}) : sans l’option, la propriétaire voit l’offre à 35 000 F (prix « plus tard ») ; paiement annulé ; retour payé (l’option arrive un peu après) ; puis ses produits`, async () => {
     const w = world('regard');
     w.models[0].store_id = STORE_ID;
     const { page, ctx, errors } = await openAdmin(browser, vp, w);
     await page.goto(`${BASE}/admin/produits/`);
     await page.getByText('Vendre aussi des produits', { exact: true }).waitFor();
+    const buy = page.getByRole('button', { name: /^Activer pour 35.000.FCFA$/ });
+    await buy.waitFor();
+    assert.match(sp(await page.locator('main').textContent()), /C’est une option à 35 000 FCFA, payée une seule fois\./);
+    assert.doesNotMatch(sp(await page.locator('main').textContent()), /25 000/);
     await page.screenshot({ path: `${SHOTS}produits-sans-option-${tag}.png` });
-    await page.getByRole('button', { name: /^Activer pour 25.000.FCFA$/ }).click();
+    await buy.click();
     await page.waitForURL(/checkout\.stripe\.com/);
     const call = billing(w, 'shop_option')[0];
     assert.equal(call.body.storeId, STORE_ID); assert.match(call.body.returnUrl, /\/admin\/produits\/$/);
+    assert.equal(call.body.currency, 'xof'); assert.equal(w.optionPrice, 35000);
     // back, the payment cancelled
     await page.goto(`${BASE}/admin/produits/?option=annule`);
     await page.getByText('Paiement annulé. Rien n’a été prélevé.').waitFor();
@@ -248,6 +264,35 @@ for (const [vp, tag] of [[PHONE, 'telephone'], [DESK, 'ordinateur']]) {
     assert.deepEqual(errors, []); await ctx.close();
   });
 }
+
+await test('Produits hors zone franc CFA : « Activer pour 83,99 $ CA », le paiement demandé en dollars canadiens', async () => {
+  const w = world('vernie', { zone: { pay: 'cad', show: 'CAD', rate: 1 } });
+  w.models[0].store_id = STORE_ID;
+  const { page, ctx, errors } = await openAdmin(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/produits/`);
+  const buy = page.getByRole('button', { name: /^Activer pour 83,99.\$.CA$/ });
+  await buy.waitFor();
+  assert.match(sp(await page.locator('main').textContent()), /C’est une option à 83,99 \$ CA, payée une seule fois\./);
+  await page.screenshot({ path: `${SHOTS}produits-sans-option-cad-telephone.png` });
+  await buy.click();
+  await page.waitForURL(/checkout\.stripe\.com/);
+  assert.equal(billing(w, 'shop_option')[0].body.currency, 'cad'); assert.equal(w.optionPrice, 8399);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('Produits : une boutique partagée (agence, invitée) montre l’offre sans bouton : « Seule la propriétaire peut l’activer. »', async () => {
+  for (const role of ['agency', 'editor']) {
+    const w = world('regard', { role });
+    w.models[0].store_id = STORE_ID;
+    const { page, ctx, errors } = await openAdmin(browser, DESK, w);
+    await page.goto(`${BASE}/admin/produits/`);
+    await page.getByText('Seule la propriétaire peut l’activer.', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /^Activer pour/ }).count(), 0, role);
+    assert.equal(billing(w, 'shop_option').length, 0);
+    if (role === 'agency') await page.screenshot({ path: `${SHOTS}produits-sans-option-agence-ordinateur.png` });
+    assert.deepEqual(errors, []); await ctx.close();
+  }
+});
 
 await test('Produits : l’option payée avec le modèle avant que la boutique existe (enregistrée sans boutique) ouvre bien ses produits', async () => {
   // as in the real base: her first model is paid a few seconds before her store is made (model_purchases.store_id null)

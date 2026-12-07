@@ -8,7 +8,7 @@ import { Check, Field, Select, TextArea } from '@/components/ui/Field';
 import { Notice } from '@/components/ui/Notice';
 import { SignaturePad } from '@/components/ui/SignaturePad';
 import { money } from '@/lib/format';
-import { INSTALL_EXTRA, INSTALL_EXTRA_CAD, INSTALL_PRODUCTS, INSTALL_TERMS_VERSION, SHOP_OPTION_CAD, SHOP_OPTION_PRICE, buyModel, installCad, installFor, installTerms, modelBySlug, type Model } from '@/lib/models';
+import { INSTALL_EXTRA, INSTALL_EXTRA_CAD, INSTALL_PRODUCTS, INSTALL_TERMS_VERSION, SHOP_OPTION_CAD, SHOP_OPTION_LATER_CAD, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_PRICE, buyModel, installCad, installFor, installTerms, modelBySlug, type Model } from '@/lib/models';
 import { approxNote, chargedPrice, useZone, zprice } from '@/lib/zone';
 import { storeName } from '@/lib/stores';
 import { supabase } from '@/lib/supabase';
@@ -111,7 +111,7 @@ export default function InstallationPage() {
             {errors.sells ? <p className={styles.err} role="alert">{errors.sells}</p> : null}
             <Field label="Nombre de produits à mettre en ligne" inputMode="numeric" maxLength={3} value={count} onChange={(e) => { setCount(e.target.value.replace(/\D/g, '')); ok('count'); }} error={errors.count}
               hint={`${INSTALL_PRODUCTS} produits compris. ${show(INSTALL_EXTRA, INSTALL_EXTRA_CAD)} par produit en plus.`} />
-            {model.rdv ? <Check checked={withShop} onChange={(e) => { setWithShop(e.target.checked); setAgree(false); }}>Vendre aussi des produits sur mon site (+{show(SHOP_OPTION_PRICE, SHOP_OPTION_CAD)})</Check> : null}
+            {model.rdv ? <Check checked={withShop} onChange={(e) => { setWithShop(e.target.checked); setAgree(false); }} hint={`${show(SHOP_OPTION_LATER_PRICE, SHOP_OPTION_LATER_CAD)} plus tard.`}>Vendre aussi des produits sur mon site (+{show(SHOP_OPTION_PRICE, SHOP_OPTION_CAD)})</Check> : null}
             <div className={styles.two}>
               <Select label="Vos photos sont prêtes ?" options={['Oui', 'Pas encore']} value={photos} onChange={(e) => setPhotos(e.target.value)} />
               <Select label="Vous avez un logo ?" options={['Oui', 'Non']} value={logo} onChange={(e) => setLogo(e.target.value)} />

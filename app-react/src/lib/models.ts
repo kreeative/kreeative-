@@ -92,10 +92,13 @@ export async function myModels(): Promise<string[]> {
   return (data as { model?: unknown }[]).map((x) => String(x.model ?? '')).filter((x) => !!modelBySlug(x));
 }
 
-/** A booking site (REGARD, VERNIE, MINUIT) sells products only with the option, bought for that store: 25 000 F. */
+/** A booking site (REGARD, VERNIE, MINUIT) sells products only with the option, bought for that store: 25 000 F with
+ *  the model, 35 000 F bought later from the Produits page (decided 7 Dec 2026: taken at the start, it costs less). */
 export const SHOP_OPTION = 'option-produits';
 export const SHOP_OPTION_PRICE = 25000;
 export const SHOP_OPTION_CAD = 5999;
+export const SHOP_OPTION_LATER_PRICE = 35000;
+export const SHOP_OPTION_LATER_CAD = 8399;
 /** Is the option bought for this store? Bought with the model before her store existed (her first purchase comes before
  *  her store is made), it was written without a store: it is hers, for her store (the server reads it the same way). */
 export async function hasShopOption(storeId: string): Promise<boolean> {

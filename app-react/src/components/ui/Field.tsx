@@ -40,17 +40,17 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field({ l
   );
 });
 
-interface CheckProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> { children: ReactNode; error?: string }
+interface CheckProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> { children: ReactNode; error?: string; /** a short grey line under the sentence */ hint?: ReactNode }
 
-/** A checkbox with its sentence. */
-export function Check({ children, error, id, ...rest }: CheckProps) {
+/** A checkbox with its sentence (and, under it, a short grey line). */
+export function Check({ children, error, hint, id, ...rest }: CheckProps) {
   const auto = useId();
   const fid = id ?? auto;
   return (
     <div className={styles.check}>
       <label className={styles.checkRow} htmlFor={fid}>
         <input type="checkbox" id={fid} className={styles.box} aria-invalid={error ? true : undefined} aria-describedby={error ? `${fid}-err` : undefined} {...rest} />
-        <span>{children}</span>
+        <span>{children}{hint ? <small className={styles.checkHint}>{hint}</small> : null}</span>
       </label>
       {error ? <p className={styles.error} id={`${fid}-err`} role="alert">{error}</p> : null}
     </div>

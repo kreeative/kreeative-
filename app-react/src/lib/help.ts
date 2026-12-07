@@ -93,8 +93,8 @@ export const HELP: HelpItem[] = [
   { id: 'case-produit', theme: 'produits', q: 'Choisir quel produit s’affiche sur mon site', also: ['case', 'produit du modèle', 'produit d’exemple', 'mettre mes produits sur l’accueil'],
     steps: ['Ouvrez l’éditeur et touchez une case de produit.', 'Touchez « Produit » et choisissez le vôtre.', '« Supprimer » cache la case.', 'Touchez « Publier ».'],
     shot: shot('case-produit'), alt: 'Le choix du produit d’une case, dans l’éditeur', action: { label: 'Ouvrir l’éditeur', href: '/admin/editeur/' } },
-  { id: 'option-produits', theme: 'produits', q: 'Vendre aussi des produits sur mon site de rendez-vous', also: ['option produits', '25 000', 'boutique et rendez-vous'],
-    steps: ['Ouvrez Produits.', 'Touchez « Activer » : 25 000 F, payés une seule fois, par carte.', 'Ajoutez ensuite vos produits.'],
+  { id: 'option-produits', theme: 'produits', q: 'Vendre aussi des produits sur mon site de rendez-vous', also: ['option produits', '25 000', '35 000', 'boutique et rendez-vous'],
+    steps: ['25 000 F avec le modèle, 35 000 F plus tard.', 'Plus tard : Produits › « Activer », par carte, une seule fois.', 'Ajoutez ensuite vos produits.'],
     shot: shot('option-produits'), alt: 'L’option « Vendre aussi des produits »', action: { label: 'Ouvrir Produits', href: '/admin/produits/' } },
 
   /* ------------------------------------------------------------ Commandes et paiements */

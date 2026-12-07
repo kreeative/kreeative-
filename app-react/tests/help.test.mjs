@@ -141,6 +141,17 @@ await test('Aide: a direct link (/admin/aide/#wave) opens that answer and shows 
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('Aide: « Vendre aussi des produits » dit les deux prix : 25 000 F avec le modèle, 35 000 F plus tard', async () => {
+  const { page, ctx, errors } = await open(browser, PHONE, shop());
+  await page.goto(`${BASE}/admin/aide/#option-produits`);
+  const li = page.locator('li[id="option-produits"]');
+  await li.locator('img').waitFor();
+  const steps = await li.locator('ol li').allInnerTexts();
+  assert.equal(steps[0], '25 000 F avec le modèle, 35 000 F plus tard.', JSON.stringify(steps));
+  assert.match(steps[1], /Produits › « Activer »/);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('Aide: nothing overflows at 360 and 390 px (answers open, a search, none found), nor at 1440', async () => {
   for (const vp of [SMALL, PHONE, WIDE]) {
     const { page, ctx, errors } = await open(browser, vp, shop());
