@@ -13,7 +13,7 @@
 /* a computer: a floating window anchored above the round button, 380 px wide, 560 px high at most */
 .win { position: fixed; z-index: 46; right: 24px; bottom: calc(88px + env(safe-area-inset-bottom)); width: 380px; max-width: calc(100vw - 32px);
   height: min(560px, calc(100dvh - 112px - env(safe-area-inset-bottom))); display: flex; flex-direction: column; overflow: hidden;
-  border-radius: 22px; background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border-radius: 22px; background: rgba(255, 255, 255, .6); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px);
   box-shadow: var(--glass-hi), 0 0 0 1px var(--glass-line), 0 24px 60px -20px rgba(17, 17, 17, .30), 0 2px 8px rgba(17, 17, 17, .05);
   transform-origin: bottom right; animation: winIn var(--dur-panel) var(--ease-out) both; }
 .win[data-leaving] { animation: winOut var(--dur-out) var(--ease-in) both; pointer-events: none; }
@@ -35,8 +35,8 @@
 .me { justify-items: end; }
 @keyframes msgIn { from { opacity: 0; transform: translateY(6px); } }
 .me p { max-width: 85%; margin: 0; padding: 9px 14px; border-radius: 18px 18px 6px 18px; background: var(--ink); color: var(--white); font-size: var(--fs); line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
-.say { max-width: 85%; margin: 0; padding: 9px 14px; border-radius: 18px 18px 18px 6px; background: var(--grey-1); color: var(--ink); font-size: var(--fs); line-height: 1.45; }
-.card { width: 100%; min-width: 0; display: grid; gap: 10px; padding: 12px 14px 0; border-radius: 18px 18px 18px 6px; background: var(--grey-1); }
+.say { max-width: 85%; margin: 0; padding: 9px 14px; border-radius: 18px 18px 18px 6px; background: rgba(17, 17, 17, .05); color: var(--ink); font-size: var(--fs); line-height: 1.45; }
+.card { width: 100%; min-width: 0; display: grid; gap: 10px; padding: 12px 14px 0; border-radius: 18px 18px 18px 6px; background: rgba(17, 17, 17, .05); }
 .card :global(ol) li::before { background: var(--white); }
 .card img { max-width: 220px; }
 .q { margin: 0; font: 600 var(--fs)/1.4 var(--font); }
@@ -46,7 +46,7 @@
 .chip:hover { background: var(--grey-1); box-shadow: inset 0 0 0 1px var(--line-2); }
 
 /* Jehre is writing: three dots */
-.dots { display: flex; gap: 4px; margin: 0; padding: 13px 14px; border-radius: 18px 18px 18px 6px; background: var(--grey-1); }
+.dots { display: flex; gap: 4px; margin: 0; padding: 13px 14px; border-radius: 18px 18px 18px 6px; background: rgba(17, 17, 17, .05); }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); animation: dot 1s var(--ease-in-out) infinite; }
 .dots i:nth-child(2) { animation-delay: .15s; }
 .dots i:nth-child(3) { animation-delay: .3s; }
@@ -86,3 +86,7 @@
   .win[data-kb] { bottom: calc(var(--kb) + 8px); height: min(80dvh, calc(var(--vvh) - 16px)); }
   .field { font-size: 16px; }              /* a phone does not zoom on the field */
 }
+
+/* Less transparency asked by the system, or no blur possible: plain white */
+@media (prefers-reduced-transparency: reduce) { .win { background: var(--white); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .win { background: var(--white); } }
