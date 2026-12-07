@@ -304,6 +304,9 @@ await test('a seller without a store sees how to create one, and no one else’s
   await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
   await page.getByText('Pas encore de boutique').waitFor();
   assert.equal(await page.getByText('autre').count(), 0);
+  // a store is bought: only « Choisir un modèle », no editor from scratch
+  await page.getByRole('link', { name: 'Choisir un modèle' }).waitFor();
+  assert.equal(await page.getByRole('link', { name: /Ouvrir l’éditeur/ }).count(), 0, 'no editor from scratch');
   assert.ok(w.calls.some((c) => c.path === '/rest/v1/rpc/my_stores'), 'her stores are named by the server');
   assert.equal(w.calls.some((c) => c.path === '/rest/v1/stores' && /owner=/.test(c.query)), false, 'the owner column is never asked from the browser');
   await page.screenshot({ path: `${SHOTS}10-accueil-sans-boutique.png`, fullPage: true });

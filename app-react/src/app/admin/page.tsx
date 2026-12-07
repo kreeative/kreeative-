@@ -48,8 +48,8 @@ function AdminHome() {
       <>
         <PageHead title={hello} sub="Votre compte est prêt. Il vous reste à créer votre boutique." />
         <Empty icon="store" title="Pas encore de boutique"
-          action={<div className={styles.actions}><ButtonLink href="/admin/#boutique" icon="template">Choisir un modèle</ButtonLink><ButtonLink href="/creer/" variant="secondary" icon="edit">Ouvrir l’éditeur</ButtonLink></div>}>
-          Partez d’un modèle déjà dessiné ou composez votre boutique vous-même. Vos commandes et vos produits apparaîtront ici.
+          action={<div className={styles.actions}><ButtonLink href="/admin/#boutique" icon="template">Choisir un modèle</ButtonLink></div>}>
+          Choisissez un modèle déjà dessiné pour créer votre boutique. Vos commandes et vos produits apparaîtront ici.
         </Empty>
       </>
     );
