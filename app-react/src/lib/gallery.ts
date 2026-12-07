@@ -116,3 +116,29 @@ export const fileName = (file: File, stem: string): string => {
 
 /** The countries offered first (West Africa, francophone), then the others. */
 export const DESIGNER_COUNTRIES = ['Côte d’Ivoire', 'Sénégal', 'Mali', 'Burkina Faso', 'Togo', 'Bénin', 'Niger', 'Guinée', 'Cameroun', 'Gabon', 'Congo', 'RD Congo', 'Maroc', 'Tunisie', 'Algérie', 'Ghana', 'Nigeria', 'France', 'Belgique', 'Suisse', 'Canada', 'Autre pays'];
+
+/* ---------------------------------------------------------------- her Jehre subscription (Studio) */
+/** The Studio plans (billing's STUDIO, studio/plans.js): what a designer needs to make stores and use the editor. */
+export const STUDIO_NAMES: Record<string, string> = { solo: 'Studio Solo', pro: 'Studio Pro', agence: 'Studio Agence' };
+/** The page that sells them (the current site): no other payment here. */
+export const STUDIO_PAGE = '/abonnements/';
+const GRACE_DAYS = 7;
+export interface StudioState { status: 'none' | 'trial' | 'active' | 'canceling' | 'due'; plan: string; name: string; period: 'mois' | 'an'; endsAt: string | null }
+/** Her subscription, read from profiles.studio the way studio/plans.js reads it (state()): a trial still running, a
+ *  paid period (or the week of grace after it), else none. */
+export function studioState(raw: unknown, now = Date.now()): StudioState {
+  const s = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const plan = typeof s.plan === 'string' && STUDIO_NAMES[s.plan] ? s.plan : '';
+  const period = s.period === 'an' ? 'an' : 'mois';
+  const none: StudioState = { status: 'none', plan: '', name: '', period, endsAt: null };
+  if (s.status === 'trial') {
+    const te = Date.parse(String(s.trialEndsAt ?? ''));
+    return isFinite(te) && now < te ? { status: 'trial', plan: 'pro', name: 'Studio Pro (essai)', period, endsAt: new Date(te).toISOString() } : none;
+  }
+  if (s.status === 'active' && plan) {
+    const pe = Date.parse(String(s.periodEnd ?? ''));
+    if (isFinite(pe) && now < pe) return { status: s.cancelAtPeriodEnd === true ? 'canceling' : 'active', plan, name: STUDIO_NAMES[plan]!, period, endsAt: new Date(pe).toISOString() };
+    if (isFinite(pe) && s.cancelAtPeriodEnd !== true && now < pe + GRACE_DAYS * 864e5) return { status: 'due', plan, name: STUDIO_NAMES[plan]!, period, endsAt: new Date(pe + GRACE_DAYS * 864e5).toISOString() };
+  }
+  return none;
+}

@@ -112,7 +112,7 @@ async function open(browser, viewport, w, user, { scale = 2 } = {}) {
     if (p === '/rest/v1/rpc/my_two_factor') return json(route, 200, false);
     if (p === '/rest/v1/rpc/accept_store_invites' || p === '/rest/v1/rpc/referral_claim') return json(route, 200, []);
     if (p === '/rest/v1/rpc/launch_spots') return json(route, 200, { active: false });
-    if (p === '/rest/v1/profiles') return method === 'GET' ? out([{ id: me?.id, first_name: 'Mariam', phone: null, store_name: null, plan: 'gratuit', studio: null, created_at: ago(1) }]) : json(route, 204);
+    if (p === '/rest/v1/profiles') return method === 'GET' ? out([{ id: me?.id, first_name: 'Mariam', phone: null, store_name: null, plan: 'gratuit', studio: w.studio ?? null, created_at: ago(1) }]) : json(route, 204);
     /* the designer's rows: her own only (RLS) */
     if (p === '/rest/v1/designers') {
       if (!me) return json(route, 401, { message: 'JWT' });
@@ -188,7 +188,11 @@ async function test(name, fn) {
 }
 const noOverflow = async (page, what) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, `${what}: the page must not scroll sideways`);
 const atWidths = async (page, what) => { for (const width of [360, 390, 1440]) { await page.setViewportSize({ width, height: width < 800 ? 800 : 900 }); await page.waitForTimeout(150); await noOverflow(page, `${what} at ${width}`); } };
-const pill = (page, name) => page.locator('li', { hasText: name }).locator('span[data-tone], span').filter({ hasText: /Brouillon|En attente|Validé|Refusé/ }).first();
+const pill = (page, name) => page.locator(`article[aria-label="${name}"] span`).filter({ hasText: /^(Brouillon|En attente|Validé|Refusé)$/ }).first();
+// her templates: one floating card each, in the list « Mes templates »
+const cards = (page) => page.getByRole('list', { name: 'Mes templates' }).locator('article');
+const cardNames = async (page) => { await page.getByRole('list', { name: 'Mes templates' }).waitFor(); return cards(page).evaluateAll((a) => a.map((x) => x.getAttribute('aria-label'))); };
+const hello = (page, name) => page.getByRole('heading', { level: 1, name: `Bonjour, ${name}` }).waitFor();
 const browser = await chromium.launch();
 const DESK = { width: 1440, height: 900 }, PHONE = { width: 390, height: 844 };
 
@@ -246,10 +250,11 @@ await test('sign-up from /designers/: the Jehre account (code by e-mail, passwor
   await page.getByText('Un lien https:// (Behance, Dribbble, votre site…).').waitFor();
   await page.getByLabel('Portfolio').fill('https://dribbble.com/mariam');
   await page.getByRole('button', { name: 'Créer mon espace' }).click();
-  await page.getByRole('heading', { level: 1, name: 'Mariam Design' }).waitFor();
+  await hello(page, 'Mariam Design');
   assert.deepEqual(w.designers[NEW.id], { id: NEW.id, public_name: 'Mariam Design', country: 'Côte d’Ivoire', portfolio: 'https://dribbble.com/mariam', bio: null, status: 'actif' });
-  await page.getByText('Aucun template pour l’instant.').waitFor();
-  await page.getByText('Vos ventes apparaîtront ici. 70 % de chaque vente vous revient.').waitFor();
+  assert.deepEqual(await cardNames(page), []);
+  await page.getByRole('list', { name: 'Mes templates' }).getByRole('link', { name: /Nouveau template/ }).waitFor();
+  await page.getByText('70 % de chaque vente vous revient.').waitFor();
   await atWidths(page, 'empty space');
   assert.deepEqual(errors, []); await ctx.close();
 });
@@ -258,7 +263,7 @@ await test('a new template: the price out of range is refused, then the draft is
   const w = world();
   const { ctx, page, errors } = await open(browser, DESK, w, AWA);
   await page.goto(`${BASE}/designers/espace/`);
-  await page.getByRole('link', { name: 'Nouveau template' }).click();
+  await page.getByRole('list', { name: 'Mes templates' }).getByRole('link', { name: /Nouveau template/ }).click();
   await page.getByRole('heading', { level: 1, name: 'Nouveau template' }).waitFor();
   await page.getByLabel('Nom du template').fill('KORA');
   await page.getByLabel('Métier visé').fill('Beauté');
@@ -330,7 +335,7 @@ await test('a good demo passes the test; with its captures it is sent: « En att
 await test('the server refuses « en attente » without a passing test, and « validé » from a designer', async () => {
   const w = world({ templates: [TPL('eeeeeeee-0000-4000-8000-000000000002', { name: 'SAHEL' })] });
   const { ctx, page } = await open(browser, PHONE, w, AWA);
-  await page.goto(`${BASE}/designers/espace/`); await page.getByRole('heading', { level: 1, name: 'Studio Awa' }).waitFor();
+  await page.goto(`${BASE}/designers/espace/`); await hello(page, 'Studio Awa');
   const patch = (b) => page.evaluate(async ([sb, b]) => { const s = JSON.parse(localStorage.getItem('sb-aezchxfvzfoqlvzchqyk-auth-token')); const r = await fetch(`${sb}/rest/v1/designer_templates?id=eq.eeeeeeee-0000-4000-8000-000000000002`, { method: 'PATCH', headers: { apikey: 'k', Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(b) }); return (await r.json()).message ?? 'ok'; }, [SB, b]);
   assert.equal(await patch({ status: 'en_attente' }), 'designer_test');
   assert.equal(await patch({ status: 'valide' }), 'designer_status');
@@ -359,10 +364,9 @@ await test('her space: her templates with their status (pastille), never another
   const w = SPACE_WORLD();
   const { ctx, page, errors } = await open(browser, DESK, w, AWA);
   await page.goto(`${BASE}/designers/espace/`);
-  await page.getByRole('heading', { level: 1, name: 'Studio Awa' }).waitFor();
-  const rows = page.getByRole('region', { name: 'Mes templates' }).locator('li');
-  await rows.first().waitFor();
-  assert.deepEqual(await rows.locator('b').allInnerTexts(), ['KORA', 'LAGUNE', 'BAOBAB', 'NOVA']);
+  await hello(page, 'Studio Awa');
+  await cards(page).first().waitFor();
+  assert.deepEqual(await cardNames(page), ['KORA', 'LAGUNE', 'BAOBAB', 'NOVA']);
   for (const [n, s] of [['KORA', 'En attente'], ['BAOBAB', 'Validé'], ['LAGUNE', 'Refusé'], ['NOVA', 'Brouillon']]) assert.equal(await pill(page, n).innerText(), s);
   assert.equal(await page.getByText('ZÉBU').count(), 0);
   await page.screenshot({ path: `${CAPTURES}espace-designer-1440.png` });
@@ -377,13 +381,108 @@ await test('her space: her templates with their status (pastille), never another
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('the frame of the sellers’ dashboard, with the designer’s pages only; her figures first, then one floating card per template and a card « Nouveau template »', async () => {
+  const w = SPACE_WORLD();
+  const { ctx, page, errors } = await open(browser, DESK, w, AWA);
+  await page.goto(`${BASE}/designers/espace/`);
+  await hello(page, 'Studio Awa');
+  const nav = page.getByRole('navigation', { name: 'Espace designer' });
+  assert.deepEqual((await nav.getByRole('link').allInnerTexts()).map((x) => x.trim()), ['Accueil', 'Mes templates', 'Nouveau template', 'Abonnement', 'Le kit', 'Tester un template', 'Mon profil']);
+  for (const seller of ['Commandes', 'Produits', 'Clients', 'Codes promo', 'Livraison', 'Paiements']) assert.equal(await page.getByRole('link', { name: seller }).count(), 0, `no « ${seller} »`);
+  assert.equal(await nav.getByRole('link', { name: 'Accueil' }).getAttribute('aria-current'), 'page');
+  // the logo of the dashboard, in the rainbow; the account at the bottom
+  assert.equal(await page.locator('aside a[aria-label^="Jehre"] svg').count() > 0, true);
+  await page.getByRole('button', { name: /Studio Awa/ }).waitFor();
+  // her figures, before her templates
+  assert.deepEqual(await page.locator('dl[aria-label="Vos ventes"] dt').allInnerTexts(), ['Ventes', 'Gains', 'Templates en ligne', 'En attente']);
+  assert.deepEqual((await page.locator('dl[aria-label="Vos ventes"] dd').allInnerTexts()).map((x) => x.replace(/\s/g, ' ')), ['0', '0 FCFA', '1', '1']);
+  const order = await page.evaluate(() => { const k = document.querySelector('dl[aria-label="Vos ventes"]'); const l = document.querySelector('ul[aria-label="Mes templates"]'); return !!k && !!l && !!(k.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING); });
+  assert.equal(order, true, 'the figures come before the templates');
+  // each template is its own card; nothing around them draws a block (no ground, no edge, no shadow)
+  assert.equal(await cards(page).count(), 4);
+  const around = await page.evaluate(() => { const out = []; let el = document.querySelector('ul[aria-label="Mes templates"]'); while (el && el.tagName !== 'MAIN') { const c = getComputedStyle(el); out.push([c.backgroundColor, c.borderTopWidth, c.boxShadow]); el = el.parentElement; } return out; });
+  for (const [bg, bw, sh] of around) { assert.equal(bg, 'rgba(0, 0, 0, 0)'); assert.equal(bw, '0px'); assert.equal(sh, 'none'); }
+  const each = await cards(page).evaluateAll((a) => a.map((x) => { const c = getComputedStyle(x); return c.backgroundColor !== 'rgba(0, 0, 0, 0)' && c.boxShadow !== 'none'; }));
+  assert.deepEqual(each, [true, true, true, true]);
+  const add = page.getByRole('list', { name: 'Mes templates' }).getByRole('link', { name: /Nouveau template/ });
+  assert.equal(await add.getAttribute('href'), '/designers/espace/template/');
+  // the small menu of a card
+  await page.getByRole('button', { name: 'Actions : NOVA' }).click();
+  assert.deepEqual(await page.getByRole('menu').getByRole('menuitem').allInnerTexts(), ['Ouvrir', 'Supprimer']);
+  await page.keyboard.press('Escape');
+  await page.mouse.move(2, 2); await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${CAPTURES}apres-accueil-1440.png` });
+  await atWidths(page, 'home');
+  // a phone: the bar at the bottom (Accueil, Mes templates, Nouveau, Plus), one column of cards
+  await page.setViewportSize(PHONE); await page.waitForTimeout(300);
+  const xs = await cards(page).evaluateAll((a) => a.map((x) => Math.round(x.getBoundingClientRect().left)));
+  assert.equal(new Set(xs).size, 1, 'one column');
+  assert.deepEqual(await page.locator('aside a:visible, aside button:visible').allInnerTexts().then((l) => l.map((x) => x.trim().replace(/\s+/g, ' '))), ['Accueil', 'Mes templates', 'Nouveau', 'Plus']);
+  await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${CAPTURES}apres-accueil-iphone14.png` });
+  await page.screenshot({ path: `${CAPTURES}apres-accueil-iphone14-page.png`, fullPage: true });
+  await page.getByRole('button', { name: /Plus/ }).click();
+  for (const x of ['Abonnement', 'Le kit', 'Tester un template', 'Mon profil', 'Se déconnecter']) await page.getByRole('menuitem', { name: x }).waitFor();
+  // « Mes templates »: the same cards
+  await page.goto(`${BASE}/designers/espace/templates/`);
+  await page.getByRole('heading', { level: 1, name: 'Mes templates' }).waitFor();
+  assert.deepEqual(await cardNames(page), ['KORA', 'LAGUNE', 'BAOBAB', 'NOVA']);
+  await atWidths(page, 'templates');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('Abonnement: without a plan, one sentence and the existing plans page; with Studio Pro, its name, its state and its date', async () => {
+  const w = SPACE_WORLD();
+  const { ctx, page, errors } = await open(browser, DESK, w, AWA);
+  await page.goto(`${BASE}/designers/espace/abonnement/`);
+  await page.getByRole('heading', { level: 1, name: 'Abonnement' }).waitFor();
+  await page.getByText('Pour créer des boutiques et utiliser l’éditeur Jehre, il faut un abonnement Studio.').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Voir les formules Studio' }).getAttribute('href'), '/abonnements/');
+  assert.equal(await page.getByRole('navigation', { name: 'Espace designer' }).getByRole('link', { name: 'Abonnement' }).getAttribute('aria-current'), 'page');
+  await page.screenshot({ path: `${CAPTURES}apres-abonnement-1440-sans.png` });
+  await atWidths(page, 'abonnement sans');
+  // nothing else is bought here: no call to billing
+  assert.equal(w.calls.some((c) => c.path.startsWith('/functions/v1/billing')), false);
+  await ctx.close();
+  const end = new Date(Date.now() + 20 * 864e5);
+  w.studio = { version: 1, plan: 'pro', period: 'mois', status: 'active', periodEnd: end.toISOString(), cancelAtPeriodEnd: false };
+  const o = await open(browser, DESK, w, AWA);
+  await o.page.goto(`${BASE}/designers/espace/abonnement/`);
+  const card = o.page.getByRole('region', { name: 'Votre abonnement' });
+  await card.getByRole('heading', { name: 'Studio Pro' }).waitFor();
+  const text = (await card.innerText()).replace(/\s/g, ' ');
+  for (const want of ['Actif', 'Mensuel', 'Prochain renouvellement', end.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })]) assert.ok(text.includes(want.replace(/\s/g, ' ')), `missing « ${want} »`);
+  assert.equal(await o.page.getByText('il faut un abonnement Studio').count(), 0);
+  await o.page.screenshot({ path: `${CAPTURES}apres-abonnement-1440-avec.png` });
+  await atWidths(o.page, 'abonnement avec');
+  // a period ended long ago: no plan any more
+  w.studio = { ...w.studio, periodEnd: new Date(Date.now() - 30 * 864e5).toISOString() };
+  await o.page.reload();
+  await o.page.getByText('il faut un abonnement Studio', { exact: false }).waitFor();
+  assert.deepEqual([...errors, ...o.errors], []); await o.ctx.close();
+});
+
+await test('Mon profil: her public name changes; on a phone nothing overflows', async () => {
+  const w = SPACE_WORLD();
+  const { ctx, page, errors } = await open(browser, PHONE, w, AWA);
+  await page.goto(`${BASE}/designers/espace/profil/`);
+  await page.getByRole('heading', { level: 1, name: 'Mon profil' }).waitFor();
+  await page.getByLabel('Nom public').fill('Studio Awa Paris');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByText('Profil enregistré.').waitFor();
+  assert.equal(w.designers[AWA.id].public_name, 'Studio Awa Paris');
+  await atWidths(page, 'profil');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('another designer sees none of these templates, even by their address', async () => {
   const w = SPACE_WORLD();
   const { ctx, page, errors } = await open(browser, PHONE, w, YAO);
   await page.goto(`${BASE}/designers/espace/`);
-  await page.getByRole('heading', { level: 1, name: 'Yao Studio' }).waitFor();
-  await page.getByRole('region', { name: 'Mes templates' }).locator('li').first().waitFor();
-  assert.deepEqual(await page.getByRole('region', { name: 'Mes templates' }).locator('li b').allInnerTexts(), ['ZÉBU']);
+  await hello(page, 'Yao Studio');
+  await cards(page).first().waitFor();
+  assert.deepEqual(await cardNames(page), ['ZÉBU']);
   await page.goto(`${BASE}/designers/espace/template/?id=eeeeeeee-0000-4000-8000-00000000000a`);
   await page.getByText('Ce template est introuvable.').waitFor();
   assert.equal(await page.getByText('KORA').count(), 0);
@@ -431,14 +530,14 @@ await test('Atlas › Templates: the founder sees what waits (designer, price, d
   // the designer, in her space
   const o = await open(browser, PHONE, w, AWA);
   await o.page.goto(`${BASE}/designers/espace/`);
-  await o.page.getByRole('heading', { level: 1, name: 'Studio Awa' }).waitFor();
-  await o.page.getByRole('region', { name: 'Mes templates' }).locator('li').first().waitFor();
+  await hello(o.page, 'Studio Awa');
+  await cards(o.page).first().waitFor();
   assert.equal(await pill(o.page, 'KORA').innerText(), 'Refusé');
   await o.page.goto(`${BASE}/designers/espace/template/?id=eeeeeeee-0000-4000-8000-00000000000a`);
   await o.page.getByText('Le panier ne s’ouvre pas sur téléphone.').waitFor();
   const y = await open(browser, PHONE, w, YAO);
   await y.page.goto(`${BASE}/designers/espace/`);
-  await y.page.getByRole('region', { name: 'Mes templates' }).locator('li').first().waitFor();
+  await cards(y.page).first().waitFor();
   assert.equal(await pill(y.page, 'ZÉBU').innerText(), 'Validé');
   assert.deepEqual([...errors, ...o.errors, ...y.errors], []); await o.ctx.close(); await y.ctx.close();
 });

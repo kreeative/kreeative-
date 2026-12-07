@@ -30,8 +30,15 @@
 .form { display: grid; gap: var(--sp-4); }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 
+/* a page of one column inside the dashboard (profile, subscription) */
+.narrow { display: grid; gap: var(--sp-4); max-width: 640px; }
+.narrow > header { margin-bottom: 0; }
+.lead { margin: 0 0 var(--sp-2); color: var(--ink); font-size: var(--fs); line-height: 1.5; }
+.facts + p, .lead + p { margin: var(--sp-3) 0; }
+
 /* the template form: the form on the left, the test on the right (one column on a phone) */
-.split { display: grid; grid-template-columns: minmax(340px, 480px) minmax(0, 1fr); gap: var(--sp-6); padding: var(--sp-6); }
+.split { display: grid; grid-template-columns: minmax(320px, 460px) minmax(0, 1fr); gap: var(--sp-6); }
+.split .side + section { top: 24px; }
 .side { display: grid; gap: var(--sp-4); align-content: start; min-width: 0; }
 .side h1 { margin: 0; font-size: var(--fs-h1); line-height: 1.2; }
 .back { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: var(--fs-sm); font-weight: var(--w-ui); }
@@ -52,8 +59,8 @@
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; font-weight: var(--w-ui); }
 
-@media (max-width: 900px) {
-  .split { grid-template-columns: minmax(0, 1fr); padding: var(--sp-4); }
+@media (max-width: 1100px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 520px) {
   .wrap { padding: var(--sp-5) var(--sp-4) 64px; }
