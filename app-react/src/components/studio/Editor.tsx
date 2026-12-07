@@ -38,6 +38,7 @@ import { Insert } from './Insert';
 import { ActionMenu, ContextMenu, IconBtn, Pick, Seg, kit, type MenuItem } from './Kit';
 import { Pages } from './Pages';
 import { SwipeTabs } from './SwipeTabs';
+import { insertPrefab, prefabDoc, type PrefabId } from '@/lib/studio/prefab';
 import { CmsPanel, CollectionSheet } from './Cms';
 import { cmsPageNodes, linkCards } from '@/lib/studio/blocks';
 import { addPage, isShared, updatePage } from '@/lib/studio/doc';
@@ -73,9 +74,13 @@ export const TOOLS: { id: Tool; label: string; icon: IconName; key: string }[] =
 ];
 /** a « Lecteur » (chantier 9): sees, moves around, comments */
 const READ_TOOLS: Tool[] = ['select', 'hand', 'comment'];
-/** the bottom bar too wide for the canvas between the panels: these tools go into its « … », the shapes first, then
- *  the boxes and the texts (the least used first); the selection, the hand, the comments and the zoom stay */
-const TOOL_SPILL: Tool[][] = [[], ['rect', 'oval', 'polygon', 'star', 'pen'], ['frame', 'stack', 'grid', 'text', 'image', 'rect', 'oval', 'polygon', 'star', 'pen']];
+/** the bottom bar keeps in sight the selection, the hand, the frame, the text, the image, the comments and the zoom;
+ *  the other tools (the stacks, the grids, the shapes, the pen) are behind ONE button « Formes » (its icon: the last
+ *  one chosen; their keys still work) */
+const SHAPES: Tool[] = ['stack', 'grid', 'rect', 'oval', 'polygon', 'star', 'pen'];
+/** the bottom bar too wide for the canvas between the panels: the frame, the text, the image join them behind it
+ *  (it then reads « Plus d’outils »); the selection, the hand, the comments and the zoom stay */
+const TOOL_SPILL: Tool[][] = [SHAPES, [...SHAPES, 'frame', 'text', 'image']];
 const INSERT: Tool[] = ['frame', 'stack', 'grid', 'text', 'image', 'rect', 'oval', 'polygon', 'star'];
 /** a text whose words come from her store (or a promo's {code}): written in the panel, not in place */
 const LIVE_ROLES = ['name', 'price', 'desc', 'count', 'promo'];
@@ -171,7 +176,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   const [left, setLeft] = useState<'pages' | 'layers' | 'insert' | 'res' | 'cms'>('layers');
   /* « CMS »: the collection open in its full panel */
   const [cmsOpen, setCmsOpen] = useState<string>('');
-  /* « Lire les effets »: the frames play the effects (else: their final state) */
+  /* « Lire les animations »: the frames play the effects (else: their final state) */
   const [play, setPlay] = useState(false);
   /* a component being edited (the canvas shows its primary): the page to come back to, the variant shown */
   const editingComp = isCompPage(pageId) ? pageId.slice(5) : null;
@@ -430,6 +435,15 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
     }
     const t = insertTarget(); insertItem(id, t.container, { index: t.index, icon });
   }, [insertTarget, insertItem, editingComp, doc, root.id, sel]);
+  /** « Pages toutes faites »: its pages added (an empty page of hers filled), the first one opened and shown whole */
+  const insertPrefabPages = useCallback((id: PrefabId) => {
+    if (editingComp) leaveComponent();
+    const r = insertPrefab(doc, prefabDoc(id, data));
+    if (!r) { setNote('Ce site a déjà le nombre maximal de pages.'); return; }
+    change(() => r.doc);
+    setPage(r.id);
+    window.setTimeout(() => fitRef.current(), 60);
+  }, [doc, data, change, setPage, editingComp, leaveComponent]);
   /** with an insertion tool, a click on the grey canvas: into the selected container, else the page */
   const insertHere = useCallback(() => {
     if (!INSERT.includes(tool)) return false;
@@ -860,6 +874,9 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
     if (el.offsetWidth > winW - L - R - 32 && spill < TOOL_SPILL.length - 1) setSpill(spill + 1);
   });   // eslint-disable-line react-hooks/exhaustive-deps
   const spilled = TOOL_SPILL[spill]!;
+  /* « Formes »: its icon is the last tool chosen in it */
+  const [lastShape, setLastShape] = useState<Tool>('rect');
+  useEffect(() => { if (SHAPES.includes(tool)) setLastShape(tool); }, [tool]);
   usePill(toolbarRef, '[data-tool-btn][aria-pressed="true"]', `${tool}${spill}`);
   const rtabsRef = useRef<HTMLDivElement>(null);
   usePill(rtabsRef, '[role="tab"][aria-selected="true"]', `${rtab}${tool === 'comment'}`);
@@ -976,7 +993,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
       ] : []),
       ...BREAKPOINTS.map((b) => A(`bp-${b.id}`, `Taille : ${b.label}`, b.id === 'base' ? 'desktop' : b.id === 'tablet' ? 'tablet' : 'phone', () => setBp(b.id), { words: 'ordinateur tablette téléphone breakpoint' })),
       ...TOOLS.filter((t) => !readOnly || READ_TOOLS.includes(t.id)).map((t) => A(`tool-${t.id}`, `Outil : ${t.label}`, t.icon, () => setTool(t.id), { kbd: t.key })),
-      A('play', play ? 'Arrêter les effets' : 'Lire les effets', 'sparkle', () => setPlay((v) => !v), { words: 'animations' }),
+      A('play', play ? 'Arrêter les animations' : 'Lire les animations', 'play', () => setPlay((v) => !v), { words: 'effets animations lire' }),
       A('bare', bare ? 'Afficher les panneaux' : 'Masquer les panneaux', 'shrink', toggleBare, { kbd: 'Ctrl \\' }),
       ...([['pages', 'Pages', 'pages'], ['layers', 'Calques', 'layers'], ['insert', 'Insérer', 'plus'], ['res', 'Ressources', 'template'], ['cms', 'CMS', 'pages']] as const).map(([k, l, ic]) => A(`left-${k}`, `Panneau : ${l}`, ic as IconName, () => { setLeft(k); if (bare) toggleBare(); })),
       A('site', 'Réglages du site', 'gear', () => { setSiteSection(undefined); setSheet('site'); }, { words: 'référencement domaine langues redirections' }),
@@ -1057,7 +1074,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
         {left === 'res' ? (
           <Resources doc={doc} change={change} sel={sel} editing={editingComp} onInsert={insertInstance} onEdit={editComponent} onCreate={makeComponent} upload={upload} onReplace={replaceAsset} onPlace={placeMedia} />
         ) : left === 'cms' ? <CmsPanel doc={doc} change={change} data={data} onOpen={(cid) => { setCmsOpen(cid); setSheet('cms'); }} />
-        : left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} /> : left === 'pages' ? (
+        : left === 'insert' ? <Insert data={data} onInsert={(it) => insertFromPanel(it)} onIcon={(name) => insertFromPanel('icon', name)} onPrefab={insertPrefabPages} /> : left === 'pages' ? (
           <Pages doc={doc} pageId={pageId} setPage={setPage} change={change} data={data}
             onSettings={(pid) => { setSettingsOf(pid); setSheet('page'); }} onSite={() => { setSiteSection(undefined); setSheet('site'); }} />
         ) : <Layers doc={doc} pageId={pageId} sel={sel} setSel={setSel} change={change} onHover={setHover} renameReq={renameReq} onPick={(nid) => void revealNode(nid)} />}
@@ -1126,10 +1143,10 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
           <span data-pill="" className={e.toolPill} aria-hidden="true" />
           {TOOLS.filter((t) => !spilled.includes(t.id)).map((t) => (
             <span key={t.id} style={{ display: 'contents' }}>
-              {t.id === 'frame' || t.id === 'oval' || t.id === 'comment' ? <span className={e.tsep} /> : null}
-              {t.id === 'comment' && spilled.length ? (
+              {t.id === 'frame' || t.id === 'comment' ? <span className={e.tsep} /> : null}
+              {t.id === 'comment' ? (
                 <>
-                  <ActionMenu label="Plus d’outils" icon="more" className={e.tool} toolBtn pressed={spilled.includes(tool)}
+                  <ActionMenu label={spill ? 'Plus d’outils' : 'Formes'} icon={spill ? 'more' : TOOLS.find((x) => x.id === (spilled.includes(tool) ? tool : lastShape))!.icon} className={e.tool} toolBtn pressed={spilled.includes(tool)}
                     items={TOOLS.filter((x) => spilled.includes(x.id)).map((x) => ({ label: `${x.label} (${x.key})`, icon: x.icon, disabled: readOnly && !READ_TOOLS.includes(x.id), onSelect: () => setTool(x.id) }))} />
                   <span className={e.tsep} />
                 </>
@@ -1138,7 +1155,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
             </span>
           ))}
           <span className={e.tsep} />
-          <button type="button" className={e.tool} aria-pressed={play} aria-label="Lire les effets" title="Lire les effets" onClick={() => setPlay((v) => !v)}><Icon name="sparkle" size={18} /></button>
+          <button type="button" className={e.tool} aria-pressed={play} aria-label={play ? 'Arrêter les animations' : 'Lire les animations'} title={play ? 'Arrêter les animations' : 'Lire les animations'} onClick={() => setPlay((v) => !v)}><Icon name="play" size={18} /></button>
           <span className={e.tsep} />
           <button type="button" className={e.tool} aria-label="Zoom arrière" title="Zoom arrière (Ctrl −)" onClick={() => zoomBy(0.8)}><Icon name="minus" size={18} /></button>
           <ActionMenu label="Zoom" className={e.zoom} text={`${Math.round(zoom * 100)} %`} items={[

@@ -640,7 +640,7 @@ test('effects: an appear is pure CSS behind .fx-on and prefers-reduced-motion; t
   assert.match(page, /prefers-reduced-motion: reduce/);
   assert.match(page, /classList\.add\('fx-on'\)/);
   assert.ok(page.indexOf('<script>(function(){var w') < page.indexOf('<body>'), 'in the head: fx-on is set before the body is drawn');
-  // the editor shows the final state (nothing hidden, nothing marked); « Lire les effets » plays them
+  // the editor shows the final state (nothing hidden, nothing marked); « Lire les animations » plays them
   const ed = R.render(doc, { editor: true });
   assert.doesNotMatch(ed.html, /data-fx=/); assert.doesNotMatch(ed.css, /fx-on/);
   const play = R.render(doc, { editor: true, fx: 'play' });

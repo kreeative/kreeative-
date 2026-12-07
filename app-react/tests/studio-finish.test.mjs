@@ -353,7 +353,7 @@ await test('3. inclinaison et perspective gardées au survol (et à l’appui, e
   };
   await check(1440, 12);
   await check(900, 4);
-  // the canvas, the component's « Survol » look and « Lire les effets »: the same rule
+  // the canvas, the component's « Survol » look and « Lire les animations »: the same rule
   assert.match(R.render(doc, { pageId: 'accueil', editor: true, fx: 'play' }).css, /skew\(12deg, 0deg\)\}/);
   await pub.setViewportSize({ width: 1440, height: 900 }); await pub.setContent(html);
   await pub.locator(`.n${card.id}`).hover(); await pub.waitForTimeout(150);
@@ -620,26 +620,20 @@ await test('9. CMS : réordonner les éléments en les glissant (les autres glis
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-/* ------------------------------------------------------------------ 10. the « Services » start */
-await test('10. modèle de départ « Services » : une page de prestations (les siennes quand elle prend des rendez-vous), déroulé, avis, questions, contact et réservation ; en-tête et pied sur toutes les pages', async () => {
+/* ------------------------------------------------------------------ 10. the « Services » ready-made page */
+await test('10. page toute faite « Services » (Insérer) : une page de prestations (les siennes quand elle prend des rendez-vous), déroulé, avis, questions, contact et réservation ; en-tête et pied sur toutes les pages', async () => {
   const w = world();
-  w.stores[0].hasSite = false;
-  const { page, ctx, errors } = await open(browser, DESK, w);
-  await page.goto(`${BASE}/studio/`);
-  await page.getByRole('heading', { name: 'Sites' }).waitFor({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Nouveau site' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Nouveau site' });
-  await sheet.getByRole('button', { name: /Awa Beauté/ }).click();
-  await sheet.getByRole('button', { name: 'Services', exact: true }).click();
-  assert.equal(await sheet.getByRole('button', { name: 'Services', exact: true }).getAttribute('aria-pressed'), 'true');
-  // the four starts; never one of the designers' models
-  assert.deepEqual(await sheet.getByRole('group', { name: 'Départ' }).getByRole('button').allInnerTexts(), ['Page vide', 'Départ', 'Services', 'Exemple de site']);
-  await page.waitForTimeout(300);
+  w.sites[SITE].doc = D.blankDoc();
+  const { page, ctx, errors } = await openEditor(w);
+  await page.getByRole('tab', { name: 'Insérer' }).click();
+  const ready = panel(page).getByRole('region', { name: 'Pages toutes faites' });
+  // the three ready-made pages; never one of the designers' models
+  assert.deepEqual(await ready.getByRole('button').allInnerTexts(), ['Page simple', 'Services', 'Boutique · 3 pages']);
+  await page.waitForTimeout(600);
   await shot(page, 'fin-10a-depart-services.png');
-  await sheet.getByRole('button', { name: 'Créer le site' }).click();
-  await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
-  const d = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body.p_doc;
-  assert.equal(d.version, 8); assert.equal(d.pages.length, 1);
+  await ready.getByRole('button', { name: 'Services', exact: true }).click();
+  const d = await savedDoc(w, 1);
+  assert.equal(d.version, 8); assert.equal(d.pages.length, 1, 'her empty page is filled, no second page');
   const texts = Object.values(d.nodes).map((n) => n.text).filter(Boolean);
   for (const t of ['Awa Beauté', 'Prestations sur rendez-vous', 'Nos prestations', 'Comment ça se passe', 'Vous choisissez', 'Vous réservez', 'Questions fréquentes', 'Nous contacter', 'Réserver']) assert.ok(texts.includes(t), t);
   assert.ok(Object.values(d.nodes).some((n) => n.block?.kind === 'services'), 'her services, from her store');
@@ -647,8 +641,8 @@ await test('10. modèle de départ « Services » : une page de prestations (les
   assert.ok(!texts.includes('Comment passer commande ?') && !texts.includes('Quels sont les délais de livraison ?'), 'no shop questions');
   assert.ok(Object.values(d.nodes).some((n) => n.block?.kind === 'booking'), 'her booking');
   assert.ok(!Object.values(d.nodes).some((n) => /\d+\s?(F|FCFA|XOF|€)/.test(n.text ?? '')), 'no price written');
-  assert.equal(d.shared.top.length, 1); assert.equal(d.shared.bottom.length, 1);
-  assert.equal(d.nodes[d.shared.top[0]].tag, 'header'); assert.equal(d.nodes[d.shared.bottom[0]].tag, 'footer');
+  const root = d.nodes[d.pages[0].root];
+  assert.equal(d.nodes[root.children[0]].tag, 'header'); assert.equal(d.nodes[root.children.at(-1)].tag, 'footer');
   const base = frame(page, 'base');
   await base.getByRole('heading', { name: 'Comment ça se passe' }).waitFor();
   await base.getByRole('heading', { name: 'Nos prestations' }).waitFor();

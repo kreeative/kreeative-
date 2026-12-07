@@ -171,6 +171,11 @@ async function test(name, fn) {
 const until = async (cond, what, ms = 5000) => { const t = Date.now(); while (!(await cond())) { if (Date.now() - t > ms) throw new Error(`waited for ${what}`); await new Promise((r) => setTimeout(r, 40)); } };
 const saves = (w) => w.calls.filter((c) => c.path === '/rest/v1/rpc/studio_save');
 const frame = (page, bp) => page.frameLocator(`iframe[data-bp="${bp}"]`);
+/** a tool kept behind « Formes » in the bottom bar (the stacks, the grids, the shapes, the pen) */
+async function shapeTool(page, name) {
+  await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Formes', exact: true }).click();
+  await page.getByRole('menu', { name: 'Formes' }).getByRole('menuitem', { name: new RegExp(`^${name} \\(`) }).click();
+}
 /** « Aperçu » › « Nouvel onglet » (chantier 8: the preview bar first), then the bar closed */
 async function previewTab(page) {
   await page.getByRole('button', { name: 'Aperçu', exact: true }).click();
@@ -190,6 +195,8 @@ async function openEditor(w, id = SITE) {
   await frame(o.page, 'base').locator('[data-type="page"]').waitFor();
   return o;
 }
+/** the site's document as the base has it now */
+const savedDocOr = async (w, id = SITE) => w.sites[id].doc;
 /** the document as last saved (autosave: 800 ms after the last change) */
 async function savedDoc(w, n) { await until(() => saves(w).length >= n, `save n°${n}`, 6000); return saves(w)[n - 1].body.p_doc; }
 const textNode = (doc, text) => Object.values(doc.nodes).find((x) => x.text === text);
@@ -211,7 +218,7 @@ await test('access: logged out, she is asked to sign in; a Jehre account outside
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('list: her sites (store, online or draft, last change); « Nouveau site » makes one from « Départ » and opens it', async () => {
+await test('list: her sites (store, online or draft, last change); « Nouveau site » makes « Sans titre » at once (no form; only « which store » when several) and opens it; renamed in the top bar', async () => {
   const w = world();
   const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/studio/`);
@@ -223,34 +230,38 @@ await test('list: her sites (store, online or draft, last change); « Nouveau si
   assert.match(await rows.nth(1).innerText(), /Maison Ébène[\s\S]*Brouillon/);
   assert.equal(await rows.nth(0).getAttribute('href'), `/studio/${SITE}/`);
   await page.screenshot({ path: `${SHOTS}studio-01-liste.png` });
+  // two stores without a site: the one question, which store (a store with its site is not offered)
   await page.getByRole('button', { name: 'Nouveau site' }).click();
   const sheet = page.getByRole('dialog', { name: 'Nouveau site' });
-  await sheet.getByText('Fanta Wax').waitFor();
-  assert.equal(await sheet.getByRole('button', { name: /Awa Beauté/ }).isDisabled(), true, 'a store that has a site already cannot be chosen');
-  await sheet.getByText('A déjà un site').waitFor();
-  await sheet.getByRole('button', { name: 'Créer le site' }).click();
-  await sheet.getByText('Choisissez une boutique.').waitFor();
-  await sheet.getByRole('button', { name: /Fanta Wax/ }).click();
-  assert.equal(await sheet.getByLabel('Nom du site').inputValue(), 'Fanta Wax');
-  assert.equal(await sheet.getByRole('button', { name: 'Départ', exact: true }).getAttribute('aria-pressed'), 'true');
+  await sheet.getByText('Pour quelle boutique ?').waitFor();
+  assert.deepEqual((await sheet.getByRole('group', { name: 'Boutique' }).getByRole('button').allInnerTexts()).map((t) => t.split('\n')[0]), ['Fanta Wax', 'Karité d’Or']);
+  assert.equal(await sheet.getByLabel('Nom du site').count(), 0, 'no name asked');
+  assert.equal(await sheet.getByRole('group', { name: 'Départ' }).count(), 0, 'no start to choose');
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}studio-02-nouveau-site.png` });
-  await sheet.getByRole('button', { name: 'Créer le site' }).click();
+  await sheet.getByRole('button', { name: /Fanta Wax/ }).click();
   await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
   const c = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body;
-  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Fanta Wax'); assert.equal(c.p_doc.version, 8);
-  assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'header'), 'the start has a header');
-  assert.ok(Object.values(c.p_doc.nodes).some((n) => n.tag === 'h1' && n.text === 'Fanta Wax'));
-  await frame(page, 'base').getByRole('heading', { name: 'Fanta Wax', level: 1 }).waitFor();
-  // « Page vide » too
+  assert.equal(c.p_store, 's2'); assert.equal(c.p_name, 'Sans titre'); assert.equal(c.p_doc.version, 8);
+  assert.equal(Object.keys(c.p_doc.nodes).length, 1, 'an empty page: its page only');
+  await page.getByRole('toolbar', { name: 'Outils' }).waitFor();
+  const name = page.getByLabel('Nom du site');
+  assert.equal(await name.inputValue(), 'Sans titre');
+  // renamed in the top bar
+  await name.fill('Fanta Wax'); await name.press('Enter');
+  await until(() => saves(w).some((x) => x.body.p_name === 'Fanta Wax'), 'the new name saved', 6000);
+  assert.equal(w.sites['cccccccc-1111-4222-8333-444444444441'].name, 'Fanta Wax');
+  // one store without a site: no question at all, the editor opens
   await page.goto(`${BASE}/studio/`);
   await page.getByRole('button', { name: 'Nouveau site' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /Karité d’Or/ }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Page vide' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Créer le site' }).click();
   await page.waitForURL(/444444444442\/$/);
-  const c2 = w.calls.filter((x) => x.path === '/rest/v1/rpc/studio_create')[1].body;
-  assert.equal(Object.keys(c2.p_doc.nodes).length, 1, 'an empty page: its page only');
+  await page.getByRole('toolbar', { name: 'Outils' }).waitFor();
+  assert.equal(w.calls.filter((x) => x.path === '/rest/v1/rpc/studio_create')[1].body.p_store, 's3');
+  // none left: a short word
+  await page.goto(`${BASE}/studio/`);
+  await page.getByRole('button', { name: 'Nouveau site' }).click();
+  await page.getByRole('dialog', { name: 'Nouveau site' }).getByText('Chaque boutique a déjà son site.').waitFor();
+  assert.equal(w.calls.filter((x) => x.path === '/rest/v1/rpc/studio_create').length, 2);
   assert.deepEqual(errors, []); await ctx.close();
 });
 
@@ -304,7 +315,7 @@ await test('editor: insert a frame, a stack, a text and an image with the tools 
   const count = (t) => base.locator(`[data-type="${t}"]`).count();
   const stacks = await count('stack');
   // Stack: into the section clicked
-  await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Stack', exact: true }).click();
+  await shapeTool(page, 'Stack');
   await base.getByRole('heading', { name: 'À propos' }).click();
   await until(async () => (await count('stack')) === stacks + 1, 'a new stack');
   assert.equal(await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Sélection', exact: true }).getAttribute('aria-pressed'), 'true', 'back to the selection tool');
@@ -746,13 +757,13 @@ await test('canvas: draw a box with a tool (a click still inserts at its default
   const fr = await rectIn(page, '[data-type="frame"]');
   assert.ok(Math.abs(fr.w - 640) <= 4 && Math.abs(fr.h - 300) <= 4, `the frame drawn at 640 × 300 (${fr.w} × ${fr.h})`);
   // Rectangle: drawn in the frame (free: where it was drawn)
-  await tools.getByRole('button', { name: 'Rectangle', exact: true }).click(); await armed();
+  await shapeTool(page, 'Rectangle'); await armed();
   m = await frameMap(page);
   a = m.at(fr.x + 40, fr.y + 40); b = m.at(fr.x + 40 + 160, fr.y + 40 + 100);
   await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 6 }); await page.mouse.up();
   await until(async () => (await base.locator('[data-type="frame"] > [data-type="rect"]').count()) === 1, 'a rectangle drawn');
   // Rectangle: a click, its default size
-  await tools.getByRole('button', { name: 'Rectangle', exact: true }).click(); await armed();
+  await shapeTool(page, 'Rectangle'); await armed();
   a = m.at(fr.x + 400, fr.y + 120);
   await page.mouse.click(a.x, a.y);
   await until(async () => (await base.locator('[data-type="frame"] > [data-type="rect"]').count()) === 2, 'a rectangle clicked');
@@ -1173,7 +1184,87 @@ await test('left panel: the tabs float on the canvas above the panel card, each 
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('effects: appear, hover, press, loop, scroll in « Effets »; the canvas shows the final state until « Lire les effets »; published as CSS and one tiny script, never hiding content', async () => {
+await test('« Pages toutes faites » (Insérer): real thumbnails; a click adds a page really filled, opened and shown on screen at once', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  await insertTab(page).click();
+  const ready = panel(page).getByRole('region', { name: 'Pages toutes faites' });
+  assert.deepEqual(await ready.getByRole('button').allInnerTexts(), ['Page simple', 'Services', 'Boutique · 3 pages']);
+  // each thumbnail is the page's real drawing (the Studio's renderer, her store's name)
+  const thumbs = ready.locator('iframe');
+  assert.equal(await thumbs.count(), 3);
+  await until(async () => (await thumbs.first().evaluate((f) => f.contentDocument?.querySelector('h1')?.textContent ?? '')) === 'Awa Beauté', 'the thumbnail drawn');
+  const tb = await thumbs.first().evaluate((f) => { const r = f.getBoundingClientRect(), p = f.parentElement.getBoundingClientRect(); return { w: r.width, pw: p.width }; });
+  assert.ok(Math.abs(tb.w - tb.pw) < 1, `scaled to its tile (${JSON.stringify(tb)})`);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${C4}simple-03-pages-toutes-faites.png` });
+  const pagesBefore = (await savedDocOr(w)).pages.length;
+  await ready.getByRole('button', { name: 'Services', exact: true }).click();
+  const d = await savedDoc(w, 1);
+  assert.equal(d.pages.length, pagesBefore + 1, 'a new page');
+  const added = d.pages.at(-1);
+  assert.equal(added.title, 'Accueil'); assert.ok(d.nodes[added.root].children.length >= 6, 'really filled');
+  // opened, and on screen: its title inside the window, between the panels
+  const base = frame(page, 'base');
+  await base.getByRole('heading', { name: 'Comment ça se passe' }).waitFor();
+  await page.waitForTimeout(500);
+  const L = await panel(page).boundingBox(), R = await style(page).boundingBox();
+  const h1 = await base.locator('h1').first().evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  const m = await frameMap(page), at = m.at(h1.x, h1.y);
+  assert.ok(at.x > L.x + L.width && at.x < R.x && at.y > 60 && at.y < 900, `the new page's title on screen (${Math.round(at.x)}, ${Math.round(at.y)})`);
+  const fb = await page.locator('iframe[data-bp="base"]').boundingBox();
+  assert.ok(fb.y > 60 && fb.y < 300, `the page's top in view (${Math.round(fb.y)})`);
+  await page.screenshot({ path: `${C4}simple-04-page-ajoutee.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('the bottom bar: short (8 buttons besides the zoom); « Formes » holds the stacks, grids, shapes and pen in a glass menu, shows the last one chosen; the keys still work; « Lire les animations » is a play icon, no sparkle', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  const bar = page.getByRole('toolbar', { name: 'Outils' });
+  const names = await bar.getByRole('button').evaluateAll((els) => els.map((b) => b.getAttribute('aria-label')));
+  const tools = names.filter((n) => !/^Zoom/.test(n));
+  assert.deepEqual(tools, ['Sélection', 'Main', 'Cadre', 'Texte', 'Image', 'Formes', 'Commentaire', 'Lire les animations']);
+  assert.ok(tools.length <= 8);
+  for (const gone of ['Rectangle', 'Ovale', 'Polygone', 'Étoile', 'Plume', 'Stack', 'Grille']) assert.equal(await bar.getByRole('button', { name: gone, exact: true }).count(), 0, `${gone} not in the bar`);
+  const width = (await bar.boundingBox()).width;
+  assert.ok(width < 460, `a short bar (${Math.round(width)} px)`);
+  await page.screenshot({ path: `${C4}simple-05-barre-du-bas.png`, clip: { x: 300, y: 780, width: 840, height: 120 } });
+  // « Formes »: a glass menu with the seven tools and their keys
+  const formes = bar.getByRole('button', { name: 'Formes', exact: true });
+  const icon0 = await formes.innerHTML();
+  await formes.click();
+  const menu = page.getByRole('menu', { name: 'Formes' });
+  assert.deepEqual(await menu.getByRole('menuitem').allInnerTexts(), ['Stack (S)', 'Grille (Maj G)', 'Rectangle (R)', 'Ovale (O)', 'Polygone (Maj P)', 'Étoile (Maj S)', 'Plume (P)']);
+  assert.match(await menu.evaluate((el) => getComputedStyle(el).backdropFilter), /blur/, 'clear glass');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${C4}simple-06-menu-formes.png`, clip: { x: 300, y: 480, width: 840, height: 420 } });
+  await menu.getByRole('menuitem', { name: /^Étoile/ }).click();
+  assert.equal(await formes.getAttribute('aria-pressed'), 'true');
+  assert.notEqual(await formes.innerHTML(), icon0, 'its icon: the star');
+  await page.keyboard.press('Escape');
+  assert.equal(await formes.getAttribute('aria-pressed'), 'false');
+  assert.notEqual(await formes.innerHTML(), icon0, 'it keeps the last shape');
+  // the keys still work
+  await page.keyboard.press('o');
+  assert.equal(await formes.getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('Escape');
+  // « Lire les animations »: a play icon, no sparkle anywhere in the bar
+  const play = bar.getByRole('button', { name: 'Lire les animations' });
+  assert.equal(await play.getAttribute('title'), 'Lire les animations');
+  assert.equal(await bar.evaluate((el) => el.innerHTML.includes('M10.5 3c.6 4.3')), false, 'no sparkle');
+  await play.click();
+  await bar.getByRole('button', { name: 'Arrêter les animations' }).waitFor();
+  await bar.getByRole('button', { name: 'Arrêter les animations' }).click();
+  // narrow: the frame, the text and the image join them behind « Plus d’outils »
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.waitForTimeout(300);
+  const tb = await bar.boundingBox(), Lp = await panel(page).boundingBox(), Rp = await style(page).boundingBox();
+  assert.ok(tb.x >= Lp.x + Lp.width && tb.x + tb.width <= Rp.x, 'the bar between the panels at 1024 px');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('effects: appear, hover, press, loop, scroll in « Effets »; the canvas shows the final state until « Lire les animations »; published as CSS and one tiny script, never hiding content', async () => {
   const w = world();
   const { page, ctx, errors } = await openEditor(w);
   const base = frame(page, 'base');
@@ -1200,8 +1291,8 @@ await test('effects: appear, hover, press, loop, scroll in « Effets »; the can
   await style(page).getByRole('button', { name: 'Effets', exact: true }).evaluate((b) => b.scrollIntoView({ block: 'start' }));
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${C4}c4-01-effets.png` });
-  // « Lire les effets »: the frames play them; a hover shows its look
-  await page.getByRole('button', { name: 'Lire les effets' }).click();
+  // « Lire les animations »: the frames play them; a hover shows its look
+  await page.getByRole('button', { name: 'Lire les animations' }).click();
   await until(async () => base.locator('html').evaluate((h) => h.classList.contains('fx-on')), 'fx-on in the frame');
   await until(async () => (await base.locator('[data-fx~="a"].fx-in').count()) >= 2, 'the children came in');
   const hero = base.locator('section').first();
@@ -1213,7 +1304,7 @@ await test('effects: appear, hover, press, loop, scroll in « Effets »; the can
   await page.screenshot({ path: `${C4}c4-02-survol.png` });
   await page.mouse.move(5, 5);
   await page.keyboard.press('Shift+1');
-  await page.getByRole('button', { name: 'Lire les effets' }).click();
+  await page.getByRole('button', { name: 'Arrêter les animations' }).click();
   await until(async () => !(await base.locator('html').evaluate((h) => h.classList.contains('fx-on'))), 'back to the final state');
   // a loop on the title (the same at every size)
   await pick4(page, base.locator('h1'));
@@ -1517,7 +1608,7 @@ await test('canvas: rulers (on and off), guides dragged out of them and back, th
   await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Cadre', exact: true }).click();
   await base.locator('footer').click({ position: { x: 600, y: 20 } });
   await until(async () => (await base.locator('[data-type="frame"]').count()) === 1, 'a frame');
-  await page.getByRole('toolbar', { name: 'Outils' }).getByRole('button', { name: 'Rectangle', exact: true }).click();
+  await shapeTool(page, 'Rectangle');
   await base.locator('[data-type="frame"]').click({ position: { x: 60, y: 40 } });
   const rect = base.locator('[data-type="rect"]');
   await rect.waitFor();
@@ -1610,12 +1701,12 @@ await test('vectors: an oval and a star drawn with their tools, a path with the 
   const base = frame(page, 'base');
   const tools = page.getByRole('toolbar', { name: 'Outils' });
   // an oval drawn in the hero (a box), a star clicked in the section
-  await tools.getByRole('button', { name: 'Ovale', exact: true }).click();
+  await shapeTool(page, 'Ovale');
   const hero = base.locator('section').first();
   await dragScreen(page, await onScreen(page, hero, 0.06, 0.2), await onScreen(page, hero, 0.16, 0.6));
   await until(async () => (await base.locator('[data-type="vector"] svg.vx path').count()) === 1, 'an oval');
   assert.match(await base.locator('[data-type="vector"] path').getAttribute('d'), /^M50 0A50 50/);
-  await tools.getByRole('button', { name: 'Étoile', exact: true }).click();
+  await shapeTool(page, 'Étoile');
   await base.getByRole('heading', { name: 'À propos' }).click();
   await until(async () => (await base.locator('[data-type="vector"]').count()) === 2, 'a star');
   await style(page).getByRole('button', { name: /^Forme : Étoile/ }).waitFor();
@@ -1623,7 +1714,7 @@ await test('vectors: an oval and a star drawn with their tools, a path with the 
   await until(async () => ((await base.locator('[data-type="vector"]').nth(1).locator('path').getAttribute('d')).match(/L/g) ?? []).length === 13, 'seven points');
   // the pen: three points (the second dragged: a curve), back on the first: closed
   await page.keyboard.press('Escape');
-  await tools.getByRole('button', { name: 'Plume', exact: true }).click();
+  await shapeTool(page, 'Plume');
   const p1 = await onScreen(page, hero, 0.6, 0.25), p2 = await onScreen(page, hero, 0.75, 0.75), p3 = await onScreen(page, hero, 0.9, 0.25);
   await page.mouse.click(p1.x, p1.y);
   await page.mouse.move(p2.x, p2.y); await page.mouse.down(); await page.mouse.move(p2.x + 40, p2.y, { steps: 5 }); await page.mouse.up();
@@ -2135,21 +2226,17 @@ await test('« Entrées »: what the forms received (newest first), one opened, 
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('« Exemple de site »: three pages bound to her store (her products, her code, her services, her networks), a header and a footer on each; its links lead to its pages', async () => {
+await test('« Boutique · 3 pages » (Insérer › Pages toutes faites): three pages bound to her store (her products, her code, her services, her networks), a header and a footer on each; its links lead to its pages', async () => {
   const w = world();
-  w.stores[0].hasSite = false;
-  const { page, ctx, errors } = await open(browser, DESK, w);
-  await page.goto(`${BASE}/studio/`);
-  await page.getByRole('button', { name: 'Nouveau site' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Nouveau site' });
-  await sheet.getByRole('button', { name: /Awa Beauté/ }).click();
-  await sheet.getByRole('button', { name: 'Exemple de site' }).click();
-  assert.equal(await sheet.getByRole('button', { name: 'Exemple de site' }).getAttribute('aria-pressed'), 'true');
-  await page.waitForTimeout(300);
+  w.sites[SITE].doc = D.blankDoc();
+  const { page, ctx, errors } = await openEditor(w);
+  await insertTab(page).click();
+  const ready = panel(page).getByRole('region', { name: 'Pages toutes faites' });
+  await ready.getByRole('button', { name: 'Boutique · 3 pages' }).waitFor();
+  await page.waitForTimeout(600);
   await page.screenshot({ path: `${C6}c6-05a-exemple-de-site.png` });
-  await sheet.getByRole('button', { name: 'Créer le site' }).click();
-  await page.waitForURL(/\/studio\/cccccccc-1111-4222-8333-444444444441\/$/);
-  const doc = w.calls.find((x) => x.path === '/rest/v1/rpc/studio_create').body.p_doc;
+  await ready.getByRole('button', { name: 'Boutique · 3 pages' }).click();
+  const doc = await savedDoc(w, 1);
   assert.equal(doc.version, 8);
   assert.deepEqual(doc.pages.map((p) => p.title), ['Accueil', 'Boutique', 'Contact']);
   const all = Object.values(doc.nodes);
@@ -2163,7 +2250,7 @@ await test('« Exemple de site »: three pages bound to her store (her products,
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${C6}c6-05b-exemple-accueil.png` });
   await page.getByRole('tab', { name: 'Pages' }).click();
-  await panel(page).getByText('Contact', { exact: true }).first().click();
+  await panel(page).getByRole('button', { name: /^Contact/ }).first().click();
   await base.getByText('Nous contacter').waitFor();
   await base.locator('[data-wf]').waitFor();
   await page.waitForTimeout(500);
