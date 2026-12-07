@@ -25,12 +25,28 @@
 /* ------------------------------------------------------------ left: pages and layers */
 .left, .right { grid-row: 2; position: relative; z-index: 3; min-height: 0; margin: 10px; overflow-y: auto; border-radius: 14px; background: var(--st-chrome); scrollbar-width: none;
   box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 10px 30px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .05); }
-.left { grid-column: 1; overflow-x: hidden; }
+/* the left side is TWO cards, one above the other: the short card of the tabs, then the panel (its own scroll) */
+.left { grid-column: 1; display: flex; flex-direction: column; gap: 8px; overflow: visible; background: none; box-shadow: none; }
+.tabCard, .leftBody { border-radius: 14px; background: var(--st-chrome);
+  box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 10px 30px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .05); }
+.tabCard { flex: none; height: 44px; overflow: hidden; }
+.leftBody { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+.leftBody::-webkit-scrollbar { display: none; }
 .right { grid-column: 3; padding-bottom: 40px; overflow-x: hidden; }
-.tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 0; padding: 10px 4px 6px; background: var(--st-chrome); }
-.tabs button { flex: none; height: 26px; padding: 0 3.5px; border: 0; border-radius: 6px; background: none; color: var(--jk-ink-2); font: 500 var(--jk-fs)/1 var(--st-font); cursor: pointer; }
-.tabs button:hover { color: var(--jk-ink); }
-.tabs button[aria-selected="true"] { background: var(--jk-bg); color: var(--jk-ink); }
+/* the tabs: one pill each, in a row that slides sideways and snaps on a tab; the edges swallow the pills as they
+   pass (a fade on each side, gone when the row is at that end) */
+.tabs { --fade: 28px; --fl: 0px; --fr: 0px; position: relative; display: flex; align-items: center; gap: 4px; height: 100%; padding: 0 8px;
+  overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scroll-padding-inline: 8px; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs[data-fade-l] { --fl: var(--fade); }
+.tabs[data-fade-r] { --fr: var(--fade); }
+.tabs[data-dragging] { scroll-snap-type: none; cursor: grabbing; }
+.tabs button { flex: none; scroll-snap-align: center; height: var(--jk-h); padding: 0 12px; border: 0; border-radius: var(--jk-r); background: var(--jk-bg); color: var(--jk-ink-2); font: 500 var(--jk-fs)/1 var(--st-font); white-space: nowrap; cursor: pointer; user-select: none; }
+.tabs button:hover { color: var(--jk-ink); background: var(--jk-bg-h); }
+.tabs button:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 1px; }
+.tabs button[aria-selected="true"] { background: var(--jk-ink); color: #FFFFFF; }
 .pagesPanel { display: grid; gap: 2px; padding-bottom: 24px; }
 .pagesHead { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 8px 0 16px; color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1 var(--st-font); font-variant-numeric: tabular-nums; }
 .pages { display: grid; gap: 1px; padding: 0 6px; }
@@ -226,7 +242,7 @@
 .codeSite h3 { margin: 0; font: 600 var(--jk-fs-title)/1 var(--st-font); color: var(--jk-ink); }
 
 /* no visible scroll bars (the panels, the lists, the code still scroll) */
-.left::-webkit-scrollbar, .right::-webkit-scrollbar, .code::-webkit-scrollbar { display: none; }
+.right::-webkit-scrollbar, .code::-webkit-scrollbar { display: none; }
 .code { scrollbar-width: none; }
 
 /* ------------------------------------------------------------ chantier 5: the canvas' rulers, guides, rectangle, the bar above the selection */
@@ -301,9 +317,10 @@
 .zoom:active { transform: scale(calc(1 - .03 * var(--m-k))); transition-duration: var(--dur-instant); }
 /* « Pages · Calques · Insérer · Ressources »: one pill too; the panel below cross-fades with a 4 px rise */
 .tabs { isolation: isolate; }
-.tabPill { border-radius: 6px; background: var(--jk-bg); }
-.tabs button { position: relative; z-index: 1; transition: color var(--dur-fast) var(--ease-out); }
+.tabPill { border-radius: var(--jk-r); background: var(--jk-ink); }
+.tabs button { position: relative; z-index: 1; transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out); }
 .tabs button[aria-selected="true"] { background: none; }
+.tabs[data-dragging] button { transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
 .swap { animation: m-swap-in 140ms var(--ease-out) backwards; }
 /* the autosave: words only; three dots pulse slowly; « Enregistré » fades in (200 ms) */
 .statusWord { animation: m-fade-in 200ms var(--ease-out) backwards; }
