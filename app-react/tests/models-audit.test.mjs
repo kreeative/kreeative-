@@ -403,6 +403,28 @@ if (LIVE) {
   });
 }
 
+/* ---------------------------------------------------------------- a city typed as code never runs (editor and preview) */
+await test('Sécurité : une ville écrite comme du code (<img onerror>, « $& ») reste du texte dans l’éditeur et l’aperçu, sur les 7 modèles', async () => {
+  const ctx = await context({ width: 1000, height: 900 });
+  const page = await ctx.newPage();
+  const probs = [];
+  const EVIL = '<img src=x onerror="window.__pwned=1">$&$1';
+  for (const m of Object.keys(NAMES)) {
+    for (const edit of [false, true]) {
+      await page.goto(`http://localhost:${SB_PORT}/cadre/?w=390&u=${encodeURIComponent(KX + m + '/')}`);
+      await page.waitForFunction(() => window.__msgs.some((x) => x && x.jeereConnect === 'ready'), null, { timeout: 20000 });
+      const frame = page.frames().find((f) => f.url().startsWith(KX + m + '/'));
+      const f0 = structuredClone(STORES[`l-${m}`]); f0.store.city = EVIL;
+      // sent twice: the second time the model's texts are put back from what was kept (where the city was written)
+      for (let i = 0; i < 2; i++) { await page.evaluate(([f, e, st, key]) => { window.__msgs = []; document.getElementById('f').contentWindow.postMessage({ jeerePreview: key, fiche: f, edit: e, store: st }, '*'); }, [f0, edit, `l-${m}`, m]); await page.waitForTimeout(600); }
+      const r = await frame.evaluate(() => ({ pwned: !!window.__pwned, imgs: [...document.querySelectorAll('img')].filter((im) => im.getAttribute('src') === 'x').length }));
+      if (r.pwned || r.imgs) probs.push(`${NAMES[m]} (${edit ? 'éditeur' : 'aperçu'}) : code exécuté ou balise ajoutée`);
+    }
+  }
+  await ctx.close();
+  assert.deepEqual(probs, []);
+});
+
 if (process.env.AUDIT_REPORT) writeFileSync(process.env.AUDIT_REPORT, JSON.stringify(REPORT, null, 1));
 await browser.close();
 if (app) app.kill();
