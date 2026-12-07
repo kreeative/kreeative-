@@ -14,9 +14,11 @@ import {
 } from '@/lib/studio/doc';
 import { build, SECTION_ITEMS, type InsertId } from '@/lib/studio/blocks';
 import { entriesCsv, entryTitle, type FormEntry } from '@/lib/studio/widgets';
-import { type StoreData } from '@/lib/studio/jehre';
+import { blockProducts, productsOf as ficheProducts, type StoreData } from '@/lib/studio/jehre';
+import { listStores as listMyStores, type Store } from '@/lib/stores';
+import { blockOf } from '@/lib/studio/doc';
 import { canRedo, canUndo, createHistory, push, redo, reset, undo, type History } from '@/lib/studio/history';
-import { nodeCode, widgetPlace } from '@/lib/studio/render';
+import { nodeCode, pageProductOf, widgetPlace } from '@/lib/studio/render';
 import { createComponent, detachInstance, instanceOf, isCompPage, makeInstance, primaryRoot, syncComponents } from '@/lib/studio/assets';
 import { cleanRich, isRich, richText } from '@/lib/studio/rich';
 import { toPathPoints } from '@/lib/studio/vector';
@@ -38,6 +40,7 @@ import { Insert } from './Insert';
 import { ActionMenu, ContextMenu, IconBtn, Pick, Seg, kit, type MenuItem } from './Kit';
 import { Pages } from './Pages';
 import { SwipeTabs } from './SwipeTabs';
+import { canEditProducts, ProductSheet } from './ProductSheet';
 import { insertPrefab, prefabDoc, type PrefabId } from '@/lib/studio/prefab';
 import { CmsPanel, CollectionSheet } from './Cms';
 import { cmsPageNodes, linkCards } from '@/lib/studio/blocks';
@@ -186,6 +189,18 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   /* her store (the Jehre blocks): read once, never written */
   const [data, setData] = useState<StoreData | null>(null);
   useEffect(() => { let on = true; void fetchStoreData(meta.slug, meta.storeId).then((d) => { if (on) setData(d); }); return () => { on = false; }; }, [meta.slug, meta.storeId]);
+  /* « Modifier le produit »: her store as her dashboard reads it (its products, and whether she may change them: the
+     same rule as « Produits »); the product of the card clicked last; the product opened in front of the canvas */
+  const [storeRow, setStoreRow] = useState<Store | null>(null);
+  useEffect(() => {
+    let on = true;
+    const uid = myUserId();
+    if (!meta.storeId || !uid) return;
+    void listMyStores(uid).then((l) => { if (on) setStoreRow(l.find((x) => x.id === meta.storeId) ?? null); }).catch(() => { /* not hers: the dashboard's word */ });
+    return () => { on = false; };
+  }, [meta.storeId]);
+  const [prodPick, setProdPick] = useState('');
+  const [productOpen, setProductOpen] = useState<string | null>(null);
   const [zoom, setZoom] = useState(0.4);
   const [pan, setPan] = useState({ x: 40, y: 72 });
   const [editReq, setEditReq] = useState<{ id: string; bp: Breakpoint; n: number } | null>(null);
@@ -520,6 +535,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
         return;
       }
       if (tool === 'hand' || tool === 'pen') return;
+      setProdPick(m.prod ?? '');
       let pick: string | undefined = m.id;
       while (pick && doc.nodes[pick]?.locked) pick = parentOf(doc, pick)?.id;
       if (!pick) return;
@@ -532,6 +548,8 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
       if (!deep) return;
       setSel([deep]);
       const dn = doc.nodes[deep];
+      // a card's photo: its product opens (as in a CMS)
+      if (m.prod && dn?.role === 'photo' && blockOf(doc, deep) && tool !== 'comment') { setProdPick(m.prod); if (canEditProducts(storeRow)) setProductOpen(m.prod); return; }
       if (readOnly || tool === 'comment') return;
       // someone else writes in it: she may, but she is told
       const other = live.peers.find((p) => p.writing === deep);
@@ -881,6 +899,16 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   const rtabsRef = useRef<HTMLDivElement>(null);
   usePill(rtabsRef, '[role="tab"][aria-selected="true"]', `${rtab}${tool === 'comment'}`);
   const menuShown = useLatched(menu);
+  const selProduct = useMemo((): { id: string; name: string } | null => {
+    const nameOf = (pid: string) => ficheProducts(data?.fiche ?? null).find((x) => x.id === pid)?.name ?? (storeRow?.fiche?.products ?? []).find((x) => x.id === pid)?.name ?? 'Produit';
+    if (page.kind === 'product') { const pp = pageProductOf(page, data); return pp ? { id: pp.id, name: pp.name } : null; }
+    if (sel.length !== 1) return null;
+    const blk = blockOf(doc, sel[0]!);
+    if (!blk?.block || (blk.block.kind !== 'products' && blk.block.kind !== 'product') || blk.id === sel[0]) return null;
+    const shown = blockProducts(blk.block, data?.fiche ?? null).map((x) => x.id);
+    const pid = prodPick && shown.includes(prodPick) ? prodPick : shown[0];
+    return pid ? { id: pid, name: nameOf(pid) } : null;
+  }, [doc, sel, page, data, prodPick, storeRow]);
   /* the style panel: another selection, its content comes in with a 4 px rise (140 ms), never sideways */
   const rightRef = useRef<HTMLElement>(null);
   const selKey = sel.join(',');
@@ -1173,6 +1201,10 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
         ) : null}
         {shownNote.value ? <div className={e.note} role="status" data-closing={shownNote.closing || undefined}>{shownNote.value}</div> : null}
       </Canvas>
+      {productOpen && storeRow ? (
+        <ProductSheet store={storeRow} productId={productOpen} userId={myUserId()} onClose={() => setProductOpen(null)}
+          onSaved={(st) => { setStoreRow(st); setData((d) => ({ ...(d ?? { slug: meta.slug, promos: [], serviceCats: [] }), fiche: st.fiche as Record<string, unknown> })); setNote('Produit enregistré.'); }} />
+      ) : null}
       {palShown.value ? <Palette items={palItems()} onClose={() => setPal(false)} closing={palShown.closing} /> : null}
       {menuShown.value ? <ContextMenu x={menuShown.value.x} y={menuShown.value.y} items={menuItems} onClose={() => setMenu(null)} label="Menu de l’élément" closing={menuShown.closing} /> : null}
       <ToastStack className={e.toast} onDone={dropToast} items={toasts.map((t) => ({
@@ -1196,7 +1228,10 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
                 <Inspector doc={doc} sel={sel} bp={bp} setBp={setBp} change={change} data={data} select={setSel} pageId={pageId} onPageSettings={() => { setSettingsOf(pageId); setSheet('page'); }}
                   onCode={() => { if (sel.length === 1) { setCodeOf(sel[0]!); setSheet('code'); } }} onEditComp={editComponent}
                   upload={upload} selBox={selBox} reveal={reveal} onAlign={(how) => void align(how)} onEditPath={editPath}
-                  show={shown} setShow={showAt} onEntries={() => setSheet('entries')} />
+                  show={shown} setShow={showAt} onEntries={() => setSheet('entries')}
+                  product={selProduct ? (canEditProducts(storeRow) ? (
+                    <button type="button" className={`${kit.btn} ${kit.btnBlock} ${e.productBtn}`} onClick={() => setProductOpen(selProduct.id)}><Icon name="edit" size={14} /><span>Modifier le produit</span><small>{selProduct.name}</small></button>
+                  ) : <p className={`${kit.hint} ${e.productHint}`}>Les produits se modifient dans le tableau de bord de la boutique.</p>) : null} />
               </fieldset>
             )}
           </>
@@ -1228,6 +1263,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
       {sheet === 'entries' ? <EntriesSheet id={id} doc={doc} onClose={() => setSheet('')} /> : null}
       {sheet === 'cms' && cmsOpen ? (
         <CollectionSheet key={cmsOpen} doc={doc} id={cmsOpen} change={change} data={data} upload={upload} onClose={() => setSheet('')}
+          onProduct={canEditProducts(storeRow) ? (pid) => { setSheet(''); setProductOpen(pid); } : undefined}
           onDeleted={(text) => toast(text, true)}
           onOpenPage={(pid) => { setSheet(''); setPage(pid); }}
           onTemplate={(cid) => {

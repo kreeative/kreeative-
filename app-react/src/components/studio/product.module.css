@@ -1,0 +1,43 @@
+/* Jehre Studio — « Modifier le produit »: the product's own page, in front of the canvas (her site stays behind it,
+   veiled); a white panel, the kit's controls, hairlines, no scroll bar seen, black and white (the rainbow only on
+   « Enregistrer »). */
+
+.view { position: absolute; inset: var(--pt) 0 0; z-index: 7; display: grid; padding: 10px; background: rgba(240, 240, 240, .62);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); outline: 0; animation: m-fade-in var(--dur-base) var(--ease-out) backwards; }
+.card { display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(100%, 1040px); min-height: 0; margin: 0 auto; border-radius: 14px; background: #FFFFFF;
+  box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 10px 30px rgba(0, 0, 0, .08), 0 1px 3px rgba(0, 0, 0, .05); overflow: hidden;
+  animation: m-swap-in var(--dur-base) var(--ease-out) backwards; }
+.head { display: flex; align-items: center; gap: var(--space-3); height: 52px; padding: 0 var(--space-3); border-bottom: var(--jk-hair) solid var(--jk-line); }
+.title { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.title small { color: var(--jk-ink-3); font: 400 var(--jk-fs-label)/1 var(--st-font); }
+.title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--jk-fs-title)/1.2 var(--st-font); }
+.state { color: var(--jk-ink-3); font: 400 var(--jk-fs-label)/1 var(--st-font); }
+.body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--space-8); min-height: 0; padding: var(--space-6); overflow-y: auto; scrollbar-width: none; }
+.body::-webkit-scrollbar { display: none; }
+.none { margin: 0; padding: var(--space-6); color: var(--jk-ink-2); font: 400 var(--jk-fs)/1.4 var(--st-font); }
+
+/* the photos: the chosen one large, the others in a row; its tools under it */
+.media { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.big { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 5; max-height: 56vh; border-radius: var(--jk-r-lg); background: var(--jk-bg); overflow: hidden; }
+.big img { width: 100%; height: 100%; object-fit: contain; }
+.empty { display: grid; justify-items: center; gap: var(--space-2); color: var(--jk-ink-3); font: 400 var(--jk-fs)/1 var(--st-font); }
+.main { position: absolute; left: var(--space-2); top: var(--space-2); height: 20px; padding: 0 8px; border-radius: 10px; background: rgba(255, 255, 255, .92); box-shadow: 0 0 0 var(--jk-hair) var(--jk-line);
+  color: var(--jk-ink); font: 500 var(--jk-fs-label)/20px var(--st-font); }
+.tools { display: flex; align-items: center; gap: var(--space-1); }
+.grow { flex: 1; }
+.thumbs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.thumbs button { display: block; width: 56px; height: 56px; padding: 0; border: 0; border-radius: var(--jk-r); background: var(--jk-bg); overflow: hidden; cursor: pointer; box-shadow: 0 0 0 var(--jk-hair) var(--jk-line); }
+.thumbs button[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--jk-ink); }
+.thumbs img { width: 100%; height: 100%; object-fit: cover; }
+.thumbs button:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 2px; }
+.thumbs .add { display: grid; place-items: center; align-content: center; gap: 2px; width: auto; min-width: 56px; padding: 0 10px; color: var(--jk-ink-2); font: 500 var(--jk-fs-label)/1.1 var(--st-font); }
+.thumbs .add:hover { background: var(--jk-bg-h); color: var(--jk-ink); }
+
+/* its words */
+.fields { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.field { display: grid; gap: 6px; }
+.field > span { color: var(--jk-ink-2); font: 400 var(--jk-fs-label)/1.2 var(--st-font); }
+.area { height: auto; min-height: 120px; padding-top: 6px; padding-bottom: 6px; line-height: 1.45; resize: vertical; }
+.err { margin: 0; color: var(--jk-danger); font: 400 var(--jk-fs-label)/1.4 var(--st-font); }
+
+@media (max-width: 1180px) { .body { grid-template-columns: minmax(0, 1fr); } .big { max-height: 44vh; } }

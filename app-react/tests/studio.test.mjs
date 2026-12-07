@@ -121,6 +121,17 @@ async function open(browser, viewport, w, { logged = true } = {}) {
     const fn = p.startsWith('/rest/v1/rpc/') ? p.slice('/rest/v1/rpc/'.length) : '';
     const S = w.sites;
     // her store, as the Studio reads it (never written): the published fiche, her promo codes, her bookings
+    // her store as her dashboard reads it (« Modifier le produit »: whether she may, its row) and writes it
+    if (fn === 'my_stores') return json(route, 200, (w.mine ?? ['s1']).map((x) => ({ id: x })));
+    if (p === '/rest/v1/store_members') return json(route, 200, []);
+    const storeRow = () => ({ id: 's1', slug: 'awa-beaute', fiche: w.fiche, published: true, published_at: ago(500), custom_domain: null, domain_status: null, plan: 'pro', plan_until: null, plan_promo: null, updated_at: w.storeAt ??= '2026-12-01T10:00:00.000Z' });
+    if (p === '/rest/v1/stores' && method === 'GET' && (url.searchParams.get('id') ?? '').startsWith('in.')) return json(route, 200, (w.mine ?? ['s1']).includes('s1') && url.searchParams.get('id').includes('s1') ? [storeRow()] : []);
+    if (p === '/rest/v1/stores' && method === 'PATCH') {
+      (w.storeWrites ??= []).push({ query: url.search, body });
+      if (url.searchParams.get('id') !== 'eq.s1' || url.searchParams.get('updated_at') !== `eq.${storeRow().updated_at}`) return json(route, 200, []);
+      w.fiche = body.fiche; w.storeAt = new Date(Date.parse(w.storeAt) + 60000).toISOString();
+      return json(route, 200, [storeRow()]);
+    }
     if (p === '/rest/v1/stores') return json(route, 200, w.fiche && url.searchParams.get('slug') === 'eq.awa-beaute' ? [{ slug: 'awa-beaute', fiche: w.fiche, custom_domain: w.domain?.domain ?? null, domain_status: w.domain?.status ?? null }] : []);
     if (p === '/rest/v1/store_promos') return json(route, 200, w.promos);
     if (p === '/functions/v1/bookings') return json(route, 200, body.action === 'config' && w.booking ? w.booking : { ok: false, code: 'store' });
@@ -1261,6 +1272,142 @@ await test('the bottom bar: short (8 buttons besides the zoom); « Formes » hol
   await page.waitForTimeout(300);
   const tb = await bar.boundingBox(), Lp = await panel(page).boundingBox(), Rp = await style(page).boundingBox();
   assert.ok(tb.x >= Lp.x + Lp.width && tb.x + tb.width <= Rp.x, 'the bar between the panels at 1024 px');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/** a little photo, made by the browser (a real PNG, 600 × 750) */
+async function photoFile(page, color = '#C2410C') {
+  const b64 = await page.evaluate((c) => { const cv = document.createElement('canvas'); cv.width = 600; cv.height = 750; const x = cv.getContext('2d'); x.fillStyle = '#F3E9DC'; x.fillRect(0, 0, 600, 750); x.fillStyle = c; x.fillRect(150, 200, 300, 350); return cv.toDataURL('image/png').split(',')[1]; }, color);
+  return { name: 'nouvelle.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') };
+}
+/** her shop: a products grid on the home page (the first card's photo, its product) */
+function shopWorld() {
+  const w = world();
+  let doc = D.startDoc('Awa Beauté');
+  const root = doc.pages[0].root;
+  const made = B.build('products', doc.nodes, { slug: 'awa-beaute', fiche: FICHE, promos: [], serviceCats: [] });
+  const nodes = { ...doc.nodes };
+  made.forEach((n) => { nodes[n.id] = n; });
+  nodes[root] = { ...nodes[root], children: [...nodes[root].children.slice(0, 2), made[0].id, ...nodes[root].children.slice(2)] };
+  w.sites[SITE].doc = { ...doc, nodes };
+  w.fiche = JSON.parse(JSON.stringify(FICHE));
+  return w;
+}
+const PS = process.env.SHOTS_PRODUIT ?? SHOTS;
+mkdirSync(PS, { recursive: true });
+
+await test('« Modifier le produit »: a card\'s photo selected shows it first; the product opens in front of the site; a photo added and cropped, saved (the store\'s fiche written as by her dashboard); the grid shows it; a double click opens it too; « Retour au site »; the photo\'s position in its box', async () => {
+  const w = shopWorld();
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  const card2 = base.locator('[data-jeere-product="p2"]').first();
+  await card2.waitFor();
+  // the photo of the second card (Savon noir): a click picks the grid, the next ones go in
+  const photo2 = card2.locator('img').first();
+  for (let i = 0; i < 4; i++) {
+    await photo2.click(); await page.waitForTimeout(150);
+    if (await style(page).getByText('La photo vient du produit.').count()) break;
+  }
+  await style(page).getByText('La photo vient du produit.').waitFor();
+  const btn = style(page).getByRole('button', { name: /^Modifier le produit/ });
+  await btn.waitFor();
+  assert.match(await btn.innerText(), /Savon noir/, 'the product of the card clicked');
+  // first in the panel, before the block's own words
+  const order = await style(page).evaluate((el) => { const b = [...el.querySelectorAll('button')].find((x) => /Modifier le produit/.test(x.textContent)); const h = [...el.querySelectorAll('p')].find((x) => /Partie du bloc/.test(x.textContent)); return b.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING ? 'first' : 'after'; });
+  assert.equal(order, 'first');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${PS}produit-01-inspecteur.png` });
+  // the position of the photo in its box (this site only): top
+  await style(page).getByRole('group', { name: 'Position de la photo' }).getByRole('button', { name: 'Haut' }).click();
+  await until(async () => (await photo2.evaluate((el) => getComputedStyle(el).objectPosition)) === '50% 0%', 'the photo framed at its top');
+  const d1 = await savedDoc(w, 1);
+  assert.ok(Object.values(d1.nodes).some((n) => n.role === 'photo' && n.style.base?.focusY === 0), 'kept in the site\'s document');
+  // « Modifier le produit »: its page, in front of the site
+  await btn.click();
+  const view = page.getByRole('dialog', { name: 'Produit : Savon noir' });
+  await view.waitFor();
+  const vb = await view.boundingBox();
+  assert.ok(vb.y >= 60 && vb.width >= 1400, 'in front of the canvas and the panels');
+  assert.equal(await page.locator('iframe[data-bp="base"]').count(), 1, 'the site stays behind');
+  assert.equal(await view.getByLabel('Nom').inputValue(), 'Savon noir');
+  assert.equal(await view.getByLabel('Prix').inputValue(), '2500');
+  assert.equal(await view.getByLabel('Catégorie').inputValue(), 'Soins');
+  assert.equal(await view.getByRole('list', { name: 'Photos du produit' }).getByRole('listitem').count(), 2, 'its photo, and « Ajouter une photo »');
+  assert.equal(await view.getByRole('button', { name: 'Enregistrer' }).isDisabled(), true, 'nothing to save yet');
+  assert.equal(await view.evaluate((el) => getComputedStyle(el.querySelector('div')).backgroundColor), 'rgb(255, 255, 255)');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${PS}produit-02-fiche.png` });
+  // a photo added: the cropping window, then sent to her folder
+  await view.getByLabel('Choisir une photo').setInputFiles(await photoFile(page));
+  const crop = page.getByRole('dialog', { name: 'Recadrer la photo' });
+  await crop.waitFor();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${PS}produit-03-recadreur.png` });
+  await crop.getByRole('button', { name: 'Carré' }).click();
+  await crop.getByRole('button', { name: 'Appliquer' }).click();
+  await crop.waitFor({ state: 'detached' });
+  await until(async () => (await view.getByRole('list', { name: 'Photos du produit' }).locator('img').count()) === 2, 'the new photo in the list');
+  const uploads = w.calls.filter((c) => c.method === 'POST' && c.path.startsWith('/storage/v1/object/store-media/'));
+  assert.ok(uploads.length >= 1 && uploads.every((c) => c.path.includes(`/${USER.id}/`)), 'sent to her folder of store-media');
+  // made the main one, cropped again
+  await view.getByRole('button', { name: 'Principale' }).click();
+  await view.getByRole('button', { name: 'Recadrer' }).click();
+  await crop.waitFor();
+  await crop.getByRole('button', { name: 'Appliquer' }).click();
+  await crop.waitFor({ state: 'detached' });
+  await view.getByLabel('Prix').fill('2800');
+  await view.getByRole('button', { name: 'Enregistrer' }).click();
+  await until(() => (w.storeWrites ?? []).length === 1, 'the product written');
+  const wr = w.storeWrites[0];
+  assert.match(wr.query, /id=eq\.s1/); assert.match(wr.query, /updated_at=eq\./, 'guarded as by her dashboard');
+  const saved = wr.body.fiche.products.find((x) => x.id === 'p2');
+  assert.equal(saved.price, 2800);
+  assert.equal(saved.images.length, 2); assert.match(saved.images[0], /store-media\/.+\.webp$/); assert.equal(saved.image, saved.images[0]);
+  assert.equal(saved.images[1], 'https://img.exemple.com/savon.svg');
+  assert.equal(wr.body.fiche.products.length, 4, 'the other products kept');
+  assert.equal(wr.body.fiche.store.name, 'Awa Beauté', 'the rest of the fiche kept');
+  await until(() => view.getByRole('button', { name: 'Enregistrer' }).isDisabled(), 'saved: nothing left to save');
+  // « Retour au site »: the grid behind shows the new photo and price
+  await view.getByRole('button', { name: 'Retour au site' }).click();
+  await view.waitFor({ state: 'detached' });
+  await until(async () => /store-media/.test(await base.locator('[data-jeere-product="p2"] img').first().getAttribute('src') ?? ''), 'the card shows the new photo');
+  await until(async () => /2\s?800/.test(await base.locator('[data-jeere-product="p2"]').first().innerText()), 'the card shows the new price');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${PS}produit-04-grille.png` });
+  // a double click on a card's photo opens its product
+  await base.locator('[data-jeere-product="p1"] img').first().dblclick();
+  await page.getByRole('dialog', { name: 'Produit : Beurre de karité' }).waitFor();
+  assert.equal(await page.getByRole('dialog', { name: 'Produit : Beurre de karité' }).getByRole('list', { name: 'Photos du produit' }).locator('img').count(), 3);
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Produit : Beurre de karité' }).waitFor({ state: 'detached' });
+  // the CMS's « Produits »: a product opens the same page
+  await page.getByRole('tab', { name: 'CMS' }).click();
+  await panel(page).getByRole('button', { name: /Produits/ }).click();
+  const cms = page.getByRole('dialog', { name: 'Produits' });
+  await cms.getByText('Cliquez un produit pour le modifier.').waitFor();
+  await cms.getByRole('button', { name: 'Baume à lèvres' }).click();
+  await page.getByRole('dialog', { name: 'Produit : Baume à lèvres' }).waitFor();
+  await page.getByRole('dialog', { name: 'Produit : Baume à lèvres' }).getByRole('button', { name: 'Retour au site' }).click();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('« Modifier le produit »: not hers to change (not one of her stores): the button says where products are changed; a double click opens nothing', async () => {
+  const w = shopWorld();
+  w.mine = [];
+  const { page, ctx, errors } = await openEditor(w);
+  const base = frame(page, 'base');
+  const photo = base.locator('[data-jeere-product="p1"] img').first();
+  await photo.waitFor();
+  for (let i = 0; i < 4; i++) {
+    await photo.click(); await page.waitForTimeout(150);
+    if (await style(page).getByText('La photo vient du produit.').count()) break;
+  }
+  await style(page).getByText('Les produits se modifient dans le tableau de bord de la boutique.').waitFor();
+  assert.equal(await style(page).getByRole('button', { name: /^Modifier le produit/ }).count(), 0);
+  await photo.dblclick();
+  await page.waitForTimeout(400);
+  assert.equal(await page.getByRole('dialog', { name: /^Produit :/ }).count(), 0);
+  assert.equal((w.storeWrites ?? []).length, 0);
   assert.deepEqual(errors, []); await ctx.close();
 });
 

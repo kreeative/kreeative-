@@ -562,3 +562,10 @@
 .palLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palHint { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--jk-ink-3); font: 400 var(--jk-fs-label)/1 var(--st-font); }
 .palNone { margin: 0; padding: 22px 10px; color: var(--jk-ink-2); font: 400 13px/1.4 var(--st-font); text-align: center; animation: m-fade-in 100ms linear both; }
+
+/* « Modifier le produit »: first in the style panel when a product card's part (or a product's page) is selected */
+.productBar { padding: var(--space-3) var(--jk-pad) var(--space-2); }
+.productBtn { justify-content: flex-start; gap: 6px; height: var(--jk-h-lg); }
+.productBtn > span { flex: none; }
+.productBtn > small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--jk-ink-3); font: 400 var(--jk-fs-label)/1 var(--st-font); text-align: right; }
+.productHint { padding: 2px 0; }

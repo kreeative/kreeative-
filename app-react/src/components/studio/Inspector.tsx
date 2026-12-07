@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { fontById } from '@/lib/fonts';
 import {
@@ -44,7 +44,7 @@ const clean = <T extends object>(o: T): T | undefined => { const x = Object.from
  *  (a dot before its label); « Réinitialiser » brings back the bigger size's values. The groups keep one order: Lien,
  *  Position, Taille, Mise en page, Texte, Remplissage, Contour, Effets, Superpositions, Curseur, Transformations,
  *  Section, Accessibilité, Code (what an element IS — an image, a video, a block, a shape — comes first). */
-export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, onPageSettings, onCode, onEditComp, upload, selBox, reveal, onAlign, onEditPath, show, setShow, onEntries }: {
+export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, onPageSettings, onCode, onEditComp, upload, selBox, reveal, onAlign, onEditPath, show, setShow, onEntries, product }: {
   doc: SiteDoc; sel: string[]; bp: Breakpoint; setBp: (b: Breakpoint) => void; change: (fn: (d: SiteDoc) => SiteDoc, key?: string | null) => void;
   data: StoreData | null; select: (ids: string[]) => void; pageId: string; onPageSettings: () => void;
   /** « Code »: the selected element's HTML and CSS */
@@ -63,6 +63,8 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
   show: Shown; setShow: (id: string, i: number) => void;
   /** « Entrées »: what the site's forms received */
   onEntries: () => void;
+  /** « Modifier le produit »: shown first when a product card's part (or a product's page) is selected */
+  product?: ReactNode;
 }) {
   const nodes = sel.map((i) => doc.nodes[i]).filter((n): n is StudioNode => !!n);
   const n = nodes[0];
@@ -83,7 +85,8 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
       <button type="button" className={`${kit.btn} ${kit.btnBlock}`} onClick={onPageSettings}><Icon name="gear" size={14} />Réglages de la page</button>
     </Group>
   );
-  if (!n) return <div>{head}{pageId.startsWith('comp:') ? null : pageBtn}<p className={e.nothing}>Sélectionnez un élément.</p></div>;
+  const prod = product ? <div className={e.productBar}>{product}</div> : null;
+  if (!n) return <div>{head}{prod}{pageId.startsWith('comp:') ? null : pageBtn}<p className={e.nothing}>Sélectionnez un élément.</p></div>;
 
   const s = resolveStyle(n, bp);
   const parent = parentOf(doc, n.id);
@@ -118,6 +121,7 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
       <div className={e.selName}>
         <b>{nodes.length > 1 ? `${nodes.length} éléments` : n.name}</b><span>{inst ? 'Instance' : n.block ? 'Bloc Jehre' : n.widget ? WIDGET_LABEL[n.widget.kind] : n.embed ? EMBED_LABEL[n.embed.kind] : n.vector ? VECTOR_LABEL[n.vector.kind] : TYPE_LABEL[n.type]}</span>
       </div>
+      {prod}
       {one && (inst || part) ? <ComponentGroup doc={doc} n={n} change={change} onEditComp={onEditComp} select={select} /> : null}
 
       {isPage ? pageBtn : null}
@@ -136,6 +140,19 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
           <Row label="Ajustement" over={over('fit')}>
             <Seg label="Ajustement de l’image" value={s.fit ?? 'cover'} onChange={(v) => set({ fit: v })} options={[{ value: 'cover', label: 'Couvrir' }, { value: 'contain', label: 'Contenir' }]} />
           </Row>
+          {(s.fit ?? 'cover') === 'cover' ? (
+            <>
+              <Row label="Position" over={over('focusY')}>
+                <Seg label="Position de la photo" value={s.focusY === undefined || s.focusY === 50 ? 'c' : s.focusY === 0 ? 't' : s.focusY === 100 ? 'b' : 'x'}
+                  onChange={(v) => { if (v !== 'x') set({ focusY: v === 't' ? 0 : v === 'b' ? 100 : undefined }); }}
+                  options={[{ value: 't', label: 'Haut' }, { value: 'c', label: 'Centre' }, { value: 'b', label: 'Bas' }]} />
+              </Row>
+              <Row label="" over={over('focusY')}>
+                <Num label="Position verticale de la photo" value={s.focusY ?? 50} unit="%" min={0} max={100} onChange={(v, key) => set({ focusY: v === undefined || v === 50 ? undefined : Math.max(0, Math.min(100, v)) }, key)} />
+              </Row>
+              <p className={kit.hint}>Le cadrage de la photo dans la case, sur ce site.</p>
+            </>
+          ) : null}
         </Group>
       ) : null}
 
