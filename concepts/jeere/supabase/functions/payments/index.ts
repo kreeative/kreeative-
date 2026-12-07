@@ -246,7 +246,9 @@ async function webhook(req: Request) {
     if (str(obj.id, 120) !== String(o.payment_ref ?? '')) return json({ ok: true, ignored: 'session' });
     if (isObj(md) && md.store_id && String(md.store_id) !== String(o.store_id)) return json({ ok: true, ignored: 'store' });
     if (ev.livemode !== LIVE) return json({ ok: true, ignored: 'mode' });
-    if (status === 'payee' && (Math.round(Number(obj.amount_total)) !== Math.round(Number(o.total)) || String(obj.currency ?? '').toLowerCase() !== curOf(o))) return json({ ok: true, ignored: 'amount' });
+    // at least the order's total (after a promo code); a session opened before the discount was sent to Stripe
+    // charged the full price, which still pays the order
+    if (status === 'payee' && (!(Math.round(Number(obj.amount_total)) >= Math.round(Number(o.total))) || String(obj.currency ?? '').toLowerCase() !== curOf(o))) return json({ ok: true, ignored: 'amount' });
     const patch: Obj = { payment_status: status, payment_ref: str(obj.id, 120), updated_at: new Date().toISOString() };
     if (status === 'payee') { patch.paid_at = new Date().toISOString(); if (o.status === 'nouvelle') patch.status = 'confirmee'; }
     await admin('orders?id=eq.' + orderId, { method: 'PATCH', body: JSON.stringify(patch) });
@@ -301,7 +303,7 @@ Deno.serve(async (req: Request) => {
     } else {
       const r = await stripe('GET', 'checkout/sessions/' + ref, undefined, String(p.account_id));
       const cs = r.ok ? r.data : {};
-      paid = cs.payment_status === 'paid' && Math.round(Number(cs.amount_total)) === Math.round(Number(o.total)) && String(cs.currency ?? '').toLowerCase() === curOf(o);
+      paid = cs.payment_status === 'paid' && Math.round(Number(cs.amount_total)) >= Math.round(Number(o.total)) && String(cs.currency ?? '').toLowerCase() === curOf(o);
     }
     if (!paid) return json({ ok: true, paid: false });
     const patch: Obj = { payment_status: 'payee', paid_at: new Date().toISOString(), updated_at: new Date().toISOString() };
@@ -377,6 +379,15 @@ Deno.serve(async (req: Request) => {
     if (fee > 0) items.push({ quantity: 1, price_data: { currency: curOf(o), unit_amount: fee, product_data: { name: 'Livraison' } } });
     const total = Math.round(Number(o.total) || 0);
     if (!items.length || total <= 0) return json({ ok: false, code: 'empty', message: 'Le panier est vide.' }, 400);
+    // a promo code (orders.discount): the lines add up to more than the order's total, so Stripe is asked for the
+    // total itself, in one line, the discount written in its description; the webhook then finds the same amount
+    const sum = items.reduce((n, it) => n + Number(it.quantity) * Number((it.price_data as Obj).unit_amount), 0);
+    if (sum !== total) {
+      const disc = Math.round(Number(o.discount) || 0);
+      const what = lines.map((l) => Math.max(1, Math.round(Number(l.qty) || 1)) + ' × ' + (str(l.name, 60) || 'Produit')).join(', ')
+        + (disc > 0 ? ' · réduction' + (o.promo_code ? ' ' + str(o.promo_code, 40) : '') + ' : -' + moneyOf({ ...o, total: disc }) : '');
+      items.splice(0, items.length, { quantity: 1, price_data: { currency: curOf(o), unit_amount: total, product_data: { name: storeName + ' · commande n° ' + o.number, ...(what ? { description: what.slice(0, 500) } : {}) } } });
+    }
     // back to the store: its own page (or the seller's site, when the order came from it)
     const want = str(b.returnUrl, 300);
     const host = (/^https:\/\/([a-z0-9.-]+)(\/[^\s]*)?$/i.exec(want) || [])[1]?.toLowerCase() ?? '';

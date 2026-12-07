@@ -33,6 +33,14 @@ const SECRET = (() => {
 
 const VERCEL_TOKEN = Deno.env.get('VERCEL_TOKEN') ?? '';
 const ADMIN_KEY = Deno.env.get('DOMAINS_ADMIN_KEY') ?? '';
+// a secret compared in constant time (no early exit on the first different character): `want` is the real one
+function sameSecret(got: string | null, want: string): boolean {
+  if (!want) return false;
+  const a = new TextEncoder().encode(got ?? ''), b = new TextEncoder().encode(want);
+  let d = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) d |= (a[i] ?? 0) ^ b[i];
+  return d === 0;
+}
 const PROJECT_ID = Deno.env.get('VERCEL_PROJECT_ID') || 'prj_sm5rloic5l934qiErQnQ6YZqD0z7';
 const TEAM_ID = Deno.env.get('VERCEL_TEAM_ID') || 'team_baaIo2HD3gXK1oOziipXPpAl';
 const GIT_BRANCH = Deno.env.get('VERCEL_GIT_BRANCH') ?? '';
@@ -297,7 +305,7 @@ async function search(b: Record<string, unknown>) {
 async function buy(req: Request, b: Record<string, unknown>) {
   // Three locks: the token, the team's own key, and an explicit confirm flag. The demo checkout sends none of them.
   if (!VERCEL_TOKEN) return fail(503, 'not_configured', NOT_CONFIGURED);
-  if (!ADMIN_KEY || req.headers.get('x-jeere-admin') !== ADMIN_KEY) return fail(403, 'team_only', 'L’achat réel d’un domaine est fait par l’équipe Jehre, après le paiement de la vendeuse.');
+  if (!sameSecret(req.headers.get('x-jeere-admin'), ADMIN_KEY)) return fail(403, 'team_only', 'L’achat réel d’un domaine est fait par l’équipe Jehre, après le paiement de la vendeuse.');
   if (b.confirm !== true) return fail(400, 'confirm', 'Ajoutez "confirm": true pour acheter vraiment ce domaine (il sera facturé sur le compte Vercel de Jehre).');
   const domain = cleanDomain(b.domain);
   if (!validDomain(domain) || domain !== apexOf(domain)) return fail(400, 'format', 'Un nom de domaine sans www, par exemple awabeaute.com.');

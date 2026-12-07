@@ -32,6 +32,14 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 type Obj = Record<string, unknown>;
+// a secret compared in constant time (no early exit on the first different character): `want` is the real one
+function sameSecret(got: string | null, want: string): boolean {
+  if (!want) return false;
+  const a = new TextEncoder().encode(got ?? ''), b = new TextEncoder().encode(want);
+  let d = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) d |= (a[i] ?? 0) ^ b[i];
+  return d === 0;
+}
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,6 +55,18 @@ async function userOf(req: Request): Promise<{ id: string; email: string } | nul
   if (!r.ok) return null;
   const u = await r.json();
   return u && typeof u.id === 'string' ? { id: u.id, email: String(u.email ?? '') } : null;
+}
+
+// a subscription's endpoint: only the browsers' own push services (Chrome/Edge/Opera/Samsung → FCM, Firefox →
+// Mozilla, Safari → Apple, old Edge → Windows), in https, never any other address the server would then call
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /^([a-z0-9-]+\.)*push\.services\.mozilla\.com$/,
+  /^([a-z0-9-]+\.)*push\.apple\.com$/, /^([a-z0-9-]+\.)*notify\.windows\.com$/];
+function pushService(endpoint: string): boolean {
+  let u: URL;
+  try { u = new URL(endpoint); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return false;
+  const host = u.hostname.toLowerCase();
+  return PUSH_HOSTS.some((re) => re.test(host));
 }
 
 /* ------------------------------------------------------------------ the VAPID keys (made once, kept server-side) */
@@ -77,6 +97,7 @@ async function sendTo(userIds: string[], msg: Obj) {
   const payload = JSON.stringify(msg);
   let sent = 0;
   await Promise.all(subs.map(async (s) => {
+    if (!pushService(String(s.endpoint))) return; // saved before the check above: never called
     try {
       await webpush.sendNotification({ endpoint: String(s.endpoint), keys: { p256dh: String(s.p256dh), auth: String(s.auth) } }, payload, { TTL: 60 * 60 * 24, urgency: 'high' });
       sent++;
@@ -104,7 +125,7 @@ Deno.serve(async (req: Request) => {
 
     // from the other Jehre functions (orders, payments): the store's owner and team
     if (action === 'notify') {
-      if (req.headers.get('x-jeere-internal') !== SECRET) return json({ ok: false, code: 'forbidden' }, 403);
+      if (!sameSecret(req.headers.get('x-jeere-internal'), SECRET)) return json({ ok: false, code: 'forbidden' }, 403);
       const sid = str(b.storeId, 40);
       if (!UUID.test(sid)) return json({ ok: false, code: 'store' }, 400);
       const st = (await rows('stores?select=id,owner&id=eq.' + sid))[0];
@@ -113,7 +134,7 @@ Deno.serve(async (req: Request) => {
       const url = str(b.url, 300);
       const sent = await sendTo([String(st.owner ?? ''), ...team.map((m) => String(m.user_id ?? ''))], {
         title: str(b.title, 80) || 'Nouvelle activité', body: str(b.body, 200), tag: str(b.tag, 60) || undefined,
-        url: url.startsWith('/') ? url : '/admin/'
+        url: /^\/(?![\/\\])[^\s\\]*$/.test(url) ? url : '/admin/'
       });
       return json({ ok: true, sent });
     }
@@ -125,7 +146,7 @@ Deno.serve(async (req: Request) => {
       const s = isObj(b.subscription) ? b.subscription : {};
       const k = isObj(s.keys) ? s.keys : {};
       const endpoint = str(s.endpoint, 800), p256dh = str(k.p256dh, 200), auth = str(k.auth, 100);
-      if (!/^https:\/\/[^\s]+$/.test(endpoint) || !p256dh || !auth) return json({ ok: false, code: 'subscription', message: 'Abonnement invalide.' }, 400);
+      if (!pushService(endpoint) || !p256dh || !auth) return json({ ok: false, code: 'subscription', message: 'Abonnement invalide.' }, 400);
       const r = await admin('push_subscriptions?on_conflict=endpoint', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
         body: JSON.stringify({ user_id: user.id, endpoint, p256dh, auth, device: str(b.device, 120), created_at: new Date().toISOString() }) });
       return r.ok ? json({ ok: true }) : json({ ok: false, code: 'server', message: 'L’appareil n’a pas pu être enregistré.' }, 500);

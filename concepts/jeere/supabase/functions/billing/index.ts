@@ -104,6 +104,14 @@ const CORS = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 type Obj = Record<string, unknown>;
+// a secret compared in constant time (no early exit on the first different character): `want` is the real one
+function sameSecret(got: string | null, want: string): boolean {
+  if (!want) return false;
+  const a = new TextEncoder().encode(got ?? ''), b = new TextEncoder().encode(want);
+  let d = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) d |= (a[i] ?? 0) ^ b[i];
+  return d === 0;
+}
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -468,7 +476,17 @@ async function webhook(req: Request) {
   if (ev.account) return json({ ok: true }); // a connected store's event: the `payments` function's
   const type = String(ev.type ?? '');
   const obj = isObj(ev.data) && isObj((ev.data as Obj).object) ? (ev.data as Obj).object as Obj : {};
-  if (type.startsWith('customer.subscription.')) { await applySubscription(obj); return json({ ok: true }); }
+  if (type.startsWith('customer.subscription.')) {
+    // Stripe may deliver events late or out of order (an old « updated, active » after « deleted »): the
+    // subscription is read again from Stripe and its state of NOW is applied, never the event's old copy.
+    // Stripe unreachable: 503, Stripe sends the event again later.
+    const id = str(obj.id, 60);
+    if (!/^sub_[A-Za-z0-9]+$/.test(id)) return json({ ok: true });
+    const now = await stripe('GET', 'subscriptions/' + id);
+    if (!now.ok) return now.status === 404 ? json({ ok: true, ignored: 'subscription' }) : json({ ok: false, code: 'stripe' }, 503);
+    await applySubscription(now.data);
+    return json({ ok: true });
+  }
   if (type === 'invoice.paid') { await addInvoice(obj); return json({ ok: true }); }
   if (type === 'checkout.session.completed' && isObj(obj.metadata) && (obj.metadata as Obj).kind === 'domain' && obj.payment_status === 'paid') {
     await buyDomain(obj);
@@ -498,7 +516,7 @@ Deno.serve(async (req: Request) => {
   if (action === 'referrals') {
     const cfg = (await rows('jeere_cron?select=secret&id=eq.1'))[0];
     const want = cfg && typeof cfg.secret === 'string' ? cfg.secret : '';
-    if (!want || req.headers.get('x-jeere-cron') !== want) return fail(403, 'forbidden', 'Non.');
+    if (!sameSecret(req.headers.get('x-jeere-cron'), want)) return fail(403, 'forbidden', 'Non.');
     return json({ ok: true, ...(await creditReferrals()) });
   }
   const user = await userOf(req);

@@ -7,6 +7,14 @@ const SECRET = (() => { try { return JSON.parse(Deno.env.get('SUPABASE_SECRET_KE
 const RESEND_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
 const ALLOWED_FROM = /<(bonjour|contact)@jehre\.com>$/;
 type Obj = Record<string, unknown>;
+// a secret compared in constant time (no early exit on the first different character): `want` is the real one
+function sameSecret(got: string | null, want: string): boolean {
+  if (!want) return false;
+  const a = new TextEncoder().encode(got ?? ''), b = new TextEncoder().encode(want);
+  let d = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) d |= (a[i] ?? 0) ^ b[i];
+  return d === 0;
+}
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'Content-Type': 'application/json' } });
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
@@ -14,7 +22,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ ok: false }, 405);
   const cfg = await fetch(SUPABASE_URL + '/rest/v1/jeere_cron?select=secret&id=eq.1', { headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET } }).then((r) => (r.ok ? r.json() : [])).catch(() => []) as Obj[];
   const want = cfg[0] && typeof cfg[0].secret === 'string' ? cfg[0].secret : '';
-  if (!want || req.headers.get('x-jeere-cron') !== want) return json({ ok: false, code: 'forbidden' }, 403);
+  if (!sameSecret(req.headers.get('x-jeere-cron'), want)) return json({ ok: false, code: 'forbidden' }, 403);
   if (!RESEND_KEY) return json({ ok: false, code: 'no_resend' }, 503);
   const b = await req.json().catch(() => ({})) as Obj;
   const from = String(b.from ?? ''), subject = String(b.subject ?? ''), html = String(b.html ?? ''), text = String(b.text ?? ''), tag = String(b.tag ?? 'annonce').replace(/[^\w-]/g, '');
