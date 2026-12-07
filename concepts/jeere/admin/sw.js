@@ -18,9 +18,19 @@ self.addEventListener('push', (e) => {
   }));
 });
 
+// only a page of Jehre opens: an address of this site (or relative), or of jehre.com; anything else → the dashboard
+function safeUrl(raw) {
+  try {
+    const u = new URL(raw || '/admin/', self.location.origin);
+    const jehre = u.protocol === 'https:' && (u.hostname === 'jehre.com' || u.hostname === 'www.jehre.com');
+    if (u.origin === self.location.origin || jehre) return u.href;
+  } catch (err) { /* not an address */ }
+  return new URL('/admin/', self.location.origin).href;
+}
+
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || '/admin/', self.location.origin).href;
+  const url = safeUrl(e.notification.data && e.notification.data.url);
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
     for (const c of list) {
       if (c.url.indexOf('/admin') !== -1 && 'focus' in c) { c.navigate(url).catch(() => {}); return c.focus(); }
