@@ -10,11 +10,11 @@ import { Toast } from '@/components/ui/Toast';
 import { modelBase } from '@/lib/designerKit';
 import { money } from '@/lib/format';
 import {
-  deleteTemplate, designerShare, fileLinks, fileName, getTemplate, httpsOk, KIND_LABEL, MAX_SHOTS, priceOk, readPrice, removeFiles, saveTemplate, SPACE, SPACE_LOGIN,
+  deleteTemplate, designerShare, fileLinks, fileName, getTemplate, httpsOk, KIND_LABEL, MAX_SHOTS, priceOk, readPrice, removeFiles, saveTemplate, SPACE,
   STATUS_LABEL, STATUS_TONE, submitTemplate, TEMPLATE_MAX, TEMPLATE_MIN, uploadFile, withdrawTemplate, type Draft, type Template, type TemplateKind, type TemplateStatus, type TestResult,
 } from '@/lib/gallery';
 import { TestProgress, TestReport, TestStage, useModelTest } from '../../test/useModelTest';
-import { useDesigner } from '../useDesigner';
+import { useDesignerSpace } from '../DesignerContext';
 import styles from '../espace.module.css';
 
 const KINDS: TemplateKind[] = ['boutique', 'rendez-vous'];
@@ -25,7 +25,6 @@ const PRICE_RULE = `De ${money(TEMPLATE_MIN)} à ${money(TEMPLATE_MAX)}.`;
 /** A template of the designer: new, or opened (?id=). A draft is written as she likes; « Tester » runs the test of the
  *  kit on its demo; « Envoyer pour validation » only once that test passes. Sent, it no longer changes (« Retirer »). */
 export function TemplateForm() {
-  const [who] = useDesigner();
   const [id, setId] = useState<string | null>(null);
   const [isNew, setIsNew] = useState(true);
   const [loaded, setLoaded] = useState<'loading' | 'ok' | 'missing' | 'error'>('loading');
@@ -49,12 +48,10 @@ export function TemplateForm() {
   const test = useModelTest();
   const shotInput = useRef<HTMLInputElement>(null);
   const zipInput = useRef<HTMLInputElement>(null);
-  const userId = who.state === 'in' ? who.userId : '';
+  const { userId } = useDesignerSpace();
 
   // a new template gets its id at once (its files are kept under it), an opened one is read
   useEffect(() => {
-    if (who.state === 'new') { window.location.replace(SPACE); return; }
-    if (who.state !== 'in') return;
     const asked = new URLSearchParams(window.location.search).get('id');
     if (!asked) { setId(crypto.randomUUID()); setLoaded('ok'); return; }
     void getTemplate(asked).then((t) => {
@@ -62,7 +59,7 @@ export function TemplateForm() {
       if (!t) { setLoaded('missing'); return; }
       fill(t); setIsNew(false); setLoaded('ok');
     });
-  }, [who.state]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const all = [...shots, ...(filesPath ? [filesPath] : [])].filter((p) => !links[p]); if (all.length) void fileLinks(all).then((l) => setLinks((x) => ({ ...x, ...l }))); }, [shots, filesPath]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   function fill(t: Template) {
@@ -71,10 +68,9 @@ export function TemplateForm() {
     setResult(t.test_result); setTestedAt(t.tested_at);
   }
 
-  if (who.state === 'loading' || who.state === 'new' || (who.state === 'in' && loaded === 'loading')) return <CloudLoader full label="Ouverture…" />;
-  if (who.state === 'out') return <div className={styles.wrap}><section className={styles.gate}><Icon name="cloud" size={40} /><h1>Votre espace designer</h1><p>Connectez-vous avec votre compte Jehre.</p><ButtonLink href={SPACE_LOGIN} icon="user">Se connecter</ButtonLink></section></div>;
-  if (who.state === 'error' || loaded === 'error') return <div className={styles.wrap}><Notice tone="error" action={<ButtonLink variant="secondary" href={SPACE}>Mon espace</ButtonLink>}>Le serveur n’a pas répondu. Réessayez.</Notice></div>;
-  if (loaded === 'missing') return <div className={styles.wrap}><Notice tone="error" action={<ButtonLink variant="secondary" href={SPACE}>Mon espace</ButtonLink>}>Ce template est introuvable.</Notice></div>;
+  if (loaded === 'loading') return <CloudLoader />;
+  if (loaded === 'error') return <Notice tone="error" action={<ButtonLink variant="secondary" href={SPACE}>Mon espace</ButtonLink>}>Le serveur n’a pas répondu. Réessayez.</Notice>;
+  if (loaded === 'missing') return <Notice tone="error" action={<ButtonLink variant="secondary" href={SPACE}>Mon espace</ButtonLink>}>Ce template est introuvable.</Notice>;
 
   const price = readPrice(priceText);
   const base = modelBase(demo);
@@ -178,7 +174,7 @@ export function TemplateForm() {
   return (
     <div className={styles.split}>
       <section className={styles.side} aria-label="Le template">
-        <a className={styles.back} href={SPACE}><Icon name="back" size={16} />Mon espace</a>
+        <a className={styles.back} href="/designers/espace/templates/"><Icon name="back" size={16} />Mes templates</a>
         <div className={styles.head}><h1>{title}</h1>{isNew ? null : <span className={styles.pill} data-tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</span>}</div>
 
         {status === 'en_attente' ? <Notice title="En attente">Jehre vérifie votre template. Vous verrez la réponse ici.</Notice> : null}
