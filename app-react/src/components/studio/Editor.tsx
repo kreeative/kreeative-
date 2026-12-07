@@ -37,6 +37,7 @@ import { Resources } from './Resources';
 import { Insert } from './Insert';
 import { ActionMenu, ContextMenu, IconBtn, Pick, Seg, kit, type MenuItem } from './Kit';
 import { Pages } from './Pages';
+import { SwipeTabs } from './SwipeTabs';
 import { CmsPanel, CollectionSheet } from './Cms';
 import { cmsPageNodes, linkCards } from '@/lib/studio/blocks';
 import { addPage, isShared, updatePage } from '@/lib/studio/doc';
@@ -99,6 +100,8 @@ interface Clip { roots: string[]; nodes: Record<string, StudioNode> }
 const CLIP_KEY = 'jehre-studio-clipboard';
 const RULERS_KEY = 'jehre-studio-rulers';
 const NO_GUIDES: Guides = { x: [], y: [] };
+/** the left panel's tabs, each in its own pill of the short card above the panel */
+const LEFT_TABS = [{ key: 'pages', label: 'Pages' }, { key: 'layers', label: 'Calques' }, { key: 'insert', label: 'Insérer' }, { key: 'res', label: 'Ressources' }, { key: 'cms', label: 'CMS' }] as const;
 /** a link to a file sent here (a PDF): its name, opened in a new tab */
 const fileLink = (doc: SiteDoc, url: string, name: string): StudioNode => {
   const n = makeNode('text', doc.nodes, { name: 'Lien du fichier', text: (name.replace(/\.pdf$/i, '') || 'Télécharger').slice(0, 80), href: url, newTab: true });
@@ -844,7 +847,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
     window.addEventListener('pointermove', move); document.documentElement.addEventListener('pointerleave', out);
     return () => { window.removeEventListener('pointermove', move); document.documentElement.removeEventListener('pointerleave', out); };
   }, []);
-  /* the tools: ONE pill slides from tool to tool (also by the keyboard); the tabs on the left: one pill too */
+  /* the tools: ONE pill slides from tool to tool (also by the keyboard); the tabs on the left: one pill too (SwipeTabs) */
   const toolbarRef = useRef<HTMLDivElement>(null);
   /* the window's width: the bottom bar and the bar above the selection stay whole in the canvas between the panels */
   const [winW, setWinW] = useState(0);
@@ -858,8 +861,6 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   });   // eslint-disable-line react-hooks/exhaustive-deps
   const spilled = TOOL_SPILL[spill]!;
   usePill(toolbarRef, '[data-tool-btn][aria-pressed="true"]', `${tool}${spill}`);
-  const tabsRef = useRef<HTMLDivElement>(null);
-  usePill(tabsRef, '[role="tab"][aria-selected="true"]', left);
   const rtabsRef = useRef<HTMLDivElement>(null);
   usePill(rtabsRef, '[role="tab"][aria-selected="true"]', `${rtab}${tool === 'comment'}`);
   const menuShown = useLatched(menu);
@@ -1050,14 +1051,8 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
       </header>
 
       <aside className={e.left} aria-label="Pages et calques" inert={pv.open || undefined} aria-hidden={pv.open || undefined}>
-        <div ref={tabsRef} className={e.tabs} role="tablist">
-          <span data-pill="" className={e.tabPill} aria-hidden="true" />
-          <button type="button" role="tab" aria-selected={left === 'pages'} onClick={() => setLeft('pages')}>Pages</button>
-          <button type="button" role="tab" aria-selected={left === 'layers'} onClick={() => setLeft('layers')}>Calques</button>
-          <button type="button" role="tab" aria-selected={left === 'insert'} onClick={() => setLeft('insert')}>Insérer</button>
-          <button type="button" role="tab" aria-selected={left === 'res'} onClick={() => setLeft('res')}>Ressources</button>
-          <button type="button" role="tab" aria-selected={left === 'cms'} onClick={() => setLeft('cms')}>CMS</button>
-        </div>
+        <SwipeTabs label="Panneau de gauche" value={left} onChange={setLeft} tabs={LEFT_TABS} />
+        <div className={e.leftBody}>
         <div key={left} className={e.swap}>
         {left === 'res' ? (
           <Resources doc={doc} change={change} sel={sel} editing={editingComp} onInsert={insertInstance} onEdit={editComponent} onCreate={makeComponent} upload={upload} onReplace={replaceAsset} onPlace={placeMedia} />
@@ -1066,6 +1061,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
           <Pages doc={doc} pageId={pageId} setPage={setPage} change={change} data={data}
             onSettings={(pid) => { setSettingsOf(pid); setSheet('page'); }} onSite={() => { setSiteSection(undefined); setSheet('site'); }} />
         ) : <Layers doc={doc} pageId={pageId} sel={sel} setSel={setSel} change={change} onHover={setHover} renameReq={renameReq} onPick={(nid) => void revealNode(nid)} />}
+        </div>
         </div>
       </aside>
 
