@@ -1083,7 +1083,7 @@ await test('floating panels: the canvas runs under them, edge to edge; « Tout v
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('left panel: two cards (the tabs, short, above the panel); each tab its own pill; the row slides, snaps, centres a clicked tab; ← →; the edges fade, not at the ends; no scroll bar, nothing spills', async () => {
+await test('left panel: the tabs float on the canvas above the panel card, each its own little white card (no card behind them); the row slides, snaps, centres a clicked tab; ← →; the edges fade, not at the ends; no scroll bar, nothing spills', async () => {
   const w = world();
   const { page, ctx, errors } = await openEditor(w);
   const aside = left4(page), row = aside.getByRole('tablist');
@@ -1091,21 +1091,27 @@ await test('left panel: two cards (the tabs, short, above the panel); each tab i
     const a = document.querySelector('aside[aria-label="Pages et calques"]'), [top, body] = [...a.children];
     const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, right: b.right, bottom: b.bottom }; };
     const cs = (el) => getComputedStyle(el);
-    return { n: a.children.length, top: r(top), body: r(body), all: r(a), topBg: cs(top).backgroundColor, bodyBg: cs(body).backgroundColor, topShadow: cs(top).boxShadow, asideBg: cs(a).backgroundColor, hasRow: !!top.querySelector('[role="tablist"]'), bodyScroll: cs(body).overflowY };
+    const row = top.querySelector('[role="tablist"]');
+    const bare = (el) => ({ bg: cs(el).backgroundColor, border: cs(el).borderTopWidth, shadow: cs(el).boxShadow });
+    return { n: a.children.length, top: r(top), body: r(body), all: r(a), topBare: bare(top), rowBare: row ? bare(row) : null, bodyBg: cs(body).backgroundColor, bodyShadow: cs(body).boxShadow, asideBg: cs(a).backgroundColor, hasRow: !!row, bodyScroll: cs(body).overflowY };
   });
   let c = await cards();
-  assert.equal(c.n, 2, 'two cards');
-  assert.ok(c.hasRow, 'the tabs in the top card');
-  assert.equal(c.topBg, 'rgb(255, 255, 255)'); assert.equal(c.bodyBg, 'rgb(255, 255, 255)'); assert.notEqual(c.topShadow, 'none');
+  assert.equal(c.n, 2, 'the row of tabs, then the panel');
+  assert.ok(c.hasRow, 'the tabs on top');
+  for (const [k, v] of [['row box', c.topBare], ['tablist', c.rowBare]]) assert.deepEqual(v, { bg: 'rgba(0, 0, 0, 0)', border: '0px', shadow: 'none' }, `${k}: no card behind the tabs`);
+  assert.equal(c.bodyBg, 'rgb(255, 255, 255)'); assert.notEqual(c.bodyShadow, 'none');
   assert.equal(c.asideBg, 'rgba(0, 0, 0, 0)', 'no third card around them');
-  assert.ok(c.body.y - c.top.bottom >= 6, `a gap between the cards (${c.body.y - c.top.bottom})`);
+  assert.ok(c.body.y - c.top.bottom >= 6, `a gap above the panel (${c.body.y - c.top.bottom})`);
   assert.ok(c.top.h / c.all.h <= 0.12, `the tabs' card is short (${(c.top.h / c.all.h * 100).toFixed(1)} %)`);
   assert.equal(c.bodyScroll, 'auto', 'the panel scrolls on its own');
-  // each tab its own pill, 28 px high; the chosen one black with white words (never blue)
-  const tabs = await row.getByRole('tab').evaluateAll((els) => els.map((b) => { const s = getComputedStyle(b); return { t: b.textContent, h: b.offsetHeight, bg: s.backgroundColor, r: parseFloat(s.borderTopLeftRadius), sel: b.getAttribute('aria-selected'), color: s.color }; }));
+  // each tab its own little card (white, a hairline edge, a light shadow), 30 px high; the chosen one black with white words (never blue)
+  const tabs = await row.getByRole('tab').evaluateAll((els) => els.map((b) => { const s = getComputedStyle(b); return { t: b.textContent, h: b.offsetHeight, bg: s.backgroundColor, shadow: s.boxShadow, r: parseFloat(s.borderTopLeftRadius), sel: b.getAttribute('aria-selected'), color: s.color }; }));
   assert.deepEqual(tabs.map((x) => x.t), ['Pages', 'Calques', 'Insérer', 'Ressources', 'CMS']);
-  for (const x of tabs) { assert.equal(x.h, 28, `${x.t}: 28 px`); assert.ok(x.r >= 6, `${x.t}: rounded`); }
-  for (const x of tabs.filter((y) => y.sel === 'false')) assert.notEqual(x.bg, 'rgba(0, 0, 0, 0)', `${x.t}: its own grey pill`);
+  for (const x of tabs) { assert.ok(x.h >= 28 && x.h <= 32, `${x.t}: 28-32 px (${x.h})`); assert.ok(x.r >= 6, `${x.t}: rounded`); }
+  for (const x of tabs.filter((y) => y.sel === 'false')) { assert.equal(x.bg, 'rgb(255, 255, 255)', `${x.t}: its own white card`); assert.match(x.shadow, /0px 0px 0px (0\.5|1)px/, `${x.t}: its own hairline edge (${x.shadow})`); }
+  // the shadows are not cut: the row leaves room above and below the pills
+  const room = await row.evaluate((el) => { const r = el.getBoundingClientRect(), b = el.querySelector('[role="tab"]').getBoundingClientRect(); return { up: b.top - r.top, down: r.bottom - b.bottom }; });
+  assert.ok(room.up >= 5 && room.down >= 5, `room for the shadows (${JSON.stringify(room)})`);
   assert.equal(tabs.find((x) => x.sel === 'true').color, 'rgb(255, 255, 255)');
   const pillBg = await row.locator('[data-pill]').evaluate((el) => getComputedStyle(el).backgroundColor);
   assert.equal(pillBg, 'rgb(30, 30, 30)', 'the chosen pill is black');
@@ -1155,7 +1161,9 @@ await test('left panel: two cards (the tabs, short, above the panel); each tab i
   for (const vp of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 1024, height: 768 }]) {
     await page.setViewportSize(vp); await page.waitForTimeout(250);
     c = await cards();
-    assert.ok(c.top.x >= 10 && c.body.x >= 10 && c.top.right <= c.all.right + 0.5 && c.body.right <= c.all.right + 0.5, `${vp.width}: the cards in the column`);
+    assert.ok(c.top.x >= 0 && c.body.x >= 10 && Math.abs((c.top.x + c.top.right) / 2 - (c.body.x + c.body.right) / 2) < 1, `${vp.width}: the row over the panel`);
+    const tb = await row.getByRole('tab').first().boundingBox(), sx = await row.evaluate((el) => el.scrollLeft);
+    if (sx < 1) assert.ok(Math.abs(tb.x - c.body.x) < 1, `${vp.width}: the first tab lines up with the panel (${tb.x} / ${c.body.x})`);
     assert.ok(c.body.bottom <= vp.height - 9, `${vp.width}: the panel inside the window`);
     assert.ok(c.top.h / c.all.h <= 0.12, `${vp.width}: the tabs' card short`);
     const cut = await row.getByRole('tab').evaluateAll((els) => els.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent));
