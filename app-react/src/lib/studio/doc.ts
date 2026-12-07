@@ -327,6 +327,8 @@ export interface Style {
   font?: string; weight?: number; size?: number; letter?: number; line?: number;
   textAlign?: 'left' | 'center' | 'right' | 'justify'; color?: string;
   fit?: 'cover' | 'contain' | 'fill';
+  /** an image's vertical framing in its box (object-position, %): 0 the top, 100 the bottom; none: the middle */
+  focusY?: number;
   aspect?: number;
   // effects (version 4)
   appear?: AppearFx; stagger?: number; scroll?: ScrollFx;

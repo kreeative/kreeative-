@@ -14,8 +14,8 @@ export interface Rect { x: number; y: number; w: number; h: number }
 export interface Measured { x: number; y: number; w: number; h: number; px: number; py: number; pw: number; ph: number }
 export type FrameMsg =
   | { t: 'ready' } | { t: 'size'; h: number }
-  | { t: 'down'; id: string; deep: string; path: string[]; offs: [number, number][]; shift: boolean }
-  | { t: 'dbl'; id: string; deep: string }
+  | { t: 'down'; id: string; deep: string; path: string[]; offs: [number, number][]; shift: boolean; prod?: string }
+  | { t: 'dbl'; id: string; deep: string; prod?: string }
   | { t: 'editing'; id: string } | { t: 'text'; id: string; text: string; rich?: RichBlock[] }
   | { t: 'marks'; b: boolean; i: boolean; u: boolean; s: boolean; ul: boolean; ol: boolean; q: boolean }
   | { t: 'resize'; id: string; w: number; h: number; left: number | null; top: number | null; axis: string }
@@ -93,7 +93,18 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   const need = useMemo(() => scriptsFor(doc, pageId), [doc, pageId]);
   const fiche = useMemo(() => studioFiche(data?.fiche), [data]);
   const live = useMemo(() => (data?.slug && need.connect ? { slug: data.slug, fiche, connect: need.connect, booking: need.booking, connectSrc: CONNECT_SRC, bookingSrc: BOOKING_SRC } : null), [data, fiche, need]);
-  const liveKey = useMemo(() => pageId + '|' + (need.booking ? `${data?.slug ?? ''}:${blocksOf(doc, pageId).filter((n) => ['booking', 'appointment', 'services', 'hours'].includes(n.block!.kind)).map((n) => n.id).join(',')}:${fiche ? 1 : 0}` : 'x'), [doc, need, data, fiche, pageId]);
+  /* her store changed after it was first read (a product saved from « Modifier le produit »): the connector of the
+     frames read the old one, so they start again with the new one */
+  const firstFiche = useRef<string | null>(null);
+  const ficheRev = useMemo(() => {
+    if (!fiche || !need.connect) return '';
+    const sig = JSON.stringify(fiche);
+    let h = 0; for (let i = 0; i < sig.length; i++) h = (h * 31 + sig.charCodeAt(i)) | 0;
+    const k = String(h >>> 0);
+    if (firstFiche.current === null) firstFiche.current = k;
+    return k === firstFiche.current ? '' : `|${k}`;
+  }, [fiche, need.connect]);
+  const liveKey = useMemo(() => pageId + '|' + (need.booking ? `${data?.slug ?? ''}:${blocksOf(doc, pageId).filter((n) => ['booking', 'appointment', 'services', 'hours'].includes(n.block!.kind)).map((n) => n.id).join(',')}:${fiche ? 1 : 0}` : 'x') + ficheRev, [doc, need, data, fiche, pageId, ficheRev]);
   const holdKey = (hold ?? []).join(',');
   const showKey = JSON.stringify(show ?? {});
   const markKey = (mark ?? []).join(',');

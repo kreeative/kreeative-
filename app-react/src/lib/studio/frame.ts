@@ -31,7 +31,7 @@
                     { t: 'penEnd', cancel }                     Entrée or Échap pressed in the editor while drawing
    frame → editor   { t: 'ready' } · { t: 'size', h }
                     { t: 'down', id, deep, shift, x, y, rx, ry }  a press (id: what a click picks, deep: the deepest)
-                    { t: 'dbl', id, deep }                      a double click
+                    { t: 'dbl', id, deep, prod }                a double click (prod: the product of the card)
                     { t: 'text', id, text, rich } · { t: 'editing', id } · { t: 'marks', b, i, u, s, ul, ol, q }
                     { t: 'resize', id, w, h, left, top, axis }  handles let go (Alt: from the centre; Maj: its proportions)
                     { t: 'rotate', id, deg }                    the rotation handle let go (Maj: by 15°)
@@ -71,6 +71,7 @@ document.documentElement.appendChild(ui);
 var css = document.getElementById('__css'), fonts = document.getElementById('__fonts');
 function q(id){ return id ? document.querySelector('[data-sid="'+id+'"]') : null; }
 function sidOf(el){ var n = el && el.closest ? el.closest('[data-sid]') : null; return n; }
+function prodOf(el){ var c = el && el.closest ? el.closest('[data-jeere-product]') : null; return c ? c.getAttribute('data-jeere-product') || '' : ''; }
 function pathOf(el){ var out = []; var n = sidOf(el); while (n) { out.unshift(n.getAttribute('data-sid')); n = n.parentElement ? sidOf(n.parentElement) : null; } return out; }
 function isBox(el){ var t = el && el.getAttribute('data-type'); return t === 'page' || t === 'frame' || t === 'stack' || t === 'grid'; }
 function px(n){ return Math.round(n * 100) / 100; }
@@ -448,7 +449,7 @@ addEventListener('pointerdown', function(e){
   var el = q(id), r = el ? el.getBoundingClientRect() : { left: 0, top: 0 };
   /* where the press is inside each element of the path (to place a new element there) */
   var offs = path.map(function(p){ var b = q(p).getBoundingClientRect(); return [Math.round(e.clientX - b.left), Math.round(e.clientY - b.top)]; });
-  var down = { t: 'down', id: id, deep: path[path.length-1], path: path, offs: offs, shift: e.shiftKey, x: e.clientX + scrollX, y: e.clientY + scrollY, rx: e.clientX - r.left, ry: e.clientY - r.top };
+  var down = { t: 'down', id: id, deep: path[path.length-1], path: path, offs: offs, prod: prodOf(e.target), shift: e.shiftKey, x: e.clientX + scrollX, y: e.clientY + scrollY, rx: e.clientX - r.left, ry: e.clientY - r.top };
   /* an insertion tool: a click inserts (the 'down'), a drag draws the box */
   if (INSERT_TOOLS.indexOf(tool) >= 0 && e.button === 0) {
     var ci = path.length - 1; while (ci > 0 && !isBox(q(path[ci]))) ci--;
@@ -480,7 +481,7 @@ addEventListener('dblclick', function(e){
   if (pen) { penFinish(false, false); return; }
   if (pathEdit) return;
   var path = pathOf(e.target); if (!path.length) return;
-  post({ t: 'dbl', id: pick(path), deep: path[path.length-1] });
+  post({ t: 'dbl', id: pick(path), deep: path[path.length-1], prod: prodOf(e.target) });
 });
 addEventListener('contextmenu', function(e){
   e.preventDefault();

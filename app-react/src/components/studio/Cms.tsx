@@ -51,13 +51,15 @@ export function CmsPanel({ doc, change, data, onOpen }: { doc: SiteDoc; change: 
 
 /* ------------------------------------------------------------------ the collection: its items, its fields */
 type View = 'items' | 'fields' | 'import';
-export function CollectionSheet({ doc, id, change, data, upload, onClose, onDeleted, onTemplate, onOpenPage }: {
+export function CollectionSheet({ doc, id, change, data, upload, onClose, onDeleted, onTemplate, onOpenPage, onProduct }: {
   doc: SiteDoc; id: string; change: Change; data: StoreData | null; upload: Upload; onClose: () => void;
   /** an item deleted: the editor says so, with « Annuler » */
   onDeleted: (text: string) => void;
   /** « Créer la page de collection » */
   onTemplate: (collId: string) => void;
   onOpenPage: (pageId: string) => void;
+  /** « Produits »: a product opened as its own page in the Studio (when she may change her products) */
+  onProduct?: (productId: string) => void;
 }) {
   const coll = allCollections(doc, data).find((x) => x.id === id);
   const [view, setView] = useState<View>('items');
@@ -78,6 +80,7 @@ export function CollectionSheet({ doc, id, change, data, upload, onClose, onDele
   useFlip(body);
   if (!coll) return null;
   const ro = !!coll.builtin;
+  const openProduct = coll.id === '@produits' ? onProduct : undefined;
   const item = open ? coll.items.find((x) => x.id === open) : undefined;
   const tpl = ro ? undefined : templateOf(doc, coll.id);
 
@@ -148,7 +151,7 @@ export function CollectionSheet({ doc, id, change, data, upload, onClose, onDele
           <>
             {ro ? (
               <div className={c.ro} role="note">
-                <Icon name="lock" size={14} /><span>Lecture seule. Elles se gèrent dans le tableau de bord.</span>
+                <Icon name={openProduct ? 'edit' : 'lock'} size={14} /><span>{openProduct ? 'Cliquez un produit pour le modifier.' : 'Lecture seule. Elles se gèrent dans le tableau de bord.'}</span>
                 <a className={`${kit.btn} ${kit.btnPrimary}`} href={coll.edit} target="_blank" rel="noopener">Modifier dans le tableau de bord<Icon name="external" size={13} /></a>
               </div>
             ) : (
@@ -190,11 +193,12 @@ export function CollectionSheet({ doc, id, change, data, upload, onClose, onDele
                             onDragOver={canDrag ? (ev) => { if (!drag) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'move'; const r = ev.currentTarget.getBoundingClientRect(); const after = ev.clientY > r.top + r.height / 2; setDropAt((x) => (x?.id === it.id && x.after === after ? x : { id: it.id, after })); } : undefined}
                             onDrop={canDrag ? (ev) => { ev.preventDefault(); dropRow(); setDrag(null); setDropAt(null); } : undefined}
                             onDragEnd={canDrag ? () => { setDrag(null); setDropAt(null); } : undefined}
-                            onClick={ro ? undefined : (ev) => { if (!(ev.target as HTMLElement).closest('button,a,[role="menu"]')) setOpen(it.id); }}>
+                            onClick={ro ? (openProduct ? () => openProduct(it.id) : undefined) : (ev) => { if (!(ev.target as HTMLElement).closest('button,a,[role="menu"]')) setOpen(it.id); }}>
                             {canDrag ? <td className={c.gripCell}><span className={c.grip} title="Glisser pour changer l’ordre" aria-label={`Déplacer ${itemTitle(it)}`}><Icon name="grip" size={14} /></span></td> : null}
                             {cols.map((f, k) => (
                               <td key={f.id}>
                                 {k === 0 && !ro ? <button type="button" className={c.open} onClick={() => setOpen(it.id)}>{itemTitle(it)}</button>
+                                  : k === 0 && openProduct ? <button type="button" className={c.open} onClick={(ev) => { ev.stopPropagation(); openProduct(it.id); }}>{itemTitle(it)}</button>
                                   : f.kind === 'image' ? (typeof it.values[f.id] === 'string' && it.values[f.id] ? <img className={c.thumb} src={it.values[f.id] as string} alt="" /> : null)
                                   : f.kind === 'color' && typeof it.values[f.id] === 'string' ? <span className={c.swatchCell}><i style={{ background: it.values[f.id] as string }} />{it.values[f.id] as string}</span>
                                   : <span>{valueText(f, it.values[f.id], vc)}</span>}

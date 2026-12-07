@@ -266,6 +266,7 @@ export function declarations(n: StudioNode, s: Style, parent: StudioNode | undef
   else if (s.overflow === 'scroll') { d.overflow = 'auto'; d['scrollbar-width'] = 'thin'; }
   else if (s.overflow === 'visible') d.overflow = 'visible';
   if (n.type === 'image' || n.type === 'video') d['object-fit'] = s.fit ?? 'cover';
+  if ((n.type === 'image' || n.type === 'video') && typeof s.focusY === 'number' && Number.isFinite(s.focusY)) d['object-position'] = `50% ${Math.max(0, Math.min(100, Math.round(s.focusY)))}%`;
   if (s.aspect && s.aspect > 0) { d['aspect-ratio'] = String(Math.round(s.aspect * 10000) / 10000); if (hm === 'fit') d.height = 'auto'; }
 
   // text (inherited by the children of a container)
