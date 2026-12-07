@@ -166,7 +166,7 @@
       "continue": true
     },
     {
-      "src": "^/concepts/jeere/(.*)$",
+      "src": "^/concepts/jeere/((?![/\\\\]).*)$",
       "has": [
         {
           "type": "host",
