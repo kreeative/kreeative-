@@ -5,6 +5,7 @@ import { useAdmin } from '@/components/admin/AdminContext';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Check, Field, Select, TextArea } from '@/components/ui/Field';
+import { ChoiceCard } from '@/components/ui/ChoiceCard';
 import { Notice } from '@/components/ui/Notice';
 import { SignaturePad } from '@/components/ui/SignaturePad';
 import { money } from '@/lib/format';
@@ -111,7 +112,7 @@ export default function InstallationPage() {
             {errors.sells ? <p className={styles.err} role="alert">{errors.sells}</p> : null}
             <Field label="Nombre de produits à mettre en ligne" inputMode="numeric" maxLength={3} value={count} onChange={(e) => { setCount(e.target.value.replace(/\D/g, '')); ok('count'); }} error={errors.count}
               hint={`${INSTALL_PRODUCTS} produits compris. ${show(INSTALL_EXTRA, INSTALL_EXTRA_CAD)} par produit en plus.`} />
-            {model.rdv ? <Check checked={withShop} onChange={(e) => { setWithShop(e.target.checked); setAgree(false); }} hint={`${show(SHOP_OPTION_LATER_PRICE, SHOP_OPTION_LATER_CAD)} plus tard.`}>Vendre aussi des produits sur mon site (+{show(SHOP_OPTION_PRICE, SHOP_OPTION_CAD)})</Check> : null}
+            {model.rdv ? <ChoiceCard type="checkbox" checked={withShop} onChange={(e) => { setWithShop(e.target.checked); setAgree(false); }} title="Vendre aussi des produits" text={`Panier et paiement sur votre site · +${show(SHOP_OPTION_PRICE, SHOP_OPTION_CAD)}`} hint={`${show(SHOP_OPTION_LATER_PRICE, SHOP_OPTION_LATER_CAD)} plus tard.`} /> : null}
             <div className={styles.two}>
               <Select label="Vos photos sont prêtes ?" options={['Oui', 'Pas encore']} value={photos} onChange={(e) => setPhotos(e.target.value)} />
               <Select label="Vous avez un logo ?" options={['Oui', 'Non']} value={logo} onChange={(e) => setLogo(e.target.value)} />

@@ -1,0 +1,45 @@
+/* a floating card in the middle of the page: the page lightly dimmed behind, the card fades in and rises a little */
+.scrim {
+  position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: var(--sp-6);
+  background: rgba(17, 17, 17, .24); animation: fade 200ms var(--ease-out) both;
+}
+.card {
+  position: relative; display: block; width: min(560px, 100%); max-height: min(90dvh, 900px);
+  overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-6); border-radius: 24px; background: var(--white);
+  box-shadow: 0 0 0 1px rgba(17, 17, 17, .06), 0 24px 64px -16px rgba(17, 17, 17, .28), 0 8px 24px -12px rgba(17, 17, 17, .16);
+  outline: 0; animation: rise var(--dur-modal) var(--ease-out) both;
+}
+/* the content one under the other (in a block of its own: a scrolling card never squeezes its rows) */
+.inner { display: grid; gap: var(--sp-5); align-content: start; min-width: 0; }
+
+.head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.titles { min-width: 0; }
+.titles h2 { font: 600 var(--fs-h2)/1.2 var(--font); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.titles p { margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); }
+.close {
+  flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: -4px -6px 0 0; border: 0; border-radius: var(--r-sm);
+  background: none; color: var(--muted); cursor: pointer;
+  transition: background-color var(--dur-instant) linear, color var(--dur-instant) linear, transform var(--spring-snappy-dur) var(--spring-snappy);
+}
+.close:hover { background: var(--grey-1); color: var(--ink); }
+.close:active { transform: scale(calc(1 - .08 * var(--m-k))); transition-duration: var(--dur-instant); }
+
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(calc(14px * var(--m-k))) scale(calc(1 - .015 * var(--m-k))); } }
+
+/* a phone: the same card, floating 16 px from the edges */
+@media (max-width: 820px) {
+  .scrim { padding: 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .card { width: 100%; max-height: 90dvh; padding: var(--sp-5) var(--sp-4); border-radius: 22px; }
+  .inner { gap: var(--sp-4); }
+}
+
+/* the way out: the same movement, backwards and a little quicker */
+.scrim[data-leaving] { animation: fadeOut var(--dur-out) var(--ease-in) both; pointer-events: none; }
+.scrim[data-leaving] .card { animation: sink var(--dur-out) var(--ease-in) both; }
+@keyframes fadeOut { to { opacity: 0; } }
+@keyframes sink { to { opacity: 0; transform: translateY(calc(10px * var(--m-k))) scale(calc(1 - .015 * var(--m-k))); } }
+
+/* the scrollbar is not drawn; the wheel, the finger and the keyboard still scroll */
+.card { scrollbar-width: none; -ms-overflow-style: none; }
+.card::-webkit-scrollbar { display: none; }

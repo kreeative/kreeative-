@@ -5,9 +5,10 @@ import { useAdmin } from '@/components/admin/AdminContext';
 import { PageHead } from '@/components/admin/AdminShell';
 import { useSave } from '@/components/admin/useSave';
 import { Button, ButtonLink } from '@/components/ui/Button';
-import { Field, Select, TextArea, Check } from '@/components/ui/Field';
+import { Field, TextArea } from '@/components/ui/Field';
 import { Notice } from '@/components/ui/Notice';
-import { Sheet } from '@/components/ui/Sheet';
+import { Modal } from '@/components/ui/Modal';
+import { ChoiceCard } from '@/components/ui/ChoiceCard';
 import { money } from '@/lib/format';
 import { approxNote, useZone, zprice } from '@/lib/zone';
 import { CUSTOM_FROM, CUSTOM_SITES, INSTALL_CAD, INSTALL_EXTRA, INSTALL_EXTRA_CAD, MODELS, SHOP_OPTION_CAD, SHOP_OPTION_LATER_CAD, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_PRICE, askTeam, buyModel, installPrice, modelBySlug, modelPreview, modelThumb, withModel, type Model } from '@/lib/models';
@@ -238,7 +239,7 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
   ];
 
   return (
-    <Sheet title={`Modèle ${m.name}`} sub={`${m.kind}. Les photos et les textes du modèle sont remplacés par les vôtres.`} onClose={onClose} expandable>
+    <Modal title={`Modèle ${m.name}`} sub={`${m.kind}. Les photos et les textes du modèle sont remplacés par les vôtres.`} onClose={onClose}>
       <a className={styles.big} href={modelPreview(m.slug)} aria-label={`Voir la démo du modèle ${m.name}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={modelThumb(m.slug)} alt="" width={640} height={400} />
@@ -248,12 +249,7 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
       {m.installIncluded ? <p className={styles.lead}><strong>{zprice(z, m.price, m.cad)}</strong>, payé une seule fois, installation par notre équipe incluse.</p> : (
         <>
           <div className={styles.opts} role="radiogroup" aria-label="Qui installe votre boutique">
-            {options.map((o) => (
-              <label key={o.id} className={styles.opt}>
-                <input type="radio" name="model-way" value={o.id} checked={way === o.id} onChange={() => pick(o.id)} />
-                <span className={styles.optBody}><span className={styles.optTitle}>{o.title}<b>{o.price}</b></span><span className={styles.optText}>{o.text}</span></span>
-              </label>
-            ))}
+            {options.map((o) => <ChoiceCard key={o.id} type="radio" name="model-way" value={o.id} checked={way === o.id} onChange={() => pick(o.id)} title={o.title} aside={o.price} text={o.text} />)}
           </div>
           {way === 'custom' ? (
             <div className={styles.form}>
@@ -261,7 +257,7 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
               <TextArea label="Précisions" optional rows={3} maxLength={800} value={need} onChange={(e) => setNeed(e.target.value)} />
             </div>
           ) : null}
-          {m.rdv && way !== 'custom' ? <Check checked={shop} onChange={(e) => setShop(e.target.checked)} hint={`${zprice(z, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_LATER_CAD)} plus tard.`}>Vendre aussi des produits sur mon site (+{zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)})</Check> : null}
+          {m.rdv && way !== 'custom' ? <ChoiceCard type="checkbox" checked={shop} onChange={(e) => setShop(e.target.checked)} title="Vendre aussi des produits" text={`Panier et paiement sur votre site · +${zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)}`} hint={`${zprice(z, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_LATER_CAD)} plus tard.`} /> : null}
           <p className={styles.small}>{NOTE[way]}{m.rdv && way === 'self' ? ` Total : ${zprice(z, m.price + (shop ? SHOP_OPTION_PRICE : 0), m.cad + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{m.rdv && way === 'install' ? ` Total : à partir de ${zprice(z, m.price + installPrice(m) + (shop ? SHOP_OPTION_PRICE : 0), m.cad + INSTALL_CAD + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{approxNote(z) ? ` ${approxNote(z)}` : ''}</p>
         </>
       )}
@@ -270,6 +266,6 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
         <Button variant="secondary" onClick={onClose}>Plus tard</Button>
         <Button busy={busy} onClick={() => void go()}>{m.installIncluded ? ACTION.self : ACTION[way]}</Button>
       </div>
-    </Sheet>
+    </Modal>
   );
 }

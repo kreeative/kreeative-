@@ -618,7 +618,7 @@ await test('models: a model she bought is hers; she switches model and her texts
   const st = w.stores[0].fiche.store;
   assert.equal(st.model, 'soyeuse'); assert.equal(st.site, undefined); assert.deepEqual(st.siteBy, { seve: { title: 'Mon texte SÈVE' } });
   assert.equal(w.stores[0].fiche.products.length, 3); assert.equal(st.name, 'Boutique Test');
-  // the way to choose, on a phone: a bottom sheet, the two buttons side by side
+  // the way to choose, on a phone: a floating card 16 px from the edges, the two buttons side by side
   await page.getByRole('button', { name: 'Choisir le modèle MICHOU' }).scrollIntoViewIfNeeded();
   await page.getByRole('button', { name: 'Choisir le modèle MICHOU' }).click();
   await page.getByRole('dialog').getByText('Comment voulez-vous l’installer ?').waitFor(); await page.waitForTimeout(500);
@@ -2438,13 +2438,16 @@ await test('floating menu and motion: the menu closes on a choice, Échap and a 
   assert.deepEqual([...new Set(seen)], ['12,834,366'], 'the bottom bar stayed where it is during the transition');
   await h1(o.page, 'Paiements'); await o.page.getByRole('menu').waitFor({ state: 'detached' });
   await noOverflow(o.page);
-  // a drawer leaves softly and is gone; opened while the page is still coming in, it is already in its place
+  // a window leaves softly and is gone; opened while the page is still coming in, it is already in its place
   await o.page.goto(`${BASE}/admin/modeles/?choisir=michou`);
   const sheet = o.page.getByRole('dialog'); await sheet.waitFor();
   const b0 = await sheet.boundingBox();
-  assert.equal(Math.round(b0.x), 0); assert.equal(Math.round(b0.width), 390, 'the drawer is drawn on the screen, not inside the page that is fading in');
+  // the purchase of a model: a floating card 16 px from the edges, drawn on the screen (not inside the page fading in)
+  assert.ok(Math.abs(b0.x + b0.width / 2 - 195) <= 1 && b0.width >= 350 && b0.width <= 358, `the card is drawn on the screen, not inside the page that is fading in (${JSON.stringify(b0)})`);
   await o.page.waitForTimeout(500);
-  assert.equal(Math.round((await sheet.boundingBox()).y + (await sheet.boundingBox()).height), 844);
+  const b1 = await sheet.boundingBox();
+  assert.equal(Math.round(b1.x), 16); assert.equal(Math.round(b1.width), 358);
+  assert.ok(Math.round(b1.y) >= 16 && Math.round(b1.y + b1.height) <= 844 - 16, `it floats, never stuck to the bottom (${JSON.stringify(b1)})`);
   await o.page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' });
   await noOverflow(o.page);
   await o.ctx.close();
