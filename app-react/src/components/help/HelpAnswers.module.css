@@ -1,7 +1,8 @@
 /* A question of the help (the page « Aide » and the help panel): its line, then its steps, its capture, its button.
    The answer is laid out by the room it has (a container query), not by the screen: one column in the panel, two on
    the page. */
-.item { min-width: 0; scroll-margin-top: 80px; container-type: inline-size; }
+.item { min-width: 0; scroll-margin-top: 80px; }
+.body { min-width: 0; container-type: inline-size; }
 .q { white-space: normal !important; overflow: visible !important; font-weight: 500; line-height: 1.4; }
 .chev { flex: none; display: grid; place-items: center; color: var(--faint); transition: transform var(--dur) var(--ease); }
 .chev[data-open] { transform: rotate(180deg); color: var(--ink); }

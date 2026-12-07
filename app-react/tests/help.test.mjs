@@ -159,21 +159,31 @@ await test('Aide: nothing overflows at 360 and 390 px (answers open, a search, n
   }
 });
 
-/* ------------------------------------------------------------------ the round button: the help in a panel, everywhere */
-const CAPS = process.env.CAPS ?? '/tmp/claude-0/s/904652192997/scratchpad/aide-rond/';
+/* ------------------------------------------------------------ the round button: the help as a small floating conversation */
+const CAPS = process.env.CAPS ?? '/tmp/claude-0/s/904652192997/scratchpad/aide-chat/';
 mkdirSync(CAPS, { recursive: true });
 const IPHONE = { width: 390, height: 844 };
 const bubble = (page) => page.getByRole('button', { name: 'Une question ?' });
-const panel = (page) => page.getByRole('dialog', { name: 'Aide de Jehre' });
-/** the questions shown in the panel, in their order (their ids) */
-const inPanel = (page) => panel(page).locator('li[id]').evaluateAll((ls) => ls.map((l) => l.id));
-/** nothing of the panel wider than the screen, and the panel itself does not scroll sideways */
-async function panelFits(page, what) {
+const chat = (page) => page.getByRole('dialog', { name: 'Aide Jehre' });
+const field = (page) => chat(page).getByRole('textbox', { name: 'Posez votre question' });
+const sendBtn = (page) => chat(page).getByRole('button', { name: 'Envoyer' });
+/** Jehre's answers, in their order (the ids of the questions answered) */
+const answers = (page) => chat(page).locator('[data-from="jehre"][data-help]').evaluateAll((ls) => ls.map((l) => l.dataset.help));
+/** the questions offered as chips under a message */
+const chipsOf = (loc) => loc.locator('button[data-help]').evaluateAll((ls) => ls.map((l) => l.dataset.help));
+/** nothing of the window outside the screen, nothing wider than it, the page not scrolling sideways */
+async function chatFits(page, what) {
   const o = await page.evaluate(() => {
-    const d = document.querySelector('[role="dialog"]');
-    return { doc: document.documentElement.scrollWidth - window.innerWidth, side: d.scrollWidth - d.clientWidth, wide: [...d.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().right > window.innerWidth + 1).map((n) => n.className || n.tagName).slice(0, 3) };
+    const d = document.querySelector('[role="dialog"]'), r = d.getBoundingClientRect();
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    return {
+      doc: document.documentElement.scrollWidth - window.innerWidth,
+      out: r.left < 0 || r.right > window.innerWidth || r.top < 0 || r.bottom > vh + 1,
+      side: [...d.querySelectorAll('*')].filter((n) => n.scrollWidth > n.clientWidth + 1 && getComputedStyle(n).overflowX !== 'visible').map((n) => n.className).slice(0, 3),
+      wide: [...d.querySelectorAll('*')].filter((n) => { const b = n.getBoundingClientRect(); return b.width && (b.right > r.right + 1 || b.left < r.left - 1); }).map((n) => n.className || n.tagName).slice(0, 3),
+    };
   });
-  assert.ok(o.doc <= 0 && o.side <= 0 && !o.wide.length, `${what}: dépasse (${o.doc} / ${o.side} px, ${o.wide.join(', ')})`);
+  assert.ok(o.doc <= 0 && !o.out && !o.side.length && !o.wide.length, `${what}: dépasse (${o.doc} px, hors écran ${o.out}, ${o.side.join(', ')} ${o.wide.join(', ')})`);
 }
 
 await test('Rond d’aide: visible on Accueil, Produits, Commandes (phone and computer); not on the editor nor on « Aide »', async () => {
@@ -222,82 +232,142 @@ await test('Rond d’aide: on a phone it sits above the bottom bar, never on it,
   }
 });
 
-await test('Rond d’aide: it opens the panel; the questions proposed depend on the page; « couleur » answers; Échap closes and gives the focus back', async () => {
+
+await test('Aide (discussion): it opens on « Bonjour, une question ? » and the questions of the page; a chip, « couleur » + Entrée, nothing found; Échap closes', async () => {
   for (const vp of [IPHONE, WIDE]) {
     const { page, ctx, errors } = await open(browser, vp, shop());
     const tag = vp === WIDE ? '1440' : 'iphone';
-    if (vp === WIDE) { await page.goto(`${BASE}/admin/`); await bubble(page).waitFor(); await page.waitForTimeout(500); await page.screenshot({ path: `${CAPS}rond-accueil-1440.png` }); }
     const want = { '/admin/': 'publier', '/admin/produits/': 'ajouter-produit', '/admin/commandes/': 'recevoir-commande' };
     for (const [href, id] of Object.entries(want)) {
       await page.goto(`${BASE}${href}`);
       await bubble(page).click();
-      await panel(page).waitFor();
-      await panel(page).getByLabel('Posez votre question').waitFor();
-      const ids = await inPanel(page);
+      await chat(page).getByText('Bonjour, une question ?').waitFor();
+      await chat(page).getByText('Aide Jehre').waitFor();
+      assert.equal(await chat(page).getByRole('img', { name: 'Jehre' }).count(), 1, 'le nuage de Jehre en haut');
+      const ids = await chipsOf(chat(page).getByRole('group', { name: 'Questions de cette page' }));
       assert.equal(ids[0], id, `${href}: ${ids.join(', ')}`);
       assert.ok(ids.length >= 3 && ids.length <= 4, `${href}: ${ids.length} questions proposées`);
-      if (href === '/admin/produits/') { await page.waitForTimeout(400); await page.screenshot({ path: `${CAPS}panneau-produits-${tag}.png` }); }
+      // the field has the focus, the send button is greyed while it is empty
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Posez votre question');
+      assert.equal(await sendBtn(page).isDisabled(), true, 'envoyer grisé quand le champ est vide');
+      if (href === '/admin/') { await page.waitForTimeout(400); await page.screenshot({ path: `${CAPS}fenetre-vide-${tag}.png` }); }
       await page.keyboard.press('Escape');
-      await panel(page).waitFor({ state: 'detached' });
+      await chat(page).waitFor({ state: 'detached' });
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Une question ?', `${href}: le focus revient au rond`);
     }
-    // the search answers while she types; an answer opens on its steps, its capture and its button
+    // a chip: her question on the right, « … », then that answer on the left, with its steps, capture and button
     await bubble(page).click();
-    const q = panel(page).getByLabel('Posez votre question');
-    await q.fill('couleur');
-    await panel(page).getByRole('region', { name: 'Réponses' }).waitFor();
-    assert.equal((await inPanel(page))[0], 'couleurs');
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `${CAPS}recherche-couleur-${tag}.png` });
-    const li = panel(page).locator('li[id="couleurs"]');
-    await li.getByRole('button').first().click();
-    assert.ok(await li.locator('ol li').count() >= 2);
-    const img = li.locator('img');
-    await img.scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => { const i = document.querySelector('[role="dialog"] li[id="couleurs"] img'); return i && i.complete && i.naturalWidth > 300; }, null, { timeout: 10000 });
-    assert.equal(await li.getByRole('link', { name: /^Ouvrir / }).count(), 1);
-    await li.getByRole('button').first().scrollIntoViewIfNeeded();
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `${CAPS}reponse-ouverte-${tag}.png` });
-    // nothing found: write to Jehre, the question goes with it
-    await q.fill('kangourou zzz');
-    await panel(page).getByRole('heading', { name: 'Aucune réponse' }).waitFor();
-    assert.match(decodeURIComponent(await panel(page).getByRole('link', { name: /^Écrire à Jehre/ }).getAttribute('href')), /kangourou zzz/);
-    // a click beside the panel closes it (a computer); then « Toutes les questions » leads to the page « Aide »
-    if (vp === WIDE) {
-      await page.mouse.click(40, 450);
-      await panel(page).waitFor({ state: 'detached' });
-      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Une question ?');
-      await bubble(page).click();
-    } else await q.fill('');
-    await panel(page).getByRole('link', { name: 'Toutes les questions' }).click();
+    await chat(page).locator('button[data-help="recevoir-commande"]').click();
+    await chat(page).locator('[data-from="me"]').first().waitFor();
+    await chat(page).locator('[data-help="recevoir-commande"][data-from="jehre"]').waitFor();
+    assert.deepEqual(await answers(page), ['recevoir-commande']);
+    // typed: « couleur », Entrée → the colours; the field empties; 1 or 2 close questions under it
+    await field(page).fill('couleur');
+    assert.equal(await sendBtn(page).isDisabled(), false);
+    await field(page).press('Enter');
+    assert.equal(await field(page).inputValue(), '', 'le champ se vide');
+    await chat(page).getByLabel('Jehre écrit').waitFor();
+    const a = chat(page).locator('[data-from="jehre"][data-help="couleurs"]');
+    await a.waitFor();
+    assert.ok(await a.locator('ol li').count() >= 2, 'les étapes');
+    assert.equal(await a.getByRole('link', { name: /^Ouvrir / }).count(), 1, 'le bouton « Ouvrir … »');
+    await page.waitForFunction(() => { const i = document.querySelector('[role="dialog"] [data-help="couleurs"] img'); return i && i.complete && i.naturalWidth > 300; }, null, { timeout: 10000 });
+    const more = await chipsOf(a);
+    assert.ok(more.length >= 1 && more.length <= 2 && !more.includes('couleurs'), `questions proches : ${more.join(', ')}`);
+    // the newest message came into view: her question is in the window
+    await page.waitForTimeout(600);
+    const seen = await page.evaluate(() => { const l = document.querySelector('[role="log"]'), m = [...l.querySelectorAll('[data-from="me"]')].pop(); const a = l.getBoundingClientRect(), b = m.getBoundingClientRect(); return b.top >= a.top - 1 && b.bottom <= a.bottom + 1; });
+    assert.ok(seen, 'défilement automatique vers la nouvelle question');
+    await page.screenshot({ path: `${CAPS}question-reponse-${tag}.png` });
+    // Maj+Entrée: a new line, nothing sent
+    await field(page).fill('ligne un');
+    await field(page).press('Shift+Enter');
+    assert.equal(await field(page).inputValue(), 'ligne un\n');
+    assert.equal((await answers(page)).length, 2);
+    // nothing found: « Je n'ai pas trouvé. » and « Écrire à Jehre », her question goes with it
+    await field(page).fill('kangourou zzz');
+    await sendBtn(page).click();
+    await chat(page).getByText('Je n’ai pas trouvé.', { exact: false }).waitFor();
+    const w = chat(page).getByRole('link', { name: /^Écrire à Jehre/ });
+    assert.match(decodeURIComponent(await w.getAttribute('href')), /kangourou zzz/);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${CAPS}rien-trouve-${tag}.png` });
+    // the conversation stays: closed and opened again, on another page, it is still there
+    await page.keyboard.press('Escape');
+    await chat(page).waitFor({ state: 'detached' });
+    if (vp === WIDE) await page.getByRole('navigation', { name: 'Tableau de bord' }).getByRole('link', { name: 'Produits', exact: true }).click();
+    else await page.getByRole('link', { name: 'Produits', exact: true }).first().click();
+    await page.waitForURL('**/admin/produits/');
+    await bubble(page).click();
+    assert.deepEqual(await answers(page), ['recevoir-commande', 'couleurs'], 'le fil reste');
+    // a click beside it closes it, the focus comes back to the button
+    const cb = await chat(page).boundingBox();
+    await page.mouse.click(vp === WIDE ? 300 : vp.width / 2, vp === WIDE ? 300 : Math.max(4, cb.y - 12));
+    await chat(page).waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Une question ?');
+    // « Toutes les questions » leads to the page « Aide »
+    await bubble(page).click();
+    await chat(page).getByRole('link', { name: 'Toutes les questions' }).click();
     await page.waitForURL('**/admin/aide/');
-    await panel(page).waitFor({ state: 'detached' });
+    await chat(page).waitFor({ state: 'detached' });
     assert.deepEqual(errors, []); await ctx.close();
   }
 });
 
-await test('Rond d’aide: the panel never overflows at 360, 390 and 1440 px (proposals, answers open, a search, none found)', async () => {
+await test('Aide (discussion): the send button, a round rainbow arrow (close-up); greyed when empty', async () => {
+  const { page, ctx, errors } = await open(browser, WIDE, shop());
+  await page.goto(`${BASE}/admin/`);
+  await bubble(page).click();
+  const off = await sendBtn(page).evaluate((b) => getComputedStyle(b).backgroundImage);
+  assert.equal(off, 'none', 'grisé, sans arc-en-ciel, quand le champ est vide');
+  await field(page).fill('Comment changer mes couleurs');
+  const on = await sendBtn(page).evaluate((b) => getComputedStyle(b).backgroundImage);
+  for (const c of ['232, 70, 124', '240, 196, 20', '34, 201, 126', '106, 76, 255', '193, 60, 224']) assert.ok(on.includes(c), `arc-en-ciel complet : ${on}`);
+  await page.waitForTimeout(300);
+  const box = await chat(page).locator('form').boundingBox();
+  const clip = { x: box.x - 8, y: box.y - 8, width: box.width + 16, height: box.height + 16 };
+  await page.screenshot({ path: `${CAPS}bouton-envoyer-gros-plan.png`, clip });
+  await field(page).fill('');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${CAPS}bouton-envoyer-grise.png`, clip });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('Aide (discussion): nothing overflows at 360, 390 and 1440 px; a phone keyboard never hides the field', async () => {
   for (const vp of [SMALL, PHONE, WIDE]) {
     const { page, ctx, errors } = await open(browser, vp, shop());
     await page.goto(`${BASE}/admin/produits/`);
     await bubble(page).click();
-    await panel(page).waitFor();
+    await chat(page).getByText('Bonjour, une question ?').waitFor();
     await page.waitForTimeout(350);
-    await panelFits(page, `${vp.width}`);
-    for (const id of await inPanel(page)) await panel(page).locator(`li[id="${id}"]`).getByRole('button').first().click();
-    await page.waitForTimeout(350);
-    await panelFits(page, `${vp.width}, réponses ouvertes`);
-    await panel(page).getByLabel('Posez votre question').fill('domaine');
-    await panelFits(page, `${vp.width}, recherche`);
-    await panel(page).getByLabel('Posez votre question').fill('kangourou zzz');
-    await panel(page).getByRole('heading', { name: 'Aucune réponse' }).waitFor();
-    await panelFits(page, `${vp.width}, aucune réponse`);
-    if (vp === WIDE) {
-      await panel(page).getByRole('button', { name: 'Ouvrir en grand' }).click();
-      await panel(page).getByLabel('Posez votre question').fill('wave');
-      await page.waitForTimeout(350);
-      await panelFits(page, `${vp.width}, en grand`);
+    await chatFits(page, `${vp.width}`);
+    const r = await chat(page).boundingBox();
+    if (vp === WIDE) assert.ok(r.width <= 381 && r.height <= 561 && r.x + r.width > vp.width - 40, `ordinateur : ${r.width}×${r.height}, en bas à droite`);
+    else {
+      assert.ok(Math.abs(r.x - 16) <= 1 && Math.abs(vp.width - r.x - r.width - 16) <= 1, `téléphone : marges de 16 px (${r.x})`);
+      assert.ok(r.height <= vp.height * 0.8 + 1, `téléphone : 80 % de l’écran au plus (${r.height})`);
+      const bar = await page.locator('aside').first().boundingBox();
+      assert.ok(r.y + r.height <= bar.y, 'la fenêtre ne cache pas la barre du bas');
+    }
+    for (const q of ['Comment ajouter un produit ?', 'domaine', 'un très long message pour voir si la bulle passe bien à la ligne sans rien pousser anticonstitutionnellementanticonstitutionnellement', 'kangourou zzz']) {
+      await field(page).fill(q); await field(page).press('Enter');
+      await page.waitForTimeout(700);
+      await chatFits(page, `${vp.width}, « ${q.slice(0, 20)} »`);
+    }
+    // the field grows up to 3 lines, no more
+    await field(page).fill('un\ndeux\ntrois\nquatre\ncinq');
+    const h = await field(page).evaluate((f) => f.getBoundingClientRect().height);
+    assert.ok(h >= 55 && h <= 80, `3 lignes au plus (${h})`);
+    await field(page).fill('');
+    if (vp !== WIDE) {
+      // the keyboard: the visible screen gets shorter; the window stays inside it and the field shows
+      await page.setViewportSize({ width: vp.width, height: 420 });
+      await page.waitForTimeout(400);
+      await field(page).focus();
+      const f = await field(page).boundingBox();
+      const vh = await page.evaluate(() => window.visualViewport.height);
+      assert.ok(f.y >= 0 && f.y + f.height <= vh, `le champ reste visible (${f.y}, ${vh})`);
+      await chatFits(page, `${vp.width}, clavier ouvert`);
     }
     assert.deepEqual(errors, []); await ctx.close();
   }
