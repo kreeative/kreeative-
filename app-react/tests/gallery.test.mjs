@@ -132,7 +132,7 @@ await test('the gallery: the 7 models of Kreeative and the validated templates, 
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('the gallery: search (name, trade, style, designer), the tabs, the filter chips', async () => {
+await test('the gallery: search (name, trade, style, designer), the tabs, the four filters (several choices each)', async () => {
   const { ctx, page, errors } = await open(browser, DESK, world());
   await page.goto(`${BASE}/modeles/`);
   await page.getByRole('list', { name: 'Templates' }).locator('article').nth(10).waitFor();
@@ -152,20 +152,97 @@ await test('the gallery: search (name, trade, style, designer), the tabs, the fi
   const small = await names(page);
   assert.deepEqual(small.slice(0, 1), ['ZÉBU']); assert.ok(!small.includes('ANSE') && !small.includes('MICHOU') && !small.includes('BAOBAB'));
   await tab('Populaires').click();
-  // chips: one choice per row; the same again clears it
-  const chip = (g, n) => page.getByRole('group', { name: g }).getByRole('button', { name: n, exact: true });
-  await chip('Type', 'Rendez-vous').click(); assert.deepEqual(await names(page), ['REGARD', 'VERNIE', 'MINUIT', 'SAHEL']);
-  await chip('Prix', 'Plus de 150 000').click(); assert.deepEqual(await names(page), ['SAHEL']);
-  await chip('Prix', 'Plus de 150 000').click(); await chip('Type', 'Rendez-vous').click();
-  await chip('Style', 'Luxe').click(); assert.deepEqual(await names(page), ['ANSE', 'MINUIT', 'SAHEL']);
-  await chip('Style', 'Luxe').click();
-  await chip('Métier', 'Mode').click(); assert.deepEqual(await names(page), ['BAOBAB']);
-  await chip('Prix', 'Moins de 50 000').click(); await page.getByText('Aucun template ne correspond.').waitFor();
-  await chip('Prix', 'Moins de 50 000').click(); await chip('Métier', 'Mode').click();
-  await chip('Prix', '50 000 à 150 000').click();
+  // the filters: ONE row of four drop-down buttons; each list can take several choices, Escape closes it
+  const row = page.getByRole('group', { name: 'Filtres' });
+  assert.deepEqual((await row.getByRole('button').allInnerTexts()).map((x) => x.trim()), ['Métier', 'Type', 'Prix', 'Style']);
+  const btn = (n) => row.getByRole('button', { name: new RegExp(`^${n}`) });
+  const tick = async (menu, ...opts) => {
+    await btn(menu).click();
+    const list = page.getByRole('listbox', { name: menu });
+    for (const o of opts) await list.getByRole('option', { name: o, exact: true }).click();
+    await page.keyboard.press('Escape');
+    await list.waitFor({ state: 'detached' });
+  };
+  await tick('Type', 'Rendez-vous'); assert.deepEqual(await names(page), ['REGARD', 'VERNIE', 'MINUIT', 'SAHEL']);
+  await tick('Prix', 'Plus de 150 000'); assert.deepEqual(await names(page), ['SAHEL']);
+  await row.getByRole('button', { name: 'Effacer' }).click();
+  assert.equal(await row.getByRole('button', { name: 'Effacer' }).count(), 0);
+  await tick('Style', 'Luxe'); assert.deepEqual(await names(page), ['ANSE', 'MINUIT', 'SAHEL']);
+  await tick('Style', 'Doux'); assert.deepEqual(await names(page), ['ANSE', 'SÈVE', 'VERNIE', 'MINUIT', 'KORA', 'SAHEL']);
+  await tick('Style', 'Luxe', 'Doux');
+  await tick('Métier', 'Mode'); await tick('Prix', 'Moins de 50 000'); await page.getByText('Aucun template ne correspond.').waitFor();
+  await row.getByRole('button', { name: 'Effacer' }).click();
+  await tick('Prix', '50 000 à 150 000');
   assert.deepEqual(await names(page), ['MICHOU', 'REGARD', 'SÈVE', 'SOYEUSE', 'VERNIE', 'MINUIT', 'BAOBAB']);
-  await page.screenshot({ path: `${CAPTURES}galerie-filtres-1440.png` });
-  await page.setViewportSize({ width: 360, height: 800 }); await noOverflow(page, 'chips at 360');
+  // the filters add up with the search and the tabs
+  await search.fill('awa'); assert.deepEqual(await names(page), ['BAOBAB']);
+  await tab('Petits prix').click(); await page.getByText('Aucun template ne correspond.').waitFor();
+  await tab('Populaires').click(); await search.fill('');
+  await row.getByRole('button', { name: 'Effacer' }).click();
+  await page.setViewportSize({ width: 360, height: 800 }); await noOverflow(page, 'filters at 360');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('the filters: « Métier » opens a list in light glass that scrolls (no bar drawn), two trades ticked, « Métier · 2 » in the rainbow, « Effacer »; the keyboard; on a phone the list opens at the bottom', async () => {
+  const { ctx, page, errors } = await open(browser, DESK, world());
+  await page.goto(`${BASE}/modeles/`);
+  await page.getByRole('list', { name: 'Templates' }).locator('article').nth(10).waitFor();
+  const row = page.getByRole('group', { name: 'Filtres' });
+  await page.evaluate(() => window.scrollTo(0, 300)); await page.waitForTimeout(200);
+  await page.screenshot({ path: `${CAPTURES}filtres-fermes-1440.png` });
+  // the four buttons are on one row
+  const tops = await row.getByRole('button').evaluateAll((b) => b.map((x) => Math.round(x.getBoundingClientRect().top)));
+  assert.equal(new Set(tops).size, 1, 'one row');
+  const metier = row.getByRole('button', { name: /^Métier/ });
+  await metier.click();
+  assert.equal(await metier.getAttribute('aria-expanded'), 'true');
+  const list = page.getByRole('listbox', { name: 'Métier' });
+  assert.equal(await list.getAttribute('aria-multiselectable'), 'true');
+  const look = await list.evaluate((el) => { const c = getComputedStyle(el); return { h: el.clientHeight, sh: el.scrollHeight, bar: el.offsetWidth - el.clientWidth, sw: c.scrollbarWidth, blur: c.backdropFilter || c.webkitBackdropFilter, oy: c.overflowY }; });
+  assert.ok(look.h <= 322, `at most ~320 px (${look.h})`); assert.ok(look.sh > look.h, 'the list scrolls');
+  assert.equal(look.bar, 0, 'no scrollbar drawn'); assert.equal(look.sw, 'none'); assert.match(look.blur, /blur/); assert.equal(look.oy, 'auto');
+  // scroll down, tick two trades
+  await list.evaluate((el) => { el.scrollTop = el.scrollHeight; }); await page.waitForTimeout(200);
+  await list.getByRole('option', { name: 'Streetwear', exact: true }).click();
+  await list.getByRole('option', { name: 'Mode', exact: true }).click();
+  assert.equal(await list.getByRole('option', { name: 'Mode', exact: true }).getAttribute('aria-selected'), 'true');
+  assert.equal(await list.isVisible(), true, 'a choice does not close it');
+  assert.deepEqual(await names(page), ['MICHOU', 'BAOBAB']);
+  await page.getByText('2 templates').waitFor();
+  await page.screenshot({ path: `${CAPTURES}menu-metier-ouvert-1440.png` });
+  // a click beside it closes it; the button says what is chosen, in the rainbow
+  await page.mouse.click(5, 300);
+  await list.waitFor({ state: 'detached' });
+  assert.equal(await metier.innerText(), 'Métier · 2');
+  assert.match(await metier.evaluate((el) => getComputedStyle(el).backgroundImage), /linear-gradient[\s\S]*linear-gradient/);
+  // the keyboard: Enter opens, the arrows move, Space ticks, Escape closes (back on the button)
+  await metier.focus(); await page.keyboard.press('Enter');
+  await list.waitFor();
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Space');
+  assert.equal(await list.locator('[aria-selected="true"]').count(), 3);
+  await page.keyboard.press('Escape'); await list.waitFor({ state: 'detached' });
+  assert.equal(await metier.evaluate((el) => el === document.activeElement), true);
+  assert.equal(await metier.innerText(), 'Métier · 3');
+  await row.getByRole('button', { name: 'Effacer' }).click();
+  assert.equal(await metier.innerText(), 'Métier');
+  assert.equal((await names(page)).length, 11);
+  await atWidths(page, 'filters');
+  // a phone: the row scrolls sideways (no bar drawn); the list opens full width at the bottom
+  await page.setViewportSize(PHONE); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
+  const r = await row.evaluate((el) => { const c = getComputedStyle(el); return { oy: c.overflowX, sw: c.scrollbarWidth, bar: el.offsetHeight - el.clientHeight }; });
+  assert.equal(r.oy, 'auto'); assert.equal(r.sw, 'none'); assert.equal(r.bar, 0);
+  await page.evaluate(() => { document.querySelector('[aria-label="Filtres"]').scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(200);
+  await page.screenshot({ path: `${CAPTURES}filtres-iphone14.png` });
+  await metier.click();
+  await list.waitFor(); await page.waitForTimeout(400);
+  const box = await list.boundingBox();
+  assert.ok(box.x <= 13 && box.x + box.width >= PHONE.width - 13, 'full width');
+  assert.ok(box.y + box.height >= PHONE.height - 40, 'at the bottom');
+  await list.getByRole('option', { name: 'Beauté', exact: true }).click();
+  await page.screenshot({ path: `${CAPTURES}menu-metier-iphone14.png` });
+  await noOverflow(page, 'menu open on a phone');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await names(page), ['KORA']);
   assert.deepEqual(errors, []); await ctx.close();
 });
 
