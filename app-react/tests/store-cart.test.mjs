@@ -42,6 +42,9 @@ const STORES = {
   'boutique-promo': row('boutique-promo'),
   'boutique-carte': row('boutique-carte', { card: true }),
   'boutique-vide': row('boutique-vide'),
+  // mobile money to her numbers: Orange Money (a capture needed), Wave by its link (none)
+  'boutique-momo': row('boutique-momo', { whatsapp: '07 07 12 34 56', store: { pay: { orange: '+2250707000001', wave: 'https://pay.wave.com/m/M_test/c/ci/' } } }),
+  'boutique-acompte': row('boutique-acompte', { store: { pay: { orange: '+2250707000001' }, deposit: { on: true, percent: 30 } } }),
 };
 const sbCalls = [];
 const sb = createServer((req, res) => {
@@ -322,6 +325,84 @@ await test('a private preview (?apercu=): the store not yet online, its bar, noi
   // the published store is never read without its token
   await page.goto(`${BASE}/b/pas-encore/panier/`);
   await page.getByRole('heading', { name: 'Boutique introuvable' }).waitFor();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* ------------------------------------------------------------------ the capture of a mobile money transfer */
+
+/** A real screenshot, as the buyer's « capture » of her transfer. */
+async function aCapture(page) { return { name: 'capture.png', mimeType: 'image/png', buffer: await page.screenshot() }; }
+async function toCheckout(page, slug, pay) {
+  await page.goto(`${BASE}/b/${slug}/paiement/?panier=p1:1,p3:2`);
+  await page.locator('.jst-co-summary .jst-mini').first().waitFor();
+  await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
+  await page.getByLabel('Prénom').fill('Awa');
+  await page.getByLabel('Numéro WhatsApp').fill('07 08 09 10 11');
+  await page.getByRole('radio', { name: new RegExp(pay) }).click();
+}
+
+await test('Orange Money to her number: her number and the amount, then the capture; nothing leaves without it', async () => {
+  const w = { orders: (b) => (b.action === 'place' ? { ok: true, number: 8, total: 59500, currency: 'XOF', orderId: 'o8', proof: true } : { ok: true }) };
+  const { page, ctx, errors } = await open(w);
+  await toCheckout(page, 'boutique-momo', 'Orange Money');
+  assert.match(await page.getByRole('radio', { name: /Orange Money/ }).textContent(), /puis la capture du transfert/);
+  await page.locator('[data-jst-action="order"]').click();
+  await page.getByRole('heading', { name: 'Payez 59 500 FCFA par Orange Money' }).waitFor();
+  assert.equal((await page.locator('.jb-proof__num b').textContent()), '+2250707000001');
+  assert.ok(await page.locator('[data-jb="proof-send"]').isDisabled(), '« Envoyer ma commande » waits for the capture');
+  assert.equal(fnCalls(w, 'orders', 'place').length, 0, 'nothing is sent before the capture');
+  await page.screenshot({ path: `${SHOTS}310-capture-a-ajouter.png` });
+  await page.locator('[data-jb="proof-file"]').setInputFiles(await aCapture(page));
+  await page.locator('.jb-proof__drop img').waitFor();
+  assert.ok(await page.locator('[data-jb="proof-send"]').isEnabled());
+  await page.screenshot({ path: `${SHOTS}311-capture-ajoutee.png` });
+  await page.locator('[data-jb="proof-send"]').click();
+  await page.getByRole('heading', { name: 'Commande n° 8 envoyée !' }).waitFor();
+  const place = fnCalls(w, 'orders', 'place')[0];
+  assert.match(place.body.proof, /^data:image\/jpeg;base64,/);
+  assert.equal(place.body.payment, 'Orange Money');
+  assert.match(await page.locator('#jb-sheet p').first().textContent(), /capture de votre paiement/);
+  assert.deepEqual(await page.evaluate(() => window.__opened), [], 'WhatsApp is not opened by itself');
+  await page.screenshot({ path: `${SHOTS}312-capture-envoyee.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('a capture refused by the server: said in the sheet, never sent on WhatsApp instead', async () => {
+  const w = { orders: (b) => (b.action === 'place' ? { ok: false, code: 'proof', message: 'Ajoutez la capture de votre transfert : sans elle, la commande ne part pas.' } : { ok: true }) };
+  const { page, ctx, errors } = await open(w);
+  await toCheckout(page, 'boutique-momo', 'Orange Money');
+  await page.locator('[data-jst-action="order"]').click();
+  await page.locator('[data-jb="proof-file"]').setInputFiles(await aCapture(page));
+  await page.locator('.jb-proof__drop img').waitFor();
+  await page.locator('[data-jb="proof-send"]').click();
+  await page.locator('.jb-proof .jb-payerr').waitFor();
+  assert.match(await page.locator('.jb-proof .jb-payerr').textContent(), /sans elle, la commande ne part pas/);
+  assert.equal(await page.getByRole('heading', { name: 'Payez 59 500 FCFA par Orange Money' }).count(), 1);
+  assert.deepEqual(await page.evaluate(() => window.__opened), []);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('Wave by her payment link: no capture, the order then « Payer avec Wave »', async () => {
+  const w = { orders: (b) => (b.action === 'place' ? { ok: true, number: 9, total: 59500, currency: 'XOF', orderId: 'o9' } : { ok: true }) };
+  const { page, ctx, errors } = await open(w);
+  await toCheckout(page, 'boutique-momo', 'Wave');
+  assert.match(await page.getByRole('radio', { name: /Wave/ }).textContent(), /le lien Wave de la boutique/);
+  await page.locator('[data-jst-action="order"]').click();
+  await page.getByRole('heading', { name: 'Commande n° 9 enregistrée !' }).waitFor();
+  assert.equal(fnCalls(w, 'orders', 'place')[0].body.proof, undefined);
+  assert.match(await page.getByRole('link', { name: /Payer 59 500 FCFA avec Wave/ }).getAttribute('href'), /^https:\/\/pay\.wave\.com\/m\/M_test\/c\/ci\/\?amount=59500$/);
+  await page.screenshot({ path: `${SHOTS}314-wave-lien.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('a deposit (30 %): the capture of the deposit only, the rest on delivery', async () => {
+  const w = {};
+  const { page, ctx, errors } = await open(w);
+  await toCheckout(page, 'boutique-acompte', 'Orange Money');
+  await page.locator('[data-jst-action="order"]').click();
+  await page.getByRole('heading', { name: 'Payez 17 850 FCFA par Orange Money' }).waitFor();
+  assert.match(await page.locator('.jb-proof__note').textContent(), /Le reste, 41\s650\sFCFA, se paie à la livraison/);
+  await page.screenshot({ path: `${SHOTS}313-capture-acompte.png` });
   assert.deepEqual(errors, []); await ctx.close();
 });
 

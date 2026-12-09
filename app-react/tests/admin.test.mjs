@@ -207,6 +207,8 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       if (body.action === 'memo') { a.memo = body.memo; return json(route, 200, { ok: true, appointment: a }); }
       if (body.action === 'status') { if (world.bookingFails) return json(route, 409, { ok: false, message: 'Ce créneau a été repris par un autre rendez-vous.' }); a.status = body.status; return json(route, 200, { ok: true, appointment: a }); }
       if (body.action === 'deposit') { a.deposit_status = body.depositStatus; return json(route, 200, { ok: true, appointment: a }); }
+      if (body.action === 'proof') return json(route, 200, { ok: true, url: PROOF_URL });
+      if (body.action === 'verify') { (world.verifies ??= []).push(body); a.deposit_status = body.paid ? 'recu' : 'refuse'; if (body.paid && a.status === 'en_attente') a.status = 'confirme'; return json(route, 200, { ok: true, appointment: a }); }
       return json(route, 400, { ok: false });
     }
     if (p === '/rest/v1/rpc/store_team') return json(route, 200, world.team ?? []);
@@ -245,6 +247,14 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       if (method === 'POST') { d[body.store_id] = { ...body, updated_at: new Date().toISOString() }; return json(route, 201, [d[body.store_id]]); }
       if (method === 'DELETE') { delete d[id]; return json(route, 204); }
     }
+    if (p === '/functions/v1/orders') {
+      (world.verifies ??= []).push(body);
+      const o = world.orders.find((x) => x.id === body.orderId);
+      if (!o) return json(route, 404, { ok: false, message: 'Commande introuvable.' });
+      if (body.action === 'proof') return json(route, 200, { ok: true, url: PROOF_URL });
+      if (body.action === 'verify') { o.payment_status = body.paid ? 'payee' : 'refusee'; if (body.paid && o.status === 'nouvelle') o.status = 'confirmee'; return json(route, 200, { ok: true, payment_status: o.payment_status, status: o.status, mailed: true }); }
+    }
+    if (p.startsWith('/storage/v1/object/sign/payment-proofs/')) return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PROOF_PNG });
     if (p === '/rest/v1/orders') {
       if (method === 'HEAD') { const n = world.monthOrders ?? world.orders.length; return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*', 'content-range': n ? `0-${n - 1}/${n}` : '*/0' }, body: '' }); }
       if (method === 'GET') return json(route, 200, world.orders);
@@ -274,6 +284,8 @@ async function pickColor(scope, label, hex) {
 const noOverflow = async (page) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, 'the page must not scroll sideways');
 const h1 = (page, text) => page.waitForFunction((t) => document.querySelector('h1')?.textContent === t, text);
 
+const PROOF_URL = 'https://aezchxfvzfoqlvzchqyk.supabase.co/storage/v1/object/sign/payment-proofs/s1/commandes/capture.png?token=t';
+let PROOF_PNG = Buffer.alloc(0);
 const results = [];
 async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
@@ -281,6 +293,11 @@ async function test(name, fn) {
   catch (e) { results.push(['FAIL', name]); console.log('  ✗', name, '\n   ', String(e.message).split('\n').slice(0, 6).join(' / ')); }
 }
 const browser = await chromium.launch();
+{ // a capture like the one a client sends: the receipt of an Orange Money transfer
+  const pg = await browser.newPage({ viewport: { width: 360, height: 520 }, deviceScaleFactor: 1 });
+  await pg.setContent(`<body style="margin:0;font:15px Arial;background:#f2f2f2"><div style="background:#ff7900;color:#fff;padding:18px;font-weight:700">Orange Money</div><div style="margin:16px;background:#fff;border-radius:12px;padding:20px;text-align:center"><div style="font-size:42px;color:#2e9e44">✓</div><div style="font-weight:700;font-size:18px">Transfert réussi</div><p>Vous avez envoyé <b>14 500 FCFA</b> au 07 07 00 00 01.</p><p style="color:#777">Réf. CI241209.1432.A10293<br>09/12/2026 14:32</p></div></body>`);
+  PROOF_PNG = await pg.screenshot(); await pg.close();
+}
 const PHONE = { width: 390, height: 844 }, DESK = { width: 1280, height: 860 };
 
 await test('without a session, the dashboard sends to the login page', async () => {
@@ -323,6 +340,40 @@ await test('home: sales, orders to handle, products and the last orders', async 
   await page.setViewportSize(PHONE); await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}12-accueil-telephone.png`, fullPage: true });
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('orders: a mobile money capture is checked, then « Paiement reçu » confirms the order', async () => {
+  const w = world(); w.orders[0] = { ...w.orders[0], payment: 'Orange Money', payment_status: 'a_verifier', payment_proof: 's1/commandes/capture.png' };
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/commandes/`); await h1(page, 'Commandes');
+  await page.getByText('capture à vérifier').first().waitFor();
+  await page.screenshot({ path: `${SHOTS}315-commandes-capture.png` });
+  await page.getByText('N° 3 · Mariam K.').click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('img', { name: 'Capture du transfert envoyée par la cliente' }).waitFor();
+  await page.waitForFunction(() => { const i = document.querySelector('[role=dialog] img'); return i && i.complete && i.naturalWidth > 0; });
+  await sheet.getByText('Capture à vérifier').first().waitFor();
+  await sheet.getByRole('button', { name: 'Paiement reçu' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${SHOTS}316-commande-capture.png` });
+  await sheet.getByRole('button', { name: 'Paiement reçu' }).click();
+  await page.waitForFunction(() => document.querySelector('[role=dialog] button[aria-pressed=true]')?.textContent === 'Confirmée');
+  assert.deepEqual(w.verifies.filter((x) => x.action === 'verify'), [{ action: 'verify', orderId: 'o3', paid: true }]);
+  assert.equal(w.orders[0].payment_status, 'payee');
+  assert.equal(await sheet.getByRole('button', { name: 'Pas reçu' }).count(), 0, 'once paid, nothing left to refuse');
+  await page.screenshot({ path: `${SHOTS}317-commande-payee.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('orders: « Pas reçu » marks the payment as not received, the order stays new', async () => {
+  const w = world(); w.orders[0] = { ...w.orders[0], payment: 'MTN MoMo', payment_status: 'a_verifier', payment_proof: 's1/commandes/capture.png' };
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/commandes/`); await h1(page, 'Commandes');
+  await page.getByText('N° 3 · Mariam K.').click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: 'Pas reçu' }).click();
+  await sheet.getByText('Paiement non reçu').first().waitFor();
+  assert.equal(w.orders[0].payment_status, 'refusee'); assert.equal(w.orders[0].status, 'nouvelle');
+  assert.deepEqual(errors, []); await ctx.close();
 });
 
 await test('orders: filters, the detail of an order, and its status saved', async () => {
@@ -2003,6 +2054,27 @@ await test('the founder’s stores that ARE the models (REGARD, SÈVE…) open t
 
 const at = (dayOffset, h, m = 0) => { const d = new Date(); d.setUTCHours(h, m, 0, 0); return new Date(d.getTime() + dayOffset * 864e5).toISOString(); };
 const appt = (id, number, status, start, name, service, extra = {}) => ({ id, number, status, starts_at: start, ends_at: new Date(Date.parse(start) + 90 * 60000).toISOString(), service: { name: service, duration: 90, price: 20000 }, customer: { name, phone: '+225 07 08 09 10 11' }, total: 20000, deposit: 0, deposit_status: '', currency: 'XOF', ...extra });
+
+await test('appointments: the capture of a deposit is checked, « Acompte reçu » confirms the request', async () => {
+  const w = withModel(world(), 'regard');
+  w.booking = { settings: bookingSettings([{ id: 's1', name: 'Pose classique', category: 'Cils', duration: 90, price: 20000, from: false, deposit: null, desc: '', photo: '', active: true, staff: [] }]),
+    appts: [appt('a1', 14, 'en_attente', at(1, 11), 'Aïcha B.', 'Pose classique', { deposit: 6000, deposit_status: 'a_verifier', payment: 'Orange Money', payment_proof: 's1/rdv/capture.png' })] };
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/rendez-vous/`); await h1(page, 'Rendez-vous');
+  await page.getByText(/capture à vérifier/).first().waitFor();
+  await page.screenshot({ path: `${SHOTS}318-rdv-capture.png` });
+  await page.locator('main').getByText('Aïcha B.').first().click();
+  const sheet = page.getByRole('dialog');
+  await page.waitForFunction(() => { const i = document.querySelector('[role=dialog] img'); return i && i.complete && i.naturalWidth > 0; });
+  await sheet.getByRole('button', { name: 'Acompte reçu' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${SHOTS}319-rdv-acompte-capture.png` });
+  await sheet.getByRole('button', { name: 'Acompte reçu' }).click();
+  await page.waitForFunction(() => !document.querySelector('[role=dialog]')?.textContent.includes('Pas reçu'));
+  assert.deepEqual(w.verifies, [{ action: 'verify', id: 'a1', paid: true }]);
+  assert.equal(w.booking.appts[0].status, 'confirme'); assert.equal(w.booking.appts[0].deposit_status, 'recu');
+  await page.screenshot({ path: `${SHOTS}320-rdv-acompte-recu.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
 
 await test('appointments: a booking model puts « Rendez-vous » first; requests are confirmed, the day is listed, the status is saved on the server', async () => {
   const w = withModel(world(), 'regard');
