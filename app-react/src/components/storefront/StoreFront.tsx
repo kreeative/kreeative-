@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { NB as NBSP, PAYMENTS, buildModel, hrefOf, journey, normalize, storeVars, type Cart, type Form, type StoreRow } from '@/lib/storefront';
+import { NB as NBSP, PAYMENTS, buildModel, proofNumber, hrefOf, journey, normalize, storeVars, type Cart, type Form, type StoreRow } from '@/lib/storefront';
 import { SUPABASE_KEY, SUPABASE_URL } from '@/lib/supabase';
 import { Announcements, CheckoutHeader, Footer, Header, type Go } from './chrome';
 import { Cloud, Ico, WaIcon } from './parts';
@@ -65,7 +65,34 @@ function loadStripeJs(): Promise<StripeCtor> {
 type Sheet =
   | { kind: 'msg'; title: string; text: string; actions?: ReactNode }
   | { kind: 'sent'; text: string; lines: { name: string; qty: number; amount: number }[]; total: number; fee: number; commune: string }
-  | { kind: 'pay'; amount: number; number: string; stripe: StripeObj; elements: StripeElements; err: string; busy: boolean };
+  | { kind: 'pay'; amount: number; number: string; stripe: StripeObj; elements: StripeElements; err: string; busy: boolean }
+  /* a transfer to her number (Orange Money, MTN MoMo, Moov Money, Wave without a link): the capture first */
+  | { kind: 'proof'; label: string; number: string; amount: number; rest: number; file: string; busy: boolean; err: string; copied: boolean };
+
+const MOMO_NAMES: Record<string, string> = { wave: 'Wave', orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money' };
+/** The capture, made light enough for a weak connection: a JPEG of 1600 px at most on its long side. */
+function shrinkImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (file.type && !/^image\//.test(file.type)) { reject(new Error('type')); return; }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const x = c.getContext('2d');
+      if (!x) { reject(new Error('canvas')); return; }
+      x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(img, 0, 0, c.width, c.height);
+      let q = 0.82, d = c.toDataURL('image/jpeg', q);
+      while (d.length > 4000000 && q > 0.4) { q -= 0.15; d = c.toDataURL('image/jpeg', q); }
+      resolve(d);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('read')); };
+    img.src = url;
+  });
+}
 
 interface Props { row: StoreRow; page: Page; fromSite: Cart | null }
 
@@ -198,7 +225,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
 
   /* ------------------------------------------------------------ placing the order */
 
-  const placeOrder = () => {
+  const placeOrder = (proof = '') => {
     const f = form;
     const c = j.cart;
     const msg = orderMessage();
@@ -211,9 +238,9 @@ export function StoreFront({ row, page, fromSite }: Props) {
     }
     // opened now, while the click still counts (a window opened after the answer would be blocked)
     let wa: Window | null = null;
-    if (link) { try { wa = window.open('', '_blank'); } catch { wa = null; } }
+    if (link && !proof) { try { wa = window.open('', '_blank'); } catch { wa = null; } }
     setOrdering(true);
-    fn('orders', { action: 'place', slug, cart: c, payment: PAYMENTS.find((x) => x.key === f.pay)?.label ?? '', source: siteBack() ? 'site' : 'boutique', promo: promo ? promo.code : '',
+    fn('orders', { action: 'place', slug, cart: c, payment: PAYMENTS.find((x) => x.key === f.pay)?.label ?? '', source: siteBack() ? 'site' : 'boutique', promo: promo ? promo.code : '', ...(proof ? { proof } : {}),
       customer: { name: f.first, phone: f.phone, email: f.email || '', commune: f.commune || '', address: f.address || '' } })
       .then((o) => {
         setOrdering(false);
@@ -223,6 +250,12 @@ export function StoreFront({ row, page, fromSite }: Props) {
         const text = 'Commande' + num;
         ordered.current = true;
         MEMORY[slug] = { cart: {}, cleared: false, form, promo, card, ordered: true, device };
+        const full0 = waLink(msg.text.replace(/\n\(Commande depuis/, '\nCommande' + num + '\n(Commande depuis'));
+        if (proof) {
+          msgSheet(text + ' envoyée' + SP + '!', 'La boutique a reçu votre commande et la capture de votre paiement. Elle vérifie le paiement, puis vous contacte au ' + f.phone + '.',
+            full0 ? <a className="jb-btn jb-btn--ghost" href={full0} target="_blank" rel="noopener"><WaIcon />Écrire à la boutique</a> : null);
+          return;
+        }
         const deposit = Number(o.deposit) || 0, total = Number(o.total) || 0;
         const how = payHow(f.pay, deposit > 0 ? deposit : total, o.number as string, deposit > 0 ? total - deposit : 0);
         const full = waLink(msg.text.replace(/\n\(Commande depuis/, '\nCommande' + num + '\n(Commande depuis'));
@@ -242,6 +275,8 @@ export function StoreFront({ row, page, fromSite }: Props) {
       .catch((err: unknown) => {
         setOrdering(false);
         if (wa) { try { wa.close(); } catch { /* ignore */ } }
+        // with a capture, the order leaves here or not at all (never on WhatsApp without it)
+        if (proof) { setSheet((s) => (s && s.kind === 'proof' ? { ...s, busy: false, err: (err instanceof Error && err.message ? err.message : 'La commande n’est pas partie.') + ' Réessayez dans un instant.' } : s)); return; }
         if (link) { sentSheet(msg); return; }
         msgSheet('La commande n’est pas partie', (err instanceof Error && err.message ? err.message + ' ' : '') + 'Réessayez dans un instant.');
       });
@@ -328,7 +363,38 @@ export function StoreFront({ row, page, fromSite }: Props) {
     // the commune first: its fee is part of what she pays
     if (communeRef.current && !communeRef.current.value) { setZoneErr(true); setFocusZone((n) => n + 1); return; }
     if (card && form.pay === 'card') { payByCard(); return; }
+    if (startProof()) return;
     placeOrder();
+  };
+  /* Orange Money, MTN MoMo, Moov Money (or Wave without a link) to her number: the amount and her number, then the
+     capture of the transfer; « Envoyer ma commande » only once it is added. False: not this kind of payment. */
+  const startProof = (): boolean => {
+    const f = form;
+    const number = proofNumber(cfg.store.pay, f.pay);
+    if (!number || !MOMO_NAMES[f.pay]) return false;
+    if (!Object.keys(j.cart).length) { msgSheet('Votre panier est vide', 'Ajoutez un produit avant de commander.'); return true; }
+    if (!String(f.first || '').trim() || String(f.phone || '').replace(/\D/g, '').length < 8) {
+      msgSheet('Il manque vos coordonnées', 'Écrivez votre nom et votre numéro de téléphone : la boutique vous appelle pour la livraison.');
+      return true;
+    }
+    const total = orderMessage().total, pct = cfg.store.deposit ?? 0;
+    const amount = pct ? m.money.round(total * pct / 100) : total;
+    setSheet({ kind: 'proof', label: MOMO_NAMES[f.pay]!, number, amount, rest: m.money.round(total - amount), file: '', busy: false, err: '', copied: false });
+    return true;
+  };
+  const pickProof = (file: File | undefined) => {
+    if (!file) return;
+    shrinkImage(file).then((d) => setSheet((s) => (s && s.kind === 'proof' ? { ...s, file: d, err: '' } : s)),
+      () => setSheet((s) => (s && s.kind === 'proof' ? { ...s, err: 'Cette image ne s’ouvre pas. Choisissez la capture d’écran de votre transfert.' } : s)));
+  };
+  const copyNumber = (n: string) => {
+    const ok = () => setSheet((s) => (s && s.kind === 'proof' ? { ...s, copied: true } : s));
+    try { void navigator.clipboard.writeText(n).then(ok, () => { /* she reads it */ }); } catch { /* she reads it */ }
+  };
+  const sendProof = () => {
+    if (sheet?.kind !== 'proof' || !sheet.file || sheet.busy) return;
+    setSheet({ ...sheet, busy: true, err: '' });
+    placeOrder(sheet.file);
   };
   useEffect(() => {
     if (!focusZone) return;
@@ -514,6 +580,20 @@ export function StoreFront({ row, page, fromSite }: Props) {
           </div>
         );
       })()}
+      {sheet.kind === 'proof' && <div className="jb-sheet__card jb-proof"><h2 id="jb-sheet-t" tabIndex={-1}>Payez {m.money.plain(sheet.amount)} par {sheet.label}</h2>
+        <ol className="jb-proof__steps">
+          <li><p>{frB('Envoyez ' + m.money.plain(sheet.amount) + ' à la boutique, avec votre nom en motif.')}</p>
+            <div className="jb-proof__num"><b>{sheet.number}</b><button className="jb-btn jb-btn--ghost" type="button" onClick={() => copyNumber(sheet.number)}>{sheet.copied ? 'Copié' : 'Copier'}</button></div>
+            {sheet.rest > 0 && <p className="jb-proof__note">{frB('C’est l’acompte : le reste, ' + m.money.plain(sheet.rest) + ', se paie à la livraison.')}</p>}</li>
+          <li><p>{frB('Ajoutez la capture de votre transfert : sans elle, la commande ne part pas.')}</p>
+            <label className={'jb-proof__drop' + (sheet.file ? ' has-file' : '')}>
+              <input type="file" accept="image/*" data-jb="proof-file" onChange={(e) => { pickProof(e.target.files?.[0]); e.target.value = ''; }} />
+              {sheet.file ? <><img src={sheet.file} alt="Votre capture" /><span>Changer la capture</span></> : <span><Ico name="plus" />Ajouter la capture</span>}
+            </label></li>
+        </ol>
+        {sheet.err && <p className="jb-payerr" role="alert">{sheet.err}</p>}
+        <div className="jb-actions"><button className="jb-btn" type="button" data-jb="proof-send" disabled={!sheet.file || sheet.busy} aria-busy={sheet.busy || undefined} onClick={sendProof}>{sheet.busy ? 'Envoi…' : 'Envoyer ma commande'}</button>
+          <button className="jb-btn jb-btn--ghost" type="button" data-jb="sheet-close" onClick={() => setSheet(null)}>Annuler</button></div></div>}
       {sheet.kind === 'pay' && <div className="jb-sheet__card jb-sheet__card--pay"><h2 id="jb-sheet-t" tabIndex={-1}>Payer {m.money.plain(sheet.amount)}</h2>
         <p>Commande n°{SP}{sheet.number} · paiement sécurisé par Stripe. La boutique ne voit jamais votre numéro de carte.</p>
         <form id="jb-payform" noValidate onSubmit={(e) => { e.preventDefault(); submitCard(); }}><div id="jb-payel" className="jb-payel" /><p className="jb-payerr" id="jb-payerr" role="alert" hidden={!sheet.err}>{sheet.err}</p>

@@ -81,3 +81,22 @@
 .page :global(.jb-promo__row .jst-input) { flex: 1; min-width: 0; text-transform: uppercase; }
 .page :global(.jb-promo__row .jb-btn) { flex: none; }
 .page :global(.jb-promo__msg) { margin: 0; min-height: 1em; font: 400 12.5px/1.4 Poppins, system-ui, sans-serif; color: #555; }
+
+/* a transfer to the seller's number: her number, then the capture of the transfer (required) */
+.page :global(.jb-proof__steps) { margin: 4px 0 14px; padding: 0; list-style: none; counter-reset: jbstep; display: grid; gap: 14px; background: none; border-radius: 0; font-size: 15px; }
+.page :global(.jb-proof__steps > li) { display: block; padding: 0 0 0 34px; position: relative; counter-increment: jbstep; }
+.page :global(.jb-proof__steps > li)::before { content: counter(jbstep); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: #111111; color: #FFFFFF; font-size: 13px; font-weight: 600; display: grid; place-items: center; }
+.page :global(.jb-proof__steps p) { margin: 0 0 8px; color: #111111; }
+.page :global(.jb-proof__num) { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 10px 10px 14px; background: #F5F5F3; border-radius: 14px; }
+.page :global(.jb-proof__num b) { font-size: 19px; font-weight: 600; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.page :global(.jb-proof__num .jb-btn) { min-height: 38px; padding: 0 14px; flex: none; }
+.page :global(.jb-proof__steps .jb-proof__note) { margin: 8px 0 0; color: #6E6E6E; font-size: 13.5px; }
+.page :global(.jb-proof__drop) { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 10px 14px; border: 1px dashed rgba(17, 17, 17, .3); border-radius: 14px; cursor: pointer; font-weight: 500; color: #111111; }
+.page :global(.jb-proof__drop:hover) { border-color: #111111; }
+.page :global(.jb-proof__drop:focus-within) { outline: 2px solid #111111; outline-offset: 2px; }
+.page :global(.jb-proof__drop input) { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.page :global(.jb-proof__drop > span) { display: inline-flex; align-items: center; gap: 8px; }
+.page :global(.jb-proof__drop svg) { width: 18px; height: 18px; }
+.page :global(.jb-proof__drop.has-file) { justify-content: flex-start; border-style: solid; border-color: rgba(17, 17, 17, .14); }
+.page :global(.jb-proof__drop img) { width: 56px; height: 72px; object-fit: cover; border-radius: 8px; background: #F5F5F3; }
+.page :global(.jb-proof .jb-btn[disabled]) { opacity: .4; cursor: not-allowed; }

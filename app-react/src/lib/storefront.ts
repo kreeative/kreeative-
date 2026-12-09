@@ -117,6 +117,15 @@ export const PAYMENTS = [
   { key: 'cod', label: 'Paiement à la livraison', hint: 'Vous payez le livreur en espèces ou par mobile money à la réception.', status: 'À payer à la livraison' },
   { key: 'card', label: 'Carte bancaire', hint: 'Visa, Mastercard ou carte Djamo, aussi depuis le Canada, les États-Unis ou l’Europe.', status: 'Paiement par carte reçu' },
 ] as const;
+/** The seller's number for a mobile money transfer that needs the CAPTURE of the transfer before the order leaves
+ *  (Orange Money, MTN MoMo, Moov Money; Wave only when she gives a number and no Wave payment link): '' otherwise.
+ *  The same rule as the `orders` and `bookings` functions (needsProof). */
+export function proofNumber(pay: Cfg['store']['pay'] | undefined, key: string): string {
+  if (!pay) return '';
+  if (key === 'wave') return pay.wave ? '' : pay.wavePhone ?? '';
+  return key === 'orange' || key === 'mtn' || key === 'moov' ? pay[key] ?? '' : '';
+}
+const PROOF_HINT = 'Vous envoyez le montant au numéro de la boutique, puis la capture du transfert.';
 const PAY_ICON: Record<string, IconName> = { wave: 'phone', orange: 'phone', mtn: 'phone', moov: 'phone', cod: 'cash', card: 'card' };
 const ART_KINDS = ['jar', 'bottle', 'bag', 'dress', 'tshirt', 'shoe', 'cap', 'jewel', 'hair', 'plate', 'basket', 'box'];
 const RADII: Record<string, number> = { none: 0, soft: 10, round: 22 };
@@ -235,6 +244,8 @@ export interface Cfg {
     name: string; tagline: string; whatsapp: string; city: string; niche: string | null; currency?: string;
     logo?: string | null; logoSize?: string | number; logoPosition?: string | null; showName?: boolean;
     pay?: { wave?: string; wavePhone?: string; orange?: string; mtn?: string; moov?: string };
+    /** Paiements › Acompte: the percent paid now by mobile money, the rest on delivery */
+    deposit?: number;
     pickup?: { on: true; address: string }; tracking?: { metaPixel?: string; ga4?: string };
     social?: Record<string, string>; seo?: { title?: string; description?: string; noindex?: boolean };
   };
@@ -318,6 +329,7 @@ export function normalize(input: unknown): Cfg {
     (['wavePhone', 'orange', 'mtn', 'moov'] as const).forEach((k) => { const n = str(sp[k], '').replace(/[^\d+]/g, ''); if (/^\+?\d{8,15}$/.test(n)) pay[k] = n; });
     if (Object.keys(pay).length) store.pay = pay;
   }
+  if (isObj(ss.deposit) && ss.deposit.on === true) { const d = Math.round(Number(ss.deposit.percent)); store.deposit = isFinite(d) ? Math.max(10, Math.min(90, d)) : 50; }
   if (isObj(ss.social)) {
     const soc: Record<string, string> = {};
     ['instagram', 'tiktok', 'facebook'].forEach((k) => { const h = socialHandle(k, (ss.social as Obj)[k]); if (h) soc[k] = h; });
@@ -620,7 +632,8 @@ export function buildModel(cfg: Cfg, device: 'phone' | 'desktop'): Model {
   PAYMENTS.forEach((p) => {
     if (cfg.payments[p.key] !== true) return;
     if (money.code !== 'XOF' && p.key !== 'card' && p.key !== 'cod') return;
-    payments.push({ key: p.key, label: p.label, hint: p.hint, status: p.status, icon: PAY_ICON[p.key] ?? 'card' });
+    const hint = proofNumber(cfg.store.pay, p.key) ? PROOF_HINT : p.key === 'wave' && cfg.store.pay?.wave ? 'Vous payez avec le lien Wave de la boutique.' : p.hint;
+    payments.push({ key: p.key, label: p.label, hint, status: p.status, icon: PAY_ICON[p.key] ?? 'card' });
   });
   // the zones: the delivery section's (an enabled one first), else Abidjan's communes, then « Retrait en boutique »
   const zoneList = (s: CfgSection): Zone[] => ((s.settings.zones as { name: string; fee: number }[] | undefined) ?? COMMUNES.slice(0, 6)).map((z) => {
