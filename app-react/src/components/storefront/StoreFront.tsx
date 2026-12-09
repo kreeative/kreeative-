@@ -216,7 +216,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
     if (key === 'wave' && pay.wave) {
       const u = pay.wave + (pay.wave.indexOf('?') >= 0 ? '&' : '?') + 'amount=' + Math.round(total);
       return { text: 'Payez maintenant ' + amount + ' avec Wave : le lien ouvre Wave avec le montant. La boutique confirme dès que le paiement arrive.' + tail,
-        actions: <a className="jb-btn" href={u} target="_blank" rel="noopener">Payer {amount} avec Wave</a> };
+        actions: <a className="jb-btn jb-btn--primary" href={u} target="_blank" rel="noopener">Payer {amount} avec Wave</a> };
     }
     const n = key === 'wave' ? pay.wavePhone : (pay as Record<string, string | undefined>)[key];
     if (!n || !names[key]) return null;
@@ -580,19 +580,20 @@ export function StoreFront({ row, page, fromSite }: Props) {
           </div>
         );
       })()}
-      {sheet.kind === 'proof' && <div className="jb-sheet__card jb-proof"><h2 id="jb-sheet-t" tabIndex={-1}>Payez {m.money.plain(sheet.amount)} par {sheet.label}</h2>
+      {sheet.kind === 'proof' && <div className="jb-sheet__card jb-proof"><h2 id="jb-sheet-t" tabIndex={-1} aria-label={'Payez ' + m.money.plain(sheet.amount) + ' par ' + sheet.label}>
+          <span className="jb-proof__how">{sheet.rest > 0 ? 'Acompte' : 'À payer'} · {sheet.label}</span><span className="jb-proof__amt">{m.money.plain(sheet.amount)}</span></h2>
+        {sheet.rest > 0 && <p className="jb-proof__note">{frB('Le reste, ' + m.money.plain(sheet.rest) + ', se paie à la livraison.')}</p>}
         <ol className="jb-proof__steps">
-          <li><p>{frB('Envoyez ' + m.money.plain(sheet.amount) + ' à la boutique, avec votre nom en motif.')}</p>
-            <div className="jb-proof__num"><b>{sheet.number}</b><button className="jb-btn jb-btn--ghost" type="button" onClick={() => copyNumber(sheet.number)}>{sheet.copied ? 'Copié' : 'Copier'}</button></div>
-            {sheet.rest > 0 && <p className="jb-proof__note">{frB('C’est l’acompte : le reste, ' + m.money.plain(sheet.rest) + ', se paie à la livraison.')}</p>}</li>
-          <li><p>{frB('Ajoutez la capture de votre transfert : sans elle, la commande ne part pas.')}</p>
+          <li><p>Envoyez le montant à ce numéro</p>
+            <div className="jb-proof__num"><b>{sheet.number}</b><button className="jb-btn jb-btn--ghost" type="button" onClick={() => copyNumber(sheet.number)}>{sheet.copied ? 'Copié' : 'Copier'}</button></div></li>
+          <li><p>Ajoutez la capture du transfert</p>
             <label className={'jb-proof__drop' + (sheet.file ? ' has-file' : '')}>
               <input type="file" accept="image/*" data-jb="proof-file" onChange={(e) => { pickProof(e.target.files?.[0]); e.target.value = ''; }} />
               {sheet.file ? <><img src={sheet.file} alt="Votre capture" /><span>Changer la capture</span></> : <span><Ico name="plus" />Ajouter la capture</span>}
             </label></li>
         </ol>
         {sheet.err && <p className="jb-payerr" role="alert">{sheet.err}</p>}
-        <div className="jb-actions"><button className="jb-btn" type="button" data-jb="proof-send" disabled={!sheet.file || sheet.busy} aria-busy={sheet.busy || undefined} onClick={sendProof}>{sheet.busy ? 'Envoi…' : 'Envoyer ma commande'}</button>
+        <div className="jb-actions"><button className="jb-btn jb-btn--primary" type="button" data-jb="proof-send" disabled={!sheet.file || sheet.busy} aria-busy={sheet.busy || undefined} onClick={sendProof}>{sheet.busy ? 'Envoi…' : 'Envoyer ma commande'}</button>
           <button className="jb-btn jb-btn--ghost" type="button" data-jb="sheet-close" onClick={() => setSheet(null)}>Annuler</button></div></div>}
       {sheet.kind === 'pay' && <div className="jb-sheet__card jb-sheet__card--pay"><h2 id="jb-sheet-t" tabIndex={-1}>Payer {m.money.plain(sheet.amount)}</h2>
         <p>Commande n°{SP}{sheet.number} · paiement sécurisé par Stripe. La boutique ne voit jamais votre numéro de carte.</p>

@@ -398,14 +398,18 @@
   function viewDone() {
     var a = S.done.appointment, name = (S.cfg && S.cfg.store.name) || '';
     var pending = a.status === 'en_attente';
+    // her deposit by Wave with the store's link: the link again, first
+    var wave = a.deposit > 0 && a.depositStatus !== 'a_verifier' && a.payment === 'Wave' && S.cfg && S.cfg.pay && S.cfg.pay.wave ? S.cfg.pay.wave + (S.cfg.pay.wave.indexOf('?') >= 0 ? '&' : '?') + 'amount=' + Math.round(a.deposit) : '';
     var msg = wa('Bonjour, je viens de réserver « ' + a.service.name + ' » le ' + longDate(a.start) + ' à ' + clock(a.start).replace(new RegExp(NB, 'g'), ' ') + ' (rendez-vous n° ' + a.number + ').');
     return '<div class="jb-done"><p class="jb-done__badge">' + (pending ? 'Demande envoyée' : 'Rendez-vous confirmé') + '</p>' +
       '<h2 class="jb-title" tabindex="-1">' + (pending ? 'Merci ' + esc(a.firstName) + ', nous vous confirmons très vite.' : 'C’est noté, ' + esc(a.firstName) + ' !') + '</h2>' +
       '<p class="jb-done__num">Rendez-vous n° ' + esc(a.number) + '</p>' + apptCard(a) +
       (a.deposit > 0 && a.depositStatus === 'a_verifier' ? '<p class="jb-hint">' + fr('Nous avons reçu la capture de votre acompte de ' + money(a.deposit) + ' : nous vérifions le paiement, puis nous vous confirmons le rendez-vous.') + '</p>'
+        : wave ? '<p class="jb-hint">' + fr('Acompte de ' + money(a.deposit) + ' par Wave : si ce n’est pas fait, payez-le maintenant. Votre rendez-vous est confirmé dès réception.') + '</p>'
         : a.deposit > 0 ? '<p class="jb-hint">' + fr('Acompte de ' + money(a.deposit) + ' : nous vous envoyons la demande de paiement' + (a.payment ? ' ' + a.payment : '') + ' sur votre téléphone. Votre créneau est bloqué dès réception.') + '</p>' : '') +
       (S.cfg && S.cfg.policies && S.cfg.policies.prep ? '<p class="jb-hint"><b>Avant de venir :</b> ' + fr(S.cfg.policies.prep) + '</p>' : '') +
-      '<div class="jb-done__actions"><a class="jb-btn jb-btn--primary" href="' + esc(ics(a, name)) + '" download="rendez-vous-' + esc(a.number) + '.ics">Ajouter à mon agenda</a>' +
+      '<div class="jb-done__actions">' + (wave ? '<a class="jb-btn jb-btn--primary" href="' + esc(wave) + '" target="_blank" rel="noopener">Payer ' + money(a.deposit) + ' avec Wave</a>' : '') +
+        '<a class="jb-btn jb-btn--' + (wave ? 'ghost' : 'primary') + '" href="' + esc(ics(a, name)) + '" download="rendez-vous-' + esc(a.number) + '.ics">Ajouter à mon agenda</a>' +
       '<a class="jb-btn jb-btn--ghost" href="' + esc(S.done.manageUrl) + '">Gérer mon rendez-vous</a>' +
       (msg ? '<a class="jb-btn jb-btn--ghost" href="' + esc(msg) + '" target="_blank" rel="noopener">Écrire sur WhatsApp</a>' : '') + '</div>' +
       '<p class="jb-hint">' + fr('Gardez le lien « Gérer mon rendez-vous » : il sert à le déplacer ou à l’annuler.') + '</p></div>';

@@ -1,7 +1,7 @@
 /* The current site's rdv/ page, unchanged. The booking steps inside (.jb-*) are styled by connect/jeere-booking.css. */
 .page { min-height: 100vh; margin: 0; background: #F5F5F3; color: #111; font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
 .page *, .page *::before, .page *::after { box-sizing: border-box; }
-.page a { color: inherit; }
+.page a:not(:global(.jb-btn)) { color: inherit; }
 .wrap { width: 100%; max-width: 980px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 32px); }
 .top { padding: clamp(26px, 5vw, 56px) 0 18px; }
 .k { margin: 0 0 6px; font-size: 12px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: #5E5E5E; }
