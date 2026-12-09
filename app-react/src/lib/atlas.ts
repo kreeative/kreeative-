@@ -46,4 +46,9 @@ export interface AtlasTemplate {
   testedAt?: string | null; submittedAt?: string | null; reviewedAt?: string | null; reviewedBy?: string | null; shots: string[]; files?: string | null;
   designer: { id: string; name: string; country: string; portfolio: string; bio?: string; email: string };
 }
+/** A designer's payout request (Atlas › Retraits): paid by hand by the team. Amounts in F CFA. */
+export interface AtlasPayout {
+  id: string; amount: number; method: string; account: string; status: 'demande' | 'paye' | 'annule'; requestedAt: string; paidAt?: string | null; paidBy?: string | null;
+  reference?: string | null; cancelReason?: string | null; designer: { id: string; name: string; handle?: string; email: string };
+}
 export interface AtlasLive { now: number; today: number; week: number; countries?: { country: string; n: number }[]; points: { lat?: number | null; lon?: number | null; city?: string | null; country?: string | null; at: string; path?: string | null; live?: boolean }[] }
