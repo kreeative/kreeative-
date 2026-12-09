@@ -98,7 +98,7 @@ function AdminHome() {
         action={<ButtonLink href={storeUrl(store, model)} target="_blank" rel="noopener" variant="secondary" icon="eye">Voir la boutique</ButtonLink>} />
 
       <MonthBanner storeId={store.id} plan={store.plan} owner={store.role === 'owner'} />
-      {store.role === 'owner' && !hasPlan(store.plan) ? <p className={styles.banner}><Icon name="sparkle" size={18} /><span>Votre boutique n’a pas encore de formule. <a href="/admin/abonnement/"><b>Choisir une formule</b></a></span></p> : null}
+      {store.role === 'owner' && !hasPlan(store.plan) ? <p className={styles.banner}><Icon name="star" size={18} /><span>Votre boutique n’a pas encore de formule. <a href="/admin/abonnement/"><b>Choisir une formule</b></a></span></p> : null}
       {!store.published ? <p className={styles.banner}><Icon name="info" size={18} />Votre boutique n’est pas encore en ligne : vos clientes ne la voient pas.</p> : null}
 
       <div className={home.layout}>

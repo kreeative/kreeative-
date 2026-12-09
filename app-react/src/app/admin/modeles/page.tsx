@@ -137,7 +137,7 @@ export default function ModelsPage() {
         ? 'Les modèles achetés sont à vous : passez de l’un à l’autre quand vous voulez, vos textes et vos photos sont gardés pour chacun.'
         : 'Un site dessiné pour votre métier, payé une seule fois. Vous le remplissez vous-même, ou notre équipe l’installe pour vous.'} />
       {notices}
-      {offer ? <p className={styles.offer}><Icon name="sparkle" size={18} /><span><b>−10 % offerts par {offer.name}</b>, jusqu’au {new Date(offer.expiresAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</span></p> : null}
+      {offer ? <p className={styles.offer}><Icon name="discount" size={18} /><span><b>−10 % offerts par {offer.name}</b>, jusqu’au {new Date(offer.expiresAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</span></p> : null}
 
       <ul className={styles.grid}>
         {MODELS.map((m) => {
