@@ -1,8 +1,0 @@
-.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: var(--sp-4); height: 64px; padding: 0 clamp(16px, 4vw, 40px); background: rgba(255, 255, 255, .9); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-bottom: 1px solid var(--line); }
-.logo { display: inline-flex; color: var(--ink); }
-.nav { display: flex; gap: 4px; margin-left: auto; }
-.nav a { padding: 8px 12px; border-radius: var(--r-pill); color: var(--muted); font: var(--w-ui) var(--fs-sm)/1 var(--font); white-space: nowrap; }
-.nav a:hover { color: var(--ink); }
-.nav a { border: 1.5px solid transparent; }
-.nav a[aria-current="page"] { color: var(--ink); font-weight: 600; background: linear-gradient(rgba(255, 255, 255, .97), rgba(255, 255, 255, .97)) padding-box, var(--rainbow) border-box; box-shadow: 0 6px 18px -8px rgba(106, 76, 255, .35), 0 6px 18px -10px rgba(232, 70, 124, .35), inset 0 1px 0 rgba(255, 255, 255, .9); }
-@media (max-width: 400px) { .nav a { padding: 8px 8px; } }

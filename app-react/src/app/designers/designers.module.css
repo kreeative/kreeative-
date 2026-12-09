@@ -69,23 +69,6 @@ li[data-state="fail"] .dot { background: var(--err); }
 .frameBox[data-phone] iframe { left: 50%; box-shadow: 0 0 0 1px var(--line); }
 .empty { display: grid; place-items: center; height: 100%; padding: var(--sp-6); text-align: center; color: var(--muted); font-size: var(--fs-sm); }
 
-/* the door for designers (/designers/) */
-.home { display: grid; gap: var(--sp-10); width: min(880px, 100%); margin: 0 auto; padding: var(--sp-10) var(--sp-6) 96px; }
-.hero h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.1; letter-spacing: -.02em; margin: 0 0 var(--sp-3); max-width: 20ch; }
-.hero .acts { margin-bottom: var(--sp-3); }
-.small { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
-.small a { color: var(--ink); font-weight: var(--w-ui); }
-.share { display: flex; align-items: center; gap: var(--sp-5); padding: var(--sp-6); border-radius: var(--r-lg); background: var(--grey-1); }
-.share b { flex: none; font-size: clamp(44px, 8vw, 64px); line-height: 1; font-weight: var(--w-title); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.share span { color: var(--ink-2); line-height: 1.5; }
-.home h2 { font-size: var(--fs-h2); margin: 0; }
-@media (max-width: 520px) {
-  .wide { display: none; }
-  .nav a { padding: 8px 10px; }
-  .home { padding: var(--sp-6) var(--sp-4) 64px; gap: var(--sp-8); }
-  .share { flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
-}
-
 @media (max-width: 900px) {
   .kit { grid-template-columns: minmax(0, 1fr); padding: var(--sp-6) var(--sp-4) 80px; }
   .toc { display: none; }

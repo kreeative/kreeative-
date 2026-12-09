@@ -26,12 +26,6 @@
 //   { action: 'live' }                              → who is on jehre.com now, today, this week
 //   { action: 'mail_list', after? } / { action: 'mail_get', id } → support+ · the mail received on @jehre.com (Resend)
 //   { action: 'mail_send', from, to, subject, text, html, inReplyTo? } → support+ · from bonjour@ or contact@jehre.com
-//   { action: 'templates' }                         → the designers' templates waiting for review (then the last reviewed):
-//                                                     designer, price, demo, test, captures and .zip (signed links, 1 hour)
-//   { action: 'template_review', id, ok, reason? }  → admin+ · « Valider » (ok) / « Refuser » (a sentence, required)
-//   { action: 'payouts' }                           → the designers' payout requests (open first), with their balance
-//   { action: 'payout_paid', id, reference? }       → admin+ · the transfer is done by hand: « Payé »
-//   { action: 'payout_cancel', id, reason }         → admin+ · refused (a sentence): the amount is available again
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -379,86 +373,6 @@ Deno.serve(async (req) => {
     const r = await svc('/rest/v1/referrals?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
     if (!r.ok) return json({ ok: false, message: 'La modification n’a pas pu être enregistrée.' }, 500);
     await log(email, action === 'referral_bought' ? 'parrainage : modèle payé hors carte' : action === 'referral_note' ? 'parrainage : note' : 'parrainage annulé', id, patch);
-    return json({ ok: true });
-  }
-
-  /* ---------------------------------------------------------------- les templates des designers (la galerie) */
-  // Nothing of a template is public before it is validated: its files are in a private bucket, read here with the
-  // service key (links signed for one hour). The rules of a template (price, owner, status) are held by the database
-  // (migration 20261212100000_jeere_designers.sql); only this function may validate or refuse.
-  if (action === 'templates') {
-    const [waiting, reviewed] = await Promise.all([
-      rows('designer_templates?select=*&status=eq.en_attente&order=submitted_at.asc&limit=200'),
-      rows('designer_templates?select=*&status=in.(valide,refuse)&order=reviewed_at.desc&limit=60'),
-    ]);
-    const all = [...waiting, ...reviewed];
-    const ids = Array.from(new Set(all.map((t) => String(t.designer_id)))).filter((x) => UUID.test(x));
-    const people = ids.length ? await rows<Obj>('designers?select=id,public_name,country,portfolio,bio&id=in.(' + ids.join(',') + ')') : [];
-    const mail = new Map<string, string>();
-    await Promise.all(ids.map(async (id) => { const r = await svc('/auth/v1/admin/users/' + id); if (r.ok) mail.set(id, String(((await r.json()) as Obj).email ?? '')); }));
-    const paths = all.flatMap((t) => [...(Array.isArray(t.shots) ? t.shots as string[] : []), ...(t.files_path ? [String(t.files_path)] : [])]);
-    const signed = new Map<string, string>();
-    if (paths.length) {
-      const r = await svc('/storage/v1/object/sign/designer-files', { method: 'POST', body: JSON.stringify({ expiresIn: 3600, paths }) });
-      if (r.ok) for (const x of (await r.json()) as { path?: string; signedURL?: string }[]) if (x.path && x.signedURL) signed.set(x.path, URL_ + '/storage/v1' + x.signedURL);
-    }
-    const who = new Map(people.map((d) => [String(d.id), d]));
-    return json({ ok: true, templates: all.map((t) => {
-      const d = who.get(String(t.designer_id)) ?? {};
-      return {
-        id: t.id, name: t.name, trade: t.trade, kind: t.kind, price: t.price, demoUrl: t.demo_url, pages: t.pages ?? [], status: t.status,
-        refusalReason: t.refusal_reason, test: t.test_result ?? null, testedAt: t.tested_at, submittedAt: t.submitted_at, reviewedAt: t.reviewed_at, reviewedBy: t.reviewed_by,
-        shots: (Array.isArray(t.shots) ? t.shots as string[] : []).map((p) => signed.get(p)).filter(Boolean), files: t.files_path ? signed.get(String(t.files_path)) ?? null : null,
-        designer: { id: t.designer_id, name: str(d.public_name, 60), country: str(d.country, 60), portfolio: str(d.portfolio, 300), bio: str(d.bio, 280), email: mail.get(String(t.designer_id)) ?? '' },
-      };
-    }) });
-  }
-
-  if (action === 'template_review') {
-    if (!need('admin')) return no();
-    const id = str(b.id, 40), ok = b.ok === true, reason = str(b.reason, 300);
-    if (!UUID.test(id)) return json({ ok: false, message: 'Template introuvable.' }, 400);
-    if (!ok && reason.length < 3) return json({ ok: false, message: 'Écrivez en une phrase pourquoi il est refusé.' }, 400);
-    const t = (await rows<{ name: string; status: string }>('designer_templates?select=name,status&id=eq.' + id))[0];
-    if (!t) return json({ ok: false, message: 'Template introuvable.' }, 404);
-    if (t.status !== 'en_attente') return json({ ok: false, message: 'Ce template n’attend plus de validation.' }, 409);
-    // only a template still waiting changes (two admins at once: the second one is told)
-    const r = await svc('/rest/v1/designer_templates?id=eq.' + id + '&status=eq.en_attente', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
-      status: ok ? 'valide' : 'refuse', refusal_reason: ok ? null : reason, reviewed_at: new Date().toISOString(), reviewed_by: email }) });
-    if (!r.ok) return json({ ok: false, message: 'La décision n’a pas pu être enregistrée. Réessayez.' }, 500);
-    if (!((await r.json()) as Obj[]).length) return json({ ok: false, message: 'Ce template n’attend plus de validation.' }, 409);
-    await log(email, ok ? 'template validé' : 'template refusé', t.name, ok ? {} : { motif: reason });
-    return json({ ok: true });
-  }
-
-  /* ---------------------------------------------------------------- the designers' payouts (paid by hand) */
-  if (action === 'payouts') {
-    const list = await rows<Obj>('designer_payouts?select=*&order=requested_at.desc&limit=300');
-    const ids = Array.from(new Set(list.map((p) => String(p.designer_id)))).filter((x) => UUID.test(x));
-    const people = ids.length ? await rows<Obj>('designers?select=id,public_name,handle&id=in.(' + ids.join(',') + ')') : [];
-    const mail = new Map<string, string>();
-    await Promise.all(ids.map(async (id) => { const r = await svc('/auth/v1/admin/users/' + id); if (r.ok) mail.set(id, String(((await r.json()) as Obj).email ?? '')); }));
-    const who = new Map(people.map((d) => [String(d.id), d]));
-    const open = list.filter((p) => p.status === 'demande'), done = list.filter((p) => p.status !== 'demande');
-    return json({ ok: true, payouts: [...open, ...done].map((p) => ({
-      id: p.id, amount: p.amount, method: p.method, account: p.account, status: p.status, requestedAt: p.requested_at, paidAt: p.paid_at, paidBy: p.paid_by, reference: p.reference, cancelReason: p.cancel_reason,
-      designer: { id: p.designer_id, name: str(who.get(String(p.designer_id))?.public_name, 60), handle: str(who.get(String(p.designer_id))?.handle, 40), email: mail.get(String(p.designer_id)) ?? '' },
-    })) });
-  }
-
-  if (action === 'payout_paid' || action === 'payout_cancel') {
-    if (!need('admin')) return no();
-    const id = str(b.id, 40), paid = action === 'payout_paid', reason = str(b.reason, 300);
-    if (!UUID.test(id)) return json({ ok: false, message: 'Demande introuvable.' }, 400);
-    if (!paid && reason.length < 3) return json({ ok: false, message: 'Écrivez en une phrase pourquoi elle est refusée.' }, 400);
-    const p0 = (await rows<{ amount: number; status: string; designer_id: string }>('designer_payouts?select=amount,status,designer_id&id=eq.' + id))[0];
-    if (!p0) return json({ ok: false, message: 'Demande introuvable.' }, 404);
-    if (p0.status !== 'demande') return json({ ok: false, message: 'Cette demande est déjà traitée.' }, 409);
-    const patch = paid ? { status: 'paye', paid_at: new Date().toISOString(), paid_by: email, reference: str(b.reference, 120) || null } : { status: 'annule', cancel_reason: reason };
-    const r = await svc('/rest/v1/designer_payouts?id=eq.' + id + '&status=eq.demande', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(patch) });
-    if (!r.ok) return json({ ok: false, message: 'La demande n’a pas pu être mise à jour. Réessayez.' }, 500);
-    if (!((await r.json()) as Obj[]).length) return json({ ok: false, message: 'Cette demande est déjà traitée.' }, 409);
-    await log(email, paid ? 'retrait payé' : 'retrait refusé', p0.designer_id, { montant: p0.amount + ' F', ...(paid ? {} : { motif: reason }) });
     return json({ ok: true });
   }
 
