@@ -119,7 +119,7 @@ export default function BrandingPage() {
         </div>
 
         <div className={styles.preview}>
-          {site ? <iframe ref={frame} title="Aperçu de votre site" src={site.url} /> : <p className={styles.hint}>Choisissez un modèle pour voir votre site ici.</p>}
+          {site ? <iframe ref={frame} data-nobar="" title="Aperçu de votre site" src={site.url} /> : <p className={styles.hint}>Choisissez un modèle pour voir votre site ici.</p>}
         </div>
       </div>
     </>

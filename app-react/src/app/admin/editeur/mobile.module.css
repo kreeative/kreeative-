@@ -26,7 +26,7 @@
    draws on itself (the blue frame of a selection, its handles) is scaled with it, exactly in place. */
 .stage { position: fixed; top: 52px; left: 0; right: 0; bottom: calc(var(--bar) + 2 * var(--gap) + env(safe-area-inset-bottom)); padding: 12px 14px 4px; background: #F5F5F7; }
 .frame { position: relative; width: 100%; height: 100%; border-radius: 14px; overflow: hidden; background: var(--white); box-shadow: 0 0 0 1px var(--glass-line), 0 16px 36px -22px rgba(17, 17, 17, .4); }
-.stage iframe { display: block; width: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); border: 0; background: var(--white); transform: scale(var(--zoom)); transform-origin: 0 0; }
+.stage iframe { display: block; width: calc(100% / var(--zoom)); --nobar-w: calc(100% / var(--zoom)); height: calc(100% / var(--zoom)); border: 0; background: var(--white); transform: scale(var(--zoom)); transform-origin: 0 0; }
 
 /* the bar of tools: fixed to the bottom, glass, scrolled sideways; it rises with the keyboard */
 .bar { position: fixed; z-index: 4; left: var(--gap); right: var(--gap); bottom: calc(var(--gap) + env(safe-area-inset-bottom)); height: var(--bar); display: flex; align-items: center; border-radius: 20px; overflow: hidden; transform: translateY(calc(-1 * var(--kb)));

@@ -344,7 +344,7 @@ export function MobileEditor(p: MobileEditorProps) {
       </header>
 
       <div className={styles.stage}>
-        <div className={styles.frame} data-tour="site"><iframe ref={p.frame} key={p.path} title="Votre site" src={p.site + p.path + (p.query ?? '')} /></div>
+        <div className={styles.frame} data-tour="site"><iframe ref={p.frame} key={p.path} data-nobar="" title="Votre site" src={p.site + p.path + (p.query ?? '')} /></div>
       </div>
 
       {!item && !section && !drawer && !p.hideHint ? <p className={styles.hint0} role="note">Touchez un texte, une image ou un bouton pour le modifier</p> : null}

@@ -9,6 +9,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { NumberField } from '@/components/ui/NumberField';
 import { Field, Select, TextArea } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
+import { nobarWidth } from '@/lib/nobar';
 import { useCropper } from '@/components/ui/useCropper';
 import { Menu } from '@/components/ui/Menu';
 import { Notice } from '@/components/ui/Notice';
@@ -527,7 +528,7 @@ export default function EditorPage() {
 
         <div className={styles.stage} ref={stage} data-device={device} data-zoomed={zoom > 1 ? '' : undefined}>
           <div className={styles.frameBox} style={{ width: Math.round(frameW * scale), height: Math.round(frameH) }} data-device={device} data-tour="site">
-            <iframe ref={frame} key={path} title="Votre site" src={site + path + frameQuery} width={frameW} height={Math.round(frameH / scale)} style={{ transform: `scale(${scale})` }} />
+            <iframe ref={frame} key={path} title="Votre site" src={site + path + frameQuery} width={frameW} height={Math.round(frameH / scale)} data-nobar="" style={{ ...nobarWidth(frameW), transform: `scale(${scale})` }} />
           </div>
         </div>
 

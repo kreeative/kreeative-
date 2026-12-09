@@ -20,6 +20,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* no scroll bar shown anywhere (editors, previews, panels; the grey bar with arrows of Windows too): it still scrolls */
 html, body, * { scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; width: 0; height: 0; }
+/* a site of another address in a frame (her shop in the phone, the editors' previews): its bar is beyond the frame's
+   box and cut (src/lib/nobar.ts measures --sbw; 0 where bars float, and for a site that hides its own: data-bar="none") */
+iframe[data-nobar] { --nobar-x: 0px; }
+iframe[data-nobar]:not([data-bar="none"]) { --nobar-x: var(--sbw, 0px); width: calc(var(--nobar-w, 100%) + var(--nobar-x)) !important; max-width: none !important; clip-path: inset(0 var(--nobar-x) 0 0); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; animation: m-ring var(--dur-fast) var(--ease-out); }
 /* the focus ring (keyboard only: a click never shows it) fades in and grows to its place */
 @keyframes m-ring { from { outline-color: transparent; outline-offset: calc(2px - 3px * var(--m-k)); } }

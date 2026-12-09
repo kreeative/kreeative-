@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
+import { nobarWidth } from '@/lib/nobar';
 import type { Fiche } from '@/lib/stores';
 import styles from './editeur.module.css';
 
@@ -55,7 +56,7 @@ export function DraftPreview({ site, path, modelKey, store, fiche, onClose }: { 
       </header>
       <div className={styles.pvStage} ref={stage}>
         <div className={styles.frameBox} style={{ width: Math.round(WIDTH[device] * scale), height: room.h }} data-device={device}>
-          <iframe ref={frame} key={device} title="Aperçu de votre site" src={site + path} width={WIDTH[device]} height={Math.round(room.h / scale)} style={{ transform: `scale(${scale})` }} />
+          <iframe ref={frame} key={device} title="Aperçu de votre site" src={site + path} width={WIDTH[device]} height={Math.round(room.h / scale)} data-nobar="" style={{ ...nobarWidth(WIDTH[device]), transform: `scale(${scale})` }} />
         </div>
       </div>
     </div>

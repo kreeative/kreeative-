@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
+import { nobarWidth } from '@/lib/nobar';
 import { evaluate, knownManifest, modelBase, readManifest, testFiche, TEST_PRODUCT, TEST_STORE, verdict, type CartReport, type Check, type Manifest, type PageReport, type PageRun } from '@/lib/designerKit';
 import styles from '../designers.module.css';
 
@@ -166,7 +167,7 @@ export function Tester() {
         <div className={styles.frameBox} ref={box} data-phone={phone ? '' : undefined}>
           {src ? (
             <iframe ref={frame} title="Modèle testé" src={src} width={width} height={Math.round(room.h / scale)}
-              style={{ transform: phone ? `translateX(-50%) scale(${scale})` : `scale(${scale})`, transformOrigin: phone ? '50% 0' : '0 0' }} />
+              data-nobar="" style={{ ...nobarWidth(width), transform: phone ? `translateX(calc(-50% + var(--nobar-x, 0px) * ${scale / 2})) scale(${scale})` : `scale(${scale})`, transformOrigin: phone ? '50% 0' : '0 0' }} />
           ) : <p className={styles.empty}>Le modèle s’affichera ici pendant le test.</p>}
         </div>
       </section>
