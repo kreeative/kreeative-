@@ -192,7 +192,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
     if (f.phone) t += 'Téléphone : ' + f.phone + '\n';
     if (f.address) t += 'Adresse : ' + f.address + '\n';
     // the address as the current site wrote it (without the final slash)
-    t += '(Commande depuis ' + location.host + location.pathname.replace(/(.)\/$/, '$1') + ')';
+    if (typeof window !== 'undefined') t += '(Commande depuis ' + location.host + location.pathname.replace(/(.)\/$/, '$1') + ')';
     return { text: frB(t), lines: o.lines, total: m.money.round(o.total + fee - disc), fee, commune: f.commune || '' };
   };
 
@@ -624,7 +624,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
         </div>
         <div className="jb-order" id="jb-order" role="note">
           <p>{frB(card ? 'Payez par carte bancaire (Visa, Mastercard, depuis n’importe quel pays) au moment de commander, ou envoyez votre commande sur WhatsApp.' : n ? 'Commandez ici : la boutique reçoit votre commande, et WhatsApp s’ouvre pour discuter avec elle. Vous payez avec la boutique (mobile money ou à la livraison).' : 'Commandez ici : la boutique reçoit votre commande et vous appelle pour la livraison. Vous payez avec elle (mobile money ou à la livraison).')}</p>
-          {n && <a className="jb-btn" href={waLink(orderMessage().text)} target="_blank" rel="noopener" data-jb="wa-order"><WaIcon />Commander sur WhatsApp</a>}
+          {n && <a className="jb-btn" href={mounted ? waLink(orderMessage().text) : waLink('')} target="_blank" rel="noopener" data-jb="wa-order"><WaIcon />Commander sur WhatsApp</a>}
         </div>
         {badgeOn && <div className="jb-badge-row" id="jb-badge-row"><a className="jb-badge" href="https://jehre.com/?utm_source=badge" target="_blank" rel="noopener"><Cloud cls="jb-badge__m" /><span>Fait avec Jehre</span></a></div>}
       </main>
