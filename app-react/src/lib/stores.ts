@@ -1,6 +1,6 @@
 import demoPhotos from './demoPhotos.json';
 import { CLIENT_SITES } from './models';
-import { supabase } from './supabase';
+import { SUPABASE_KEY, SUPABASE_URL, supabase } from './supabase';
 
 /* The seller's stores, products and orders, read from and written to the database (the server is the truth:
    nothing here lives only in a browser).
@@ -75,7 +75,7 @@ export const ORDER_STATUSES: { id: OrderStatus; label: string }[] = [
   { id: 'annulee', label: 'Annulée' },
 ];
 export const statusLabel = (s: string): string => ORDER_STATUSES.find((x) => x.id === s)?.label ?? s;
-export const PAYMENT_LABEL: Record<string, string> = { '': 'À encaisser', en_attente: 'Paiement en attente', payee: 'Payée', echouee: 'Paiement échoué', remboursee: 'Remboursée' };
+export const PAYMENT_LABEL: Record<string, string> = { '': 'À encaisser', en_attente: 'Paiement en attente', a_verifier: 'Capture à vérifier', payee: 'Payée', refusee: 'Paiement non reçu', echouee: 'Paiement échoué', remboursee: 'Remboursée' };
 
 export interface OrderLine { id?: string; name: string; qty: number; price: number; amount: number }
 export interface Order {
@@ -91,6 +91,8 @@ export interface Order {
   currency: string;
   payment: string;
   payment_status: string;
+  /** the capture of a mobile money transfer (a private file: see orderProofUrl) */
+  payment_proof?: string | null;
   note: string | null;
   source: string | null;
   created_at: string;
@@ -186,9 +188,31 @@ export function newProductId(products: Product[]): string {
 
 export async function listOrders(storeId: string): Promise<Order[]> {
   const { data } = await supabase().from('orders')
-    .select('id, store_id, number, status, customer, lines, subtotal, delivery_fee, total, currency, payment, payment_status, note, source, created_at')
+    .select('id, store_id, number, status, customer, lines, subtotal, delivery_fee, total, currency, payment, payment_status, payment_proof, note, source, created_at')
     .eq('store_id', storeId).order('created_at', { ascending: false }).limit(500);
   return (data ?? []) as Order[];
+}
+
+/* The capture of a mobile money transfer: the `orders` function checks the order is hers, then answers. */
+async function ordersCall(body: Record<string, unknown>): Promise<Record<string, unknown> & { ok: boolean; message?: string }> {
+  try {
+    const { data } = await supabase().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return { ok: false, message: 'Connectez-vous à votre compte Jehre.' };
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+    const j = (await r.json().catch(() => null)) as (Record<string, unknown> & { ok?: boolean; message?: string }) | null;
+    return j?.ok ? { ...j, ok: true } : { ok: false, message: j?.message || 'Cela n’a pas fonctionné. Réessayez.' };
+  } catch { return { ok: false, message: 'La connexion a été coupée. Réessayez.' }; }
+}
+/** A link to see the capture, valid a few minutes; '' when it cannot be shown. */
+export async function orderProofUrl(orderId: string): Promise<string> {
+  const r = await ordersCall({ action: 'proof', orderId });
+  return r.ok && typeof r.url === 'string' ? r.url : '';
+}
+/** « Paiement reçu » (the order is confirmed) or « Pas reçu »; the buyer is told by e-mail when she gave one. */
+export async function verifyOrderPayment(orderId: string, paid: boolean): Promise<{ ok: true; payment_status: string; status: OrderStatus } | { ok: false; message: string }> {
+  const r = await ordersCall({ action: 'verify', orderId, paid });
+  return r.ok ? { ok: true, payment_status: String(r.payment_status ?? ''), status: r.status as OrderStatus } : { ok: false, message: r.message || 'Cela n’a pas fonctionné. Réessayez.' };
 }
 
 export async function setOrderStatus(order: Order, status: OrderStatus): Promise<boolean> {

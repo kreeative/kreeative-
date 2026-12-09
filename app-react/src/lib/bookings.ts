@@ -8,13 +8,16 @@ export const APPT_STATUS: Record<ApptStatus, { label: string; tone: 'warn' | 'ok
   en_attente: { label: 'À confirmer', tone: 'warn' }, confirme: { label: 'Confirmé', tone: 'ok' }, termine: { label: 'Terminé', tone: 'info' },
   absent: { label: 'Absente', tone: 'err' }, annule: { label: 'Annulé', tone: 'err' },
 };
-export const DEPOSIT_LABEL: Record<string, string> = { en_attente: 'Acompte à recevoir', recu: 'Acompte reçu', rembourse: 'Acompte remboursé', garde: 'Acompte conservé' };
+export const DEPOSIT_LABEL: Record<string, string> = { en_attente: 'Acompte à recevoir', a_verifier: 'Capture à vérifier', recu: 'Acompte reçu', refuse: 'Acompte non reçu', rembourse: 'Acompte remboursé', garde: 'Acompte conservé' };
 
 export interface Appointment {
   id: string; number: number; status: ApptStatus; starts_at: string; ends_at: string;
   service: { name?: string; duration?: number; price?: number; addons?: { name?: string }[] };
   customer: { name?: string; phone?: string; email?: string };
   total: number; deposit: number; deposit_status: string; currency: string; note?: string; memo?: string; source?: string;
+  payment?: string;
+  /** the capture of the deposit's mobile money transfer (a private file: see apptProofUrl) */
+  payment_proof?: string | null;
 }
 export interface Service {
   id: string; name: string; category: string; duration: number; price: number; from: boolean;
@@ -94,6 +97,10 @@ export const createAppt = (storeId: string, o: { serviceId: string; start: strin
 export interface BookingClient { name: string; phone: string; email: string; visits: number; upcoming: number; noShows: number; cancelled: number; spent: number; last: string; next: string; lastService: string }
 export const bookingClients = (storeId: string) => call<{ clients: BookingClient[]; currency: string }>('clients', { storeId });
 export const setDeposit = (id: string, depositStatus: string) => call<{ appointment: Appointment }>('deposit', { id, depositStatus });
+/** A link to see the capture of the deposit, valid a few minutes; '' when it cannot be shown. */
+export const apptProofUrl = async (id: string): Promise<string> => { const r = await call<{ url: string }>('proof', { id }); return r.ok ? r.url : ''; };
+/** « Acompte reçu » (a request waiting is confirmed) or « Pas reçu »; the client is told by e-mail. */
+export const verifyDeposit = (id: string, paid: boolean) => call<{ appointment: Appointment }>('verify', { id, paid });
 
 /* ---------------------------------------------------------------- dates, in the store's own time zone */
 const fmt = (tz: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('fr-FR', { timeZone: tz || 'Africa/Abidjan', ...o });

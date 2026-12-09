@@ -11,7 +11,8 @@ import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
 import { money, plural, waLink, when } from '@/lib/format';
-import { ORDER_STATUSES, PAYMENT_LABEL, setOrderStatus, statusLabel, type Order, type OrderStatus } from '@/lib/stores';
+import { ProofImage } from '@/components/admin/ProofImage';
+import { ORDER_STATUSES, PAYMENT_LABEL, orderProofUrl, setOrderStatus, statusLabel, verifyOrderPayment, type Order, type OrderStatus } from '@/lib/stores';
 import styles from '../admin.module.css';
 
 type Filter = 'toutes' | 'a-traiter' | 'en-cours' | 'terminees';
@@ -35,6 +36,8 @@ function OrdersPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [saving, setSaving] = useState<OrderStatus | null>(null);
   const [failed, setFailed] = useState(false);
+  const [paying, setPaying] = useState<'' | 'yes' | 'no'>('');
+  const [payError, setPayError] = useState('');
 
   // /admin/commandes/?c=12 opens order n° 12 (the link of the home page)
   useEffect(() => {
@@ -48,6 +51,17 @@ function OrdersPage() {
   const open = (orders ?? []).find((o) => o.id === openId) ?? null;
 
   const closeSheet = useCallback(() => setOpenId(null), []);
+  useEffect(() => { setPayError(''); }, [openId]);
+
+  // the capture of a mobile money transfer: « Paiement reçu » confirms the order, « Pas reçu » tells the buyer
+  async function verify(order: Order, paid: boolean) {
+    if (paying) return;
+    setPaying(paid ? 'yes' : 'no'); setPayError('');
+    const r = await verifyOrderPayment(order.id, paid);
+    setPaying('');
+    if (!r.ok) { setPayError(r.message); return; }
+    setOrders((list) => (list ?? []).map((o) => (o.id === order.id ? { ...o, payment_status: r.payment_status, status: r.status } : o)));
+  }
 
   async function change(order: Order, status: OrderStatus) {
     if (saving || order.status === status) return;
@@ -75,7 +89,7 @@ function OrdersPage() {
               {shown.map((o) => (
                 <li key={o.id}>
                   <button type="button" className={styles.row} onClick={() => { setFailed(false); setOpenId(o.id); }}>
-                    <span className={styles.rowMain}><b>N° {o.number} · {o.customer.name || 'Cliente'}</b><small>{when(o.created_at)} · {plural(o.lines.reduce((n, l) => n + (l.qty || 1), 0), 'article', 'articles')}</small></span>
+                    <span className={styles.rowMain}><b>N° {o.number} · {o.customer.name || 'Cliente'}</b><small>{when(o.created_at)} · {plural(o.lines.reduce((n, l) => n + (l.qty || 1), 0), 'article', 'articles')}{o.payment_status === 'a_verifier' ? ' · capture à vérifier' : ''}</small></span>
                     <span className={styles.status} data-s={o.status}>{statusLabel(o.status)}</span>
                     <span className={styles.amount}>{money(o.total, o.currency)}</span>
                     <Icon name="chevron" size={16} />
@@ -95,6 +109,23 @@ function OrdersPage() {
               </div>
               {failed ? <Notice tone="error">Le statut n’a pas pu être enregistré. Vérifiez votre connexion, puis réessayez.</Notice> : null}
             </div>
+
+            {open.payment_proof ? (
+              <div className={styles.block}>
+                <h3>Paiement</h3>
+                <p>{open.payment || 'Mobile money'} · <b>{PAYMENT_LABEL[open.payment_status] ?? open.payment_status}</b></p>
+                <ProofImage id={open.id} load={orderProofUrl} />
+                {open.payment_status === 'a_verifier' || open.payment_status === 'refusee' ? (
+                  <div className={styles.sheetActions}>
+                    <Button busy={paying === 'yes'} disabled={!!paying} onClick={() => void verify(open, true)}>Paiement reçu</Button>
+                    {open.payment_status === 'a_verifier' ? <Button variant="secondary" busy={paying === 'no'} disabled={!!paying} onClick={() => void verify(open, false)}>Pas reçu</Button> : null}
+                  </div>
+                ) : null}
+                {open.payment_status === 'a_verifier' ? <p className={styles.muted}>Vérifiez sur votre téléphone que l’argent est arrivé avant de confirmer.</p> : null}
+                {open.payment_status === 'refusee' ? <p className={styles.muted}>La cliente est prévenue{open.customer.email ? ' par e-mail' : ''}. Elle peut vous renvoyer une capture sur WhatsApp.</p> : null}
+                {payError ? <Notice tone="error">{payError}</Notice> : null}
+              </div>
+            ) : null}
 
             <div className={styles.block}>
               <h3>Cliente</h3>
