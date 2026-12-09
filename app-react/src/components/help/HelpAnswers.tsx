@@ -28,8 +28,8 @@ export function HelpAnswer({ item, open, onToggle }: { item: HelpItem; open: boo
   );
 }
 
-/** An answer: its steps, the button to the right screen, its capture (a question opened on the page, a message of
- *  the help's conversation). Laid out by the room it has: one column when narrow, two when wide. */
+/** An answer: its steps and the button to the right screen (a question opened on the page, a message of the help's
+ *  conversation). No capture: the screen the button opens shows the rest. */
 export function HelpBody({ item, id }: { item: HelpItem; id?: string }) {
   return (
     <div className={styles.body}>
@@ -38,8 +38,6 @@ export function HelpBody({ item, id }: { item: HelpItem; id?: string }) {
           <ol className={styles.steps}>{item.steps.map((s) => <li key={s}>{s}</li>)}</ol>
           <ButtonLink href={item.action.href} variant="secondary" iconEnd="chevron">{item.action.label}</ButtonLink>
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className={styles.shot} src={item.shot} alt={item.alt} loading="lazy" decoding="async" />
       </div>
     </div>
   );

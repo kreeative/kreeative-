@@ -10,7 +10,6 @@ const { chromium } = require('playwright');
 const BASE = process.env.BASE ?? 'http://localhost:3100';
 const SHOTS = new URL('./shots/', import.meta.url).pathname;
 const APP = new URL('../src/app/', import.meta.url).pathname;
-const PUBLIC = new URL('../public/', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
 const PHONE = { width: 390, height: 844 }, SMALL = { width: 360, height: 760 }, WIDE = { width: 1440, height: 900 };
 
@@ -92,7 +91,7 @@ await test('Aide: « Aucune réponse » offers to write to Jehre', async () => {
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('Aide: every answer opens on 2 to 4 steps, a real capture and a button to a page that exists', async () => {
+await test('Aide: every answer opens on 2 to 4 steps and a button to a page that exists, no capture', async () => {
   const { page, ctx, errors } = await open(browser, PHONE, shop());
   await page.goto(`${BASE}/admin/aide/`);
   const ids = await shown(page);
@@ -102,13 +101,7 @@ await test('Aide: every answer opens on 2 to 4 steps, a real capture and a butto
     await li.getByRole('button').first().click();
     const steps = await li.locator('ol li').count();
     assert.ok(steps >= 2 && steps <= 4, `${id} : ${steps} étapes`);
-    const img = li.locator('img');
-    const src = await img.getAttribute('src');
-    assert.match(src, new RegExp(`^/aide/${id}\\.webp$`));
-    assert.ok(existsSync(`${PUBLIC}${src.slice(1)}`), `${id} : capture manquante`);
-    await img.scrollIntoViewIfNeeded();
-    await page.waitForFunction((s) => { const i = document.querySelector(`img[src="${s}"]`); return i && i.complete && i.naturalWidth > 300; }, src, { timeout: 10000 });
-    assert.ok(await img.getAttribute('alt'), `${id} : capture sans description`);
+    assert.equal(await li.locator('img').count(), 0, `${id} : pas de capture`);
     const go = li.getByRole('link', { name: /^Ouvrir / });
     assert.equal(await go.count(), 1, `${id} : un bouton « Ouvrir … »`);
     hrefs.add(await go.getAttribute('href'));
@@ -132,7 +125,7 @@ await test('Aide: a direct link (/admin/aide/#wave) opens that answer and shows 
   const { page, ctx, errors } = await open(browser, PHONE, shop());
   await page.goto(`${BASE}/admin/aide/#wave`);
   const li = page.locator('li[id="wave"]');
-  await li.locator('img').waitFor();
+  await li.locator('ol li').first().waitFor();
   assert.equal(await li.getByRole('button').first().getAttribute('aria-expanded'), 'true');
   await page.waitForTimeout(700);
   const top = await li.evaluate((n) => n.getBoundingClientRect().top);
@@ -145,7 +138,7 @@ await test('Aide: « Vendre aussi des produits » dit les deux prix : 25 000 F a
   const { page, ctx, errors } = await open(browser, PHONE, shop());
   await page.goto(`${BASE}/admin/aide/#option-produits`);
   const li = page.locator('li[id="option-produits"]');
-  await li.locator('img').waitFor();
+  await li.locator('ol li').first().waitFor();
   const steps = await li.locator('ol li').allInnerTexts();
   assert.equal(steps[0], '25 000 F avec le modèle, 35 000 F plus tard.', JSON.stringify(steps));
   assert.match(steps[1], /Produits › « Activer »/);
@@ -282,7 +275,7 @@ await test('Aide (discussion): it opens on « Bonjour, une question ? » and the
     await a.waitFor();
     assert.ok(await a.locator('ol li').count() >= 2, 'les étapes');
     assert.equal(await a.getByRole('link', { name: /^Ouvrir / }).count(), 1, 'le bouton « Ouvrir … »');
-    await page.waitForFunction(() => { const i = document.querySelector('[role="dialog"] [data-help="couleurs"] img'); return i && i.complete && i.naturalWidth > 300; }, null, { timeout: 10000 });
+    assert.equal(await a.locator('img').count(), 0, 'pas de capture');
     const more = await chipsOf(a);
     assert.ok(more.length >= 1 && more.length <= 2 && !more.includes('couleurs'), `questions proches : ${more.join(', ')}`);
     // the newest message came into view: her question is in the window

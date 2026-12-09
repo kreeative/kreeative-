@@ -1,5 +1,5 @@
 // The dashboard in a real browser, with Supabase answered here: nothing is read from or written to the real database,
-// no e-mail is sent. The world of the « Aide » page (help.test.mjs, help-shots.mjs): a trimmed copy of admin.test.mjs.
+// no e-mail is sent. The world of the « Aide » page (help.test.mjs): a trimmed copy of admin.test.mjs.
 import { readFileSync } from 'node:fs';
 
 const CONNECT = readFileSync(new URL('../../concepts/jeere/connect/jeere-connect.js', import.meta.url), 'utf8');
