@@ -104,7 +104,7 @@ function Site() {
           <Button icon="check" busy={busy} disabled={!n} onClick={() => void save()}>Enregistrer</Button>
         </div>
         <div className={styles.edBody}>
-          <div className={styles.stage}><div className={styles.frame} data-dev={device}><iframe ref={frame} src={`${ORIGIN}/?jeere=edit#/`} title="theivorysukundu.com, modifiable" /></div></div>
+          <div className={styles.stage}><div className={styles.frame} data-dev={device}><iframe ref={frame} data-nobar="" src={`${ORIGIN}/?jeere=edit#/`} title="theivorysukundu.com, modifiable" /></div></div>
           <aside className={styles.side} aria-label="Sur cette page">
             <p className={styles.caption}>Sur cette page</p>
             {!ready ? <p className={styles.muted}>Chargement du site…</p> : !fields.length ? <p className={styles.muted}>Rien à modifier sur cette page : les produits se règlent dans « Produits ».</p> : fields.map((f) => {

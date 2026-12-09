@@ -85,7 +85,7 @@
 .screen { position: absolute; left: 24px; top: 23px; width: 402px; height: 874px; border-radius: 63px; clip-path: inset(0 round 63px); overflow: hidden; background: var(--white); padding-top: 62px; box-sizing: border-box; }
 .page { width: 402px; height: 812px; overflow: hidden; background: var(--white); }
 .page iframe, .page img { display: block; width: 402px; height: 812px; border: 0; background: var(--white); }
-.page iframe { pointer-events: none; }
+.page iframe { pointer-events: none; --nobar-w: 402px; }
 .page img { object-fit: cover; object-position: top center; }
 .status { position: absolute; z-index: 3; top: 0; left: 0; right: 0; height: 62px; display: flex; align-items: center; justify-content: space-between; padding: 2px 34px 0 52px; background: var(--white); color: #111; font: 600 17px/1 -apple-system, "SF Pro Text", system-ui, sans-serif; letter-spacing: -.01em; }
 .status > span:last-child { display: inline-flex; align-items: center; gap: 6px; }

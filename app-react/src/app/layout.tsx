@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Poppins } from 'next/font/google';
 import type { ReactNode } from 'react';
 import '@/styles/globals.css';
+import { NOBAR_SCRIPT } from '@/lib/nobar';
 
 // Poppins everywhere, in the four weights Jehre uses; served from Jehre's own address (no request to Google).
 const poppins = Poppins({ subsets: ['latin', 'latin-ext'], weight: ['400', '500', '600', '700'], display: 'swap', variable: '--font-poppins' });
@@ -17,7 +18,11 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="fr" className={poppins.variable}>
-      <body style={{ fontFamily: 'var(--font-poppins), var(--font)' }}>{children}</body>
+      <body style={{ fontFamily: 'var(--font-poppins), var(--font)' }}>
+        {/* the width of the browser's scroll bars (--sbw), so a framed site's bar is cut (lib/nobar.ts) */}
+        <script dangerouslySetInnerHTML={{ __html: NOBAR_SCRIPT }} />
+        {children}
+      </body>
     </html>
   );
 }

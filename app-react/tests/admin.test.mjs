@@ -4415,6 +4415,73 @@ await test('admin.jehre.com: Atlas at the root for its team; /atlas/ comes back 
   } finally { await hostBrowser.close(); }
 });
 
+await test('a site in a preview never shows its scroll bar, even a site of another address with the grey bars of Windows (cut beyond the frame, still scrolls)', async () => {
+  // the bars as on Windows: Playwright hides them unless told not to
+  const barBrowser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+  try {
+    const WIDE = { width: 1440, height: 900 };
+    // a long site of another address, with its own scroll bar; `own`: a site that hides its bar and says so (Jehre's connector)
+    const long = (title, own = '') => `<!doctype html><html><head><meta name="viewport" content="width=device-width">${own}<style>body{margin:0;font:600 18px sans-serif;background:#fff}section{height:520px;padding:24px;border-bottom:1px solid #eee}</style></head><body>${Array.from({ length: 8 }, (_, i) => `<section>${title} · ${i + 1}</section>`).join('')}</body></html>`;
+    const CONNECTED = `<style>html,body,*{scrollbar-width:none}</style><script>parent.postMessage({ jeereConnect: 'ready', store: 'boutique-test' }, '*')</script>`;
+    const html = (body) => (route) => route.fulfill({ status: 200, contentType: 'text/html', body });
+    // the preview's box and its frame, and what the site sees inside
+    const measure = async (page, frameSel, host) => {
+      await page.waitForFunction((s) => { const f = document.querySelector(s); try { return !!f && f.getBoundingClientRect().width > 0; } catch { return false; } }, frameSel);
+      const fr = await (async () => { for (let i = 0; i < 50; i++) { const x = page.frames().find((f) => f.url().includes(host)); if (x) { try { await x.waitForLoadState('load'); return x; } catch { /* again */ } } await page.waitForTimeout(100); } throw new Error('no frame for ' + host); })();
+      await page.waitForTimeout(300);
+      const out = await page.locator(frameSel).evaluate((f) => { const box = f.parentElement; return { sbw: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sbw')), frame: f.clientWidth, box: box.clientWidth, overflow: getComputedStyle(box).overflowX, bar: f.getAttribute('data-bar') }; });
+      const inside = await fr.evaluate(() => ({ inner: window.innerWidth, client: document.documentElement.clientWidth }));
+      return { ...out, ...inside, fr };
+    };
+    // 1. The Ivory Sukundu (a site of its own address): its bar is beyond the phone's screen, its page 402 px wide
+    {
+      const w = world({ founder: true, tishe: { orders: [] } });
+      const { page, ctx, errors } = await open(barBrowser, WIDE, w);
+      await ctx.route((u) => u.hostname === 'www.theivorysukundu.com' && u.pathname === '/', html(long('The Ivory Sukundu')));
+      await page.goto(`${BASE}/admin/`);
+      await page.locator('#store-pick').selectOption('ext:tishe');
+      const shop = page.getByRole('region', { name: 'Votre boutique' });
+      await shop.getByText('En ligne', { exact: true }).waitFor();
+      const m = await measure(page, 'section[aria-label="Votre boutique"] iframe', 'theivorysukundu.com');
+      assert.ok(m.sbw > 0, `this browser draws its bars (--sbw ${m.sbw})`);
+      assert.equal(m.inner - m.client, m.sbw, 'the site has its bar');
+      assert.equal(m.client, 402, 'the site is shown at the phone’s width');
+      assert.equal(m.frame - m.box, m.sbw, 'the bar is beyond the phone’s screen');
+      assert.equal(m.overflow, 'hidden', 'and cut');
+      assert.equal(m.bar, null);
+      // Le site: the same, and the wheel still scrolls it
+      await page.goto(`${BASE}/admin/le-site/`);
+      await page.getByRole('heading', { name: 'Le site', level: 1 }).waitFor();
+      const e = await measure(page, 'iframe[title="theivorysukundu.com, modifiable"]', 'theivorysukundu.com');
+      assert.equal(e.frame - e.box, e.sbw, 'Le site: the bar is beyond the frame');
+      assert.equal(e.inner - e.client, e.sbw);
+      const r = await page.locator('iframe[title="theivorysukundu.com, modifiable"]').boundingBox();
+      await page.mouse.move(r.x + r.width / 3, r.y + 200);
+      await page.mouse.wheel(0, 900);
+      await e.fr.waitForFunction(() => window.scrollY > 300);
+      assert.deepEqual(errors, []); await ctx.close();
+    }
+    // 2. a Jehre store online: a site that draws its bar is cut the same; one that hides its own (the connector) is
+    //    shown at its exact width, nothing of it cut
+    for (const own of ['', CONNECTED]) {
+      const w = world();
+      const { page, ctx, errors } = await open(barBrowser, WIDE, w);
+      await ctx.route('https://boutique-test.store.jehre.com/**', html(long('Boutique Test', own)));
+      await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
+      const m = await measure(page, 'section[aria-label="Votre boutique"] iframe', 'boutique-test.store.jehre.com');
+      assert.ok(m.sbw > 0);
+      if (!own) {
+        assert.equal(m.inner - m.client, m.sbw); assert.equal(m.client, 402); assert.equal(m.frame - m.box, m.sbw); assert.equal(m.overflow, 'hidden');
+      } else {
+        await page.waitForFunction(() => document.querySelector('section[aria-label="Votre boutique"] iframe')?.getAttribute('data-bar') === 'none');
+        const k = await measure(page, 'section[aria-label="Votre boutique"] iframe', 'boutique-test.store.jehre.com');
+        assert.deepEqual([k.inner, k.client, k.frame, k.box], [402, 402, 402, 402], 'a site without a bar is not cut');
+      }
+      assert.deepEqual(errors, []); await ctx.close();
+    }
+  } finally { await barBrowser.close(); }
+});
+
 await browser.close();
 const failed = results.filter((r) => r[0] !== 'ok').length;
 console.log(`\n${results.length - failed} / ${results.length} tests passés`);

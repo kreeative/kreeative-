@@ -224,8 +224,8 @@ function StorePreview({ url, name, published, thumb, draft, slug, fiche, edit = 
                 </span>
               </div>
               <div className={home.page}>
-                {published ? <iframe title={`Aperçu de ${name}`} src={url} loading="lazy" tabIndex={-1} />
-                  : draft ? <iframe ref={frame} title={`Aperçu de ${name}`} src={draft.url} loading="lazy" tabIndex={-1} />
+                {published ? <iframe data-nobar="" title={`Aperçu de ${name}`} src={url} loading="lazy" tabIndex={-1} />
+                  : draft ? <iframe ref={frame} data-nobar="" title={`Aperçu de ${name}`} src={draft.url} loading="lazy" tabIndex={-1} />
                   /* eslint-disable-next-line @next/next/no-img-element */
                   : thumb ? <img src={`https://jehre.com/studio/sites/thumbs/concepts--${thumb}.webp`} alt="" /> : null}
               </div>
