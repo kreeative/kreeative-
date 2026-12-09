@@ -10,7 +10,8 @@
 //   Anyone (a client, on the store's site — connect/jeere-booking.js):
 //     { action: 'config', slug }                                        → the services, add-ons, team, hours, policies
 //     { action: 'slots', slug, serviceId, addons?, staffId?, from, days } → { days: { '2026-11-20': [{ t, start, staff }] } }
-//     { action: 'book', slug, serviceId, addons?, staffId?, start, customer: { name, phone, email }, note, payment, site }
+//     { action: 'book', slug, serviceId, addons?, staffId?, start, customer: { name, phone, email }, note, payment, site, proof? }
+//       proof: the capture of the deposit's transfer, required when it is paid to her number (see needsProof)
 //                                                                       → { number, token, … } (e-mails sent)
 //     { action: 'get', token }                                          → her appointment
 //     { action: 'cancel', token }  { action: 'reschedule', token, start, staffId? }   (until `cancelWindow` hours before)
@@ -19,6 +20,7 @@
 //     { action: 'list', storeId, from, to }          → appointments and blocks of the period
 //     { action: 'create', storeId, serviceId, addons?, staffId, start, customer, note }   (a booking taken by phone)
 //     { action: 'status', id, status }  { action: 'deposit', id, depositStatus }  { action: 'memo', id, memo }
+//     { action: 'proof', id } → { url } of the capture of her deposit   { action: 'verify', id, paid } « Acompte reçu » / « Pas reçu »
 //     { action: 'move', id, start, staffId? }
 //     { action: 'block', storeId, staffId?, from, to, reason }  { action: 'unblock', id }
 //     { action: 'clients', storeId }                 → her clients, from the appointments
@@ -203,6 +205,50 @@ const admin = (path: string, init: RequestInit = {}) => fetch(SUPABASE_URL + '/r
 });
 async function rows(path: string) { const r = await admin(path); return r.ok ? await r.json() as Obj[] : []; }
 
+/* ------------------------------------------------------------------ the capture of a mobile money transfer */
+// Orange Money, MTN MoMo, Moov Money, and Wave when the store gives a number but no Wave payment link: the buyer pays
+// the seller's number herself, then sends the screenshot of her transfer; without it, her request does not leave.
+// Only when the store wrote that number (fiche.store.pay): else the seller contacts her, as before.
+// The images live in the PRIVATE bucket « payment-proofs »; the seller sees one through a link signed for 10 minutes.
+const PROOF_BUCKET = 'payment-proofs';
+const PAY_NUMBER: Record<string, string> = { 'Orange Money': 'orange', 'MTN MoMo': 'mtn', 'Moov Money': 'moov', Wave: 'wavePhone' };
+function needsProof(fiche: unknown, pay: string): boolean {
+  const f = isObj(fiche) ? fiche : {};
+  const st = isObj(f.store) ? f.store as Obj : {};
+  const p = isObj(st.pay) ? st.pay as Obj : {};
+  const key = PAY_NUMBER[pay];
+  if (!key) return false;
+  if (pay === 'Wave' && /^https:\/\/pay\.wave\.com\/\S{3,200}$/i.test(String(p.wave ?? '').trim())) return false;
+  return /^\+?\d{8,15}$/.test(String(p[key] ?? '').replace(/[^\d+]/g, ''));
+}
+// « data:image/jpeg;base64,… » → the bytes, if they really are a JPEG, PNG or WebP image of 1 KB to 5 MB
+function proofImage(v: unknown): { bytes: Uint8Array; type: string; ext: string } | null {
+  if (typeof v !== 'string' || v.length > 7000000) return null;
+  const m = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(v);
+  if (!m) return null;
+  let bin = '';
+  try { bin = atob(m[1]); } catch { return null; }
+  if (bin.length < 1000 || bin.length > 5000000) return null;
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const type = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? 'image/jpeg'
+    : bin.slice(0, 8) === '\x89PNG\r\n\x1a\n' ? 'image/png'
+    : bin.slice(0, 4) === 'RIFF' && bin.slice(8, 12) === 'WEBP' ? 'image/webp' : '';
+  return type ? { bytes, type, ext: type === 'image/jpeg' ? 'jpg' : type.slice(6) } : null;
+}
+async function saveProof(storeId: unknown, kind: 'commandes' | 'rdv', img: { bytes: Uint8Array; type: string; ext: string }): Promise<string> {
+  const path = String(storeId) + '/' + kind + '/' + crypto.randomUUID() + '.' + img.ext;
+  const r = await fetch(SUPABASE_URL + '/storage/v1/object/' + PROOF_BUCKET + '/' + path, { method: 'POST', headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET, 'Content-Type': img.type, 'x-upsert': 'false' }, body: img.bytes.buffer as ArrayBuffer });
+  return r.ok ? path : '';
+}
+async function proofLink(path: unknown): Promise<string> {
+  if (typeof path !== 'string' || !/^[0-9a-f-]{36}\/(commandes|rdv)\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(path)) return '';
+  const r = await fetch(SUPABASE_URL + '/storage/v1/object/sign/' + PROOF_BUCKET + '/' + path, { method: 'POST', headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 600 }) });
+  if (!r.ok) return '';
+  const j = await r.json().catch(() => ({})) as Obj;
+  const u = typeof j.signedURL === 'string' ? j.signedURL : typeof j.signedUrl === 'string' ? j.signedUrl : '';
+  return u ? (/^https:\/\//.test(u) ? u : SUPABASE_URL + '/storage/v1' + u) : '';
+}
+
 /* ------------------------------------------------------------------ e-mail limits (public.jeere_mail_quota) */
 // The public forms (orders, bookings) e-mail an address anyone types: at most 5 e-mails a day to one mailbox,
 // all stores together. A signed-in account e-mails its clients: at most 30 an hour (bookings).
@@ -379,8 +425,9 @@ function mailVars(st: Obj, S: Settings, a: Obj) {
     'rdv.numero': '#' + a.number, 'rdv.prestation': str(svc.name, 80), 'rdv.date': frDate(S.timezone, start),
     'rdv.date_courte': new Intl.DateTimeFormat('fr-FR', { timeZone: S.timezone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(start)),
     'rdv.heure': frTime(S.timezone, start), 'rdv.duree': frDuration(Number(svc.duration) || 0), 'rdv.prix': money(Number(a.total) || 0, a.currency),
-    'rdv.acompte': dep ? money(dep, a.currency) + (a.deposit_status === 'recu' ? ' (reçu)' : ' (à régler)') : 'aucun',
-    'rdv.acompte_texte': dep && a.deposit_status !== 'recu' ? 'Acompte à régler pour bloquer votre créneau : ' + money(dep, a.currency) + (a.payment ? ' (' + a.payment + ')' : '') + '.' + (S.policies.deposit ? ' ' + S.policies.deposit : '') + '\n\n' : '',
+    'rdv.acompte': dep ? money(dep, a.currency) + (a.deposit_status === 'recu' ? ' (reçu)' : a.deposit_status === 'a_verifier' ? ' (capture du transfert envoyée, à vérifier)' : ' (à régler)') : 'aucun',
+    'rdv.acompte_texte': dep && a.deposit_status === 'a_verifier' ? 'Votre acompte de ' + money(dep, a.currency) + (a.payment ? ' (' + a.payment + ')' : '') + ' : nous avons reçu la capture de votre transfert, nous vérifions le paiement.\n\n'
+      : dep && a.deposit_status !== 'recu' ? 'Acompte à régler pour bloquer votre créneau : ' + money(dep, a.currency) + (a.payment ? ' (' + a.payment + ')' : '') + '.' + (S.policies.deposit ? ' ' + S.policies.deposit : '') + '\n\n' : '',
     'rdv.adresse_texte': S.address ? 'Adresse : ' + S.address + '\n\n' : '',
     'rdv.prep_texte': S.policies.prep ? 'Avant de venir : ' + S.policies.prep + '\n\n' : '',
     'rdv.resume': resume, 'rdv.note': str(a.note, 1000) || '—', 'rdv.lien': str(a.manage_url, 400) || SITE,
@@ -448,6 +495,17 @@ async function mail(st: Obj, S: Settings, a: Obj, kind: Kind, by: string) {
 }
 
 /* ------------------------------------------------------------------ what a client may see of her appointment */
+// her mobile money numbers and Wave link (Paiements), as her store shows them: where the deposit is sent
+function payNumbers(st: Obj) {
+  const f = isObj(st.fiche) ? st.fiche : {};
+  const fs = isObj(f.store) ? f.store as Obj : {};
+  const p = isObj(fs.pay) ? fs.pay as Obj : {};
+  const out: Record<string, string> = {};
+  const w = String(p.wave ?? '').trim();
+  if (/^https:\/\/pay\.wave\.com\/[^\s"'<>]{3,200}$/i.test(w)) out.wave = w;
+  ['wavePhone', 'orange', 'mtn', 'moov'].forEach((k) => { const n = String(p[k] ?? '').replace(/[^\d+]/g, ''); if (/^\+?\d{8,15}$/.test(n)) out[k] = n; });
+  return out;
+}
 function publicView(st: Obj, S: Settings, a: Obj, now: number) {
   const info = storeInfo(st);
   const svc = isObj(a.service) ? a.service : {};
@@ -475,8 +533,8 @@ const manageUrlFor = (st: Obj, want: unknown, token: string) => {
 const conflict = async (r: Response) => { if (r.status !== 409) return false; const j = await r.clone().json().catch(() => ({})); return String((j as Obj).code ?? '') === '23P01' || /appointments_no_overlap/.test(JSON.stringify(j)); };
 const TAKEN = 'Ce créneau vient d’être pris. Choisissez-en un autre.';
 const STATUSES = ['en_attente', 'confirme', 'termine', 'absent', 'annule'];
-const DEPOSITS = ['', 'en_attente', 'recu', 'rembourse', 'garde'];
-const APPT_COLS = 'id,store_id,number,status,staff_id,starts_at,ends_at,busy_until,service,customer,total,deposit,deposit_status,payment,currency,note,memo,source,manage_url,emails,created_at,updated_at';
+const DEPOSITS = ['', 'en_attente', 'a_verifier', 'recu', 'refuse', 'rembourse', 'garde'];
+const APPT_COLS = 'id,store_id,number,status,staff_id,starts_at,ends_at,busy_until,service,customer,total,deposit,deposit_status,payment,payment_proof,currency,note,memo,source,manage_url,emails,created_at,updated_at';
 
 /* ------------------------------------------------------------------ the handler */
 const DEMO_SLUGS = ['seve', 'soyeuse', 'michou', 'anse', 'regard', 'vernie', 'minuit'];   // the designer models' demo stores: shown, never sold from
@@ -502,6 +560,7 @@ Deno.serve(async (req: Request) => {
         ok: true, enabled: S.enabled, store: { slug: st.slug, name: info.name, whatsapp: info.whatsapp, logo: info.logo, currency: info.currency },
         timezone: S.timezone, step: S.step, horizon: S.horizon, autoConfirm: S.autoConfirm, cancelWindow: S.cancelWindow, deposit: S.deposit,
         intro: S.intro, address: S.address, mapUrl: S.mapUrl, hours: S.hours, policies: S.policies, payments: S.payments,
+        pay: payNumbers(st), proofFor: S.payments.filter((p) => needsProof(st.fiche, p)),
         services: S.services.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name, category: s.category, duration: s.duration, price: s.price, from: s.from, deposit: s.deposit, desc: s.desc, photo: s.photo, staff: s.staff })),
         addons: S.addons.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, duration: a.duration, price: a.price, services: a.services })),
         staff: team.map((s) => ({ id: s.id, name: s.name, role: s.role, photo: s.photo })), today: localDate(S.timezone, now).date,
@@ -552,17 +611,22 @@ Deno.serve(async (req: Request) => {
     const mine = (list: Obj[]) => list.filter((r) => isObj(r.customer) && digitsOf((r.customer as Obj).phone) === digitsOf(customer.phone)).length;
     const upcoming = await rows('appointments?select=customer&store_id=eq.' + st.id + '&status=in.(en_attente,confirme)&starts_at=gte.' + encodeURIComponent(new Date(now).toISOString()) + '&limit=600');
     if (recent.length >= 30 || mine(recent) >= 3 || mine(upcoming) >= 6) return json({ ok: false, code: 'rate', message: 'Trop de réservations en peu de temps. Réessayez dans quelques minutes, ou écrivez-nous.' }, 429);
+    // a deposit sent to her number: the capture of the transfer comes with the request, or the request does not leave
+    const proofImg = p.deposit > 0 && needsProof(st.fiche, str(b.payment, 40)) ? proofImage(b.proof) : null;
+    if (p.deposit > 0 && needsProof(st.fiche, str(b.payment, 40)) && !proofImg) return json({ ok: false, code: 'proof', message: 'Ajoutez la capture du transfert de votre acompte : sans elle, la demande ne part pas.' }, 400);
     const numR = await admin('rpc/jeere_next_booking_number', { method: 'POST', body: JSON.stringify({ p_store: st.id }) });
     const number = numR.ok ? Number(await numR.json()) : NaN;
     if (!isFinite(number)) return json({ ok: false, code: 'server', message: 'Le rendez-vous n’a pas pu être enregistré.' }, 500);
     const pay = str(b.payment, 40);
     const token = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '');
     const end = startMs + p.duration * 60000;
+    const proof = proofImg ? await saveProof(st.id, 'rdv', proofImg) : '';
+    if (proofImg && !proof) return json({ ok: false, code: 'server', message: 'La capture n’a pas pu être envoyée. Réessayez.' }, 500);
     const row = {
       store_id: st.id, number, status: S.autoConfirm ? 'confirme' : 'en_attente', staff_id: slot.staff[0],
       starts_at: new Date(startMs).toISOString(), ends_at: new Date(end).toISOString(), busy_until: new Date(end + S.buffer * 60000).toISOString(),
-      service: p.snapshot, customer, total: p.total, deposit: p.deposit, deposit_status: p.deposit > 0 ? 'en_attente' : '',
-      payment: S.payments.includes(pay) ? pay : '', currency: info.currency, note: text(b.note, 1000), source: b.source === 'jeere' ? 'jeere' : 'site',
+      service: p.snapshot, customer, total: p.total, deposit: p.deposit, deposit_status: proof ? 'a_verifier' : p.deposit > 0 ? 'en_attente' : '',
+      ...(proof ? { payment_proof: proof } : {}), payment: S.payments.includes(pay) ? pay : '', currency: info.currency, note: text(b.note, 1000), source: b.source === 'jeere' ? 'jeere' : 'site',
       token, manage_url: manageUrlFor(st, b.site, token)
     };
     const ins = await admin('appointments', { method: 'POST', body: JSON.stringify(row) });
@@ -573,7 +637,7 @@ Deno.serve(async (req: Request) => {
     const r1 = await mail(st, S, saved, S.autoConfirm ? 'rdv_confirmation' : 'rdv_demande', 'public'); if (r1) sent.push({ kind: 'client', ok: r1.ok });
     const r2 = await mail(st, S, saved, 'rdv_nouveau', 'public'); if (r2) sent.push({ kind: 'boutique', ok: r2.ok });
     await notify(st.id, (S.autoConfirm ? 'Nouveau rendez-vous' : 'Demande de rendez-vous') + ' n° ' + number,
-      customer.name + ' · ' + p.svc.name + ' · ' + frDate(S.timezone, startMs).replace(/ \d{4}$/, '') + ' à ' + frTime(S.timezone, startMs), '/admin/#rendez-vous', 'rdv-' + st.id + '-' + number);
+      customer.name + ' · ' + p.svc.name + ' · ' + frDate(S.timezone, startMs).replace(/ \d{4}$/, '') + ' à ' + frTime(S.timezone, startMs) + (proof ? ' · capture à vérifier' : ''), '/admin/#rendez-vous', 'rdv-' + st.id + '-' + number);
     return json({ ok: true, token, manageUrl: row.manage_url, appointment: publicView(st, S, saved, now), emails: sent, emailsReady: !!RESEND_KEY });
   }
 
@@ -653,7 +717,7 @@ Deno.serve(async (req: Request) => {
   const forbidden = () => json({ ok: false, code: 'forbidden', message: 'Cette boutique n’est pas à vous.' }, 403);
   // the store of the request: by its id, or through one of its appointments / blocks
   let st: Obj | undefined, appt: Obj | undefined;
-  if (['status', 'deposit', 'memo', 'move'].includes(action)) {
+  if (['status', 'deposit', 'memo', 'move', 'proof', 'verify'].includes(action)) {
     const id = str(b.id, 40);
     appt = UUID.test(id) ? (await rows('appointments?select=' + APPT_COLS + ',token&id=eq.' + id))[0] : undefined;
     if (!appt) return json({ ok: false, code: 'appointment', message: 'Rendez-vous introuvable.' }, 404);
@@ -772,6 +836,38 @@ Deno.serve(async (req: Request) => {
     const up = await admin('appointments?id=eq.' + appt.id, { method: 'PATCH', body: JSON.stringify({ deposit_status: ds, updated_at: new Date().toISOString() }) });
     if (!up.ok) return json({ ok: false, code: 'server' }, 500);
     return json({ ok: true, appointment: out((await up.json())[0] as Obj) });
+  }
+  // the capture of her deposit: seen by the seller, then « Acompte reçu » (the request is confirmed) or « Pas reçu »
+  if (action === 'proof') {
+    const url = await proofLink(appt.payment_proof);
+    return url ? json({ ok: true, url }) : json({ ok: false, code: 'proof', message: 'La capture est introuvable.' }, 404);
+  }
+  if (action === 'verify') {
+    const paid = b.paid === true;
+    const patch: Obj = { deposit_status: paid ? 'recu' : 'refuse', updated_at: new Date().toISOString(), ...(paid && appt.status === 'en_attente' ? { status: 'confirme' } : {}) };
+    const up = await admin('appointments?id=eq.' + appt.id, { method: 'PATCH', body: JSON.stringify(patch) });
+    if (await conflict(up)) return json({ ok: false, code: 'taken', message: 'Ce créneau a été repris par un autre rendez-vous.' }, 409);
+    if (!up.ok) return json({ ok: false, code: 'server', message: 'Le paiement n’a pas pu être enregistré.' }, 500);
+    const saved = (await up.json())[0] as Obj;
+    let mailed = false;
+    if (paid && appt.status === 'en_attente') { const r = await mail(st, S, saved, 'rdv_confirme', user.id); mailed = !!r && r.ok; }
+    else {
+      // not one of her templates: a short fixed message (the deposit received, or not received)
+      const c = isObj(saved.customer) ? saved.customer : {};
+      const to = str(c.email, 120);
+      if (to && await accountOk(user.id)) {
+        const v = mailVars(st, S, saved);
+        const subject = (paid ? 'Acompte reçu' : 'Acompte non reçu') + ' pour votre rendez-vous du ' + v['rdv.date'];
+        const body = 'Bonjour ' + v['client.prenom'] + ',\n\n' + (paid
+          ? 'Nous avons bien reçu votre acompte. À très vite !'
+          : 'Nous n’avons pas reçu l’acompte de votre rendez-vous. Vérifiez votre transfert, puis envoyez-nous la bonne capture en répondant à cet e-mail' + (v['boutique.whatsapp'] ? ' ou sur WhatsApp au ' + v['boutique.whatsapp'] : '') + '.') + '\n\n' + v['rdv.resume'] + '\n\n' + v['boutique.nom'];
+        const r = await send(st, to, { subject, text: body, html: htmlMail(st, subject, body) }, typeof st.contact_email === 'string' ? st.contact_email : '');
+        const sent = (Array.isArray(saved.emails) ? saved.emails as Obj[] : []).concat([{ kind: paid ? 'acompte_recu' : 'acompte_refuse', to, at: new Date().toISOString(), ...r }]);
+        await admin('appointments?id=eq.' + appt.id, { method: 'PATCH', body: JSON.stringify({ emails: sent }) });
+        saved.emails = sent; mailed = r.ok;
+      }
+    }
+    return json({ ok: true, appointment: out(saved), mailed });
   }
   if (action === 'memo') {
     const up = await admin('appointments?id=eq.' + appt.id, { method: 'PATCH', body: JSON.stringify({ memo: text(b.memo, 2000), updated_at: new Date().toISOString() }) });
