@@ -7,6 +7,9 @@
 //   headers: apikey: <publishable key>[, Authorization: Bearer <session> for the store's managers]
 //   body: { action: 'place', slug, cart: { <productId>: qty }, customer: { name, phone, email, commune, address },
 //           payment, note, source }                         → { ok, number, total, ... }       anyone (a buyer)
+//           [proof: 'data:image/jpeg;base64,…' — required for a transfer to her number, see needsProof]
+//         { action: 'proof', orderId }                      → { url } of the buyer's capture, for 10 minutes     managers
+//         { action: 'verify', orderId, paid: true|false }   → « Paiement reçu » / « Pas reçu », tells the buyer   managers
 //         { action: 'status', orderId, status }             → updates it, sends « expédiée / livrée / annulée »  managers
 //         { action: 'test', storeId, kind }                 → the template sent to the manager's own address    managers
 //         { action: 'render', storeId, kind, template? }    → { subject, html } of a template, for the preview   managers
@@ -118,7 +121,7 @@ function vars(store: Obj, o: Order) {
     'commande.total': money(o.total, o.currency), 'commande.sous_total': money(o.subtotal, o.currency), 'commande.livraison': money(o.delivery_fee, o.currency),
     'commande.articles': o.lines.map((l) => '• ' + l.qty + ' × ' + l.name + ' — ' + money(l.amount, o.currency)).join('\n') + (Number((o as Obj).discount) > 0 ? '\n• Réduction' + ((o as Obj).promo_code ? ' ' + String((o as Obj).promo_code) : '') + ' — -' + money(Number((o as Obj).discount), o.currency) : '') + (Number((o as Obj).deposit) > 0 ? '\n\nAcompte à payer maintenant : ' + money(Number((o as Obj).deposit), o.currency) + '\nReste à payer à la livraison : ' + money(o.total - Number((o as Obj).deposit), o.currency) : ''),
     'commande.note': o.note || '—',
-    'paiement': o.payment || 'à la livraison'
+    'paiement': (o.payment || 'à la livraison') + ((o as unknown as Obj).payment_proof ? ' (capture du transfert envoyée)' : '')
   } as Record<string, string>;
 }
 const fill = (t: string, v: Record<string, string>) => t.replace(/\{\{\s*([a-z_.]+)\s*\}\}/g, (m, k) => (k in v ? v[k] : m));
@@ -157,6 +160,50 @@ const admin = (path: string, init: RequestInit = {}) => fetch(SUPABASE_URL + '/r
   ...init, headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET, 'Content-Type': 'application/json', Prefer: 'return=representation', ...(init.headers ?? {}) }
 });
 async function rows(path: string) { const r = await admin(path); return r.ok ? await r.json() as Obj[] : []; }
+
+/* ------------------------------------------------------------------ the capture of a mobile money transfer */
+// Orange Money, MTN MoMo, Moov Money, and Wave when the store gives a number but no Wave payment link: the buyer pays
+// the seller's number herself, then sends the screenshot of her transfer; without it, her request does not leave.
+// Only when the store wrote that number (fiche.store.pay): else the seller contacts her, as before.
+// The images live in the PRIVATE bucket « payment-proofs »; the seller sees one through a link signed for 10 minutes.
+const PROOF_BUCKET = 'payment-proofs';
+const PAY_NUMBER: Record<string, string> = { 'Orange Money': 'orange', 'MTN MoMo': 'mtn', 'Moov Money': 'moov', Wave: 'wavePhone' };
+function needsProof(fiche: unknown, pay: string): boolean {
+  const f = isObj(fiche) ? fiche : {};
+  const st = isObj(f.store) ? f.store as Obj : {};
+  const p = isObj(st.pay) ? st.pay as Obj : {};
+  const key = PAY_NUMBER[pay];
+  if (!key) return false;
+  if (pay === 'Wave' && /^https:\/\/pay\.wave\.com\/\S{3,200}$/i.test(String(p.wave ?? '').trim())) return false;
+  return /^\+?\d{8,15}$/.test(String(p[key] ?? '').replace(/[^\d+]/g, ''));
+}
+// « data:image/jpeg;base64,… » → the bytes, if they really are a JPEG, PNG or WebP image of 1 KB to 5 MB
+function proofImage(v: unknown): { bytes: Uint8Array; type: string; ext: string } | null {
+  if (typeof v !== 'string' || v.length > 7000000) return null;
+  const m = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(v);
+  if (!m) return null;
+  let bin = '';
+  try { bin = atob(m[1]); } catch { return null; }
+  if (bin.length < 1000 || bin.length > 5000000) return null;
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const type = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? 'image/jpeg'
+    : bin.slice(0, 8) === '\x89PNG\r\n\x1a\n' ? 'image/png'
+    : bin.slice(0, 4) === 'RIFF' && bin.slice(8, 12) === 'WEBP' ? 'image/webp' : '';
+  return type ? { bytes, type, ext: type === 'image/jpeg' ? 'jpg' : type.slice(6) } : null;
+}
+async function saveProof(storeId: unknown, kind: 'commandes' | 'rdv', img: { bytes: Uint8Array; type: string; ext: string }): Promise<string> {
+  const path = String(storeId) + '/' + kind + '/' + crypto.randomUUID() + '.' + img.ext;
+  const r = await fetch(SUPABASE_URL + '/storage/v1/object/' + PROOF_BUCKET + '/' + path, { method: 'POST', headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET, 'Content-Type': img.type, 'x-upsert': 'false' }, body: img.bytes.buffer as ArrayBuffer });
+  return r.ok ? path : '';
+}
+async function proofLink(path: unknown): Promise<string> {
+  if (typeof path !== 'string' || !/^[0-9a-f-]{36}\/(commandes|rdv)\/[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(path)) return '';
+  const r = await fetch(SUPABASE_URL + '/storage/v1/object/sign/' + PROOF_BUCKET + '/' + path, { method: 'POST', headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 600 }) });
+  if (!r.ok) return '';
+  const j = await r.json().catch(() => ({})) as Obj;
+  const u = typeof j.signedURL === 'string' ? j.signedURL : typeof j.signedUrl === 'string' ? j.signedUrl : '';
+  return u ? (/^https:\/\//.test(u) ? u : SUPABASE_URL + '/storage/v1' + u) : '';
+}
 
 /* ------------------------------------------------------------------ e-mail limits (public.jeere_mail_quota) */
 // The public forms (orders, bookings) e-mail an address anyone types: at most 5 e-mails a day to one mailbox,
@@ -304,6 +351,9 @@ Deno.serve(async (req: Request) => {
     const o = compute(fiche, isObj(b.cart) ? b.cart : {}, customer.commune);
     if (!o.lines.length) return json({ ok: false, code: 'empty', message: 'Le panier est vide.' }, 400);
     if (o.zoneMissing) return json({ ok: false, code: 'commune', message: 'Choisissez votre commune de livraison dans la liste.' }, 400);
+    // a transfer to her number: the capture comes with the order, or the order does not leave
+    const proofImg = needsProof(fiche, str(b.payment, 40)) ? proofImage(b.proof) : null;
+    if (needsProof(fiche, str(b.payment, 40)) && !proofImg) return json({ ok: false, code: 'proof', message: 'Ajoutez la capture de votre transfert : sans elle, la commande ne part pas.' }, 400);
     // a little brake on robots: 3 orders per number per store in 10 minutes, 30 per store
     const since = new Date(Date.now() - 10 * 60000).toISOString();
     const recent = await rows('orders?select=customer&store_id=eq.' + st.id + '&created_at=gte.' + encodeURIComponent(since) + '&limit=40');
@@ -333,7 +383,9 @@ Deno.serve(async (req: Request) => {
     const pct = dep.on === true ? int(dep.percent, 10, 90, 50) : 0;
     const MOBILE = ['Wave', 'Orange Money', 'MTN MoMo', 'Moov Money'];
     const deposit = pct && MOBILE.includes(pay) ? Math.round((o.total - discount) * pct / 100) : 0;
-    const order: Order & Obj = { number, customer, lines: o.lines, subtotal: o.subtotal, delivery_fee: o.fee, total: o.total - discount, payment: PAYS.includes(pay) ? pay : '', note: str(b.note, 1000), currency: o.currency, discount, promo_code: promo ? promo.code : null, deposit };
+    const proof = proofImg ? await saveProof(st.id, 'commandes', proofImg) : '';
+    if (proofImg && !proof) return json({ ok: false, code: 'server', message: 'La capture n’a pas pu être envoyée. Réessayez.' }, 500);
+    const order: Order & Obj = { number, customer, lines: o.lines, subtotal: o.subtotal, delivery_fee: o.fee, total: o.total - discount, payment: PAYS.includes(pay) ? pay : '', note: str(b.note, 1000), currency: o.currency, discount, promo_code: promo ? promo.code : null, deposit, ...(proof ? { payment_proof: proof, payment_status: 'a_verifier' } : {}) };
     const ins = await admin('orders', { method: 'POST', body: JSON.stringify({ store_id: st.id, ...order, source: b.source === 'site' ? 'site' : 'boutique' }) });
     if (!ins.ok) return json({ ok: false, code: 'server', message: 'La commande n’a pas pu être enregistrée.' }, 500);
     const saved = (await ins.json())[0] as Obj;
@@ -351,9 +403,9 @@ Deno.serve(async (req: Request) => {
     const rn = render(st, 'nouvelle', order);
     if (rn.on && shop) sent.push({ kind: 'nouvelle', to: shop, at: new Date().toISOString(), ...(await send(st, shop, rn, customer.email)) });
     if (sent.length) await admin('orders?id=eq.' + saved.id, { method: 'PATCH', body: JSON.stringify({ emails: sent }) });
-    await notify(st.id, 'Nouvelle commande n° ' + number, customer.name + ' · ' + money(o.total, o.currency) + (customer.commune ? ' · ' + customer.commune : '') + (order.payment ? ' · ' + order.payment : ''), '/admin/#commandes', 'order-' + st.id + '-' + number);
+    await notify(st.id, 'Nouvelle commande n° ' + number, customer.name + ' · ' + money(o.total, o.currency) + (customer.commune ? ' · ' + customer.commune : '') + (order.payment ? ' · ' + order.payment : '') + (proof ? ' · capture à vérifier' : ''), '/admin/#commandes', 'order-' + st.id + '-' + number);
     const major = (n: number) => n / o.minor;
-    return json({ ok: true, number, orderId: saved.id, currency: o.currency, total: major(o.total - discount), discount: major(discount), deposit: major(deposit), depositPercent: deposit ? pct : 0, subtotal: major(o.subtotal), fee: major(o.fee), lines: o.lines.map((l) => ({ ...l, price: major(l.price), amount: major(l.amount) })), emails: sent.map((x) => ({ kind: x.kind, ok: x.ok })), emailsReady: !!RESEND_KEY });
+    return json({ ok: true, number, orderId: saved.id, currency: o.currency, total: major(o.total - discount), discount: major(discount), deposit: major(deposit), depositPercent: deposit ? pct : 0, subtotal: major(o.subtotal), fee: major(o.fee), lines: o.lines.map((l) => ({ ...l, price: major(l.price), amount: major(l.amount) })), emails: sent.map((x) => ({ kind: x.kind, ok: x.ok })), emailsReady: !!RESEND_KEY, proof: !!proof });
   }
 
   // a promo code typed at the checkout: { slug, code, cart, commune } → the discount, before ordering
@@ -387,6 +439,36 @@ Deno.serve(async (req: Request) => {
   // everything else: the store's managers
   const user = await userOf(req);
   if (!user) return json({ ok: false, code: 'login', message: 'Connectez-vous à votre compte Jehre.' }, 401);
+
+  // the buyer's capture: seen by the seller, then « Paiement reçu » (the order is confirmed) or « Pas reçu »
+  if (action === 'proof' || action === 'verify') {
+    const oid = str(b.orderId, 40);
+    const o = /^[0-9a-f-]{36}$/i.test(oid) ? (await rows('orders?select=*&id=eq.' + oid))[0] : undefined;
+    if (!o) return json({ ok: false, code: 'order', message: 'Commande introuvable.' }, 404);
+    const st = (await rows('stores?select=id,slug,owner,fiche,notifications,contact_email&id=eq.' + o.store_id))[0];
+    if (!st || !(await canManage(st, user.id))) return json({ ok: false, code: 'forbidden', message: 'Cette commande n’est pas à vous.' }, 403);
+    if (action === 'proof') {
+      const url = await proofLink(o.payment_proof);
+      return url ? json({ ok: true, url }) : json({ ok: false, code: 'proof', message: 'La capture est introuvable.' }, 404);
+    }
+    const paid = b.paid === true, at = new Date().toISOString();
+    const patch: Obj = { payment_status: paid ? 'payee' : 'refusee', updated_at: at, ...(paid ? { paid_at: at } : {}), ...(paid && o.status === 'nouvelle' ? { status: 'confirmee' } : {}) };
+    const upd = await admin('orders?id=eq.' + o.id, { method: 'PATCH', body: JSON.stringify(patch) });
+    if (!upd.ok) return json({ ok: false, code: 'server', message: 'Le paiement n’a pas pu être enregistré.' }, 500);
+    const sent: Obj[] = Array.isArray(o.emails) ? o.emails as Obj[] : [];
+    const c = isObj(o.customer) ? o.customer : {};
+    let mailed = false;
+    if (typeof c.email === 'string' && c.email && await recipientOk(c.email)) {
+      const m = render(st, 'confirmation', { ...(o as unknown as Order), payment_proof: null } as unknown as Order, paid
+        ? { subject: 'Paiement reçu pour votre commande {{commande.numero}}', body: 'Bonjour {{client.prenom}},\n\nNous avons bien reçu votre paiement pour la commande {{commande.numero}}. Nous la préparons.\n\n{{boutique.nom}}' }
+        : { subject: 'Paiement non reçu pour votre commande {{commande.numero}}', body: 'Bonjour {{client.prenom}},\n\nNous n’avons pas reçu le paiement de votre commande {{commande.numero}}. Vérifiez votre transfert, puis envoyez-nous la bonne capture en répondant à cet e-mail ou sur WhatsApp.\n\n{{boutique.nom}}' });
+      const r = await send(st, c.email as string, m, typeof st.contact_email === 'string' ? st.contact_email : '');
+      sent.push({ kind: paid ? 'paiement_recu' : 'paiement_refuse', to: c.email, at, ...r });
+      mailed = !!r.ok;
+      await admin('orders?id=eq.' + o.id, { method: 'PATCH', body: JSON.stringify({ emails: sent }) });
+    }
+    return json({ ok: true, payment_status: patch.payment_status, status: patch.status ?? o.status, mailed });
+  }
 
   if (action === 'status') {
     const oid = str(b.orderId, 40);
