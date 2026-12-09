@@ -82,7 +82,7 @@ export default function BrandingPage() {
 
           {metal0 ? (
             <section className={styles.card} aria-label="Effet métal">
-              <h2><Icon name="sparkle" size={18} />Effet métal</h2>
+              <h2><Icon name="brush" size={18} />Effet métal</h2>
               <p className={styles.hint}>Le reflet des boutons, des filets et du bandeau. Choisissez son métal : l’effet reste partout.</p>
               <div className={styles.metals} role="group" aria-label="Métal">
                 {METALS.map(([hex, name]) => (

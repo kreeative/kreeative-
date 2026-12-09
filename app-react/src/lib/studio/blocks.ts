@@ -41,7 +41,7 @@ export const INSERT_ITEMS: InsertItem[] = [
   { id: 'star', label: 'Étoile', icon: 'star', section: 'Éléments', words: 'forme vecteur' },
   { id: 'button', label: 'Bouton', icon: 'cursor', section: 'Éléments', words: 'lien action' },
   { id: 'divider', label: 'Séparateur', icon: 'minus', section: 'Éléments', words: 'ligne trait' },
-  { id: 'icon', label: 'Icône', icon: 'sparkle', section: 'Éléments', words: 'pictogramme symbole' },
+  { id: 'icon', label: 'Icône', icon: 'star', section: 'Éléments', words: 'pictogramme symbole' },
   { id: 'spacer', label: 'Espace', icon: 'distV', section: 'Éléments', words: 'vide marge blanc hauteur' },
   { id: 'form', label: 'Formulaire', icon: 'edit', section: 'Interactifs', words: 'contact champs message demande inscription' },
   { id: 'tabs', label: 'Onglets', icon: 'pages', section: 'Interactifs', words: 'tabs volets' },
@@ -67,7 +67,7 @@ export const INSERT_ITEMS: InsertItem[] = [
   { id: 'appointment', label: 'Mon rendez-vous', icon: 'user', section: 'Jehre', words: 'réservation déplacer annuler' },
   { id: 'services', label: 'Prestations', icon: 'layers', section: 'Jehre', words: 'services carte tarifs' },
   { id: 'hours', label: 'Horaires et adresse', icon: 'pin', section: 'Jehre', words: 'ouverture adresse lieu' },
-  { id: 'promo', label: 'Code promo', icon: 'sparkle', section: 'Jehre', words: 'réduction remise soldes' },
+  { id: 'promo', label: 'Code promo', icon: 'discount', section: 'Jehre', words: 'réduction remise soldes' },
   { id: 'reviews', label: 'Avis', icon: 'users', section: 'Jehre', words: 'témoignages clientes' },
   { id: 'social', label: 'Réseaux de la boutique', icon: 'globe', section: 'Jehre', words: 'réseaux sociaux instagram tiktok facebook' },
   { id: 'whatsapp', label: 'Bouton WhatsApp', icon: 'call', section: 'Jehre', words: 'message contact téléphone' },
@@ -270,7 +270,7 @@ export function build(id: InsertId, taken: Record<string, unknown>, data: StoreD
     case 'star': t.add('vector', { vector: { kind: 'star', points: 5, depth: 45 } }); break;
     case 'button': button(t, 'Bouton', {}, undefined, { href: '#' }); break;
     case 'divider': t.add('rect', { name: 'Séparateur' }, { widthMode: 'fill', heightMode: 'fixed', height: 1, width: undefined, fill: '#E3E3E3' }); break;
-    case 'icon': t.add('icon', { icon: 'sparkle' }); break;
+    case 'icon': t.add('icon', { icon: 'star' }); break;
     case 'video': t.add('video', { src: '', video: { controls: true } }); break;
     case 'spacer': t.add('rect', { name: 'Espace' }, { widthMode: 'fill', width: undefined, heightMode: 'fixed', height: 64, fill: undefined }); break;
     case 'form': { const f = formBlock(t); if (doc?.forms) f.widget = { ...f.widget!, mail: !!doc.forms.mail, wa: !!doc.forms.wa }; break; }

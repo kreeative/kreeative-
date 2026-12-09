@@ -38,7 +38,7 @@ export default function TemplatePage({ params }: { params: Promise<{ id: string 
                   <p className={styles.meta}>{got.item.trade} · {got.item.kind === 'rendez-vous' ? 'Rendez-vous' : 'Boutique'} · {got.item.style}</p>
                   <Designer d={got.item.designer} />
                   <p className={styles.price}>{money(got.item.price)}<small>payé une seule fois</small></p>
-                  <Button block disabled icon="sparkle">Bientôt disponible</Button>
+                  <Button block disabled icon="lock">Bientôt disponible</Button>
                   <p className={styles.small}>L’achat des templates de designers ouvre bientôt sur Jehre.</p>
                   {got.item.pages.length ? (
                     <div className={styles.pages}><b>Pages</b><ul>{got.item.pages.map((p) => <li key={p.path}>{p.name}</li>)}</ul></div>
