@@ -1,0 +1,24 @@
+/* The gallery of templates: separate floating cards on a light ground; the capture scrolls slowly on hover. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-5); margin: 0; padding: 0; list-style: none; }
+.cell { min-width: 0; display: grid; }
+.card { display: grid; grid-template-rows: auto 1fr; min-width: 0; border-radius: var(--r-lg); background: var(--white); box-shadow: var(--glass-hi), 0 0 0 1px var(--line), 0 14px 30px -22px rgba(17, 17, 17, .35); transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.card:hover { transform: translateY(-3px); box-shadow: var(--glass-hi), 0 0 0 1px var(--line), 0 22px 40px -22px rgba(17, 17, 17, .4); }
+.thumb { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--grey-1); color: var(--faint); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; transition: object-position 4s ease-in-out; }
+.card:hover .thumb img { object-position: 50% 100%; }
+.body { display: grid; gap: 4px; min-width: 0; padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font: var(--w-title) var(--fs)/var(--lh) var(--font); }
+.meta { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-width: 0; margin-top: 8px; }
+.price { flex: none; font: var(--w-title) var(--fs-sm)/1 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.by { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink-2); font: var(--w-ui) var(--fs-sm)/1 var(--font); }
+.by > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { flex: none; display: grid; place-items: center; width: 24px; height: 24px; overflow: hidden; border-radius: 50%; background: var(--grey-2); color: var(--ink-2); font: var(--w-title) 11px/1 var(--font); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.frame { position: relative; overflow: hidden; border-radius: var(--r-lg); background: var(--grey-1); box-shadow: inset 0 0 0 1px var(--line); }
+.frame iframe { position: absolute; top: 0; left: 0; border: 0; background: #fff; }
+.frame[data-phone] iframe { left: 50%; box-shadow: 0 0 0 1px var(--line); }
+
+@media (max-width: 560px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .card, .card:hover { transform: none; transition: none; } .thumb img { transition: none; } }
