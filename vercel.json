@@ -73,6 +73,16 @@
       "dest": "https://jehre-app.vercel.app/_next/$1"
     },
     {
+      "src": "^/aide/([a-z0-9-]+\\.webp)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "(jehre\\.com|www\\.jehre\\.com)"
+        }
+      ],
+      "dest": "https://jehre-app.vercel.app/aide/$1"
+    },
+    {
       "src": "^/abonnements(/.*)?$",
       "has": [
         {
