@@ -152,3 +152,40 @@ export function studioState(raw: unknown, now = Date.now()): StudioState {
   }
   return none;
 }
+
+/* ---------------------------------------------------------------- her gains (sales, referrals, payouts) */
+/** A referral: 20 % of the FIRST payment of the person who came by her link, once; ready 14 days after it. */
+export const REFERRAL_SHARE = 0.20;
+export const REFERRAL_HOLD_DAYS = 14;
+/** The smallest payout, in F CFA. The database holds the same rules (private.gains_rules()). */
+export const PAYOUT_MIN = 10000;
+export type PayoutMethod = 'wave' | 'orange' | 'mtn' | 'moov' | 'interac';
+export const PAYOUT_METHODS: [PayoutMethod, string][] = [['wave', 'Wave'], ['orange', 'Orange Money'], ['mtn', 'MTN Mobile Money'], ['moov', 'Moov Money'], ['interac', 'Interac (Canada)']];
+export interface Balance { available: number; pending: number; next_at: string | null; paid: number; asked: number }
+export interface Earning { id: string; kind: 'vente' | 'commission'; amount: number; base_amount: number; template_id: string | null; status: 'en_attente' | 'disponible' | 'annule'; available_at: string; created_at: string }
+export interface Payout { id: string; amount: number; method: PayoutMethod; account: string; status: 'demande' | 'paye' | 'annule'; requested_at: string; paid_at: string | null; cancel_reason: string | null }
+
+/** Her balance, computed by the server (null when it did not answer). */
+export async function myBalance(): Promise<Balance | null> {
+  const { data, error } = await supabase().rpc('my_designer_balance');
+  return error || !data ? null : (data as Balance);
+}
+export async function myEarnings(): Promise<{ earnings: Earning[]; payouts: Payout[] } | null> {
+  const sb = supabase();
+  const [e, p] = await Promise.all([
+    sb.from('designer_earnings').select('id, kind, amount, base_amount, template_id, status, available_at, created_at').order('created_at', { ascending: false }).limit(200),
+    sb.from('designer_payouts').select('id, amount, method, account, status, requested_at, paid_at, cancel_reason').order('requested_at', { ascending: false }).limit(200),
+  ]);
+  return e.error || p.error ? null : { earnings: (e.data ?? []) as Earning[], payouts: (p.data ?? []) as Payout[] };
+}
+const PAYOUT_SAY: Record<string, string> = {
+  min: `${PAYOUT_MIN.toLocaleString('fr-FR')} F au moins.`, balance: 'C’est plus que votre disponible.', open: 'Une demande est déjà en cours.',
+  method: 'Choisissez un moyen de paiement.', account: 'Le numéro (ou l’e-mail Interac) qui reçoit l’argent.', designer: 'Votre espace est suspendu.', login: 'Connectez-vous.',
+};
+/** « Retirer »: a request; the server checks the amount against what is really available. */
+export async function requestPayout(amount: number, method: PayoutMethod, account: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { data, error } = await supabase().rpc('request_designer_payout', { p_amount: amount, p_method: method, p_account: account });
+  const r = (data ?? null) as { ok?: boolean; reason?: string } | null;
+  if (error || !r) return { ok: false, message: 'La demande n’est pas partie. Réessayez.' };
+  return r.ok ? { ok: true } : { ok: false, message: PAYOUT_SAY[r.reason ?? ''] ?? 'La demande n’est pas partie. Réessayez.' };
+}

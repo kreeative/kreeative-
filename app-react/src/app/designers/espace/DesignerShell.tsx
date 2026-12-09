@@ -18,6 +18,7 @@ export const SPACE_NAV: NavItem[] = [
   { href: '/designers/espace/', label: 'Accueil', icon: 'home' },
   { href: '/designers/espace/templates/', label: 'Mes templates', icon: 'template' },
   { href: '/designers/espace/template/', label: 'Nouveau', icon: 'plus' },
+  { href: '/designers/espace/gains/', label: 'Gains', icon: 'wallet', more: true },
   { href: '/designers/espace/abonnement/', label: 'Abonnement', icon: 'sparkle', more: true },
   { href: '/designers/kit/', label: 'Le kit', icon: 'layers', group: 'Ressources', more: true, ext: true },
   { href: '/designers/test/', label: 'Tester un template', icon: 'play', more: true, ext: true },

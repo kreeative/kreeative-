@@ -29,6 +29,9 @@
 //   { action: 'templates' }                         → the designers' templates waiting for review (then the last reviewed):
 //                                                     designer, price, demo, test, captures and .zip (signed links, 1 hour)
 //   { action: 'template_review', id, ok, reason? }  → admin+ · « Valider » (ok) / « Refuser » (a sentence, required)
+//   { action: 'payouts' }                           → the designers' payout requests (open first), with their balance
+//   { action: 'payout_paid', id, reference? }       → admin+ · the transfer is done by hand: « Payé »
+//   { action: 'payout_cancel', id, reason }         → admin+ · refused (a sentence): the amount is available again
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -425,6 +428,37 @@ Deno.serve(async (req) => {
     if (!r.ok) return json({ ok: false, message: 'La décision n’a pas pu être enregistrée. Réessayez.' }, 500);
     if (!((await r.json()) as Obj[]).length) return json({ ok: false, message: 'Ce template n’attend plus de validation.' }, 409);
     await log(email, ok ? 'template validé' : 'template refusé', t.name, ok ? {} : { motif: reason });
+    return json({ ok: true });
+  }
+
+  /* ---------------------------------------------------------------- the designers' payouts (paid by hand) */
+  if (action === 'payouts') {
+    const list = await rows<Obj>('designer_payouts?select=*&order=requested_at.desc&limit=300');
+    const ids = Array.from(new Set(list.map((p) => String(p.designer_id)))).filter((x) => UUID.test(x));
+    const people = ids.length ? await rows<Obj>('designers?select=id,public_name,handle&id=in.(' + ids.join(',') + ')') : [];
+    const mail = new Map<string, string>();
+    await Promise.all(ids.map(async (id) => { const r = await svc('/auth/v1/admin/users/' + id); if (r.ok) mail.set(id, String(((await r.json()) as Obj).email ?? '')); }));
+    const who = new Map(people.map((d) => [String(d.id), d]));
+    const open = list.filter((p) => p.status === 'demande'), done = list.filter((p) => p.status !== 'demande');
+    return json({ ok: true, payouts: [...open, ...done].map((p) => ({
+      id: p.id, amount: p.amount, method: p.method, account: p.account, status: p.status, requestedAt: p.requested_at, paidAt: p.paid_at, paidBy: p.paid_by, reference: p.reference, cancelReason: p.cancel_reason,
+      designer: { id: p.designer_id, name: str(who.get(String(p.designer_id))?.public_name, 60), handle: str(who.get(String(p.designer_id))?.handle, 40), email: mail.get(String(p.designer_id)) ?? '' },
+    })) });
+  }
+
+  if (action === 'payout_paid' || action === 'payout_cancel') {
+    if (!need('admin')) return no();
+    const id = str(b.id, 40), paid = action === 'payout_paid', reason = str(b.reason, 300);
+    if (!UUID.test(id)) return json({ ok: false, message: 'Demande introuvable.' }, 400);
+    if (!paid && reason.length < 3) return json({ ok: false, message: 'Écrivez en une phrase pourquoi elle est refusée.' }, 400);
+    const p0 = (await rows<{ amount: number; status: string; designer_id: string }>('designer_payouts?select=amount,status,designer_id&id=eq.' + id))[0];
+    if (!p0) return json({ ok: false, message: 'Demande introuvable.' }, 404);
+    if (p0.status !== 'demande') return json({ ok: false, message: 'Cette demande est déjà traitée.' }, 409);
+    const patch = paid ? { status: 'paye', paid_at: new Date().toISOString(), paid_by: email, reference: str(b.reference, 120) || null } : { status: 'annule', cancel_reason: reason };
+    const r = await svc('/rest/v1/designer_payouts?id=eq.' + id + '&status=eq.demande', { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(patch) });
+    if (!r.ok) return json({ ok: false, message: 'La demande n’a pas pu être mise à jour. Réessayez.' }, 500);
+    if (!((await r.json()) as Obj[]).length) return json({ ok: false, message: 'Cette demande est déjà traitée.' }, 409);
+    await log(email, paid ? 'retrait payé' : 'retrait refusé', p0.designer_id, { montant: p0.amount + ' F', ...(paid ? {} : { motif: reason }) });
     return json({ ok: true });
   }
 

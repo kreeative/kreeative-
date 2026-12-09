@@ -18,9 +18,10 @@ const { chromium } = require('playwright');
 const BASE = process.env.BASE ?? 'http://localhost:3100';
 const SHOTS = new URL('./shots/', import.meta.url).pathname;
 const CAPTURES = process.env.CAPTURES ? process.env.CAPTURES.replace(/\/?$/, '/') : SHOTS;
+const GAINS = process.env.GAINS ? process.env.GAINS.replace(/\/?$/, '/') : SHOTS;
 const CONNECT_DIR = new URL('../../concepts/jeere/connect/', import.meta.url).pathname;
 const SB = 'https://aezchxfvzfoqlvzchqyk.supabase.co';
-mkdirSync(SHOTS, { recursive: true }); mkdirSync(CAPTURES, { recursive: true });
+mkdirSync(SHOTS, { recursive: true }); mkdirSync(CAPTURES, { recursive: true }); mkdirSync(GAINS, { recursive: true });
 
 /* ------------------------------------------------------------------ the people */
 const person = (id, email, first) => ({ id, aud: 'authenticated', role: 'authenticated', email, created_at: '2026-12-01T10:00:00Z', email_confirmed_at: '2026-12-01T10:00:00Z', user_metadata: { first_name: first, has_password: true }, app_metadata: {} });
@@ -124,6 +125,28 @@ async function open(browser, viewport, w, user, { scale = 2 } = {}) {
       if (method === 'POST') { w.designers[me.id] = { ...row, id: me.id, status: 'actif' }; return json(route, 201); }
       if (method === 'PATCH') { if (eq.id === me.id) Object.assign(w.designers[me.id], row, { status: w.designers[me.id].status }); return json(route, 204); }
     }
+    /* her sites (the plans page) */
+    if (p === '/rest/v1/rpc/my_stores') return json(route, 200, (w.stores ?? []).map((x) => ({ id: x.id })));
+    if (p === '/rest/v1/store_members') return json(route, 200, []);
+    if (p === '/rest/v1/stores') return json(route, 200, (w.stores ?? []).map((x) => ({ custom_domain: null, domain_status: null, published_at: null, plan_until: null, plan_promo: null, updated_at: ago(1), ...x })));
+    /* her gains: the rules of 20261214100000_jeere_designer_gains.sql (her own rows; the balance and the payout by the server) */
+    const balance = (id) => {
+      const now = Date.now(), e = (w.earnings ?? []).filter((x) => x.designer_id === id && x.status !== 'annule'), py = (w.payouts ?? []).filter((x) => x.designer_id === id);
+      const ready = e.filter((x) => Date.parse(x.available_at) <= now).reduce((n, x) => n + x.amount, 0), later = e.filter((x) => Date.parse(x.available_at) > now);
+      const taken = py.filter((x) => x.status !== 'annule').reduce((n, x) => n + x.amount, 0);
+      return { available: Math.max(ready - taken, 0), pending: later.reduce((n, x) => n + x.amount, 0), next_at: later.map((x) => x.available_at).sort()[0] ?? null, paid: py.filter((x) => x.status === 'paye').reduce((n, x) => n + x.amount, 0), asked: py.filter((x) => x.status === 'demande').reduce((n, x) => n + x.amount, 0) };
+    };
+    if (p === '/rest/v1/rpc/my_designer_balance') return json(route, 200, me ? balance(me.id) : null);
+    if (p === '/rest/v1/rpc/request_designer_payout') {
+      const b = balance(me.id);
+      const why = !['wave', 'orange', 'mtn', 'moov', 'interac'].includes(body.p_method) ? 'method' : String(body.p_account ?? '').trim().length < 6 ? 'account' : !(body.p_amount >= 10000) ? 'min'
+        : (w.payouts ?? []).some((x) => x.designer_id === me.id && x.status === 'demande') ? 'open' : body.p_amount > b.available ? 'balance' : '';
+      if (why) return json(route, 200, { ok: false, reason: why });
+      (w.payouts ??= []).push({ id: 'r' + w.payouts.length, designer_id: me.id, amount: body.p_amount, method: body.p_method, account: body.p_account, status: 'demande', requested_at: new Date().toISOString(), paid_at: null, cancel_reason: null });
+      return json(route, 200, { ok: true, balance: balance(me.id) });
+    }
+    if (p === '/rest/v1/designer_earnings') return json(route, 200, (w.earnings ?? []).filter((x) => x.designer_id === me?.id));
+    if (p === '/rest/v1/designer_payouts') return json(route, 200, (w.payouts ?? []).filter((x) => x.designer_id === me?.id).map(({ designer_id, reference, ...x }) => x));
     if (p === '/rest/v1/designer_templates') {
       if (!me) return json(route, 401, { message: 'JWT' });
       const mine = w.templates.filter((t) => t.designer_id === me.id);
@@ -167,6 +190,14 @@ async function open(browser, viewport, w, user, { scale = 2 } = {}) {
           id: t.id, name: t.name, trade: t.trade, kind: t.kind, price: t.price, demoUrl: t.demo_url, pages: t.pages, status: t.status, refusalReason: t.refusal_reason, test: t.test_result, testedAt: t.tested_at,
           submittedAt: t.submitted_at, reviewedAt: t.reviewed_at, reviewedBy: t.reviewed_by, shots: t.shots.map(sign), files: t.files_path ? sign(t.files_path) : null,
           designer: { id: d.id, name: d.public_name, country: d.country, portfolio: d.portfolio, bio: d.bio ?? '', email: [AWA, YAO].find((u) => u.id === d.id)?.email ?? '' } }; }) });
+      }
+      if (body.action === 'payouts') return json(route, 200, { ok: true, payouts: (w.payouts ?? []).slice().sort((a, b) => (a.status === 'demande' ? -1 : 1) - (b.status === 'demande' ? -1 : 1)).map((x) => ({ id: x.id, amount: x.amount, method: x.method, account: x.account, status: x.status, requestedAt: x.requested_at, paidAt: x.paid_at, reference: x.reference ?? null, cancelReason: x.cancel_reason, designer: { id: x.designer_id, name: w.designers[x.designer_id]?.public_name ?? '', email: [AWA, YAO].find((u) => u.id === x.designer_id)?.email ?? '' } })) });
+      if (body.action === 'payout_paid' || body.action === 'payout_cancel') {
+        if (!['fondatrice', 'admin'].includes(role)) return json(route, 403, { ok: false, code: 'role', message: 'Votre rôle ne permet pas cette action.' });
+        const x = (w.payouts ?? []).find((y) => y.id === body.id);
+        if (!x || x.status !== 'demande') return json(route, 409, { ok: false, message: 'Cette demande est déjà traitée.' });
+        Object.assign(x, body.action === 'payout_paid' ? { status: 'paye', paid_at: new Date().toISOString(), reference: body.reference ?? null } : { status: 'annule', cancel_reason: body.reason });
+        return json(route, 200, { ok: true });
       }
       if (body.action === 'template_review') {
         if (!['fondatrice', 'admin'].includes(role)) return json(route, 403, { ok: false, code: 'role', message: 'Votre rôle ne permet pas cette action.' });
@@ -392,7 +423,7 @@ await test('the frame of the sellers’ dashboard, with the designer’s pages o
   await page.goto(`${BASE}/designers/espace/`);
   await hello(page, 'Studio Awa');
   const nav = page.getByRole('navigation', { name: 'Espace designer' });
-  assert.deepEqual((await nav.getByRole('link').allInnerTexts()).map((x) => x.trim()), ['Accueil', 'Mes templates', 'Nouveau template', 'Abonnement', 'Le kit', 'Tester un template', 'Mon profil']);
+  assert.deepEqual((await nav.getByRole('link').allInnerTexts()).map((x) => x.trim()), ['Accueil', 'Mes templates', 'Nouveau template', 'Gains', 'Abonnement', 'Le kit', 'Tester un template', 'Mon profil']);
   for (const seller of ['Commandes', 'Produits', 'Clients', 'Codes promo', 'Livraison', 'Paiements']) assert.equal(await page.getByRole('link', { name: seller }).count(), 0, `no « ${seller} »`);
   assert.equal(await nav.getByRole('link', { name: 'Accueil' }).getAttribute('aria-current'), 'page');
   // the logo of the dashboard, in the rainbow; the account at the bottom
@@ -428,7 +459,7 @@ await test('the frame of the sellers’ dashboard, with the designer’s pages o
   await page.screenshot({ path: `${CAPTURES}apres-accueil-iphone14.png` });
   await page.screenshot({ path: `${CAPTURES}apres-accueil-iphone14-page.png`, fullPage: true });
   await page.getByRole('button', { name: /Plus/ }).click();
-  for (const x of ['Abonnement', 'Le kit', 'Tester un template', 'Mon profil', 'Se déconnecter']) await page.getByRole('menuitem', { name: x }).waitFor();
+  for (const x of ['Gains', 'Abonnement', 'Le kit', 'Tester un template', 'Mon profil', 'Se déconnecter']) await page.getByRole('menuitem', { name: x }).waitFor();
   // « Mes templates »: the same cards
   await page.goto(`${BASE}/designers/espace/templates/`);
   await page.getByRole('heading', { level: 1, name: 'Mes templates' }).waitFor();
@@ -437,35 +468,120 @@ await test('the frame of the sellers’ dashboard, with the designer’s pages o
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('Abonnement: without a plan, one sentence and the existing plans page; with Studio Pro, its name, its state and its date', async () => {
+await test('Abonnement: designing is free, one store plan per site to publish (her sites and their plan); a Studio subscription she has is shown too', async () => {
   const w = SPACE_WORLD();
   const { ctx, page, errors } = await open(browser, DESK, w, AWA);
   await page.goto(`${BASE}/designers/espace/abonnement/`);
   await page.getByRole('heading', { level: 1, name: 'Abonnement' }).waitFor();
-  await page.getByText('Pour créer des boutiques et utiliser l’éditeur Jehre, il faut un abonnement Studio.').waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Voir les formules Studio' }).getAttribute('href'), '/abonnements/');
+  await page.getByText('Votre espace designer est gratuit. Pour mettre un site en ligne, choisissez une formule boutique pour ce site, par mois.').waitFor();
+  await page.getByText('Aucun site pour l’instant.').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Voir les formules' }).getAttribute('href'), '/admin/abonnement/');
   assert.equal(await page.getByRole('navigation', { name: 'Espace designer' }).getByRole('link', { name: 'Abonnement' }).getAttribute('aria-current'), 'page');
+  assert.equal(await page.getByRole('region', { name: 'Votre abonnement Studio' }).count(), 0);
   await page.screenshot({ path: `${CAPTURES}apres-abonnement-1440-sans.png` });
   await atWidths(page, 'abonnement sans');
-  // nothing else is bought here: no call to billing
+  // nothing is bought here: no call to billing
   assert.equal(w.calls.some((c) => c.path.startsWith('/functions/v1/billing')), false);
   await ctx.close();
+  // two sites: one with Croissance, one without a plan; and a Studio Pro subscription
+  w.stores = [{ id: 's1', slug: 'awa-beaute', fiche: { store: { name: 'Awa Beauté' } }, published: true, plan: 'croissance' }, { id: 's2', slug: 'essai-kora', fiche: { store: { name: 'Essai KORA' } }, published: false, plan: 'gratuit' }];
   const end = new Date(Date.now() + 20 * 864e5);
   w.studio = { version: 1, plan: 'pro', period: 'mois', status: 'active', periodEnd: end.toISOString(), cancelAtPeriodEnd: false };
   const o = await open(browser, DESK, w, AWA);
   await o.page.goto(`${BASE}/designers/espace/abonnement/`);
-  const card = o.page.getByRole('region', { name: 'Votre abonnement' });
+  const sites = o.page.getByRole('region', { name: 'Mes sites' });
+  await sites.getByText('Awa Beauté').waitFor();
+  const st = (await sites.innerText()).replace(/\s/g, ' ');
+  for (const want of ['Awa Beauté', 'Croissance', 'Essai KORA', 'Aucune formule']) assert.ok(st.includes(want), `missing « ${want} »`);
+  assert.equal(await o.page.getByRole('link', { name: 'Choisir une formule' }).getAttribute('href'), '/admin/abonnement/');
+  const card = o.page.getByRole('region', { name: 'Votre abonnement Studio' });
   await card.getByRole('heading', { name: 'Studio Pro' }).waitFor();
   const text = (await card.innerText()).replace(/\s/g, ' ');
-  for (const want of ['Actif', 'Mensuel', 'Prochain renouvellement', end.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })]) assert.ok(text.includes(want.replace(/\s/g, ' ')), `missing « ${want} »`);
-  assert.equal(await o.page.getByText('il faut un abonnement Studio').count(), 0);
+  for (const want of ['Actif', 'Prochain renouvellement', end.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })]) assert.ok(text.includes(want.replace(/\s/g, ' ')), `missing « ${want} »`);
   await o.page.screenshot({ path: `${CAPTURES}apres-abonnement-1440-avec.png` });
   await atWidths(o.page, 'abonnement avec');
-  // a period ended long ago: no plan any more
+  // a Studio period ended long ago: no Studio card
   w.studio = { ...w.studio, periodEnd: new Date(Date.now() - 30 * 864e5).toISOString() };
   await o.page.reload();
-  await o.page.getByText('il faut un abonnement Studio', { exact: false }).waitFor();
+  await o.page.getByRole('region', { name: 'Mes sites' }).getByText('Awa Beauté').waitFor();
+  assert.equal(await o.page.getByRole('region', { name: 'Votre abonnement Studio' }).count(), 0);
   assert.deepEqual([...errors, ...o.errors], []); await o.ctx.close();
+});
+
+await test('Gains: available, waiting (with its date), paid; the history; « Retirer » checked by the server (10 000 F at least, not more than available, one at a time); Atlas pays by hand', async () => {
+  const w = SPACE_WORLD();
+  w.earnings = [
+    { id: 'g1', designer_id: AWA.id, kind: 'vente', amount: 31500, base_amount: 45000, template_id: 'eeeeeeee-0000-4000-8000-00000000000b', status: 'disponible', available_at: ago(48), created_at: ago(24 * 9) },
+    { id: 'g2', designer_id: AWA.id, kind: 'commission', amount: 3000, base_amount: 15000, template_id: null, status: 'en_attente', available_at: ago(-24 * 5), created_at: ago(24 * 9) },
+    { id: 'g3', designer_id: AWA.id, kind: 'vente', amount: 84000, base_amount: 120000, template_id: 'eeeeeeee-0000-4000-8000-00000000000b', status: 'en_attente', available_at: ago(-24 * 2), created_at: ago(12) },
+    { id: 'g4', designer_id: AWA.id, kind: 'vente', amount: 21000, base_amount: 30000, template_id: 'eeeeeeee-0000-4000-8000-00000000000b', status: 'annule', available_at: ago(10), created_at: ago(24 * 3) },
+    { id: 'gy', designer_id: YAO.id, kind: 'vente', amount: 56000, base_amount: 80000, template_id: 'ffffffff-0000-4000-8000-00000000000e', status: 'disponible', available_at: ago(48), created_at: ago(48) },
+  ];
+  w.payouts = [{ id: 'r0', designer_id: AWA.id, amount: 10000, method: 'orange', account: '+2250707000000', status: 'paye', requested_at: ago(24 * 20), paid_at: ago(24 * 19), cancel_reason: null }];
+  const { ctx, page, errors } = await open(browser, DESK, w, AWA);
+  await page.goto(`${BASE}/designers/espace/gains/`);
+  await page.getByRole('heading', { level: 1, name: 'Gains' }).waitFor();
+  assert.equal(await page.getByRole('navigation', { name: 'Espace designer' }).getByRole('link', { name: 'Gains' }).getAttribute('aria-current'), 'page');
+  const dd = async () => (await page.locator('dl[aria-label="Vos gains"] dd').allInnerTexts()).map((x) => x.replace(/\s/g, ' '));
+  await page.locator('dl[aria-label="Vos gains"]').waitFor();
+  assert.deepEqual(await dd(), ['21 500 FCFA', '87 000 FCFA', '10 000 FCFA']);
+  const soon = new Date(Date.parse(w.earnings[2].available_at)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+  assert.ok((await page.locator('dl[aria-label="Vos gains"]').innerText()).replace(/\s/g, ' ').includes(`dès le ${soon}`.replace(/\s/g, ' ')));
+  await page.getByRole('region', { name: 'Historique' }).waitFor();
+  const hist = (await page.getByRole('region', { name: 'Historique' }).innerText()).replace(/\s/g, ' ');
+  for (const want of ['Vente d’un template', 'Commission de recommandation', '20 % de 15 000 FCFA', 'Annulé', 'Retrait · Orange Money', 'Versé le']) assert.ok(hist.includes(want), `missing « ${want} »`);
+  assert.ok(!hist.includes('56 000'), 'never another designer’s gains');
+  await page.screenshot({ path: `${GAINS}gains-1440.png` });
+  // « Retirer »: too little, too much (said at once); then the server says the same if asked directly
+  await page.getByRole('button', { name: 'Retirer' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Montant').fill('5 000');
+  await sheet.getByLabel('Numéro').fill('+225 07 07 12 34 56');
+  await sheet.getByRole('button', { name: 'Envoyer la demande' }).click();
+  await sheet.getByRole('alert').filter({ hasText: /10\s000\sFCFA au moins\./ }).waitFor();
+  await sheet.getByLabel('Montant').fill('50 000');
+  await sheet.getByRole('button', { name: 'Envoyer la demande' }).click();
+  await sheet.getByRole('alert').filter({ hasText: /Votre disponible : 21\s500\sFCFA\./ }).waitFor();
+  assert.equal(w.payouts.length, 1, 'nothing asked yet');
+  const rpc = (b) => page.evaluate(async ([sb, b]) => { const s = JSON.parse(localStorage.getItem('sb-aezchxfvzfoqlvzchqyk-auth-token')); const r = await fetch(`${sb}/rest/v1/rpc/request_designer_payout`, { method: 'POST', headers: { apikey: 'k', Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return (await r.json()).reason ?? 'ok'; }, [SB, b]);
+  assert.equal(await rpc({ p_amount: 50000, p_method: 'wave', p_account: '+2250707123456' }), 'balance');
+  assert.equal(await rpc({ p_amount: 9000, p_method: 'wave', p_account: '+2250707123456' }), 'min');
+  // Wave, 20 000 F
+  await sheet.getByLabel('Montant').fill('20 000');
+  await sheet.getByLabel('Recevoir par').selectOption('Wave');
+  await page.screenshot({ path: `${GAINS}gains-retirer-1440.png` });
+  await sheet.getByRole('button', { name: 'Envoyer la demande' }).click();
+  await page.getByText('Votre demande de retrait est en cours.', { exact: false }).waitFor();
+  const last = w.payouts.at(-1);
+  assert.deepEqual([last.designer_id, last.amount, last.method, last.account, last.status], [AWA.id, 20000, 'wave', '+225 07 07 12 34 56', 'demande']);
+  assert.deepEqual(await dd(), ['1 500 FCFA', '87 000 FCFA', '10 000 FCFA']);
+  assert.equal(await page.getByRole('button', { name: 'Retirer' }).isDisabled(), true);
+  assert.equal(await rpc({ p_amount: 10000, p_method: 'wave', p_account: '+2250707123456' }), 'open');
+  await atWidths(page, 'gains');
+  await page.setViewportSize(PHONE); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${GAINS}gains-iphone14.png`, fullPage: true });
+  assert.deepEqual(errors, []); await ctx.close();
+  // Atlas › Retraits: the founder sends the money by hand, then « Payé »; the designer sees it paid
+  const k = await open(browser, DESK, w, KELLY);
+  await k.page.goto(`${BASE}/atlas/`);
+  await k.page.getByRole('button', { name: 'Retraits' }).click();
+  const req = k.page.getByRole('region', { name: 'Retrait de Studio Awa' });
+  await req.waitFor();
+  assert.match((await req.innerText()).replace(/\s/g, ' '), /20 000 FCFA · Wave[\s\S]*\+225 07 07 12 34 56/);
+  await k.page.screenshot({ path: `${GAINS}atlas-retraits-1440.png` });
+  await req.getByLabel(/Référence du virement/).fill('WAVE-7Q2K');
+  await req.getByRole('button', { name: 'Payé' }).click();
+  await k.page.getByText('Retrait de Studio Awa noté comme payé.').waitFor();
+  assert.equal(w.payouts.at(-1).status, 'paye'); assert.equal(w.payouts.at(-1).reference, 'WAVE-7Q2K');
+  await k.page.getByText('Aucune demande en attente.').waitFor();
+  await atWidths(k.page, 'atlas retraits');
+  assert.deepEqual(k.errors, []); await k.ctx.close();
+  const o = await open(browser, PHONE, w, AWA);
+  await o.page.goto(`${BASE}/designers/espace/gains/`);
+  await o.page.locator('dl[aria-label="Vos gains"]').waitFor();
+  assert.equal((await o.page.locator('dl[aria-label="Vos gains"] dd').nth(2).innerText()).replace(/\s/g, ' '), '30 000 FCFA');
+  assert.equal(await o.page.getByRole('button', { name: 'Retirer' }).isDisabled(), false);
+  await o.ctx.close();
 });
 
 await test('Mon profil: her public name changes; on a phone nothing overflows', async () => {
@@ -595,7 +711,7 @@ await test('the test page still works on its own (the shared test): the starter 
 await browser.close();
 
 /* ------------------------------------------------------------------ the real « atlas » function, in Node */
-await test('atlas function: « templates » signs the private files; « template_review » needs admin, a sentence to refuse, a template still waiting', async () => {
+await test('atlas function: « templates » signs the private files; « template_review » and the payouts need admin, a sentence to refuse, a request still open', async () => {
   const TMP = mkdtempSync(join(tmpdir(), 'designers-atlas-'));
   let handler = null;
   globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'service', SUPABASE_ANON_KEY: 'anon' })[k] }, serve: (h) => { handler = h; } };
@@ -615,6 +731,10 @@ await test('atlas function: « templates » signs the private files; « template
       if (method === 'PATCH') { db.patches.push({ q: url.search, d: JSON.parse(init.body) }); return j(db.tpl.status === 'en_attente' ? [{ ...db.tpl, ...JSON.parse(init.body) }] : []); }
     }
     if (p === '/rest/v1/designers') return j([{ id: AWA.id, public_name: 'Studio Awa', country: 'Sénégal', portfolio: 'https://behance.net/studio-awa', bio: null }]);
+    if (p === '/rest/v1/designer_payouts') {
+      if (method === 'GET') return j([db.payout]);
+      if (method === 'PATCH') { db.payPatches.push({ q: url.search, d: JSON.parse(init.body) }); const was = db.payout.status; Object.assign(db.payout, JSON.parse(init.body)); return j(was === 'demande' ? [db.payout] : []); }
+    }
     if (p === '/storage/v1/object/sign/designer-files') { const b = JSON.parse(init.body); db.signed.push(b); return j(b.paths.map((x) => ({ path: x, signedURL: `/object/sign/designer-files/${x}?token=t` }))); }
     return j([], 404);
   };
@@ -641,6 +761,22 @@ await test('atlas function: « templates » signs the private files; « template
     db.tpl.status = 'valide';
     [s, r] = await call({ action: 'template_review', id: db.tpl.id, ok: true });
     assert.equal(s, 409); assert.equal(db.patches.length, 1);
+    // the payouts: read by every role; « Payé » / « Refuser » by an admin only, on a request still open
+    db.payout = { id: 'dddddddd-0000-4000-8000-000000000001', designer_id: AWA.id, amount: 20000, method: 'wave', account: '+2250707123456', status: 'demande', requested_at: new Date().toISOString() }; db.payPatches = [];
+    db.role = 'lecture';
+    [s, r] = await call({ action: 'payouts' });
+    assert.equal(s, 200); assert.equal(r.payouts[0].designer.name, 'Studio Awa'); assert.equal(r.payouts[0].amount, 20000);
+    [s, r] = await call({ action: 'payout_paid', id: db.payout.id });
+    assert.equal(s, 403); assert.equal(db.payPatches.length, 0);
+    db.role = 'admin';
+    [s, r] = await call({ action: 'payout_cancel', id: db.payout.id, reason: '' });
+    assert.equal(s, 400); assert.equal(db.payPatches.length, 0);
+    [s, r] = await call({ action: 'payout_paid', id: db.payout.id, reference: 'WAVE-7Q2K' });
+    assert.equal(s, 200);
+    assert.match(db.payPatches[0].q, /status=eq\.demande/); assert.equal(db.payPatches[0].d.status, 'paye'); assert.equal(db.payPatches[0].d.reference, 'WAVE-7Q2K'); assert.equal(db.payPatches[0].d.paid_by, KELLY.email);
+    assert.equal(db.logs.at(-1).action, 'retrait payé');
+    [s, r] = await call({ action: 'payout_paid', id: db.payout.id });
+    assert.equal(s, 409);
   } finally { globalThis.fetch = realFetch; }
 });
 
