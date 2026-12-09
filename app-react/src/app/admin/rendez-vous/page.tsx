@@ -9,7 +9,8 @@ import { Field, Select, TextArea } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
-import { APPT_STATUS, DEPOSIT_LABEL, addDays, agenda, blockSlot, bookingHome, createAppt, dayKey, moveAppt, setMemo, unblockSlot, dayLabel, durationLabel, hour, setApptStatus, setDeposit, zonedInstant, type Agenda, type Appointment, type ApptStatus, type BookingHome } from '@/lib/bookings';
+import { ProofImage } from '@/components/admin/ProofImage';
+import { APPT_STATUS, DEPOSIT_LABEL, addDays, agenda, apptProofUrl, verifyDeposit, blockSlot, bookingHome, createAppt, dayKey, moveAppt, setMemo, unblockSlot, dayLabel, durationLabel, hour, setApptStatus, setDeposit, zonedInstant, type Agenda, type Appointment, type ApptStatus, type BookingHome } from '@/lib/bookings';
 import { plural, price, waLink } from '@/lib/format';
 import shared from '../admin.module.css';
 import styles from './rdv.module.css';
@@ -72,6 +73,14 @@ export default function AgendaPage() {
     setSaving('');
     if (r.ok) put(r.appointment); else setFailed(r.message);
   }
+  // the capture of her deposit: « Acompte reçu » confirms a request waiting, « Pas reçu » tells the client
+  async function verify(a: Appointment, paid: boolean) {
+    if (saving) return;
+    setSaving(paid ? 'paid' : 'unpaid'); setFailed('');
+    const r = await verifyDeposit(a.id, paid);
+    setSaving('');
+    if (r.ok) put(r.appointment); else setFailed(r.message);
+  }
   const bookable = (home?.settings.services ?? []).filter((x) => x.active);
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -131,7 +140,7 @@ export default function AgendaPage() {
     <li key={a.id}>
       <button type="button" className={shared.row} onClick={() => { setFailed(''); setOpenId(a.id); }}>
         <span className={styles.time}>{hour(a.starts_at, tz)}</span>
-        <span className={shared.rowMain}><b>{a.customer.name || 'Cliente'}</b><small>{a.service.name || 'Prestation'}{a.service.duration ? ` · ${durationLabel(a.service.duration)}` : ''}</small></span>
+        <span className={shared.rowMain}><b>{a.customer.name || 'Cliente'}</b><small>{a.service.name || 'Prestation'}{a.service.duration ? ` · ${durationLabel(a.service.duration)}` : ''}{a.deposit_status === 'a_verifier' ? ' · capture à vérifier' : ''}</small></span>
         <span className={styles.pill} data-tone={APPT_STATUS[a.status]?.tone}>{APPT_STATUS[a.status]?.label ?? a.status}</span>
         <Icon name="chevron" size={16} />
       </button>
@@ -168,7 +177,7 @@ export default function AgendaPage() {
                 {data.pending.map((a) => (
                   <li key={a.id} className={styles.pending}>
                     <button type="button" className={shared.row} onClick={() => { setFailed(''); setOpenId(a.id); }}>
-                      <span className={shared.rowMain}><b>{a.customer.name || 'Cliente'}</b><small>{dayLabel(dayKey(a.starts_at, tz))} · {hour(a.starts_at, tz)} · {a.service.name || 'Prestation'}</small></span>
+                      <span className={shared.rowMain}><b>{a.customer.name || 'Cliente'}</b><small>{dayLabel(dayKey(a.starts_at, tz))} · {hour(a.starts_at, tz)} · {a.service.name || 'Prestation'}{a.deposit_status === 'a_verifier' ? ' · capture à vérifier' : ''}</small></span>
                     </button>
                     <div className={styles.pendingActs}>
                       <Button disabled={!!saving} onClick={() => void change(a, 'confirme')} aria-label={`Confirmer le rendez-vous de ${a.customer.name || 'la cliente'}`}>Confirmer</Button>
@@ -273,7 +282,16 @@ export default function AgendaPage() {
           {open.deposit > 0 ? (
             <div className={shared.block}>
               <h3>Acompte</h3>
-              <p>{price(open.deposit, open.currency)} · {DEPOSIT_LABEL[open.deposit_status] ?? 'Pas d’acompte demandé'}</p>
+              <p>{price(open.deposit, open.currency)}{open.payment ? ` · ${open.payment}` : ''} · {open.deposit_status === 'a_verifier' || open.deposit_status === 'refuse' ? <b>{DEPOSIT_LABEL[open.deposit_status]}</b> : DEPOSIT_LABEL[open.deposit_status] ?? 'Pas d’acompte demandé'}</p>
+              {open.payment_proof ? <ProofImage id={open.id} load={apptProofUrl} /> : null}
+              {open.payment_proof && (open.deposit_status === 'a_verifier' || open.deposit_status === 'refuse') ? (
+                <div className={shared.sheetActions}>
+                  <Button busy={saving === 'paid'} disabled={!!saving} onClick={() => void verify(open, true)}>Acompte reçu</Button>
+                  {open.deposit_status === 'a_verifier' ? <Button variant="secondary" busy={saving === 'unpaid'} disabled={!!saving} onClick={() => void verify(open, false)}>Pas reçu</Button> : null}
+                </div>
+              ) : null}
+              {open.deposit_status === 'a_verifier' ? <p className={shared.muted}>Vérifiez sur votre téléphone que l’argent est arrivé avant de confirmer.</p> : null}
+              {open.deposit_status === 'refuse' ? <p className={shared.muted}>La cliente est prévenue par e-mail. Elle peut vous renvoyer une capture.</p> : null}
               <div className={shared.sheetActions}>
                 {open.deposit_status === 'en_attente' ? <Button variant="secondary" busy={saving === 'deposit'} disabled={!!saving} onClick={() => void deposit(open, 'recu')}>Acompte reçu</Button> : null}
                 {open.deposit_status === 'recu' ? <Button variant="quiet" busy={saving === 'deposit'} disabled={!!saving} onClick={() => void deposit(open, 'en_attente')}>Pas encore reçu</Button> : null}
