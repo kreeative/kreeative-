@@ -68,7 +68,7 @@
     status: 'loading', cfg: null,
     step: 'service', serviceId: '', addons: [], staffId: 'any', month: '', date: '', slot: null,
     slots: {}, loadingSlots: false, slotError: '',
-    form: { name: '', phone: '', email: '', note: '', payment: '', agree: false }, sending: false, error: '',
+    form: { name: '', phone: '', email: '', note: '', payment: '', agree: false, proof: '' }, sending: false, error: '',
     done: null,                                   // { appointment, manageUrl }
     appt: null, apptError: '', apptMode: 'view'    // « my appointment »
   };
@@ -330,10 +330,22 @@
       field('email', 'E-mail', 'email', f.email, 'autocomplete="email" maxlength="120" required', 'Vous y recevez la confirmation, le rappel la veille, et un message si votre rendez-vous est déplacé ou annulé.') +
       field('note', 'Un mot pour nous <small>facultatif</small>', 'textarea', f.note, '', '');
     if (t.deposit > 0 && c.payments.length) {
-      html += '<fieldset class="jb-field jb-pay"><legend class="jb-label">Régler l’acompte de ' + money(t.deposit) + ' par</legend><div class="jb-pay__list">' + c.payments.map(function (p, i) {
-        var on = f.payment ? f.payment === p : i === 0;
-        return '<label class="jb-pay__opt"><input type="radio" name="payment" value="' + esc(p) + '"' + (on ? ' checked' : '') + '><span>' + esc(p) + '</span></label>';
-      }).join('') + '</div><p class="jb-field__hint">' + fr('Nous vous envoyons la demande de paiement après votre réservation. Rien n’est débité ici.') + '</p></fieldset>';
+      var sel = f.payment && c.payments.indexOf(f.payment) >= 0 ? f.payment : c.payments[0], pay = c.pay || {};
+      var num = proofNumber(sel);
+      html += '<fieldset class="jb-field jb-pay"><legend class="jb-label">Régler l’acompte de ' + money(t.deposit) + ' par</legend><div class="jb-pay__list">' + c.payments.map(function (p) {
+        return '<label class="jb-pay__opt"><input type="radio" name="payment" value="' + esc(p) + '"' + (p === sel ? ' checked' : '') + '><span>' + esc(p) + '</span></label>';
+      }).join('') + '</div>';
+      if (num) {
+        // a transfer to her number: the capture of the transfer goes with the request (required)
+        html += '<div class="jb-proof"><p class="jb-proof__how">' + fr('Envoyez ') + '<b>' + money(t.deposit) + '</b>' + fr(' par ' + sel + ' au ') + '<b class="jb-proof__num">' + esc(num) + '</b>' + fr(', avec votre nom en motif. Puis ajoutez la capture du transfert.') + '</p>' +
+          '<label class="jb-proof__drop' + (f.proof ? ' has-file' : '') + '"><input type="file" accept="image/*" data-jb-proof>' +
+          (f.proof ? '<img src="' + esc(f.proof) + '" alt="Votre capture"><span>Changer la capture</span>' : '<span>+ Ajouter la capture</span>') + '</label>' +
+          '<p class="jb-field__hint">' + fr('Sans la capture du transfert, la demande ne part pas.') + '</p></div>';
+      } else if (sel === 'Wave' && pay.wave) {
+        html += '<div class="jb-proof"><a class="jb-btn jb-btn--ghost" href="' + esc(pay.wave + (pay.wave.indexOf('?') >= 0 ? '&' : '?') + 'amount=' + Math.round(t.deposit)) + '" target="_blank" rel="noopener">Payer ' + money(t.deposit) + ' avec Wave</a>' +
+          '<p class="jb-field__hint">' + fr('Le lien ouvre Wave avec le montant. Puis envoyez votre demande ici.') + '</p></div>';
+      } else html += '<p class="jb-field__hint">' + fr('Nous vous envoyons la demande de paiement après votre réservation. Rien n’est débité ici.') + '</p>';
+      html += '</fieldset>';
     }
     if (rules.length) {
       html += '<div class="jb-rules"><p class="jb-rules__title">À savoir avant de réserver</p><dl>' + rules.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + fr(r[1]) + '</dd></div>'; }).join('') + '</dl>' +
@@ -343,6 +355,29 @@
     html += '<div class="jb-nav"><button type="button" class="jb-btn jb-btn--ghost" data-jb="back">Retour</button>' +
       '<button type="submit" class="jb-btn jb-btn--primary"' + (S.sending ? ' disabled' : '') + '>' + (S.sending ? 'Un instant…' : (c.autoConfirm ? 'Confirmer le rendez-vous' : 'Envoyer ma demande')) + '</button></div></form>';
     return html;
+  }
+  // her number for a transfer that needs the capture (the `bookings` function says which payments: cfg.proofFor)
+  function proofNumber(label) {
+    var c = S.cfg || {}, pay = c.pay || {};
+    if (!label || !Array.isArray(c.proofFor) || c.proofFor.indexOf(label) < 0) return '';
+    return pay[{ 'Orange Money': 'orange', 'MTN MoMo': 'mtn', 'Moov Money': 'moov', Wave: 'wavePhone' }[label]] || '';
+  }
+  // the capture, light enough for a weak connection: a JPEG of 1600 px at most on its long side
+  function shrink(file, done) {
+    if (!file || (file.type && !/^image\//.test(file.type))) { done(''); return; }
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      var k = Math.min(1, 1600 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      var cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+      var x = cv.getContext('2d'); if (!x) { done(''); return; }
+      x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(img, 0, 0, cv.width, cv.height);
+      var q = 0.82, d = cv.toDataURL('image/jpeg', q);
+      while (d.length > 4000000 && q > 0.4) { q -= 0.15; d = cv.toDataURL('image/jpeg', q); }
+      done(d);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); done(''); };
+    img.src = url;
   }
   function ics(a, name) {
     var z = function (iso) { return new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); };
@@ -358,7 +393,7 @@
       (a.staffName && S.cfg && S.cfg.staff.length > 1 ? '<div><dt>Avec</dt><dd>' + esc(a.staffName) + '</dd></div>' : '') +
       (a.store && a.store.address ? '<div><dt>Où</dt><dd>' + esc(a.store.address) + '</dd></div>' : '') +
       '<div><dt>Prix</dt><dd>' + (a.service.from ? 'dès' + NB : '') + money(a.total) + '</dd></div>' +
-      (a.deposit > 0 ? '<div><dt>Acompte</dt><dd>' + money(a.deposit) + ' <small>' + ({ recu: 'reçu', rembourse: 'remboursé', garde: 'conservé' }[a.depositStatus] || ('à régler' + (a.payment ? ' par ' + esc(a.payment) : ''))) + '</small></dd></div>' : '') + '</dl>';
+      (a.deposit > 0 ? '<div><dt>Acompte</dt><dd>' + money(a.deposit) + ' <small>' + ({ recu: 'reçu', rembourse: 'remboursé', garde: 'conservé', a_verifier: 'capture envoyée, en vérification', refuse: 'non reçu' }[a.depositStatus] || ('à régler' + (a.payment ? ' par ' + esc(a.payment) : ''))) + '</small></dd></div>' : '') + '</dl>';
   }
   function viewDone() {
     var a = S.done.appointment, name = (S.cfg && S.cfg.store.name) || '';
@@ -367,7 +402,8 @@
     return '<div class="jb-done"><p class="jb-done__badge">' + (pending ? 'Demande envoyée' : 'Rendez-vous confirmé') + '</p>' +
       '<h2 class="jb-title" tabindex="-1">' + (pending ? 'Merci ' + esc(a.firstName) + ', nous vous confirmons très vite.' : 'C’est noté, ' + esc(a.firstName) + ' !') + '</h2>' +
       '<p class="jb-done__num">Rendez-vous n° ' + esc(a.number) + '</p>' + apptCard(a) +
-      (a.deposit > 0 ? '<p class="jb-hint">' + fr('Acompte de ' + money(a.deposit) + ' : nous vous envoyons la demande de paiement' + (a.payment ? ' ' + a.payment : '') + ' sur votre téléphone. Votre créneau est bloqué dès réception.') + '</p>' : '') +
+      (a.deposit > 0 && a.depositStatus === 'a_verifier' ? '<p class="jb-hint">' + fr('Nous avons reçu la capture de votre acompte de ' + money(a.deposit) + ' : nous vérifions le paiement, puis nous vous confirmons le rendez-vous.') + '</p>'
+        : a.deposit > 0 ? '<p class="jb-hint">' + fr('Acompte de ' + money(a.deposit) + ' : nous vous envoyons la demande de paiement' + (a.payment ? ' ' + a.payment : '') + ' sur votre téléphone. Votre créneau est bloqué dès réception.') + '</p>' : '') +
       (S.cfg && S.cfg.policies && S.cfg.policies.prep ? '<p class="jb-hint"><b>Avant de venir :</b> ' + fr(S.cfg.policies.prep) + '</p>' : '') +
       '<div class="jb-done__actions"><a class="jb-btn jb-btn--primary" href="' + esc(ics(a, name)) + '" download="rendez-vous-' + esc(a.number) + '.ics">Ajouter à mon agenda</a>' +
       '<a class="jb-btn jb-btn--ghost" href="' + esc(S.done.manageUrl) + '">Gérer mon rendez-vous</a>' +
@@ -473,7 +509,7 @@
   function readForm(form) {
     var f = S.form;
     ['name', 'phone', 'email', 'note'].forEach(function (k) { var el = form.elements[k]; if (el) f[k] = String(el.value || '').trim(); });
-    var pay = form.querySelector('input[name="payment"]:checked'); f.payment = pay ? pay.value : '';
+    var pay = form.querySelector('input[name="payment"]:checked'); f.payment = pay ? pay.value : (S.cfg && S.cfg.payments && S.cfg.payments[0]) || '';
     var ag = form.elements.agree; f.agree = ag ? !!ag.checked : true;
   }
   function submit(form) {
@@ -485,14 +521,17 @@
     else if (!f.email) S.error = 'Indiquez votre adresse e-mail : c’est là que vous serez prévenu(e) si votre rendez-vous change.';
     else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) S.error = 'Cette adresse e-mail n’est pas valide.';
     else if (!f.agree) S.error = 'Cochez la case pour accepter les conditions.';
+    else if (totals().deposit > 0 && proofNumber(f.payment) && !f.proof) S.error = 'Ajoutez la capture du transfert de votre acompte : sans elle, la demande ne part pas.';
     else S.error = '';
     if (S.error) { draw(); var al = document.querySelector('.jb .jb-alert'); if (al) { try { al.scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ } } return; }
     S.sending = true; draw();
     call({ action: 'book', slug: slug, serviceId: S.serviceId, addons: S.addons, staffId: S.staffId, start: S.slot.start,
-      customer: { name: f.name, phone: f.phone, email: f.email }, note: f.note, payment: f.payment, site: manageBase(), source: attr('data-source') === 'jeere' ? 'jeere' : 'site' }).then(function (j) {
+      customer: { name: f.name, phone: f.phone, email: f.email }, note: f.note, payment: f.payment, site: manageBase(),
+      proof: totals().deposit > 0 && proofNumber(f.payment) ? f.proof : undefined, source: attr('data-source') === 'jeere' ? 'jeere' : 'site' }).then(function (j) {
       S.sending = false;
       if (j.ok) {
         S.done = { appointment: j.appointment, manageUrl: j.manageUrl };
+        f.proof = '';
         S.slots = {};
         draw(true);
         emit('jeere:booked', S.done);
@@ -587,12 +626,25 @@
     e.preventDefault();
     submit(f);
   });
-  document.addEventListener('input', function (e) { var f = e.target && e.target.closest ? e.target.closest('.jb [data-jb-form]') : null; if (f) readForm(f); });
+  document.addEventListener('input', function (e) { var f = e.target && e.target.closest ? e.target.closest('.jb [data-jb-form]') : null; if (f && !(e.target.matches && e.target.matches('[data-jb-proof]'))) readForm(f); });
+  // another way to pay: its instructions; a capture chosen: shown, and sent with the request
+  document.addEventListener('change', function (e) {
+    var t = e.target, f = t && t.closest ? t.closest('.jb [data-jb-form]') : null;
+    if (!f) return;
+    if (t.name === 'payment') { readForm(f); S.error = ''; draw(); var r = document.querySelector('.jb input[name="payment"]:checked'); if (r) r.focus(); return; }
+    if (t.matches && t.matches('[data-jb-proof]')) {
+      readForm(f);
+      shrink(t.files && t.files[0], function (d) {
+        if (d) { S.form.proof = d; S.error = ''; } else S.error = 'Cette image ne s’ouvre pas. Choisissez la capture d’écran de votre transfert.';
+        draw();
+      });
+    }
+  });
 
   /* ---------------------------------------------------------------- start */
   function loadStyle() {
     if (attr('data-style') === 'none' || document.querySelector('link[data-jeere-booking-css]')) return;
-    var src = me && me.src ? me.src.replace(/jeere-booking\.js(\?.*)?$/, 'jeere-booking.css?v=2') : '';
+    var src = me && me.src ? me.src.replace(/jeere-booking\.js(\?.*)?$/, 'jeere-booking.css?v=3') : '';
     if (!src) return;
     var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = src; l.setAttribute('data-jeere-booking-css', '');
     document.head.appendChild(l);
