@@ -41,7 +41,7 @@ export function CmsPanel({ doc, change, data, onOpen }: { doc: SiteDoc; change: 
       <h3 className={c.sub}>Jehre</h3>
       <ul className={c.colls} aria-label="Collections Jehre">
         {jehre.map((x) => (
-          <li key={x.id}><button type="button" onClick={() => onOpen(x.id)}><Icon name={x.id === '@produits' ? 'tag' : x.id === '@prestations' ? 'check' : 'sparkle'} size={14} /><b>{x.name}</b><small>{data ? x.items.length : '…'}</small></button></li>
+          <li key={x.id}><button type="button" onClick={() => onOpen(x.id)}><Icon name={x.id === '@produits' ? 'tag' : x.id === '@prestations' ? 'check' : 'layers'} size={14} /><b>{x.name}</b><small>{data ? x.items.length : '…'}</small></button></li>
         ))}
       </ul>
       <p className={c.note}>Lecture seule : elles se gèrent dans le tableau de bord.</p>

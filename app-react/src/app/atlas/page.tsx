@@ -18,11 +18,10 @@ import { MODELS, SHOP_OPTION, SHOP_OPTION_CAD } from '@/lib/models';
 import styles from './atlas.module.css';
 import { MailTab } from './Mail';
 import { Referrals } from './Referrals';
-import { Templates } from './Templates';
 import { onAtlasHost } from '@/lib/security';
 
-type Tab = 'vue' | 'comptes' | 'boutiques' | 'achats' | 'templates' | 'parrainages' | 'courriels' | 'direct' | 'admins' | 'journal';
-const TABS: [Tab, string][] = [['vue', 'Vue d’ensemble'], ['comptes', 'Comptes'], ['boutiques', 'Boutiques'], ['achats', 'Achats'], ['templates', 'Templates'], ['parrainages', 'Parrainages'], ['courriels', 'Courriels'], ['direct', 'En direct'], ['admins', 'Administrateurs'], ['journal', 'Journal']];
+type Tab = 'vue' | 'comptes' | 'boutiques' | 'achats' | 'parrainages' | 'courriels' | 'direct' | 'admins' | 'journal';
+const TABS: [Tab, string][] = [['vue', 'Vue d’ensemble'], ['comptes', 'Comptes'], ['boutiques', 'Boutiques'], ['achats', 'Achats'], ['parrainages', 'Parrainages'], ['courriels', 'Courriels'], ['direct', 'En direct'], ['admins', 'Administrateurs'], ['journal', 'Journal']];
 const ROLES: AtlasRole[] = ['fondatrice', 'admin', 'support', 'lecture'];
 const PLAN_CHOICES = [{ id: 'gratuit', name: 'Aucune formule' }, ...PLANS.map((p) => ({ id: p.id, name: p.name }))];
 const day = (v?: string | null) => { const d = v ? new Date(v) : null; return d && !isNaN(+d) ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
@@ -121,7 +120,6 @@ function Space({ role, email }: { role: AtlasRole; email: string }) {
         {tab === 'comptes' ? <Accounts role={role} me={email} onToast={setToast} /> : null}
         {tab === 'boutiques' ? <Stores role={role} onToast={setToast} /> : null}
         {tab === 'achats' ? <Purchases role={role} me={email} onToast={setToast} /> : null}
-        {tab === 'templates' ? <Templates role={role} onToast={setToast} /> : null}
         {tab === 'parrainages' ? <Referrals role={role} onToast={setToast} /> : null}
         {tab === 'direct' ? <Live /> : null}
         {tab === 'admins' ? <Admins role={role} me={email} onToast={setToast} /> : null}

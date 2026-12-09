@@ -6,7 +6,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { isContainer, isInside, isShared, moveNode, pageRoot, parentOf, updateNode, type NodeType, type SiteDoc } from '@/lib/studio/doc';
 import e from './editor.module.css';
 
-const ICON: Record<NodeType, IconName> = { page: 'pages', frame: 'frame', stack: 'stackRows', grid: 'gridCells', text: 'type', image: 'image', rect: 'square', video: 'video', embed: 'globe', icon: 'sparkle', vector: 'polygon' };
+const ICON: Record<NodeType, IconName> = { page: 'pages', frame: 'frame', stack: 'stackRows', grid: 'gridCells', text: 'type', image: 'image', rect: 'square', video: 'video', embed: 'globe', icon: 'star', vector: 'polygon' };
 type Drop = { id: string; where: 'before' | 'after' | 'inside' } | null;
 
 /** « Calques »: the page's tree. A click selects (Maj: several), a double click renames, a drag moves before,
