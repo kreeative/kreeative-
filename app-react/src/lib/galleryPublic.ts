@@ -86,17 +86,17 @@ export const PRICES: [string, string, (n: number) => boolean][] = [
 /** « Petits prix »: up to 50 000 F. */
 export const SMALL_PRICE = 50000;
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-export interface Filters { q: string; tab: Tab; trade: string; kind: string; price: string; style: string }
+/** Each filter is a list: several trades (or types, prices, styles) at once; empty: no filter. */
+export interface Filters { q: string; tab: Tab; trade: string[]; kind: string[]; price: string[]; style: string[] }
 export function filterGallery(all: GalleryItem[], f: Filters): GalleryItem[] {
   const words = fold(f.q).split(/\s+/).filter(Boolean);
   let out = all.filter((x) => {
     const text = fold(`${x.name} ${x.trade} ${x.style} ${x.designer.name} ${x.kind}`);
     if (words.some((w) => !text.includes(w))) return false;
-    if (f.trade && x.trade !== f.trade) return false;
-    if (f.kind && x.kind !== f.kind) return false;
-    if (f.style && x.style !== f.style) return false;
-    const p = PRICES.find((y) => y[0] === f.price);
-    if (p && !p[2](x.price)) return false;
+    if (f.trade.length && !f.trade.includes(x.trade)) return false;
+    if (f.kind.length && !f.kind.includes(x.kind)) return false;
+    if (f.style.length && !f.style.includes(x.style)) return false;
+    if (f.price.length && !PRICES.some((y) => f.price.includes(y[0]) && y[2](x.price))) return false;
     if (f.tab === 'kreeative' && x.by !== 'kreeative') return false;
     if (f.tab === 'petits' && x.price > SMALL_PRICE) return false;
     return true;
