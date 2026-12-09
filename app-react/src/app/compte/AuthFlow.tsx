@@ -315,7 +315,7 @@ export function AuthFlow() {
                 {wanted ? <p><b>Créez votre compte pour choisir le modèle {wanted.name}.</b></p> : null}
                 <p>Votre boutique en ligne en quelques minutes.</p>
               </div>
-              {sponsor ? <p className={styles.ami}><Icon name="sparkle" size={18} /><span><b>{sponsor}</b> t’offre 10 % sur ton modèle</span></p> : null}
+              {sponsor ? <p className={styles.ami}><Icon name="users" size={18} /><span><b>{sponsor}</b> t’offre 10 % sur ton modèle</span></p> : null}
               {offer ? <p className={styles.launch}><span className={styles.launchText}><b>{offer.title}</b> {offer.detail}</span>{offer.left ? <span className={styles.launchLeft}>{offer.left}</span> : null}</p> : null}
               <Field label="Votre prénom" name="firstName" autoComplete="given-name" autoCapitalize="words" maxLength={40} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError('firstName'); }} error={errors.firstName} />
               <Field label="Adresse e-mail" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="vous@exemple.com" value={email} onChange={(e) => { setEmail(e.target.value); clearError('email'); }} error={errors.email}

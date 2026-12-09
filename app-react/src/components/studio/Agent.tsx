@@ -58,14 +58,14 @@ export function AgentPanel({ siteId, doc, pageId, sel, bp, data, readOnly, chang
   if (soon) {
     return (
       <section className={a.panel} aria-label="Agent">
-        <div className={a.off} role="status"><Icon name="sparkle" size={20} /><p><strong>Agent IA</strong><br />{AGENT_SOON}</p></div>
+        <div className={a.off} role="status"><Icon name="chat" size={20} /><p><strong>Agent IA</strong><br />{AGENT_SOON}</p></div>
       </section>
     );
   }
   if (ready === false) {
     return (
       <section className={a.panel} aria-label="Agent">
-        <div className={a.off} role="status"><Icon name="sparkle" size={20} /><p>{AGENT_OFF}</p></div>
+        <div className={a.off} role="status"><Icon name="chat" size={20} /><p>{AGENT_OFF}</p></div>
       </section>
     );
   }

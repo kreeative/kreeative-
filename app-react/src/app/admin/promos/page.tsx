@@ -46,7 +46,7 @@ function PromosPage() {
   }, [sid]);
   useEffect(() => { setList(null); void load(); }, [load]);
 
-  if (!store) return <><PageHead title="Codes promo" /><Empty icon="sparkle" title="Pas encore de boutique">Créez votre boutique pour offrir des réductions.</Empty></>;
+  if (!store) return <><PageHead title="Codes promo" /><Empty icon="discount" title="Pas encore de boutique">Créez votre boutique pour offrir des réductions.</Empty></>;
   const canEdit = ['owner', 'agency', 'editor'].includes(String(store.role));
 
   async function create() {

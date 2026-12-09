@@ -12,7 +12,7 @@ export function GalleryTop({ on }: { on?: 'galerie' | 'designers' }) {
   useEffect(() => { void currentUser().then((u) => setLogged(!!u)); }, []);
   return (
     <header className={styles.top}>
-      <Link href="/" className={styles.logo} aria-label="Jehre, accueil"><Logo height={30} /></Link>
+      <Link href="/" className={styles.logo} aria-label="Jehre, accueil"><Logo height={30} rainbow gradientId="jehre-rainbow-top" /></Link>
       <nav className={styles.nav} aria-label="Jehre">
         <Link href="/modeles/" aria-current={on === 'galerie' ? 'page' : undefined}>Templates</Link>
         <Link href="/designers/" aria-current={on === 'designers' ? 'page' : undefined}>Designers</Link>
