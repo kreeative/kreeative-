@@ -38,17 +38,4 @@ export interface AtlasReferral {
   model?: string | null; currency?: string | null; paid?: number | null; boughtAt?: string | null; creditDueAt?: string | null;
   creditAmount?: number | null; creditCurrency?: string | null; creditedAt?: string | null; creditNote?: string | null; cancelReason?: string | null;
 }
-/** A designer's template, as the team reviews it (Atlas › Templates). shots / files: links signed for one hour. */
-export interface AtlasTemplate {
-  id: string; name: string; trade: string; kind: 'boutique' | 'rendez-vous'; price: number; demoUrl: string | null; pages: { path: string; name: string; role?: string }[];
-  status: 'brouillon' | 'en_attente' | 'valide' | 'refuse'; refusalReason?: string | null;
-  test: { url: string; fail: number; warn: number; ok: number; checks?: { id: string; group: string; level: 'ok' | 'fail' | 'warn'; title: string; fix?: string }[] } | null;
-  testedAt?: string | null; submittedAt?: string | null; reviewedAt?: string | null; reviewedBy?: string | null; shots: string[]; files?: string | null;
-  designer: { id: string; name: string; country: string; portfolio: string; bio?: string; email: string };
-}
-/** A designer's payout request (Atlas › Retraits): paid by hand by the team. Amounts in F CFA. */
-export interface AtlasPayout {
-  id: string; amount: number; method: string; account: string; status: 'demande' | 'paye' | 'annule'; requestedAt: string; paidAt?: string | null; paidBy?: string | null;
-  reference?: string | null; cancelReason?: string | null; designer: { id: string; name: string; handle?: string; email: string };
-}
 export interface AtlasLive { now: number; today: number; week: number; countries?: { country: string; n: number }[]; points: { lat?: number | null; lon?: number | null; city?: string | null; country?: string | null; at: string; path?: string | null; live?: boolean }[] }
