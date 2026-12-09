@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { LivePreview } from '@/components/gallery/LivePreview';
 import { Button } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { TextArea } from '@/components/ui/Field';
@@ -134,30 +135,9 @@ function Review({ tpl: x, admin, onToast, onDone }: { tpl: AtlasTemplate; admin:
           <button type="button" aria-pressed={!phone} onClick={() => setPhone(false)}>Ordinateur</button>
           <button type="button" aria-pressed={phone} onClick={() => setPhone(true)}>Téléphone</button>
         </div>
-        {x.demoUrl ? <Preview url={x.demoUrl} phone={phone} title={`Aperçu de ${x.name}`} /> : <p className={styles.muted}>Pas de démo en ligne : voir le .zip.</p>}
+        {x.demoUrl ? <LivePreview url={x.demoUrl} phone={phone} title={`Aperçu de ${x.name}`} /> : <p className={styles.muted}>Pas de démo en ligne : voir le .zip.</p>}
         {x.demoUrl ? <small className={styles.muted}>{host(x.demoUrl)}</small> : null}
       </div>
     </section>
-  );
-}
-
-/** The demo, live, in a frame scaled to the room: 1 280 px wide (a computer) or 390 px (a phone). */
-function Preview({ url, phone, title }: { url: string; phone: boolean; title: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(600);
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setW(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const width = phone ? 390 : 1280, H = 620;
-  const scale = Math.min(1, w / (phone ? width + 40 : width));
-  return (
-    <div className={t.frame} ref={box} data-phone={phone ? '' : undefined} style={{ height: H }}>
-      <iframe title={title} src={url} width={width} height={Math.round(H / scale)} sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        style={{ transform: phone ? `translateX(-50%) scale(${scale})` : `scale(${scale})`, transformOrigin: phone ? '50% 0' : '0 0' }} />
-    </div>
   );
 }

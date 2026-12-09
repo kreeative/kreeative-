@@ -119,6 +119,8 @@ async function open(browser, viewport, w, user, { scale = 2 } = {}) {
       if (method === 'GET') return out(Object.values(w.designers).filter((d) => d.id === me.id && (!eq.id || d.id === eq.id)));
       const row = Array.isArray(body) ? body[0] : body;
       if (row.id && row.id !== me.id) return json(route, 403, { code: '42501', message: 'new row violates row-level security policy' });
+      const taken = row.handle && Object.values(w.designers).some((d) => d.id !== me.id && d.handle === row.handle);
+      if (taken) return json(route, 409, { code: '23505', message: 'duplicate key value violates unique constraint "designers_handle_key"' });
       if (method === 'POST') { w.designers[me.id] = { ...row, id: me.id, status: 'actif' }; return json(route, 201); }
       if (method === 'PATCH') { if (eq.id === me.id) Object.assign(w.designers[me.id], row, { status: w.designers[me.id].status }); return json(route, 204); }
     }
@@ -144,6 +146,9 @@ async function open(browser, viewport, w, user, { scale = 2 } = {}) {
     /* the private bucket: her own folder only */
     if (p.startsWith('/storage/v1/object/sign/designer-files') && method === 'POST') return json(route, 200, (body.paths ?? []).map((x) => ({ path: x, signedURL: `/object/sign/designer-files/${x}?token=t`, error: null })));
     if (p.startsWith('/storage/v1/object/sign/')) return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: CAPTURE });
+    // her photo: the public bucket of the sellers' photos (store-media), her folder
+    if (p.startsWith('/storage/v1/object/public/')) return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: CAPTURE });
+    if (p.startsWith('/storage/v1/object/store-media/')) { const path = decodeURIComponent(p.replace('/storage/v1/object/store-media/', '')); if (!me || !path.startsWith(me.id + '/')) return json(route, 403, { message: 'rls' }); (w.photos ??= []).push(path); return json(route, 200, { Key: 'store-media/' + path }); }
     if (p.startsWith('/storage/v1/object/designer-files')) {
       if (method === 'DELETE') { w.files = w.files.filter((f) => !(body.prefixes ?? []).includes(f)); return json(route, 200, []); }
       const path = decodeURIComponent(p.replace('/storage/v1/object/designer-files/', ''));
@@ -251,7 +256,7 @@ await test('sign-up from /designers/: the Jehre account (code by e-mail, passwor
   await page.getByLabel('Portfolio').fill('https://dribbble.com/mariam');
   await page.getByRole('button', { name: 'Créer mon espace' }).click();
   await hello(page, 'Mariam Design');
-  assert.deepEqual(w.designers[NEW.id], { id: NEW.id, public_name: 'Mariam Design', country: 'Côte d’Ivoire', portfolio: 'https://dribbble.com/mariam', bio: null, status: 'actif' });
+  assert.deepEqual(w.designers[NEW.id], { id: NEW.id, public_name: 'Mariam Design', country: 'Côte d’Ivoire', portfolio: 'https://dribbble.com/mariam', bio: null, handle: 'mariam-design', photo: null, status: 'actif' });
   assert.deepEqual(await cardNames(page), []);
   await page.getByRole('list', { name: 'Mes templates' }).getByRole('link', { name: /Nouveau template/ }).waitFor();
   await page.getByText('70 % de chaque vente vous revient.').waitFor();
@@ -469,9 +474,30 @@ await test('Mon profil: her public name changes; on a phone nothing overflows', 
   await page.goto(`${BASE}/designers/espace/profil/`);
   await page.getByRole('heading', { level: 1, name: 'Mon profil' }).waitFor();
   await page.getByLabel('Nom public').fill('Studio Awa Paris');
+  // the handle follows the name until she writes one; a word of Jehre's pages is refused, and one already taken
+  assert.equal(await page.getByLabel('Pseudo').inputValue(), 'studio-awa-paris');
+  await page.getByLabel('Pseudo').fill('kit');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByText('3 à 30 caractères : lettres minuscules, chiffres et tirets.').waitFor();
+  await page.getByLabel('Pseudo').fill('yao-studio');
+  w.designers[YAO.id].handle = 'yao-studio';
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByText('Ce pseudo est déjà pris.').waitFor();
+  await page.getByLabel('Pseudo').fill('Studio-Awa');
+  assert.equal(await page.getByLabel('Pseudo').inputValue(), 'studio-awa');
+  // her photo: chosen, cropped (the dashboard's cropper), then kept in her folder of the public bucket
+  await page.getByLabel('Photo de profil').setInputFiles({ name: 'moi.png', mimeType: 'image/png', buffer: CAPTURE });
+  await page.getByRole('button', { name: 'Appliquer' }).click();
+  await page.getByRole('button', { name: 'Changer la photo' }).waitFor();
+  assert.ok((w.photos ?? []).length && w.photos.every((x) => x.startsWith(AWA.id + '/')), (w.photos ?? []).join(', '));
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await page.getByText('Profil enregistré.').waitFor();
   assert.equal(w.designers[AWA.id].public_name, 'Studio Awa Paris');
+  assert.equal(w.designers[AWA.id].handle, 'studio-awa');
+  assert.match(w.designers[AWA.id].photo, /^https:\/\/aezchxfvzfoqlvzchqyk\.supabase\.co\/storage\/v1\/object\/public\/store-media\/aaaaaaaa-/);
+  // her public page, from her space
+  await page.goto(`${BASE}/designers/espace/`);
+  assert.equal(await page.getByRole('link', { name: 'Voir ma page publique' }).getAttribute('href'), '/designers/studio-awa/');
   await atWidths(page, 'profil');
   assert.deepEqual(errors, []); await ctx.close();
 });

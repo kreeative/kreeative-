@@ -37,6 +37,10 @@ create table if not exists public.designers (
   country     text not null check (char_length(btrim(country)) between 2 and 60),
   portfolio   text not null check (char_length(portfolio) <= 300 and portfolio ~ '^https://[^\s<>"]{3,}$'),
   bio         text check (bio is null or char_length(bio) <= 280),
+  -- son adresse publique jehre.com/designers/<handle>/ (minuscules, unique) et sa photo (bucket public store-media)
+  handle      text unique check (handle is null or (handle ~ '^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$'
+                and handle not in ('kit', 'test', 'espace', 'admin', 'jehre', 'kreeative', 'modeles', 'galerie', 'api', 'compte'))),
+  photo       text check (photo is null or (char_length(photo) <= 500 and photo ~ '^https://[^\s<>"]+$')),
   status      text not null default 'actif' check (status in ('actif', 'suspendu')),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
@@ -79,6 +83,7 @@ create table if not exists public.designer_templates (
   name           text not null check (char_length(btrim(name)) between 2 and 60),
   trade          text not null check (char_length(btrim(trade)) between 2 and 60),       -- le métier visé
   kind           text not null default 'boutique' check (kind in ('boutique', 'rendez-vous')),
+  style          text check (style is null or style in ('Minimal', 'Doux', 'Coloré', 'Luxe', 'Audacieux')), -- filtre de la galerie
   price          integer not null,                                                       -- en F CFA (fourchette : gallery_rules)
   demo_url       text check (demo_url is null or (char_length(demo_url) <= 500 and demo_url ~ '^https://[^\s<>"]{3,}$')), -- la démo hébergée
   files_path     text check (files_path is null or files_path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}/[A-Za-z0-9._-]{1,80}\.zip$'),
@@ -156,8 +161,8 @@ begin
   -- UPDATE par le designer
   new.id := old.id; new.designer_id := old.designer_id; new.created_at := old.created_at;
   new.reviewed_at := old.reviewed_at; new.reviewed_by := old.reviewed_by;
-  same_content := (new.name, new.trade, new.kind, new.price, new.demo_url, new.files_path, new.pages, new.shots, new.test_result, new.tested_at)
-       is not distinct from (old.name, old.trade, old.kind, old.price, old.demo_url, old.files_path, old.pages, old.shots, old.test_result, old.tested_at);
+  same_content := (new.name, new.trade, new.kind, new.style, new.price, new.demo_url, new.files_path, new.pages, new.shots, new.test_result, new.tested_at)
+       is not distinct from (old.name, old.trade, old.kind, old.style, old.price, old.demo_url, old.files_path, old.pages, old.shots, old.test_result, old.tested_at);
 
   if old.status in ('en_attente', 'valide') then
     -- envoyé (ou en ligne) : il ne se modifie plus ; « Retirer » le remet en brouillon

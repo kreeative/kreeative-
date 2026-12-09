@@ -11,7 +11,7 @@ import { modelBase } from '@/lib/designerKit';
 import { money } from '@/lib/format';
 import {
   deleteTemplate, designerShare, fileLinks, fileName, getTemplate, httpsOk, KIND_LABEL, MAX_SHOTS, priceOk, readPrice, removeFiles, saveTemplate, SPACE,
-  STATUS_LABEL, STATUS_TONE, submitTemplate, TEMPLATE_MAX, TEMPLATE_MIN, uploadFile, withdrawTemplate, type Draft, type Template, type TemplateKind, type TemplateStatus, type TestResult,
+  STATUS_LABEL, STATUS_TONE, STYLES, submitTemplate, TEMPLATE_MAX, TEMPLATE_MIN, uploadFile, withdrawTemplate, type Draft, type Template, type TemplateKind, type TemplateStatus, type TestResult,
 } from '@/lib/gallery';
 import { TestProgress, TestReport, TestStage, useModelTest } from '../../test/useModelTest';
 import { useDesignerSpace } from '../DesignerContext';
@@ -33,6 +33,7 @@ export function TemplateForm() {
   const [name, setName] = useState('');
   const [trade, setTrade] = useState('');
   const [kind, setKind] = useState<TemplateKind>('boutique');
+  const [style, setStyle] = useState<string>(STYLES[0]);
   const [priceText, setPriceText] = useState('');
   const [demo, setDemo] = useState('');
   const [filesPath, setFilesPath] = useState<string | null>(null);
@@ -63,7 +64,7 @@ export function TemplateForm() {
   useEffect(() => { const all = [...shots, ...(filesPath ? [filesPath] : [])].filter((p) => !links[p]); if (all.length) void fileLinks(all).then((l) => setLinks((x) => ({ ...x, ...l }))); }, [shots, filesPath]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   function fill(t: Template) {
-    setId(t.id); setStatus(t.status); setReason(t.refusal_reason); setName(t.name); setTrade(t.trade); setKind(t.kind);
+    setId(t.id); setStatus(t.status); setReason(t.refusal_reason); setName(t.name); setTrade(t.trade); setKind(t.kind); setStyle(t.style ?? STYLES[0]);
     setPriceText(String(t.price)); setDemo(t.demo_url ?? ''); setFilesPath(t.files_path); setShots(t.shots ?? []); setPages(t.pages ?? []);
     setResult(t.test_result); setTestedAt(t.tested_at);
   }
@@ -91,7 +92,7 @@ export function TemplateForm() {
     return !Object.keys(bad).length;
   }
   const draft = (): Draft => ({
-    id: id!, designer_id: userId, name: name.trim(), trade: trade.trim(), kind, price, demo_url: demo.trim() ? (base ?? demo.trim()) : null,
+    id: id!, designer_id: userId, name: name.trim(), trade: trade.trim(), kind, style, price, demo_url: demo.trim() ? (base ?? demo.trim()) : null,
     files_path: filesPath, pages, shots, test_result: result, tested_at: testedAt,
   });
   async function save(quiet = false): Promise<boolean> {
@@ -186,6 +187,7 @@ export function TemplateForm() {
             <dl className={styles.facts}>
               <div><dt>Type</dt><dd>{KIND_LABEL[kind]}</dd></div>
               <div><dt>Métier</dt><dd>{trade}</dd></div>
+              <div><dt>Style</dt><dd>{style}</dd></div>
               <div><dt>Prix</dt><dd>{money(price)}</dd></div>
               <div><dt>Pour vous (70 %)</dt><dd>{money(designerShare(price))}</dd></div>
               {demo ? <div><dt>Démo</dt><dd><a href={demo} target="_blank" rel="noopener">{demo.replace(/^https:\/\//, '')}</a></dd></div> : null}
@@ -200,6 +202,7 @@ export function TemplateForm() {
               <Field label="Métier visé" placeholder="Beauté, mode…" maxLength={60} value={trade} onChange={(e) => { setTrade(e.target.value); clear('trade'); }} error={errors.trade} disabled={working} />
               <Select label="Type" options={KINDS.map((k) => KIND_LABEL[k])} value={KIND_LABEL[kind]} onChange={(e) => setKind(KINDS.find((k) => KIND_LABEL[k] === e.target.value) ?? 'boutique')} disabled={working} />
             </div>
+            <Select label="Style" options={[...STYLES]} value={style} onChange={(e) => setStyle(e.target.value)} disabled={working} />
             <Field label="Prix" unit="FCFA" inputMode="numeric" placeholder="45 000" value={priceText} onChange={(e) => { setPriceText(e.target.value); clear('price'); }} error={errors.price} disabled={working}
               hint={priceOk(price) ? `Pour vous : ${money(designerShare(price))} par vente (70 %).` : PRICE_RULE} />
             <Field label="Lien de la démo" type="url" inputMode="url" placeholder="https://mon-template.netlify.app/" value={demo} onChange={(e) => { setDemo(e.target.value); clear('demo'); }} error={errors.demo} disabled={working}

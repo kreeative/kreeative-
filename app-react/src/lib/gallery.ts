@@ -28,26 +28,36 @@ export const readPrice = (raw: string): number => { const v = raw.replace(/[\s  
 export const priceOk = (n: number): boolean => Number.isInteger(n) && n >= TEMPLATE_MIN && n <= TEMPLATE_MAX;
 export const httpsOk = (v: string): boolean => /^https:\/\/[^\s<>"]{3,}$/.test(v.trim()) && v.trim().length <= 500;
 
-export interface Designer { id: string; public_name: string; country: string; portfolio: string; bio: string | null; status: 'actif' | 'suspendu' }
+export interface Designer { id: string; public_name: string; country: string; portfolio: string; bio: string | null; status: 'actif' | 'suspendu'; /** her public address jehre.com/designers/<handle>/ */ handle: string | null; photo: string | null }
+/** Words a handle may not be (pages of /designers/ and of Jehre). The database checks the same list. */
+export const RESERVED_HANDLES = ['kit', 'test', 'espace', 'admin', 'jehre', 'kreeative', 'modeles', 'galerie', 'api', 'compte'];
+/** « Studio Awa » → « studio-awa »: lower case, letters, digits and hyphens, 3 to 30. */
+export const toHandle = (raw: string): string => raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/g, '');
+export const handleOk = (h: string): boolean => /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(h) && !RESERVED_HANDLES.includes(h);
+export const designerHref = (handle: string): string => `/designers/${handle}/`;
+/** The styles a template can be (the gallery's filter). */
+export const STYLES = ['Minimal', 'Doux', 'Coloré', 'Luxe', 'Audacieux'] as const;
 /** The result of the test of its demo, kept with it (the server requires 0 fault, on that very address, < 24 h). */
 export interface TestResult { url: string; fail: number; warn: number; ok: number; checks: Check[] }
 export interface Template {
-  id: string; designer_id: string; name: string; trade: string; kind: TemplateKind; price: number;
+  id: string; designer_id: string; name: string; trade: string; kind: TemplateKind; style: string | null; price: number;
   demo_url: string | null; files_path: string | null; pages: { path: string; name: string; role?: string }[]; shots: string[];
   status: TemplateStatus; refusal_reason: string | null; test_result: TestResult | null; tested_at: string | null;
   submitted_at: string | null; reviewed_at: string | null; created_at: string; updated_at: string;
 }
-const COLS = 'id, designer_id, name, trade, kind, price, demo_url, files_path, pages, shots, status, refusal_reason, test_result, tested_at, submitted_at, reviewed_at, created_at, updated_at';
+const COLS = 'id, designer_id, name, trade, kind, style, price, demo_url, files_path, pages, shots, status, refusal_reason, test_result, tested_at, submitted_at, reviewed_at, created_at, updated_at';
 
 /** Her designer profile, or null (none yet); undefined when the server did not answer. */
 export async function loadDesigner(userId: string): Promise<Designer | null | undefined> {
-  const { data, error } = await supabase().from('designers').select('id, public_name, country, portfolio, bio, status').eq('id', userId).maybeSingle();
+  const { data, error } = await supabase().from('designers').select('id, public_name, country, portfolio, bio, status, handle, photo').eq('id', userId).maybeSingle();
   return error ? undefined : (data as Designer | null);
 }
-export async function saveDesigner(d: Omit<Designer, 'status'>, isNew: boolean): Promise<boolean> {
-  const row = { id: d.id, public_name: d.public_name.trim(), country: d.country, portfolio: d.portfolio.trim(), bio: d.bio?.trim() || null };
+/** Her profile, written; 'taken' when another designer has this handle already. */
+export async function saveDesigner(d: Omit<Designer, 'status'>, isNew: boolean): Promise<'ok' | 'taken' | 'error'> {
+  const row = { id: d.id, public_name: d.public_name.trim(), country: d.country, portfolio: d.portfolio.trim(), bio: d.bio?.trim() || null, handle: d.handle || null, photo: d.photo || null };
   const q = isNew ? supabase().from('designers').insert(row) : supabase().from('designers').update(row).eq('id', d.id);
-  return !(await q).error;
+  const { error } = await q;
+  return !error ? 'ok' : error.code === '23505' ? 'taken' : 'error';
 }
 
 export async function listTemplates(designerId: string): Promise<Template[] | null> {
@@ -69,7 +79,7 @@ const SAY: [RegExp, string][] = [
 ];
 const say = (msg: string) => SAY.find(([re]) => re.test(msg))?.[1] ?? 'L’enregistrement n’a pas marché. Réessayez.';
 
-export type Draft = Pick<Template, 'id' | 'designer_id' | 'name' | 'trade' | 'kind' | 'price' | 'demo_url' | 'files_path' | 'pages' | 'shots' | 'test_result' | 'tested_at'>;
+export type Draft = Pick<Template, 'id' | 'designer_id' | 'name' | 'trade' | 'kind' | 'style' | 'price' | 'demo_url' | 'files_path' | 'pages' | 'shots' | 'test_result' | 'tested_at'>;
 /** Written as a draft (new or changed). */
 export async function saveTemplate(t: Draft, isNew: boolean): Promise<{ ok: true; template: Template } | { ok: false; message: string }> {
   const row = { ...t, status: 'brouillon' as const };

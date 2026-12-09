@@ -7,6 +7,7 @@ import { Icon, Logo, type IconName } from '@/components/ui/Icon';
 import { useSwipeDown } from '@/components/ui/useSwipeDown';
 import { signOut } from '@/lib/account';
 import { usePill } from '@/lib/motion';
+import { designerHref } from '@/lib/gallery';
 import { useDesignerSpace } from './DesignerContext';
 // the very frame of the sellers' dashboard (AdminShell): its card on the left, its rainbow mark, its bar at the bottom
 import styles from '@/components/admin/AdminShell.module.css';
@@ -27,6 +28,8 @@ const PROFILE = '/designers/espace/profil/';
 /** The designer's dashboard: the same frame as the sellers' one, with her pages only (no orders, products, clients…). */
 export function DesignerShell({ children }: { children: ReactNode }) {
   const { designer, email } = useDesignerSpace();
+  // her public page, once she has a handle
+  const NAV = designer.handle ? [...SPACE_NAV, { href: designerHref(designer.handle), label: 'Ma page publique', icon: 'eye' as IconName, more: true, ext: true }] : SPACE_NAV;
   const path = usePathname();
   const here = path.endsWith('/') ? path : `${path}/`;
   const isOn = (href: string) => here === href;
@@ -59,7 +62,7 @@ export function DesignerShell({ children }: { children: ReactNode }) {
         <p className={own.tag}>Espace designer</p>
         <nav ref={navRef} className={styles.nav} aria-label="Espace designer">
           <span data-pill="" className={styles.navPill} aria-hidden="true" />
-          {SPACE_NAV.map((n) => {
+          {NAV.map((n) => {
             const on = isOn(n.href);
             const cls = [styles.item, on ? styles.on : '', n.more ? styles.more : ''].join(' ');
             return (
@@ -82,7 +85,7 @@ export function DesignerShell({ children }: { children: ReactNode }) {
             <div className={styles.menuScrim} data-leaving={leaving || undefined} onClick={closeMenu} aria-hidden="true" />
             <div className={styles.menu} ref={sheet} role="menu" data-leaving={leaving || undefined} onClick={(e) => { if ((e.target as Element).closest('a, button')) closeMenu(); }}>
               <span className={styles.menuHandle} aria-hidden="true" />
-              {SPACE_NAV.filter((n) => n.more && n.href !== PROFILE).map((n) => (n.ext
+              {NAV.filter((n) => n.more && n.href !== PROFILE).map((n) => (n.ext
                 ? <a key={n.href} role="menuitem" href={n.href} className={styles.moreItem}><Icon name={n.icon} size={18} />{n.label}</a>
                 : <Link key={n.href} role="menuitem" href={n.href} className={styles.moreItem}><Icon name={n.icon} size={18} />{n.label}</Link>))}
               <Link role="menuitem" href={PROFILE}><Icon name="user" size={18} />Mon profil</Link>

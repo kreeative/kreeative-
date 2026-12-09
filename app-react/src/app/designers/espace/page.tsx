@@ -7,11 +7,13 @@ import { CloudLoader } from '@/components/ui/CloudLoader';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { money } from '@/lib/format';
+import { designerHref } from '@/lib/gallery';
 import { useDesignerSpace } from './DesignerContext';
 import { TemplateCards } from './TemplateCards';
 import { useTemplates } from './useTemplates';
 import admin from '../../admin/admin.module.css';
 import home from '../../admin/home.module.css';
+import own from './espace.module.css';
 
 /** jehre.com/designers/espace/ — her home: her sales on top (as the sellers' home), then her templates. */
 export default function DesignerHome() {
@@ -23,7 +25,7 @@ export default function DesignerHome() {
   const waiting = list?.filter((t) => t.status === 'en_attente').length ?? 0;
   return (
     <>
-      <PageHead title={`Bonjour, ${designer.public_name}`} sub="70 % de chaque vente vous revient." action={<ButtonLink href="/designers/espace/template/" icon="plus">Nouveau template</ButtonLink>} />
+      <PageHead title={`Bonjour, ${designer.public_name}`} sub="70 % de chaque vente vous revient." action={<div className={own.acts}>{designer.handle ? <ButtonLink variant="secondary" href={designerHref(designer.handle)} icon="eye">Voir ma page publique</ButtonLink> : null}<ButtonLink href="/designers/espace/template/" icon="plus">Nouveau template</ButtonLink></div>} />
       {designer.status === 'suspendu' ? <Notice tone="error">Votre espace est suspendu. Écrivez à contact@jehre.com.</Notice> : null}
       <h2 className={home.section}>Vos ventes</h2>
       <dl className={admin.kpis} aria-label="Vos ventes" aria-busy={list === null || undefined}>
