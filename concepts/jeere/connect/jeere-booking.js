@@ -341,8 +341,8 @@
           '<label class="jb-proof__drop' + (f.proof ? ' has-file' : '') + '"><input type="file" accept="image/*" data-jb-proof>' +
           (f.proof ? '<img src="' + esc(f.proof) + '" alt="Votre capture"><span>Changer la capture</span>' : '<span>+ Ajouter la capture</span>') + '</label>' +
           '<p class="jb-field__hint">' + fr('Sans la capture du transfert, la demande ne part pas.') + '</p></div>';
-      } else if (sel === 'Wave' && pay.wave) {
-        html += '<div class="jb-proof"><a class="jb-btn jb-btn--ghost" href="' + esc(pay.wave + (pay.wave.indexOf('?') >= 0 ? '&' : '?') + 'amount=' + Math.round(t.deposit)) + '" target="_blank" rel="noopener">Payer ' + money(t.deposit) + ' avec Wave</a>' +
+      } else if (sel === 'Wave' && waveLink(t.deposit)) {
+        html += '<div class="jb-proof"><a class="jb-btn jb-btn--ghost" href="' + esc(waveLink(t.deposit)) + '" target="_blank" rel="noopener">Payer ' + money(t.deposit) + ' avec Wave</a>' +
           '<p class="jb-field__hint">' + fr('Le lien ouvre Wave avec le montant. Puis envoyez votre demande ici.') + '</p></div>';
       } else html += '<p class="jb-field__hint">' + fr('Nous vous envoyons la demande de paiement après votre réservation. Rien n’est débité ici.') + '</p>';
       html += '</fieldset>';
@@ -355,6 +355,12 @@
     html += '<div class="jb-nav"><button type="button" class="jb-btn jb-btn--ghost" data-jb="back">Retour</button>' +
       '<button type="submit" class="jb-btn jb-btn--primary"' + (S.sending ? ' disabled' : '') + '>' + (S.sending ? 'Un instant…' : (c.autoConfirm ? 'Confirmer le rendez-vous' : 'Envoyer ma demande')) + '</button></div></form>';
     return html;
+  }
+  // the store's Wave link with the amount, only if it is a real https:// address (never javascript: or data:)
+  function waveLink(amount) {
+    var w = S.cfg && S.cfg.pay && typeof S.cfg.pay.wave === 'string' ? S.cfg.pay.wave.trim() : '';
+    if (!/^https:\/\/[^\s"'<>]+$/i.test(w)) return '';
+    return w + (w.indexOf('?') >= 0 ? '&' : '?') + 'amount=' + Math.round(Number(amount) || 0);
   }
   // her number for a transfer that needs the capture (the `bookings` function says which payments: cfg.proofFor)
   function proofNumber(label) {
@@ -399,7 +405,7 @@
     var a = S.done.appointment, name = (S.cfg && S.cfg.store.name) || '';
     var pending = a.status === 'en_attente';
     // her deposit by Wave with the store's link: the link again, first
-    var wave = a.deposit > 0 && a.depositStatus !== 'a_verifier' && a.payment === 'Wave' && S.cfg && S.cfg.pay && S.cfg.pay.wave ? S.cfg.pay.wave + (S.cfg.pay.wave.indexOf('?') >= 0 ? '&' : '?') + 'amount=' + Math.round(a.deposit) : '';
+    var wave = a.deposit > 0 && a.depositStatus !== 'a_verifier' && a.payment === 'Wave' ? waveLink(a.deposit) : '';
     var msg = wa('Bonjour, je viens de réserver « ' + a.service.name + ' » le ' + longDate(a.start) + ' à ' + clock(a.start).replace(new RegExp(NB, 'g'), ' ') + ' (rendez-vous n° ' + a.number + ').');
     return '<div class="jb-done"><p class="jb-done__badge">' + (pending ? 'Demande envoyée' : 'Rendez-vous confirmé') + '</p>' +
       '<h2 class="jb-title" tabindex="-1">' + (pending ? 'Merci ' + esc(a.firstName) + ', nous vous confirmons très vite.' : 'C’est noté, ' + esc(a.firstName) + ' !') + '</h2>' +
