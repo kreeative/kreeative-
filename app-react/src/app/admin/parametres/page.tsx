@@ -106,7 +106,7 @@ function SettingsPage() {
           <Plate title="Catalogue Facebook et Instagram" style={{ gap: 'var(--sp-3)' }}>
             <p className={styles.muted} style={{ margin: 0 }}>Collez cette adresse dans Meta Commerce Manager › Catalogue › Sources de données › Flux programmé. Seuls les produits avec photo y figurent.</p>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <code style={{ padding: '6px 10px', borderRadius: 8, background: 'var(--white)', boxShadow: 'inset 0 0 0 1px var(--line)', fontSize: 'var(--fs-sm)', overflowWrap: 'anywhere' }}>{`https://${store.slug}.store.jehre.com/catalogue.csv`}</code>
+              <code style={{ fontSize: 'var(--fs-sm)', overflowWrap: 'anywhere' }}>{`https://${store.slug}.store.jehre.com/catalogue.csv`}</code>
               <Button variant="secondary" icon="copy" onClick={() => { void navigator.clipboard?.writeText(`https://${store.slug}.store.jehre.com/catalogue.csv`); setCopied(true); }}>{copied ? 'Copiée' : 'Copier'}</Button>
             </div>
           </Plate>

@@ -11,7 +11,7 @@ export function CategoryPicker({ value, categories, onChange, placeholder = 'Cil
   const typing = newOne || (!!value && !cats.includes(value));
   return (
     <div className={styles.pick}>
-      <span className={styles.title} id="cat-pick">Catégorie <small>(facultatif)</small></span>
+      <span className={styles.title} id="cat-pick">Catégorie <small>facultatif</small></span>
       <div className={styles.chips} role="group" aria-label="Catégorie">
         {cats.map((c) => <button key={c} type="button" aria-pressed={!typing && value === c} onClick={() => { setNewOne(false); onChange(c); }}>{c}</button>)}
         <button type="button" aria-pressed={!typing && !value} onClick={() => { setNewOne(false); onChange(''); }}>Aucune</button>

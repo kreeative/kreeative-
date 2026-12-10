@@ -1,6 +1,6 @@
 .field { display: grid; gap: 6px; }
 .label { font: var(--w-ui) var(--fs-sm)/var(--lh) var(--font); color: var(--ink); }
-.optional { color: var(--muted); font-weight: 400; }
+.optional { margin-left: 2px; color: var(--muted); font-weight: 400; }
 .input {
   width: 100%; height: var(--ctl); padding: 0 var(--ctl-pad); border: 0; border-radius: var(--r-sm); background: var(--white); color: var(--ink);
   font: var(--w-text) var(--field-fs)/var(--lh) var(--font);   /* 14 px; 16 px on a touch screen (see tokens.css) */
