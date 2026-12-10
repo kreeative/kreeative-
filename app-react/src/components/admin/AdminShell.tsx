@@ -168,7 +168,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             );
           })}
           {/* on a phone, the fourth tab: her online store (her model, and from there the editor) */}
-          {tishe.on ? null : (() => { const on = /^\/admin\/(modeles|editeur)(\/|$)/.test(path); return <Link href="/admin/modeles/" className={[styles.item, styles.tabOnly, on ? styles.on : ''].join(' ')} aria-current={on ? 'page' : undefined}><Icon name="store" size={18} /><span>Boutique</span></Link>; })()}
+          {(() => { const href = tishe.on ? '/admin/le-site/' : '/admin/modeles/'; const on = tishe.on ? /^\/admin\/le-site(\/|$)/.test(path) : /^\/admin\/(modeles|editeur)(\/|$)/.test(path); return <Link href={href} className={[styles.item, styles.tabOnly, on ? styles.on : ''].join(' ')} aria-current={on ? 'page' : undefined}><Icon name="store" size={18} /><span>Boutique</span></Link>; })()}
         </nav>
 
         <div className={styles.me} ref={me}>
@@ -239,7 +239,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
       {/* the help, in a small round button at the bottom right: not over the editor or a model shown full screen, not on
           the page « Aide » itself, not on The Ivory Sukundu (its answers are Jehre's) */}
-      {tishe.on || /^\/admin\/(editeur|modeles\/apercu|aide)\/?$/.test(path) ? null : <HelpBubble path={path} helpPage={HELP_PAGE} />}
+      {/^\/admin\/(editeur|modeles\/apercu|aide)\/?$/.test(path) ? null : <HelpBubble path={path} helpPage={HELP_PAGE} />}
 
       {/* each page comes in with a soft fade. The editor and the model viewer cover the screen (position: fixed):
           they are not wrapped in anything that moves */}

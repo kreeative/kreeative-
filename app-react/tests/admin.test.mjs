@@ -595,7 +595,8 @@ await test('models: the seven designer models and the GUILLEMOT premium site, wi
   const cards = page.locator('main ul > li');
   assert.equal(await cards.count(), 8);
   // the gallery shows each model as an example of layout (its photos become plain frames on her store)
-  assert.equal(await page.getByText('Exemple de mise en page', { exact: true }).count(), 8);
+  // no « Exemple de mise en page » label on the models (Kelly, 9 Dec 2026)
+  assert.equal(await page.getByText('Exemple de mise en page', { exact: true }).count(), 0);
   assert.deepEqual(await cards.evaluateAll((els) => els.map((li) => li.getAttribute('data-tier') ?? '')), ['', '', 'silver', 'gold', 'silver', '', '', 'gold'], 'ANSE and GUILLEMOT in gold, MICHOU and REGARD in silver');
   await page.waitForFunction(() => [...document.querySelectorAll('main ul > li img')].every((i) => i.complete), null, { timeout: 30000 });
   await page.screenshot({ path: `${SHOTS}133-galerie-exemple.png` });
