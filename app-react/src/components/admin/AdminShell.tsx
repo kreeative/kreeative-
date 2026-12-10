@@ -163,7 +163,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               <Fragment key={n.href}>
                 {n.group ? <p className={styles.group}>{n.group}</p> : null}
                 {n.ext ? <a href={n.href} {...(n.blank ? { target: '_blank', rel: 'noopener' } : {})} className={[styles.item, n.more ? styles.more : ''].join(' ')}><Icon name={n.icon} size={18} /><span>{n.label}</span></a>
-                  : <Link href={n.href} className={[styles.item, on ? styles.on : '', n.more ? styles.more : ''].join(' ')} aria-current={on ? 'page' : undefined}><Icon name={n.icon} size={18} /><span>{n.label}</span></Link>}
+                  : <Link href={n.href} className={[styles.item, on ? styles.on : '', n.more ? styles.more : ''].join(' ')} aria-current={on ? 'page' : undefined}><Icon name={n.icon} size={18} rainbow={on} /><span>{n.label}</span></Link>}
               </Fragment>
             );
           })}

@@ -13,6 +13,7 @@ import { TisheError, TisheGate, tisheDrop, useLegacy, useOverview } from './useT
 import styles from './tishe.module.css';
 import admin from '@/app/admin/admin.module.css';
 import home from '@/app/admin/home.module.css';
+import { plate } from '@/components/ui/Plate';
 
 const PERIODS: [string, string, number][] = [['mois', 'Ce mois-ci', 0], ['3m', '3 derniers mois', 3], ['6m', '6 derniers mois', 6], ['12m', '12 derniers mois', 12], ['tout', 'Depuis le début', -1]];
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -115,20 +116,20 @@ function Home({ preview }: { preview?: ReactNode }) {
 
       <div className={home.layout}>
       <div className={home.mainCol}>
-      <section className={home.today} aria-label="Aujourd’hui">
+      <section className={`${plate.plate} ${home.today}`} aria-label="Aujourd’hui">
         <Link className={home.todayMain} href="/admin/commandes/?statut=new"><span><small>Aujourd’hui</small><b>{toOrder ? `${plural(toOrder, 'commande', 'commandes')} à commander` : 'Rien à commander'}</b></span><Icon name="chevron" size={18} /></Link>
         <Link className={home.todayBtn} href={toOrder ? '/admin/commandes/?statut=new' : '/admin/commandes/'}><Icon name="receipt" size={18} />Voir les commandes</Link>
       </section>
 
       <h2 className={home.section}>Vos ventes</h2>
-      <dl className={`${admin.kpis} ${styles.four}`}>
-        <div><span className={home.chip} data-tone="green" aria-hidden="true"><Icon name="wallet" size={22} /></span><dt>Ventes aujourd’hui</dt><dd>{dollars(sum(since(today)))}</dd><small>{plural(since(today).length, 'commande', 'commandes')}</small></div>
-        <div><span className={home.chip} data-tone="violet" aria-hidden="true"><Icon name="chart" size={22} /></span><dt>Ventes sur 7 jours</dt><dd>{dollars(sum(since(week)))}</dd><small>{plural(since(week).length, 'commande', 'commandes')}</small></div>
-        <div><span className={home.chip} data-tone="orange" aria-hidden="true"><Icon name="refresh" size={22} /></span><dt>À commander</dt><dd>{toOrder}</dd><small>chez le fournisseur</small></div>
-        <div><span className={home.chip} data-tone="blue" aria-hidden="true"><Icon name="truck" size={22} /></span><dt>En attente du suivi</dt><dd>{waiting}</dd><small>sans numéro de suivi</small></div>
+      <dl className={`${admin.kpis} ${styles.four} ${home.figures}`}>
+        <div className={plate.plate}><span className={home.chip} data-tone="green" aria-hidden="true"><Icon name="wallet" size={22} /></span><dt>Ventes aujourd’hui</dt><dd>{dollars(sum(since(today)))}</dd><small>{plural(since(today).length, 'commande', 'commandes')}</small></div>
+        <div className={plate.plate}><span className={home.chip} data-tone="violet" aria-hidden="true"><Icon name="chart" size={22} /></span><dt>Ventes sur 7 jours</dt><dd>{dollars(sum(since(week)))}</dd><small>{plural(since(week).length, 'commande', 'commandes')}</small></div>
+        <div className={plate.plate}><span className={home.chip} data-tone="orange" aria-hidden="true"><Icon name="refresh" size={22} /></span><dt>À commander</dt><dd>{toOrder}</dd><small>chez le fournisseur</small></div>
+        <div className={plate.plate}><span className={home.chip} data-tone="blue" aria-hidden="true"><Icon name="truck" size={22} /></span><dt>En attente du suivi</dt><dd>{waiting}</dd><small>sans numéro de suivi</small></div>
       </dl>
 
-      <section className={`${admin.card} ${styles.history}`}>
+      <section className={`${plate.plate} ${home.orders} ${styles.history}`}>
         <div className={admin.cardHead}><h2>Historique</h2><span className={styles.note}>En $ CA, Shopify compris</span></div>
         <div className={styles.periods} role="group" aria-label="Période">
           {PERIODS.map(([k, l]) => <button key={k} type="button" aria-pressed={key === k} onClick={() => setKey(k)}>{l}</button>)}
@@ -148,7 +149,7 @@ function Home({ preview }: { preview?: ReactNode }) {
         </div>
       </section>
 
-      <section className={admin.card}>
+      <section className={`${plate.plate} ${home.orders}`}>
         <div className={admin.cardHead}><h2>Dernières commandes</h2><Link href="/admin/commandes/">Tout voir</Link></div>
         <ul className={admin.rows}>
           {o.orders.slice(0, 5).map((x) => (
