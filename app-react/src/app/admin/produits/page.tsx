@@ -205,7 +205,7 @@ function ProductsPage() {
               <Field label="Prix" unit={moneyUnit((store?.fiche?.store as { currency?: string } | undefined)?.currency)} name="price" inputMode="numeric" placeholder="15 000" value={draft.price} onChange={(e) => { setDraft({ ...draft, price: e.target.value }); setErrors(({ price: _p, ...rest }) => rest); }} error={errors.price} />
               <CategoryPicker value={draft.category} categories={categories} placeholder="Visage" onChange={(v) => setDraft({ ...draft, category: v })} />
               <div className={styles.block}>
-                <label className={styles.label} htmlFor="product-desc">Description <span className={styles.muted}>(facultatif)</span></label>
+                <label className={styles.label} htmlFor="product-desc">Description <span className={styles.muted}>facultatif</span></label>
                 <textarea id="product-desc" className={styles.textarea} maxLength={2000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
               </div>
               <div className={styles.block}>

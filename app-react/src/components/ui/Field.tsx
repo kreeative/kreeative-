@@ -5,7 +5,7 @@ import styles from './Field.module.css';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
-  /** shown after the label, in grey: « (facultatif) » */
+  /** shown after the label, in grey: « facultatif », without brackets */
   optional?: boolean;
   hint?: ReactNode;
   error?: string;
@@ -23,7 +23,7 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field({ l
   return (
     <div className={[styles.field, className ?? ''].join(' ')}>
       <label className={styles.label} htmlFor={fid}>
-        {label}{optional ? <span className={styles.optional}> (facultatif)</span> : null}
+        {label}{optional ? <span className={styles.optional}> facultatif</span> : null}
       </label>
       <div className={styles.line}>
         {before}
@@ -81,7 +81,7 @@ export function TextArea({ label, optional, id, className, ...rest }: AreaProps)
   const fid = id ?? auto;
   return (
     <div className={[styles.field, className ?? ''].join(' ')}>
-      <label className={styles.label} htmlFor={fid}>{label}{optional ? <span className={styles.optional}> (facultatif)</span> : null}</label>
+      <label className={styles.label} htmlFor={fid}>{label}{optional ? <span className={styles.optional}> facultatif</span> : null}</label>
       <textarea id={fid} className={[styles.input, styles.area].join(' ')} {...rest} />
     </div>
   );
