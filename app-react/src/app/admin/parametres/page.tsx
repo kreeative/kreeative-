@@ -8,6 +8,7 @@ import { SaveBar } from '@/components/admin/SaveBar';
 import { useSave } from '@/components/admin/useSave';
 import { Field, Select } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
+import { Plate, plate } from '@/components/ui/Plate';
 import { listOrders, productsOf } from '@/lib/stores';
 import { CURRENCIES } from '@/lib/stores';
 import { clip } from '@/lib/account';
@@ -71,40 +72,48 @@ function SettingsPage() {
   return (
     <>
       <PageHead title="Paramètres" sub={storeUrl(store).replace(/^https:\/\//, '')} />
-      <form onSubmit={save} noValidate className={styles.wideForm}>
-        <section className={styles.card} style={{ display: 'grid', gap: 'var(--sp-4)' }}>
-          <div className={styles.cardHead} style={{ marginBottom: 0 }}><h2>Votre boutique</h2><span className={styles.status} data-s={store.published ? 'livree' : undefined}>{store.published ? 'En ligne' : 'Pas en ligne'}</span></div>
+      {/* « Plaques »: each group on its own plate of clear glass, with room between them */}
+      <form onSubmit={save} noValidate className={plate.stack} style={{ maxWidth: 1440 }}>
+        <Plate title="Votre boutique" aside={<span className={styles.status} data-s={store.published ? 'livree' : undefined}>{store.published ? 'En ligne' : 'Pas en ligne'}</span>}>
           <div className={styles.fields}>
           <Field label="Nom de la boutique" maxLength={40} value={form.name} onChange={(e) => set('name', e.target.value)} error={errors.name} />
           <Field label="Phrase d’accroche" optional maxLength={80} placeholder="Soins naturels faits main" value={form.tagline} onChange={(e) => set('tagline', e.target.value)} />
           </div>
-          <div className={styles.fields}>
-          <Select label="Monnaie de la boutique" options={CURRENCIES.map(([, l]) => l)} value={CURRENCIES.find(([c]) => c === form.currency)?.[1] ?? CURRENCIES[0]![1]}
-            onChange={(e) => set('currency', CURRENCIES.find(([, l]) => l === e.target.value)?.[0] ?? 'XOF')} />
-          <Field label="Ville" optional maxLength={40} placeholder="Abidjan" value={form.city} onChange={(e) => set('city', e.target.value)} />
-          </div>
+        </Plate>
+        <div className={plate.row}>
+          <Plate aria-label="Monnaie">
+            <Select label="Monnaie de la boutique" options={CURRENCIES.map(([, l]) => l)} value={CURRENCIES.find(([c]) => c === form.currency)?.[1] ?? CURRENCIES[0]![1]}
+              onChange={(e) => set('currency', CURRENCIES.find(([, l]) => l === e.target.value)?.[0] ?? 'XOF')} />
+          </Plate>
+          <Plate aria-label="Ville">
+            <Field label="Ville" optional maxLength={40} placeholder="Abidjan" value={form.city} onChange={(e) => set('city', e.target.value)} />
+          </Plate>
+        </div>
+        <Plate aria-label="WhatsApp">
           <Field label="Numéro WhatsApp" optional type="tel" inputMode="tel" placeholder="+225 07 07 12 34 56" value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} error={errors.whatsapp}
             hint="Celui où vos clientes vous écrivent et où arrivent vos commandes." />
-        </section>
-        <section className={styles.card} style={{ display: 'grid', gap: 'var(--sp-4)' }} aria-label="Publicité">
-          <div className={styles.cardHead} style={{ marginBottom: 0 }}><h2>Publicité</h2></div>
-          <div className={styles.fields}>
-          <Field label="Pixel Meta (Facebook, Instagram)" optional inputMode="numeric" placeholder="123456789012345" value={form.pixel} onChange={(e) => set('pixel', e.target.value)} error={errors.pixel} hint="Les visites, ajouts au panier et achats arrivent dans votre Gestionnaire d’événements." />
-          <Field label="Google Analytics 4" optional autoCapitalize="characters" placeholder="G-XXXXXXXXXX" value={form.ga4} onChange={(e) => set('ga4', e.target.value)} error={errors.ga4} />
+        </Plate>
+        <section className={plate.stack} aria-label="Publicité">
+          <h2 className={plate.title}>Publicité</h2>
+          <div className={plate.row}>
+            <Plate aria-label="Pixel Meta">
+              <Field label="Pixel Meta (Facebook, Instagram)" optional inputMode="numeric" placeholder="123456789012345" value={form.pixel} onChange={(e) => set('pixel', e.target.value)} error={errors.pixel} hint="Les visites, ajouts au panier et achats arrivent dans votre Gestionnaire d’événements." />
+            </Plate>
+            <Plate aria-label="Google Analytics">
+              <Field label="Google Analytics 4" optional autoCapitalize="characters" placeholder="G-XXXXXXXXXX" value={form.ga4} onChange={(e) => set('ga4', e.target.value)} error={errors.ga4} />
+            </Plate>
           </div>
-          <div style={{ display: 'grid', gap: 6 }}>
-            <span style={{ font: '500 var(--fs-sm)/1.3 var(--font)' }}>Catalogue Facebook et Instagram</span>
+          <Plate title="Catalogue Facebook et Instagram" style={{ gap: 'var(--sp-3)' }}>
             <p className={styles.muted} style={{ margin: 0 }}>Collez cette adresse dans Meta Commerce Manager › Catalogue › Sources de données › Flux programmé. Seuls les produits avec photo y figurent.</p>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <code style={{ padding: '6px 10px', borderRadius: 8, background: 'var(--grey-1)', fontSize: 'var(--fs-sm)', overflowWrap: 'anywhere' }}>{`https://${store.slug}.store.jehre.com/catalogue.csv`}</code>
+              <code style={{ padding: '6px 10px', borderRadius: 8, background: 'var(--white)', boxShadow: 'inset 0 0 0 1px var(--line)', fontSize: 'var(--fs-sm)', overflowWrap: 'anywhere' }}>{`https://${store.slug}.store.jehre.com/catalogue.csv`}</code>
               <Button variant="secondary" icon="copy" onClick={() => { void navigator.clipboard?.writeText(`https://${store.slug}.store.jehre.com/catalogue.csv`); setCopied(true); }}>{copied ? 'Copiée' : 'Copier'}</Button>
             </div>
-          </div>
+          </Plate>
         </section>
         <SaveBar busy={busy} problem={problem} saved={saved} dirty={dirty} />
       </form>
-      <section className={styles.card} style={{ display: 'grid', gap: 'var(--sp-3)', maxWidth: 1440, marginTop: 'var(--sp-5)' }} aria-label="Vos données">
-        <div className={styles.cardHead} style={{ marginBottom: 0 }}><h2>Vos données</h2></div>
+      <Plate title="Vos données" style={{ gap: 'var(--sp-3)', maxWidth: 1440, marginTop: 'var(--sp-6)' }} aria-label="Vos données">
         <p className={styles.muted} style={{ margin: 0 }}>Elles vous appartiennent : téléchargez-les quand vous voulez.</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button variant="secondary" icon="down" busy={exporting === 'orders'} onClick={async () => {
@@ -121,7 +130,7 @@ function SettingsPage() {
           <Button variant="secondary" icon="down" onClick={() => download(`produits-${store.slug}.csv`, csv([['Identifiant', 'Nom', 'Prix', 'Catégorie', 'Description', 'Photo'], ...productsOf(store).map((p) => [p.id, p.name, p.price, p.category ?? '', p.description ?? '', p.image ?? ''])]), 'text/csv;charset=utf-8')}>Produits (CSV)</Button>
           <Button variant="secondary" icon="down" onClick={() => download(`boutique-${store.slug}.json`, JSON.stringify(store.fiche, null, 2), 'application/json')}>Toute la boutique (JSON)</Button>
         </div>
-      </section>
+      </Plate>
     </>
   );
 }

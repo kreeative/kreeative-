@@ -14,6 +14,7 @@ import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { useOrders } from '@/components/admin/useOrders';
 import { ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { plate } from '@/components/ui/Plate';
 import { money, plural, when } from '@/lib/format';
 import { editorSite, modelBySlug, isBooking } from '@/lib/models';
 import type { Fiche } from '@/lib/stores';
@@ -104,14 +105,14 @@ function AdminHome() {
       <div className={home.layout}>
       <div className={home.mainCol}>
       <ReferralBanner />
-      <section className={home.today} aria-label="Aujourd’hui">
+      <section className={`${plate.plate} ${home.today}`} aria-label="Aujourd’hui">
         <Link className={home.todayMain} href="/admin/commandes/"><span><small>Aujourd’hui</small><b>{todo.length ? `${plural(todo.length, 'commande', 'commandes')} à préparer` : 'Rien à préparer'}</b></span><Icon name="chevron" size={18} /></Link>
         {todo.length ? <Link className={home.todayBtn} href="/admin/commandes/"><Icon name="receipt" size={18} />Voir les commandes</Link>
           : <Link className={home.todayBtn} href={booking ? '/admin/rendez-vous/' : '/admin/produits/'}><Icon name="plus" size={18} />{booking ? 'Voir l’agenda' : 'Ajouter un produit'}</Link>}
       </section>
 
       {stepsOff ? null : (
-        <section className={home.steps} aria-labelledby="h-steps">
+        <section className={`${plate.plate} ${home.steps}`} aria-labelledby="h-steps">
           <div className={home.stepsHead}>
             <h2 id="h-steps">{doneN === steps.length ? 'Votre boutique est prête' : 'Premiers pas'}</h2>
             <button type="button" className={home.close} onClick={() => { setStepsOff(true); try { window.localStorage.setItem(STEPS_KEY, '1'); } catch { /* shown again next time */ } }} aria-label="Masquer les premiers pas"><Icon name="close" size={18} /></button>
@@ -137,14 +138,14 @@ function AdminHome() {
       )}
 
       <h2 className={home.section}>Vos ventes</h2>
-      <dl className={styles.kpis} aria-busy={orders === null || undefined}>
-        <div><span className={home.chip} data-tone="green" aria-hidden="true"><Icon name="wallet" size={22} /></span><dt>Ventes aujourd’hui</dt><dd>{money(sum(since(today)), currency)}</dd><small>{plural(since(today).length, 'commande', 'commandes')}</small></div>
-        <div><span className={home.chip} data-tone="violet" aria-hidden="true"><Icon name="chart" size={22} /></span><dt>Ventes sur 7 jours</dt><dd>{money(sum(since(week)), currency)}</dd><small>{plural(since(week).length, 'commande', 'commandes')}</small></div>
-        <div><span className={home.chip} data-tone="orange" aria-hidden="true"><Icon name="receipt" size={22} /></span><dt>À traiter</dt><dd>{todo.length}</dd><small>{todo.length ? 'nouvelles commandes' : 'tout est à jour'}</small></div>
-        <div><span className={home.chip} data-tone="blue" aria-hidden="true"><Icon name="tag" size={22} /></span><dt>Produits</dt><dd>{products.length}</dd><small>dans votre boutique</small></div>
+      <dl className={`${styles.kpis} ${home.figures}`} aria-busy={orders === null || undefined}>
+        <div className={plate.plate}><span className={home.chip} data-tone="green" aria-hidden="true"><Icon name="wallet" size={22} /></span><dt>Ventes aujourd’hui</dt><dd>{money(sum(since(today)), currency)}</dd><small>{plural(since(today).length, 'commande', 'commandes')}</small></div>
+        <div className={plate.plate}><span className={home.chip} data-tone="violet" aria-hidden="true"><Icon name="chart" size={22} /></span><dt>Ventes sur 7 jours</dt><dd>{money(sum(since(week)), currency)}</dd><small>{plural(since(week).length, 'commande', 'commandes')}</small></div>
+        <div className={plate.plate}><span className={home.chip} data-tone="orange" aria-hidden="true"><Icon name="receipt" size={22} /></span><dt>À traiter</dt><dd>{todo.length}</dd><small>{todo.length ? 'nouvelles commandes' : 'tout est à jour'}</small></div>
+        <div className={plate.plate}><span className={home.chip} data-tone="blue" aria-hidden="true"><Icon name="tag" size={22} /></span><dt>Produits</dt><dd>{products.length}</dd><small>dans votre boutique</small></div>
       </dl>
 
-      <section className={styles.card}>
+      <section className={`${plate.plate} ${home.orders}`}>
         <div className={styles.cardHead}><h2>Dernières commandes</h2>{list.length ? <Link href="/admin/commandes/">Tout voir</Link> : null}</div>
         {orders === null ? <CloudLoader />
           : list.length === 0 ? <p className={styles.muted}>Aucune commande pour l’instant. Partagez le lien de votre boutique pour recevoir la première.</p>
@@ -206,7 +207,7 @@ function StorePreview({ url, name, published, thumb, draft, slug, fiche, edit = 
     try { await navigator.clipboard.writeText(url); setShared(true); } catch { /* nothing to do */ }
   };
   return (
-    <section className={home.preview} aria-label="Votre boutique">
+    <section className={`${plate.plate} ${home.preview}`} aria-label="Votre boutique">
       <div className={home.previewHead}>
         <div><h2>Votre boutique</h2><p><Icon name="external" size={14} />{url.replace(/^https:\/\//, '').replace(/\/$/, '')}</p></div>
         <span className={home.online} data-on={published ? '' : undefined}>{published ? 'En ligne' : 'Pas en ligne'}</span>
@@ -215,7 +216,7 @@ function StorePreview({ url, name, published, thumb, draft, slug, fiche, edit = 
         <div className={home.iphone}>
           <div className={home.device}>
             <div className={home.screen}>
-              <div className={home.status} aria-hidden="true">
+              <div className={home.statusBar} aria-hidden="true">
                 <span>9:41</span>
                 <span>
                   <svg viewBox="0 0 18 12" width="18" height="12"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5.5" width="3" height="6.5" rx="1" /><rect x="10" y="3" width="3" height="9" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>

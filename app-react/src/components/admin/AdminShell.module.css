@@ -179,3 +179,28 @@
 /* the round button of the help (HelpBubble) floats at the bottom right: the end of a page can scroll above it */
 .main { padding-bottom: 96px; }
 @media (max-width: 820px) { .main { padding-bottom: calc(148px + env(safe-area-inset-bottom)); } }
+
+/* « Plaques » (Kelly's proposal): a light, living ground — white barely tinted, soft rainbow halos fixed behind like
+   a light — and every part of the menu on its own plate of clear glass (tokens --plate-* and --ground in tokens.css).
+   The page she is on: its rainbow edge, and now its icon and its word in the rainbow too (Icon « rainbow »). */
+.shell { position: relative; isolation: isolate; background: var(--ground); }
+.shell::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--ground-halos); }
+.on > span { background: var(--rainbow); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+.item:hover, .meBtn:hover { background: rgba(17, 17, 17, .04); }
+.avatar { background: var(--white); box-shadow: 0 0 0 1px var(--line); }
+
+@media (min-width: 821px) {
+  /* the column itself draws nothing: the logo sits on the ground; the store, the menu and her account are three plates */
+  .side { gap: var(--plate-gap); padding: 0; overflow: visible; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+  .logo { padding: var(--sp-3) 0 var(--sp-1); }
+  .store, .nav, .me { border-radius: var(--plate-r); background: var(--plate-bg); -webkit-backdrop-filter: var(--plate-filter); backdrop-filter: var(--plate-filter); box-shadow: var(--plate-shadow); }
+  .store { padding: 14px var(--sp-4); }
+  .nav { margin: 0; padding: 10px; }
+  .me { margin-top: 0; padding: 6px; }
+}
+@media (max-width: 820px) {
+  /* the two floating bars: the same clear glass, a rainbow glow instead of a grey shadow */
+  .side, .topbar { border-color: rgba(17, 17, 17, .06); box-shadow: var(--plate-hi), var(--plate-glow); }
+  .side::before, .topbar::before { background: rgba(255, 255, 255, .8); }
+  .topMe { background: var(--white); }
+}

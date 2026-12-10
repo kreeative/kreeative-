@@ -1,0 +1,24 @@
+/* A « plaque »: one section, one floating plate of clear glass (the tokens --plate-* in src/styles/tokens.css).
+   Translucent white, the ground blurred behind, a 1 px white reflection on top, a very fine edge, generous corners,
+   a soft rainbow shadow that grows a little under the pointer. With less transparency asked: plain white. */
+.plate { position: relative; isolation: isolate; min-width: 0; padding: var(--plate-pad); border-radius: var(--plate-r); background: var(--plate-bg);
+  -webkit-backdrop-filter: var(--plate-filter); backdrop-filter: var(--plate-filter); box-shadow: var(--plate-shadow);
+  transition: box-shadow var(--dur-base) var(--ease-out); }
+/* the reflection: a white line along the top edge, brightest in the middle */
+.plate::after { content: ''; position: absolute; z-index: 1; top: 0; left: 18px; right: 18px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), #FFFFFF 30%, #FFFFFF 70%, rgba(255, 255, 255, 0)); }
+@media (hover: hover) { .plate:hover { box-shadow: var(--plate-shadow-hover); } }
+
+/* what is inside a section plate (<Plate>): one under the other, with air */
+.flow { display: grid; gap: var(--sp-4); align-content: start; }
+
+/* a plate's title (and what sits on its right), and a title written on the ground above a group of plates */
+.head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 24px; }
+.head h2 { margin: 0; font: var(--w-title) var(--fs-lg)/var(--lh-lg) var(--font); }
+.title { margin: var(--sp-3) 0 0; font: var(--w-title) var(--fs-lg)/var(--lh-lg) var(--font); }
+
+/* plates one under the other, or side by side (two on a computer, one under the other on a phone), with room between */
+.stack { display: grid; gap: var(--plate-gap); grid-template-columns: minmax(0, 1fr); align-content: start; }
+.row { display: grid; gap: var(--plate-gap); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+@media (max-width: 640px) { .row { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 820px) { .plate { --plate-pad: 18px; } }
