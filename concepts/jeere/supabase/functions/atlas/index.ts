@@ -24,7 +24,10 @@
 //   { action: 'admins' } / { action: 'admin_set', email, role | null } → list (all) / change (fondatrice)
 //   { action: 'log' }                               → the last 300 actions
 //   { action: 'live' }                              → who is on jehre.com now, today, this week
-//   { action: 'mail_list', after? } / { action: 'mail_get', id } → support+ · the mail received on @jehre.com (Resend)
+//   { action: 'mail_box', box | q, page? }          → support+ · a folder of the mail of @jehre.com (or a search in all),
+//                                                     its counts; each received mail says if a reply went back
+//   { action: 'mail_get', id, dir? } / { action: 'mail_thread', peer } → support+ · one e-mail / the conversation with someone
+//   { action: 'mail_move', id, box }                → support+ · a received mail to another folder (kept by every sort)
 //   { action: 'mail_send', from, to, subject, text, html, inReplyTo? } → support+ · from bonjour@ or contact@jehre.com
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
@@ -67,6 +70,95 @@ async function users(): Promise<Obj[]> {
     if (list.length < 1000) break;
   }
   return out;
+}
+/* ------------------------------------------------------------------ Courriels: the folders, like Gmail
+   Received (dir 'in'): principale (clients, prospects) · notifications (services, our own copies) · promotions
+   (pitches, partnerships, SEO) · indesirables (scams, and mail to an address of @jehre.com nobody uses).
+   Sent (dir 'out'): envoyes (written by a person from bonjour@ or contact@) · automatiques (codes, reminders, orders…).
+   The copies Resend forwards to Gmail (« … (via Jehre) ») and the mail of other domains are not kept. */
+const BOXES = ['principale', 'notifications', 'promotions', 'indesirables', 'envoyes', 'automatiques'];
+const IN_BOXES = BOXES.slice(0, 4);
+interface MailRow { id: string; dir: 'in' | 'out'; at: string; from_addr: string; from_name: string; to_addr: string[]; subject: string; box: string; box_set: boolean; peer: string }
+const addrOf = (v: string) => { const m = /<([^<>]+)>/.exec(v); return (m ? m[1]! : v).trim().replace(/^"|"$/g, '').toLowerCase(); };
+const nameOf = (v: string) => { const m = /^\s*"?([^"<]*?)"?\s*<[^>]+>\s*$/.exec(v); return m ? (m[1] ?? '').trim() : ''; };
+const JEHRE = /@jehre\.com$/;
+const MINE = /^(bonjour|contact|commandes|kelly|hello|equipe|support|admin|factures|partenariats|presse|team|info)@jehre\.com$/;
+const SPAM = /(disputed transaction|earning statement|\bups\b|release (your )?package|settle \$|mailbox storage|password activit|avoid suspension|verify your (account|mailbox)|account (has been )?(suspended|locked)|unusual sign-?in|crypto|bitcoin|lottery|inheritance|invoice overdue)/i;
+const NOTIF = /(^(no-?reply|noreply|notifications?|notify|alerts?|mailer-daemon|postmaster|bounces?|updates?|news(letter)?)[^@]*@)|@([a-z0-9-]+\.)*(vercel|google|googlemail|github|supabase|stripe|resend|tiktok|facebookmail|meta|instagram|apple|canva|shopify|godaddy|cloudflare|linkedin|calendly|interac|notion|figma|higgsfield|amazonses)\.[a-z.]+$/i;
+const PROMO = /(partenariat|partnership|partner|collab|\bseo\b|search engines?|référencement|referencement|opportunit|invites? you|webinar|newsletter|pilot|testeurs?|marketing|growth|backlinks?|guest post|sponsor|social media|ranking|google ads|business proposal|verification help|improvement ideas)/i;
+const AUTO = /^(votre code|bienvenue sur jehre|votre fiche|finalisez votre inscription|black friday|rappel\b|nouveau rendez-vous|nouveau message|nouvelle commande|votre commande|votre rendez-vous|votre demande de rendez-vous|rendez-vous confirmé|votre modèle|votre boutique|paiement (non )?reçu|ton amie|à faire|\[test\]|your sign-in link|your order|welcome to|a little something)|vous invite sur «/i;
+function sortIn(from: string, to: string[], subject: string): string | null {
+  const mine = to.filter((a) => JEHRE.test(a));
+  if (!mine.length) return null;
+  const f = addrOf(from);
+  if (SPAM.test(subject) || !mine.some((a) => MINE.test(a))) return 'indesirables';
+  if (JEHRE.test(f) || NOTIF.test(f)) return 'notifications';
+  if (!/^\s*(re|tr|fwd?)\s*:/i.test(subject) && PROMO.test(subject)) return 'promotions';
+  return 'principale';
+}
+function sortOut(from: string, subject: string): string | null {
+  const f = addrOf(from);
+  if (!JEHRE.test(f) || /\(via jehre\)/i.test(from)) return null;
+  return !/^(bonjour|contact)@jehre\.com$/.test(f) || AUTO.test(subject.trim()) ? 'automatiques' : 'envoyes';
+}
+/** Resend writes « 2026-12-11 10:41:01.296+00 »: an ISO date for Date.parse and Postgres */
+const iso = (v: string) => { const m = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d)(\.\d+)?(.*)$/.exec(v.trim()); if (!m) return v; const z = (m[4] || 'Z').replace(/^\+00(:?00)?$/, 'Z'); return `${m[1]}T${m[2]}${(m[3] ?? '').slice(0, 4)}${z}`; };
+function toRow(dir: 'in' | 'out', m: Obj): MailRow | null {
+  const from = str(m.from, 300), subject = str(m.subject, 300), id = str(m.id, 80);
+  const to = (Array.isArray(m.to) ? m.to : [m.to]).map((x) => addrOf(str(x, 200))).filter(Boolean);
+  if (!/^[\w-]+$/.test(id)) return null;
+  const box = dir === 'in' ? sortIn(from, to, subject) : sortOut(from, subject);
+  if (!box) return null;
+  return { id, dir, at: iso(str(m.created_at, 40)), from_addr: addrOf(from), from_name: nameOf(from), to_addr: to, subject, box, box_set: false, peer: dir === 'in' ? addrOf(from) : (to[0] ?? '') };
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function mailPage(dir: 'in' | 'out', after: string): Promise<{ data: Obj[]; more: boolean } | null> {
+  const r = await resend(RESEND_READ, (dir === 'in' ? '/emails/receiving' : '/emails') + '?limit=100' + (after ? '&after=' + encodeURIComponent(after) : ''));
+  if (!r.ok) return null;
+  const j = await r.json() as { data?: Obj[]; has_more?: boolean };
+  return { data: j.data ?? [], more: j.has_more === true };
+}
+async function mailSave(dir: 'in' | 'out', data: Obj[]) {
+  const list = data.map((m) => toRow(dir, m)).filter((m): m is MailRow => !!m);
+  if (!list.length) return;
+  // a folder chosen by hand stays
+  const kept = new Set((await rows<{ id: string }>('atlas_mail?select=id&box_set=is.true&id=in.(' + list.map((m) => m.id).join(',') + ')')).map((x) => x.id));
+  const save = list.filter((m) => !kept.has(m.id));
+  if (save.length) await svc('/rest/v1/atlas_mail', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(save) });
+}
+/** Copies what is new from Resend (the newest pages until a mail already kept), then a few older pages until the
+ *  first one ever. Resend allows about 2 calls a second: they are spaced. At most once every 20 seconds. */
+async function mailSync() {
+  const state = await rows<{ dir: string; oldest: string | null; done: boolean; synced_at: string | null }>('atlas_mail_sync?select=*');
+  for (const dir of ['in', 'out'] as const) {
+    const s = state.find((x) => x.dir === dir);
+    if (s?.synced_at && Date.now() - Date.parse(s.synced_at) < 20000) continue;
+    await svc('/rest/v1/atlas_mail_sync', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ dir, oldest: s?.oldest ?? null, done: s?.done ?? false, synced_at: new Date().toISOString() }) });
+    let oldest = s?.oldest ?? null, done = s?.done ?? false;
+    const top = (await rows<{ at: string }>('atlas_mail?select=at&dir=eq.' + dir + '&order=at.desc&limit=1'))[0];
+    const since = top ? Date.parse(top.at) : 0;
+    let after = '';
+    for (let n = 0; n < 5; n++) {
+      if (n) await sleep(550);
+      const p = await mailPage(dir, after);
+      if (!p) break;
+      await mailSave(dir, p.data);
+      if (!p.data.length || !p.more) { if (!s) done = true; break; }
+      after = str(p.data[p.data.length - 1]!.id, 80);
+      if (since && p.data.some((m) => Date.parse(iso(str(m.created_at, 40))) <= since)) break;
+      if (!s && n === 4) oldest = after;
+    }
+    if (!s && !oldest && !done) oldest = after || null;
+    for (let n = 0; n < 3 && !done && oldest; n++) {
+      await sleep(550);
+      const p = await mailPage(dir, oldest);
+      if (!p) break;
+      await mailSave(dir, p.data);
+      if (!p.data.length || !p.more) { done = true; break; }
+      oldest = str(p.data[p.data.length - 1]!.id, 80);
+    }
+    await svc('/rest/v1/atlas_mail_sync', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ dir, oldest, done, synced_at: new Date().toISOString() }) });
+  }
 }
 const jwtPart = (t: string): Obj => { try { return JSON.parse(atob(t.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))); } catch { return {}; } };
 
@@ -178,6 +270,14 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
 
+  /* ------------------------------------------------------------- courriels, comme Gmail
+     Resend keeps the mail; public.atlas_mail keeps its envelope and its folder, so the folders, their counts, the
+     search and the conversations answer at once. Each call first copies what is new (at most every 20 s). */
+  if (action === 'mail_box' || action === 'mail_get' || action === 'mail_thread' || action === 'mail_move' || action === 'mail_send') {
+    if (!need('support')) return no();
+  }
+
+  // the previous screen of Atlas (until every open tab has the new one): the received mail, 50 at a time
   if (action === 'mail_list') {
     if (!need('support')) return no();
     const after = str(b.after, 80);
@@ -190,27 +290,67 @@ Deno.serve(async (req) => {
     return json({ ok: true, mails: list.map((m) => ({ ...m, read: read.has(m.id) })), more: j.has_more === true });
   }
 
+  if (action === 'mail_box') {
+    await mailSync();
+    const box = str(b.box, 20), q = str(b.q, 80).replace(/[^\p{L}\p{N}@.\-_ ]/gu, ' ').trim(), page = Math.max(0, Math.min(40, Number(b.page) || 0));
+    if (!q && !BOXES.includes(box)) return json({ ok: false, message: 'Dossier inconnu.' }, 400);
+    const like = '*' + q.replace(/\s+/g, '*') + '*';
+    const filter = q ? 'or=(subject.ilike.' + encodeURIComponent(like) + ',from_addr.ilike.' + encodeURIComponent(like) + ',from_name.ilike.' + encodeURIComponent(like) + ',peer.ilike.' + encodeURIComponent(like) + ')'
+      : 'box=eq.' + box;
+    const list = await rows<MailRow>('atlas_mail?select=*&' + filter + '&order=at.desc&limit=51&offset=' + page * 50);
+    const more = list.length > 50; list.length = Math.min(list.length, 50);
+    const ins = list.filter((m) => m.dir === 'in');
+    const read = ins.length ? new Set((await rows<{ id: string }>('atlas_mail_read?select=id&id=in.(' + ins.map((m) => m.id).join(',') + ')')).map((x) => x.id)) : new Set<string>();
+    // « Répondu »: a mail written by a person went back to her after she wrote
+    const peers = [...new Set(ins.map((m) => m.peer).filter((p) => MAIL_RE.test(p)))];
+    const last = new Map<string, number>();
+    if (peers.length) (await rows<{ peer: string; at: string }>('atlas_mail?select=peer,at&dir=eq.out&box=eq.envoyes&peer=in.(' + peers.map((p) => '"' + p + '"').join(',') + ')'))
+      .forEach((o) => { const t = Date.parse(o.at); if (t > (last.get(o.peer) ?? 0)) last.set(o.peer, t); });
+    const counts = await svc('/rest/v1/rpc/atlas_mail_counts', { method: 'POST', body: '{}' });
+    return json({ ok: true, more, counts: counts.ok ? await counts.json() : [], mails: list.map((m) => ({
+      id: m.id, dir: m.dir, box: m.box, at: m.at, from: m.from_name || m.from_addr, fromAddr: m.from_addr, to: m.to_addr, subject: m.subject, peer: m.peer,
+      read: m.dir === 'out' || read.has(m.id), replied: m.dir === 'in' && (last.get(m.peer) ?? 0) > Date.parse(m.at),
+    })) });
+  }
+
   if (action === 'mail_get') {
-    if (!need('support')) return no();
     const id = str(b.id, 80);
     if (!/^[\w-]+$/.test(id)) return json({ ok: false, message: 'Courriel introuvable.' }, 400);
-    const r = await resend(RESEND_READ, '/emails/receiving/' + id);
+    const out = b.dir === 'out';
+    const r = await resend(RESEND_READ, (out ? '/emails/' : '/emails/receiving/') + id);
     if (!r.ok) return json({ ok: false, message: 'Ce courriel n’a pas pu être ouvert.' }, 502);
     const m = await r.json() as Obj;
-    const a = await resend(RESEND_READ, '/emails/receiving/' + id + '/attachments');
-    const files = a.ok ? (((await a.json()) as { data?: Obj[] }).data ?? []).map((x) => ({ name: str(x.filename, 200) || 'pièce jointe', url: str(x.download_url, 2000), size: Number(x.size) || 0 })).filter((x) => x.url) : [];
-    await svc('/rest/v1/atlas_mail_read', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id, by: email }) });
+    let files: { name: string; url: string; size: number }[] = [];
+    const a = await resend(RESEND_READ, (out ? '/emails/' : '/emails/receiving/') + id + '/attachments');
+    if (a.ok) files = (((await a.json()) as { data?: Obj[] }).data ?? []).map((x) => ({ name: str(x.filename, 200) || 'pièce jointe', url: str(x.download_url, 2000), size: Number(x.size) || 0 })).filter((x) => x.url);
+    if (!out) await svc('/rest/v1/atlas_mail_read', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id, by: email }) });
     const hd = isObj(m.headers) ? m.headers as Obj : {};
+    const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => str(x, 200)).filter(Boolean);
+    const row = (await rows<{ box: string }>('atlas_mail?select=box&id=eq.' + id))[0];
     return json({ ok: true, mail: {
-      id, from: str(m.from, 300), to: (Array.isArray(m.to) ? m.to : [m.to]).map((x) => str(x, 200)).filter(Boolean), cc: (Array.isArray(m.cc) ? m.cc : []).map((x) => str(x, 200)).filter(Boolean),
-      replyTo: (Array.isArray(m.reply_to) ? m.reply_to : [m.reply_to]).map((x) => str(x, 200)).filter(Boolean), subject: str(m.subject, 300), at: str(m.created_at, 40),
+      id, dir: out ? 'out' : 'in', box: row?.box ?? '', from: str(m.from, 300), to: list(m.to), cc: list(m.cc), replyTo: list(m.reply_to), subject: str(m.subject, 300), at: str(m.created_at, 40),
       text: typeof m.text === 'string' ? m.text.slice(0, 200000) : '', html: typeof m.html === 'string' ? m.html.slice(0, 500000) : '',
-      messageId: str(m.message_id, 300) || str(hd['message-id'], 300), files,
+      messageId: str(m.message_id, 300) || str(hd['message-id'], 300), status: out ? str(m.last_event, 40) : '', files,
     } });
   }
 
+  // the conversation with one person: what she wrote and what was written to her by hand, oldest first
+  if (action === 'mail_thread') {
+    const peer = str(b.peer, 200).toLowerCase();
+    if (!MAIL_RE.test(peer)) return json({ ok: true, mails: [] });
+    const list = await rows<MailRow>('atlas_mail?select=*&peer=eq.' + encodeURIComponent(peer) + '&box=neq.automatiques&order=at.asc&limit=40');
+    return json({ ok: true, mails: list.map((m) => ({ id: m.id, dir: m.dir, box: m.box, at: m.at, from: m.from_name || m.from_addr, fromAddr: m.from_addr, to: m.to_addr, subject: m.subject, peer: m.peer })) });
+  }
+
+  if (action === 'mail_move') {
+    const id = str(b.id, 80), box = str(b.box, 20);
+    if (!/^[\w-]+$/.test(id) || !IN_BOXES.includes(box)) return json({ ok: false, message: 'Dossier inconnu.' }, 400);
+    const r = await svc('/rest/v1/atlas_mail?id=eq.' + id + '&dir=eq.in', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ box, box_set: true }) });
+    if (!r.ok) return json({ ok: false, message: 'Le courriel n’a pas pu être déplacé.' }, 500);
+    return json({ ok: true });
+  }
+
   if (action === 'mail_send') {
-    if (!need('support')) return no();
     const from = SENDERS[str(b.from, 20)];
     const to = str(b.to, 200).replace(/^.*<([^<>]+)>\s*$/, '$1').trim().toLowerCase();
     const subject = str(b.subject, 300), text = typeof b.text === 'string' ? b.text.slice(0, 50000) : '', html = typeof b.html === 'string' ? b.html.slice(0, 200000) : '';
@@ -223,6 +363,10 @@ Deno.serve(async (req) => {
       ...(ref ? { headers: { 'In-Reply-To': ref, References: ref } } : {}),
     }) });
     if (!r.ok) return json({ ok: false, message: 'Le courriel n’est pas parti. Réessayez.' }, 502);
+    const sent = await r.json().catch(() => ({})) as Obj;
+    // at once in « Envoyés », and the conversation shows it
+    if (typeof sent.id === 'string') await svc('/rest/v1/atlas_mail', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{
+      id: sent.id, dir: 'out', at: new Date().toISOString(), from_addr: from.replace(/^.*<|>$/g, ''), from_name: from.replace(/\s*<.*$/, ''), to_addr: [to], subject, box: 'envoyes', peer: to }]) });
     await log(email, 'courriel envoyé', to, { de: from.replace(/^.*<|>$/g, ''), objet: subject });
     return json({ ok: true });
   }
