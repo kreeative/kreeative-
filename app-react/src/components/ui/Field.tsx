@@ -1,6 +1,7 @@
 'use client';
 
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useTr } from '@/lib/lang';
 import styles from './Field.module.css';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -17,13 +18,14 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
 
 /** A labelled text field with its hint and its error, tied together for screen readers. */
 export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field({ label, optional, hint, error, before, unit, id, className, style, ...rest }, ref) {
+  const t = useTr();
   const auto = useId();
   const fid = id ?? auto;
   const describedBy = [error ? `${fid}-err` : '', hint ? `${fid}-hint` : ''].filter(Boolean).join(' ') || undefined;
   return (
     <div className={[styles.field, className ?? ''].join(' ')}>
       <label className={styles.label} htmlFor={fid}>
-        {label}{optional ? <span className={styles.optional}> facultatif</span> : null}
+        {label}{optional ? <span className={styles.optional}> {t('facultatif')}</span> : null}
       </label>
       <div className={styles.line}>
         {before}
