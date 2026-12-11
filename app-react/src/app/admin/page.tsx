@@ -4,7 +4,7 @@ import { hasPlan, monthOrders, usage } from '@/lib/billing';
 import { TisheHome } from '@/components/tishe/TisheHome';
 import { TISHE } from '@/lib/tishe';
 import { ReferralBanner } from '@/components/admin/ReferralBanner';
-import { AppSetup } from '@/components/admin/AppSetup';
+import { AppBanner } from "@/components/admin/AppSetup";
 import { useEffect as useMonthEffect, useState as useMonthState } from 'react';
 import { CARD_LABEL, cardState, cardStatus, type CardState } from '@/lib/card';
 import { CloudLoader } from '@/components/ui/CloudLoader';
@@ -49,7 +49,7 @@ function AdminHome() {
     return (
       <>
         <PageHead title={hello} sub="Votre compte est prêt. Il vous reste à créer votre boutique." />
-        <AppSetup place="home" />
+        <AppBanner />
         <Empty icon="store" title="Pas encore de boutique"
           action={<div className={styles.actions}><ButtonLink href="/admin/#boutique" icon="template">Choisir un modèle</ButtonLink></div>}>
           Choisissez un modèle déjà dessiné pour créer votre boutique. Vos commandes et vos produits apparaîtront ici.
@@ -107,7 +107,7 @@ function AdminHome() {
       <div className={home.layout}>
       <div className={home.mainCol}>
       <ReferralBanner />
-      <AppSetup place="home" />
+      <AppBanner />
       <section className={`${plate.plate} ${home.today}`} aria-label="Aujourd’hui">
         <Link className={home.todayMain} href="/admin/commandes/"><span><small>Aujourd’hui</small><b>{todo.length ? `${plural(todo.length, 'commande', 'commandes')} à préparer` : 'Rien à préparer'}</b></span><Icon name="chevron" size={18} /></Link>
         {todo.length ? <Link className={home.todayBtn} href="/admin/commandes/"><Icon name="receipt" size={18} />Voir les commandes</Link>

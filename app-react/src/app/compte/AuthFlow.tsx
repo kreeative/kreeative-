@@ -17,6 +17,8 @@ import { claimReferral, cleanCode, forgetAmi, keepAmi, lookupReferral, readAmi }
 import { safeReturn, sessionHasEmailCode, twoFactorOn } from '@/lib/security';
 import { supabase } from '@/lib/supabase';
 import { LangContext, tr, useReadLang, type Lang } from '@/lib/lang';
+import { InstallSteps, startInstall } from '@/components/admin/AppSetup';
+import { isInstalled } from '@/lib/device';
 import styles from './auth.module.css';
 
 /* The seller's account, one screen at a time:
@@ -64,6 +66,10 @@ export function AuthFlow() {
   const [amiCode, setAmiCode] = useState('');
   const [amiError, setAmiError] = useState('');
   const [amiBusy, setAmiBusy] = useState(false);
+  // « Compte créé »: Jehre on her phone first (the install window of her phone, or the steps of her device)
+  const [installed, setInstalled] = useState(true);
+  const [installSteps, setInstallSteps] = useState(false);
+  useEffect(() => setInstalled(isInstalled()), []);
 
   const go = useCallback((next: Step) => { setErrors({}); setFailure(null); setStep(next); }, []);
 
@@ -422,9 +428,11 @@ export function AuthFlow() {
                 <p>{account.firstName ? `${t('Bienvenue')} ${account.firstName}. ` : ''}{t('Comment voulez-vous commencer ?')}</p>
               </div>
               <ul className={styles.choices}>
+                {installed ? null : <li><button type="button" className={`${styles.choice} ${styles.choiceBtn}`} onClick={async () => { if (await startInstall()) setInstallSteps(true); else setInstalled(isInstalled()); }}><Icon name="phone" size={22} /><span><b>{t('Installer Jehre')}</b><small>{t('Une icône sur votre écran d’accueil, avec une notification à chaque commande.')}</small></span><Icon name="arrow" size={18} /></button></li>}
                 <li><a className={styles.choice} href={LINKS.models}><Icon name="template" size={22} /><span><b>{t('Choisir un modèle')}</b><small>{t('Des boutiques déjà dessinées. Changez les textes et les photos.')}</small></span><Icon name="arrow" size={18} /></a></li>
                 <li><a className={styles.choice} href={LINKS.dashboard}><Icon name="dashboard" size={22} /><span><b>{t('Aller au tableau de bord')}</b><small>{t('Commandes, produits, paiements, livraison et réglages.')}</small></span><Icon name="arrow" size={18} /></a></li>
               </ul>
+              {installSteps ? <InstallSteps onClose={() => setInstallSteps(false)} /> : null}
             </div>
           )}
 
