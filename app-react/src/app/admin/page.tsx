@@ -106,8 +106,8 @@ function AdminHome() {
 
       <div className={home.layout}>
       <div className={home.mainCol}>
-      <ReferralBanner />
       <AppBanner />
+      <ReferralBanner />
       <section className={`${plate.plate} ${home.today}`} aria-label="Aujourd’hui">
         <Link className={home.todayMain} href="/admin/commandes/"><span><small>Aujourd’hui</small><b>{todo.length ? `${plural(todo.length, 'commande', 'commandes')} à préparer` : 'Rien à préparer'}</b></span><Icon name="chevron" size={18} /></Link>
         {todo.length ? <Link className={home.todayBtn} href="/admin/commandes/"><Icon name="receipt" size={18} />Voir les commandes</Link>
