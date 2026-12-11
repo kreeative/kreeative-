@@ -3693,7 +3693,7 @@ const mailbox = () => {
   const inn = (id, h, from, fromAddr, subject, box, body, extra = {}) => ({ id, dir: 'in', box, at: ago(h), from, fromAddr, to: [extra.to ?? 'contact@jehre.com'], subject, peer: fromAddr, read: !!extra.read, body, html: extra.html, files: extra.files });
   const out = (id, h, peer, subject, box, body, fromAddr = 'contact@jehre.com') => ({ id, dir: 'out', box, at: ago(h), from: 'Jehre', fromAddr, to: [peer], subject, peer, read: true, body });
   return [
-    inn('m1', 2, 'Awa Koné', 'awa@exemple.com', 'Question sur ma boutique', 'principale', 'Bonjour, comment ajouter un produit ?', { html: '<p>Bonjour, comment <b>ajouter un produit</b> ?</p>', files: [{ name: 'capture.png', url: 'https://example.com/capture.png', size: 20480 }] }),
+    inn('m1', 2, 'Awa Koné', 'awa@exemple.com', 'Question sur ma boutique', 'principale', 'Bonjour, comment ajouter un produit ?', { html: '<p>Bonjour, comment <b>ajouter un produit</b> ?</p><script>parent.document.title="PIRATE"</script><img src="x" onerror="parent.document.title=\'PIRATE\'"><form action="https://exemple.com/vol"><button>ok</button></form>', files: [{ name: 'capture.png', url: 'https://example.com/capture.png', size: 20480 }] }),
     inn('m0', 50, 'Awa Koné', 'awa@exemple.com', 'Mon site', 'principale', 'Bonjour, je voudrais un site pour mes perruques.', { read: true }),
     out('o0', 48, 'awa@exemple.com', 'Re: Mon site', 'envoyes', 'Bonjour Awa, avec plaisir : voici les modèles.'),
     inn('m3', 30, 'Mariam Diallo', 'mariam@exemple.com', 'Abonnement', 'principale', 'Le premier mois est offert ?', { read: true }),
@@ -3973,6 +3973,9 @@ await test('atlas: the mail of @jehre.com, like Gmail: folders and tabs, a conve
   assert.match(await msgs.nth(1).innerText(), /Re: Mon site/);
   assert.match(await page.frameLocator('iframe[title="Courriel : Question sur ma boutique"]').locator('body').innerText(), /ajouter un produit/);
   await page.getByRole('link', { name: /capture\.png/ }).waitFor();
+  // a received e-mail runs nothing in Atlas (no script, no « onerror »): Atlas and its session stay out of its reach
+  await page.waitForTimeout(500);
+  assert.notEqual(await page.title(), 'PIRATE');
   await msgs.nth(1).getByRole('button').click();
   await msgs.nth(1).getByText('Délivré').waitFor();
   await page.waitForTimeout(400);
