@@ -5,7 +5,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { CodeInput } from '@/components/ui/CodeInput';
 import { Field, Select } from '@/components/ui/Field';
-import { Icon, Logo } from '@/components/ui/Icon';
+import { Icon, Logo, type IconName } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { Globe } from '@/components/admin/Globe';
 import live from '../admin/en-direct/live.module.css';
@@ -21,7 +21,9 @@ import { Referrals } from './Referrals';
 import { onAtlasHost } from '@/lib/security';
 
 type Tab = 'vue' | 'comptes' | 'boutiques' | 'achats' | 'parrainages' | 'courriels' | 'direct' | 'admins' | 'journal';
-const TABS: [Tab, string][] = [['vue', 'Vue d’ensemble'], ['comptes', 'Comptes'], ['boutiques', 'Boutiques'], ['achats', 'Achats'], ['parrainages', 'Parrainages'], ['courriels', 'Courriels'], ['direct', 'En direct'], ['admins', 'Administrateurs'], ['journal', 'Journal']];
+const TABS: [Tab, string, IconName][] = [['vue', 'Vue d’ensemble', 'dashboard'], ['comptes', 'Comptes', 'users'], ['boutiques', 'Boutiques', 'store'], ['achats', 'Achats', 'receipt'], ['parrainages', 'Parrainages', 'discount'], ['courriels', 'Courriels', 'mail'], ['direct', 'En direct', 'globe'], ['admins', 'Administrateurs', 'shield'], ['journal', 'Journal', 'pages']];
+/* on a phone: four tabs in the bar at the bottom, the rest under « Plus » */
+const BAR: Tab[] = ['vue', 'comptes', 'courriels', 'boutiques'];
 const ROLES: AtlasRole[] = ['fondatrice', 'admin', 'support', 'lecture'];
 const PLAN_CHOICES = [{ id: 'gratuit', name: 'Aucune formule' }, ...PLANS.map((p) => ({ id: p.id, name: p.name }))];
 const day = (v?: string | null) => { const d = v ? new Date(v) : null; return d && !isNaN(+d) ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
@@ -105,17 +107,36 @@ function CodeStep({ email, onDone }: { email: string; onDone: () => void }) {
 function Space({ role, email }: { role: AtlasRole; email: string }) {
   const [tab, setTab] = useState<Tab>('vue');
   const [toast, setToast] = useState('');
+  const [plus, setPlus] = useState(false);
   const shown = TABS.filter(([t]) => (t !== 'admins' && t !== 'courriels' && t !== 'parrainages') || can(role, 'support'));
+  const bar = shown.filter(([t]) => BAR.includes(t)).slice(0, 4), rest = shown.filter((x) => !bar.includes(x));
+  const go = (t: Tab) => { setTab(t); setPlus(false); window.scrollTo({ top: 0 }); };
+  const item = ([t, l, ic]: [Tab, string, IconName], cls = styles.item) => (
+    <button key={t} type="button" className={cls} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)}><Icon name={ic} size={20} /><span>{l}</span></button>
+  );
   return (
     <div className={styles.app}>
-      <header className={styles.top}>
-        <a href={onAtlasHost() ? 'https://jehre.com/admin/' : '/admin/'} className={styles.brand} aria-label="Mon tableau de bord"><Logo height={32} rainbow /><b>Atlas</b></a>
-        <span className={styles.me}><span className={styles.pill}>{ROLE_LABEL[role]}</span><span className={styles.muted}>{email}</span></span>
-      </header>
-      <nav className={styles.tabs} aria-label="Atlas">
-        {shown.map(([t, l]) => <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>{l}</button>)}
-      </nav>
-      <main className={styles.main}>
+      <aside className={styles.side}>
+        <a href={onAtlasHost() ? 'https://jehre.com/admin/' : '/admin/'} className={styles.brand} aria-label="Mon tableau de bord"><Logo height={30} rainbow /><b>Atlas</b></a>
+        <nav className={styles.nav} aria-label="Atlas">
+          {shown.map((x) => item(x, styles.item + (bar.includes(x) ? '' : ' ' + styles.extra)))}
+          {rest.length ? (
+            <button type="button" className={styles.item + ' ' + styles.plusBtn} aria-expanded={plus} aria-current={rest.some(([t]) => t === tab) ? 'page' : undefined} onClick={() => setPlus((v) => !v)}><Icon name="more" size={20} /><span>Plus</span></button>
+          ) : null}
+        </nav>
+        <div className={styles.who}><span className={styles.pill}>{ROLE_LABEL[role]}</span><span className={styles.muted}>{email}</span></div>
+      </aside>
+      {plus ? (
+        <>
+          <div className={styles.scrim} onClick={() => setPlus(false)} aria-hidden="true" />
+          <div className={styles.sheet} role="menu" aria-label="Plus">
+            <span className={styles.handle} aria-hidden="true" />
+            {rest.map((x) => item(x, styles.sheetItem))}
+            <p className={styles.sheetMe}><span className={styles.pill}>{ROLE_LABEL[role]}</span><span className={styles.muted}>{email}</span></p>
+          </div>
+        </>
+      ) : null}
+      <main className={styles.main} data-wide={tab === 'courriels' || undefined}>
         {tab === 'vue' ? <Overview role={role} me={email} onToast={setToast} /> : null}
         {tab === 'comptes' ? <Accounts role={role} me={email} onToast={setToast} /> : null}
         {tab === 'boutiques' ? <Stores role={role} onToast={setToast} /> : null}

@@ -1,128 +1,278 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { Field, Select, TextArea } from '@/components/ui/Field';
-import { Icon } from '@/components/ui/Icon';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { atlas } from '@/lib/atlas';
 import styles from './mail.module.css';
 
-/* Atlas › Courriels: the mail received on @jehre.com (Resend has no mailbox of its own), read here, and answered from
-   bonjour@ or contact@jehre.com. Nothing leaves without being seen first, exactly as it will arrive. */
-interface MailRow { id: string; from: string; to: string[]; subject: string; at: string; read: boolean }
-interface Mail { id: string; from: string; to: string[]; cc: string[]; replyTo: string[]; subject: string; at: string; text: string; html: string; messageId: string; files: { name: string; url: string; size: number }[] }
+/* Atlas › Courriels, comme Gmail: the mail of @jehre.com sorted in folders (the received mail in three tabs), one search
+   for all of it, each conversation with a person in one place (what she wrote and what went back), and « Répondu » on
+   what was answered. Nothing leaves without being seen first, exactly as it will arrive. */
+type Box = 'principale' | 'notifications' | 'promotions' | 'indesirables' | 'envoyes' | 'automatiques';
+interface Row { id: string; dir: 'in' | 'out'; box: Box; at: string; from: string; fromAddr: string; to: string[]; subject: string; peer: string; read: boolean; replied: boolean }
+interface Line { id: string; dir: 'in' | 'out'; box: Box; at: string; from: string; fromAddr: string; to: string[]; subject: string; peer: string }
+interface Mail { id: string; dir: 'in' | 'out'; box: string; from: string; to: string[]; cc: string[]; replyTo: string[]; subject: string; at: string; text: string; html: string; messageId: string; status: string; files: { name: string; url: string; size: number }[] }
+interface Count { box: Box; total: number; unread: number }
 interface Draft { from: 'bonjour' | 'contact'; to: string; subject: string; text: string; inReplyTo: string }
 
-const NB = ' ';
+const INBOX: Box[] = ['principale', 'notifications', 'promotions'];
+const TAB_LABEL: Record<Box, string> = { principale: 'Principale', notifications: 'Notifications', promotions: 'Promotions', indesirables: 'Indésirables', envoyes: 'Envoyés', automatiques: 'Automatiques' };
+const TAB_ICON: Record<string, IconName> = { principale: 'mail', notifications: 'bell', promotions: 'tag' };
+const FOLDERS: { id: 'inbox' | Box; label: string; icon: IconName }[] = [
+  { id: 'inbox', label: 'Boîte de réception', icon: 'mail' },
+  { id: 'envoyes', label: 'Envoyés', icon: 'send' },
+  { id: 'automatiques', label: 'Automatiques', icon: 'refresh' },
+  { id: 'indesirables', label: 'Indésirables', icon: 'alert' },
+];
+const MOVE: Box[] = ['principale', 'notifications', 'promotions', 'indesirables'];
+const STATUS: Record<string, string> = { delivered: 'Délivré', opened: 'Ouvert', clicked: 'Lien ouvert', sent: 'Envoyé', bounced: 'Non délivré', complained: 'Signalé comme indésirable', delivery_delayed: 'En retard', queued: 'En attente', scheduled: 'Programmé' };
+const NB = ' ';
+
 const name = (v: string) => { const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(v); return m ? (m[1]?.trim() || m[2]!) : v; };
 const address = (v: string) => { const m = /<([^>]+)>/.exec(v); return (m ? m[1]! : v).trim().toLowerCase(); };
 const when = (v: string) => {
   const d = new Date(v); if (Number.isNaN(+d)) return '';
-  const today = new Date().toDateString() === d.toDateString();
-  return today ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const now = new Date();
+  if (now.toDateString() === d.toDateString()) return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString('fr-FR', d.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
 };
+const full = (v: string) => { const d = new Date(v); return Number.isNaN(+d) ? '' : d.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }); };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+const blank = (): Draft => ({ from: 'bonjour', to: '', subject: '', text: 'Bonjour,\n\n', inReplyTo: '' });
+
+// Poppins declared directly (no stylesheet to wait for: the text shows at once, in the preview and the mail read too)
+const face = (w: number, f: string) => `@font-face{font-family:Poppins;font-style:normal;font-weight:${w};font-display:swap;src:url(https://fonts.gstatic.com/s/poppins/v24/${f}.woff2) format('woff2')}`;
+const FONT = face(400, 'pxiEyp8kv8JHgFVrJJfecnFHGPc') + face(600, 'pxiByp8kv8JHgFVrLEj6Z1xlFd2JQEk') + face(700, 'pxiByp8kv8JHgFVrLCz7Z1xlFd2JQEk');
 
 /** The e-mail as it leaves, like Jehre's other e-mails: Poppins, the rainbow « ombré » with the name Jehre on top
- *  (img/brand/email-header.png, no cloud), the text in paragraphs, Kelly's signature line left to the text. */
+ *  (img/brand/email-header.png, no cloud), the text in paragraphs. */
 export function mailHtml(text: string): string {
   const body = text.trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#333333;">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
-  // Poppins declared directly (no stylesheet to wait for: the text shows at once, in the preview too)
-  const face = (w: number, f: string) => `@font-face{font-family:Poppins;font-style:normal;font-weight:${w};font-display:swap;src:url(https://fonts.gstatic.com/s/poppins/v24/${f}.woff2) format('woff2')}`;
-  const font = face(400, 'pxiEyp8kv8JHgFVrJJfecnFHGPc') + face(600, 'pxiByp8kv8JHgFVrLEj6Z1xlFd2JQEk') + face(700, 'pxiByp8kv8JHgFVrLCz7Z1xlFd2JQEk') + 'body,td,p,a,b,span{font-family:Poppins,Arial,Helvetica,sans-serif!important}';
+  const font = FONT + 'body,td,p,a,b,span{font-family:Poppins,Arial,Helvetica,sans-serif!important}';
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${font}</style></head><body style="margin:0;padding:0;background:#FFFFFF;font-family:Poppins,Arial,Helvetica,sans-serif;color:#141414;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 0 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;"><tr><td style="line-height:0;font-size:0;"><img src="https://jehre.com/img/brand/email-header.png" width="560" height="150" alt="Jehre" style="display:block;width:100%;height:auto;border:0;"></td></tr><tr><td style="padding:12px 20px 0;">${body}</td></tr></table></td></tr></table></body></html>`;
 }
-const quote = (m: Mail) => `\n\n\nLe ${new Date(m.at).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}, ${name(m.from)} a écrit :\n${(m.text || '').trim().split('\n').slice(0, 40).map((l) => `> ${l}`).join('\n')}`;
+const quote = (m: Mail) => `\n\n\nLe ${full(m.at)}, ${name(m.from)} a écrit :\n${(m.text || '').trim().split('\n').slice(0, 40).map((l) => `> ${l}`).join('\n')}`;
 
 export function MailTab({ onToast }: { onToast: (m: string) => void }) {
-  const [rows, setRows] = useState<MailRow[] | null>(null);
-  const [more, setMore] = useState(false);
-  const [error, setError] = useState('');
+  const [box, setBox] = useState<Box>('principale');
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState<Mail | null>(null);
-  const [opening, setOpening] = useState('');
+  const [search, setSearch] = useState('');
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
+  const [counts, setCounts] = useState<Count[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState<Row | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const ask = useRef(0);
 
-  const load = useCallback(async (after = '') => {
-    setError('');
-    const r = await atlas<{ mails: MailRow[]; more: boolean }>('mail_list', after ? { after } : {});
+  const load = useCallback(async (b: Box, s: string, p = 0) => {
+    const n = ++ask.current;
+    setBusy(true); setError('');
+    const r = await atlas<{ mails: Row[]; more: boolean; counts: Count[] }>('mail_box', s ? { q: s, page: p } : { box: b, page: p });
+    if (n !== ask.current) return;
+    setBusy(false);
     if (!r.ok) { setError(r.message); return; }
-    setRows((x) => (after && x ? [...x, ...r.mails] : r.mails));
-    setMore(r.more);
+    setRows((x) => (p && x ? [...x, ...r.mails] : r.mails));
+    setPage(p); setMore(r.more); setCounts(r.counts.map((c) => ({ ...c, total: Number(c.total), unread: Number(c.unread) })));
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(box, search); }, [load, box, search]);
+  // the search runs as she types (a short pause), and at once with Entrée
+  useEffect(() => { const t = setTimeout(() => setSearch(q.trim().length >= 2 ? q.trim() : ''), 400); return () => clearTimeout(t); }, [q]);
 
-  async function read(id: string) {
-    setOpening(id); setDraft(null);
-    const r = await atlas<{ mail: Mail }>('mail_get', { id });
-    setOpening('');
-    if (!r.ok) { onToast(r.message); return; }
-    setOpen(r.mail);
-    setRows((x) => x?.map((m) => (m.id === id ? { ...m, read: true } : m)) ?? x);
-  }
-  function reply(m: Mail) {
-    const mine = m.to.map(address).find((a) => a === 'contact@jehre.com') ? 'contact' : 'bonjour';
-    setDraft({ from: mine, to: address(m.replyTo[0] || m.from), subject: /^re\s*:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`, text: `Bonjour,\n\n${quote(m)}`, inReplyTo: m.messageId });
-  }
+  const count = (b: Box) => counts.find((c) => c.box === b) ?? { box: b, total: 0, unread: 0 };
+  const folder = INBOX.includes(box) ? 'inbox' : box;
+  const pick = (f: 'inbox' | Box) => { setQ(''); setSearch(''); setOpen(null); setDraft(null); setRows(null); setBox(f === 'inbox' ? 'principale' : f); };
+  const seen = (id: string) => setRows((x) => x?.map((m) => (m.id === id ? { ...m, read: true } : m)) ?? x);
+  const sent = (to: string) => { onToast(`Courriel envoyé à ${to}.`); setDraft(null); setOpen(null); void load(box, search); };
 
-  if (draft) return <Compose draft={draft} onCancel={() => setDraft(null)} onSent={(to) => { onToast(`Courriel envoyé à ${to}.`); setDraft(null); }} />;
-
-  if (open) {
-    return (
-      <section className={styles.card} aria-label="Courriel">
-        <div className={styles.head}>
-          <button type="button" className={styles.back} onClick={() => setOpen(null)}><Icon name="back" size={16} />Boîte de réception</button>
-          <Button icon="mail" onClick={() => reply(open)}>Répondre</Button>
-        </div>
-        <h2 className={styles.subject}>{open.subject || '(sans objet)'}</h2>
-        <dl className={styles.meta}>
-          <div><dt>De</dt><dd>{open.from}</dd></div>
-          <div><dt>À</dt><dd>{open.to.join(', ')}</dd></div>
-          {open.cc.length ? <div><dt>Copie</dt><dd>{open.cc.join(', ')}</dd></div> : null}
-          <div><dt>Reçu</dt><dd>{new Date(open.at).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}</dd></div>
-        </dl>
-        {open.html ? <iframe className={styles.body} title="Contenu du courriel" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank">${open.html}`} />
-          : <pre className={styles.text}>{open.text || '(vide)'}</pre>}
-        {open.files.length ? (
-          <ul className={styles.files} aria-label="Pièces jointes">
-            {open.files.map((f) => <li key={f.url}><a href={f.url} target="_blank" rel="noopener noreferrer"><Icon name="copy" size={14} />{f.name}{f.size ? ` · ${Math.max(1, Math.round(f.size / 1024))}${NB}Ko` : ''}</a></li>)}
-          </ul>
-        ) : null}
-      </section>
-    );
-  }
-
-  const list = (rows ?? []).filter((m) => !q.trim() || `${m.from} ${m.to.join(' ')} ${m.subject}`.toLowerCase().includes(q.trim().toLowerCase()));
-  return (
+  let pane;
+  if (draft) pane = <Compose draft={draft} onCancel={() => setDraft(null)} onSent={sent} />;
+  else if (open) pane = <Thread row={open} onBack={() => setOpen(null)} onSeen={seen} onReply={setDraft} onToast={onToast} onMoved={(to) => { onToast(`Déplacé vers ${TAB_LABEL[to]}.`); setOpen(null); void load(box, search); }} />;
+  else pane = (
     <>
-      <div className={styles.top}>
-        <h1 className={styles.h1}>Courriels {rows ? <span>{rows.filter((m) => !m.read).length ? `${rows.filter((m) => !m.read).length} non lus` : ''}</span> : null}</h1>
-        <Button icon="plus" onClick={() => setDraft({ from: 'bonjour', to: '', subject: '', text: 'Bonjour,\n\n', inReplyTo: '' })}>Nouveau courriel</Button>
+      <div className={styles.bar}>
+        <label className={styles.search}>
+          <Icon name="search" size={18} />
+          <input type="search" placeholder="Rechercher dans les courriels" aria-label="Rechercher dans les courriels" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setSearch(q.trim()); }} />
+          {q ? <button type="button" aria-label="Effacer" onClick={() => { setQ(''); setSearch(''); }}><Icon name="close" size={16} /></button> : null}
+        </label>
+        <button type="button" className={styles.round} aria-label="Actualiser" aria-busy={busy || undefined} onClick={() => void load(box, search)}><Icon name="refresh" size={18} /></button>
       </div>
-      <input className={styles.search} type="search" placeholder="Une adresse, un objet" aria-label="Rechercher un courriel" value={q} onChange={(e) => setQ(e.target.value)} />
-      {error ? <Notice tone="error" action={<Button variant="secondary" icon="refresh" onClick={() => void load()}>Réessayer</Button>}>{error}</Notice> : null}
-      {!rows && !error ? <CloudLoader /> : null}
+      {search ? <p className={styles.found}>Résultats pour « {search} » dans tous les dossiers</p> : folder === 'inbox' ? (
+        <div className={styles.tabs} role="tablist" aria-label="Boîte de réception">
+          {INBOX.map((b) => (
+            <button key={b} type="button" role="tab" aria-selected={box === b} onClick={() => { setOpen(null); setRows(null); setBox(b); }}>
+              <Icon name={TAB_ICON[b]!} size={18} /><span>{TAB_LABEL[b]}</span>{count(b).unread ? <small>{count(b).unread}</small> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {error ? <Notice tone="error" action={<Button variant="secondary" icon="refresh" onClick={() => void load(box, search)}>Réessayer</Button>}>{error}</Notice> : null}
+      {!rows && !error ? <div className={styles.wait}><CloudLoader /><p className={styles.muted}>Les courriels arrivent…</p></div> : null}
       {rows ? (
-        <section className={styles.card}>
-          <ul className={styles.rows}>
-            {list.map((m) => (
-              <li key={m.id}>
-                <button type="button" className={styles.row} data-unread={m.read ? undefined : ''} aria-busy={opening === m.id || undefined} onClick={() => void read(m.id)}>
-                  <span className={styles.dot} aria-label={m.read ? undefined : 'Non lu'} />
-                  <span className={styles.main}><b>{name(m.from)}</b><span>{m.subject || '(sans objet)'}</span></span>
-                  <small className={styles.to}>{m.to.map(address).filter((a) => a.endsWith('@jehre.com')).join(', ')}</small>
-                  <small className={styles.at}>{when(m.at)}</small>
+        <ul className={styles.rows} aria-busy={busy || undefined}>
+          {rows.map((m) => (
+            <li key={m.id}>
+              <button type="button" className={styles.row} data-unread={m.read ? undefined : ''} onClick={() => setOpen(m)}>
+                <span className={styles.who}>{m.dir === 'out' ? <><span className={styles.mutedIn}>À{NB}:</span> {m.peer || m.to[0]}</> : m.from}</span>
+                <span className={styles.what}>
+                  {search ? <em className={styles.where}>{TAB_LABEL[m.box]}</em> : null}
+                  <span className={styles.subj}>{m.subject || '(sans objet)'}</span>
+                  {m.replied ? <span className={styles.done}><Icon name="check" size={14} />Répondu</span> : null}
+                </span>
+                <time className={styles.at} dateTime={m.at}>{when(m.at)}</time>
+              </button>
+            </li>
+          ))}
+          {!rows.length && !busy ? <li className={styles.empty}>{search ? 'Aucun courriel ne correspond.' : 'Aucun courriel ici.'}</li> : null}
+        </ul>
+      ) : null}
+      {rows && more ? <div className={styles.more}><Button variant="secondary" busy={busy} onClick={() => void load(box, search, page + 1)}>Plus anciens</Button></div> : null}
+    </>
+  );
+
+  return (
+    <div className={styles.mail}>
+      <aside className={styles.folders}>
+        <Button icon="edit" onClick={() => { setOpen(null); setDraft(blank()); }}>Nouveau courriel</Button>
+        <nav className={styles.list} aria-label="Dossiers">
+          {FOLDERS.map((f) => {
+            const n = f.id === 'inbox' ? count('principale').unread : f.id === 'indesirables' ? count('indesirables').unread : 0;
+            return (
+              <button key={f.id} type="button" className={styles.folder} aria-current={!search && folder === f.id ? 'page' : undefined} onClick={() => pick(f.id)}>
+                <Icon name={f.icon} size={18} /><span>{f.label}</span>{n ? <b>{n}</b> : null}
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+      <section className={styles.pane}>{pane}</section>
+    </div>
+  );
+}
+
+/** One conversation: everything written with this person, oldest first. The mail clicked and the last one are open;
+ *  the others show a line, and open on a click. */
+function Thread({ row, onBack, onSeen, onReply, onMoved, onToast }: { row: Row; onBack: () => void; onSeen: (id: string) => void; onReply: (d: Draft) => void; onMoved: (to: Box) => void; onToast: (m: string) => void }) {
+  const alone = !['principale', 'promotions', 'envoyes'].includes(row.box) || !row.peer;
+  const [lines, setLines] = useState<Line[] | null>(alone ? [row] : null);
+  const [mails, setMails] = useState<Record<string, Mail | 'busy' | string>>({});
+  const [moving, setMoving] = useState(false);
+  const seenRef = useRef(onSeen); seenRef.current = onSeen;
+
+  const get = useCallback(async (l: Line) => {
+    setMails((x) => (x[l.id] ? x : { ...x, [l.id]: 'busy' }));
+    const r = await atlas<{ mail: Mail }>('mail_get', { id: l.id, dir: l.dir });
+    setMails((x) => ({ ...x, [l.id]: r.ok ? r.mail : r.message }));
+    if (r.ok && l.dir === 'in') seenRef.current(l.id);
+  }, []);
+
+  useEffect(() => {
+    if (alone) { void get(row); return; }
+    void (async () => {
+      const r = await atlas<{ mails: Line[] }>('mail_thread', { peer: row.peer });
+      const list = (r.ok ? r.mails : []).filter((m) => m.box !== 'notifications' && m.box !== 'indesirables');
+      if (!list.some((m) => m.id === row.id)) list.push(row);
+      list.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      setLines(list);
+      const last = list[list.length - 1]!;
+      void get(row);
+      if (last.id !== row.id) void get(last);
+    })();
+  }, [alone, row, get]);
+
+  const ready = Object.values(mails).filter((m): m is Mail => typeof m === 'object');
+  // the reply goes to the last message she wrote (or, in « Envoyés », to the person written to)
+  const target = [...ready].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).find((m) => m.dir === 'in') ?? ready.find((m) => m.id === row.id);
+  function reply() {
+    if (!target) return;
+    if (target.dir === 'out') { onReply({ from: /contact@/i.test(target.from) ? 'contact' : 'bonjour', to: row.peer, subject: /^re\s*:/i.test(target.subject) ? target.subject : `Re: ${target.subject}`, text: `Bonjour,\n\n`, inReplyTo: '' }); return; }
+    const mine = target.to.map(address).includes('contact@jehre.com') ? 'contact' : 'bonjour';
+    onReply({ from: mine, to: address(target.replyTo[0] || target.from), subject: /^re\s*:/i.test(target.subject) ? target.subject : `Re: ${target.subject}`, text: `Bonjour,\n\n${quote(target)}`, inReplyTo: target.messageId });
+  }
+  async function move(to: Box) {
+    if (to === row.box) return;
+    setMoving(true);
+    const r = await atlas('mail_move', { id: row.id, box: to });
+    setMoving(false);
+    if (!r.ok) { onToast(r.message); return; }
+    onMoved(to);
+  }
+  const canReply = row.box !== 'automatiques' && row.box !== 'indesirables' && !!target;
+
+  return (
+    <article className={styles.thread} aria-label="Conversation">
+      <div className={styles.tools}>
+        <button type="button" className={styles.round} aria-label="Retour" onClick={onBack}><Icon name="back" size={18} /></button>
+        {row.dir === 'in' ? (
+          <div className={styles.move} aria-busy={moving || undefined}>
+            <Select label="Déplacer vers" options={MOVE.map((b) => TAB_LABEL[b])} value={TAB_LABEL[row.box]} onChange={(e) => void move(MOVE.find((b) => TAB_LABEL[b] === e.target.value) ?? row.box)} />
+          </div>
+        ) : null}
+        {canReply ? <Button icon="send" onClick={reply}>Répondre</Button> : null}
+      </div>
+      <h2 className={styles.subject}>{row.subject || '(sans objet)'}</h2>
+      {!lines ? <CloudLoader /> : (
+        <ol className={styles.msgs}>
+          {lines.map((l) => {
+            const m = mails[l.id];
+            if (!m) return (
+              <li key={l.id}>
+                <button type="button" className={styles.fold} onClick={() => void get(l)}>
+                  <span className={styles.av} data-out={l.dir === 'out' || undefined}>{(l.dir === 'out' ? 'J' : (l.from || '?')[0]!).toUpperCase()}</span>
+                  <b>{l.dir === 'out' ? 'Jehre' : l.from}</b><span className={styles.subjSmall}>{l.subject}</span><time>{when(l.at)}</time>
                 </button>
               </li>
-            ))}
-          </ul>
-          {!list.length ? <p className={styles.muted}>Aucun courriel ici.</p> : null}
-          {more && !q.trim() ? <div className={styles.more}><Button variant="secondary" onClick={() => void load(rows[rows.length - 1]?.id ?? '')}>Plus anciens</Button></div> : null}
-        </section>
+            );
+            if (m === 'busy') return <li key={l.id} className={styles.msgWait}><CloudLoader /></li>;
+            if (typeof m === 'string') return <li key={l.id}><Notice tone="error">{m}</Notice></li>;
+            return <li key={l.id}><Message m={m} /></li>;
+          })}
+        </ol>
+      )}
+      {canReply ? <div className={styles.replyRow}><Button variant="secondary" icon="send" onClick={reply}>Répondre</Button></div> : null}
+    </article>
+  );
+}
+
+function Message({ m }: { m: Mail }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  // its height follows its content (the pictures arrive after the text)
+  const fit = () => {
+    const f = frame.current, d = f?.contentDocument;
+    if (!f || !d) return;
+    const set = () => { f.style.height = '1px'; f.style.height = Math.max(60, d.documentElement.scrollHeight + 8) + 'px'; };
+    set(); d.querySelectorAll('img').forEach((i) => i.addEventListener('load', set));
+  };
+  return (
+    <div className={styles.msg}>
+      <header className={styles.msgHead}>
+        <span className={styles.av} data-out={m.dir === 'out' || undefined}>{(name(m.from) || '?')[0]!.toUpperCase()}</span>
+        <span className={styles.msgWho}>
+          <b>{name(m.from)} <small>{address(m.from)}</small></b>
+          <small>À{NB}: {m.to.join(', ')}{m.cc.length ? ` · Copie${NB}: ${m.cc.join(', ')}` : ''}</small>
+        </span>
+        <span className={styles.msgAt}>
+          <time dateTime={m.at}>{full(m.at)}</time>
+          {m.dir === 'out' && m.status ? <small>{STATUS[m.status] ?? m.status}</small> : null}
+        </span>
+      </header>
+      {m.html ? (
+        // no script runs in it (no allow-scripts); allow-same-origin only lets Atlas measure its height
+        <iframe ref={frame} className={styles.body} title={`Courriel : ${m.subject}`} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank"><style>${FONT}body{margin:0;overflow:hidden;font:400 14px/1.6 Poppins,Arial,Helvetica,sans-serif;color:#141414}</style>${m.html}`} onLoad={fit} />
+      ) : <pre className={styles.text}>{m.text || '(vide)'}</pre>}
+      {m.files.length ? (
+        <ul className={styles.files} aria-label="Pièces jointes">
+          {m.files.map((f) => <li key={f.url}><a href={f.url} target="_blank" rel="noopener noreferrer"><Icon name="file" size={16} />{f.name}{f.size ? ` · ${Math.max(1, Math.round(f.size / 1024))}${NB}Ko` : ''}</a></li>)}
+        </ul>
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -148,9 +298,10 @@ function Compose({ draft, onCancel, onSent }: { draft: Draft; onCancel: () => vo
     onSent(d.to.trim());
   }
   return (
-    <section className={styles.card} aria-label="Écrire un courriel">
-      <div className={styles.head}>
-        <button type="button" className={styles.back} onClick={onCancel}><Icon name="back" size={16} />Annuler</button>
+    <article className={styles.thread} aria-label="Écrire un courriel">
+      <div className={styles.tools}>
+        <button type="button" className={styles.round} aria-label="Annuler" onClick={onCancel}><Icon name="back" size={18} /></button>
+        <h2 className={styles.composeTitle}>{seen ? 'Aperçu' : d.inReplyTo ? 'Répondre' : 'Nouveau courriel'}</h2>
       </div>
       {!seen ? (
         <div className={styles.form}>
@@ -163,15 +314,15 @@ function Compose({ draft, onCancel, onSent }: { draft: Draft; onCancel: () => vo
         </div>
       ) : (
         <div className={styles.form}>
-          <p className={styles.muted}>Voici le courriel tel qu’il arrivera. <b>De</b> {FROM[d.from]} · <b>À</b> {d.to.trim()} · <b>Objet</b> {d.subject.trim()}</p>
+          <p className={styles.muted}>Tel qu’il arrivera. <b>De</b> {FROM[d.from]} · <b>À</b> {d.to.trim()} · <b>Objet</b> {d.subject.trim()}</p>
           <iframe className={styles.preview} title="Aperçu du courriel" sandbox="" srcDoc={mailHtml(d.text)} />
           {error ? <Notice tone="error">{error}</Notice> : null}
           <div className={styles.acts}>
-            <Button icon="mail" busy={busy} onClick={() => void send()}>Envoyer</Button>
+            <Button icon="send" busy={busy} onClick={() => void send()}>Envoyer</Button>
             <Button variant="secondary" icon="edit" onClick={() => setSeen(false)}>Modifier</Button>
           </div>
         </div>
       )}
-    </section>
+    </article>
   );
 }

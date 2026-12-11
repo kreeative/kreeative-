@@ -109,7 +109,7 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       if (!A || A.state === 'denied') return json(route, 403, { ok: false, code: 'denied', message: 'Cet espace est réservé à l’équipe Jehre.' });
       if (A.state === 'code') return json(route, 403, { ok: false, code: 'code', message: 'Confirmez avec le code reçu par e-mail.', email: USER.email });
       const RK = { fondatrice: 4, admin: 3, support: 2, lecture: 1 };
-      const need = { suspend: 'admin', plan: 'admin', interac: 'admin', reset: 'support', mail_list: 'support', mail_get: 'support', mail_send: 'support', admin_set: 'fondatrice', installed: 'admin', referrals: 'support', referral_add: 'admin', referral_bought: 'admin', referral_note: 'admin', referral_cancel: 'admin' }[body.action];
+      const need = { suspend: 'admin', plan: 'admin', interac: 'admin', reset: 'support', mail_box: 'support', mail_get: 'support', mail_thread: 'support', mail_move: 'support', mail_send: 'support', admin_set: 'fondatrice', installed: 'admin', referrals: 'support', referral_add: 'admin', referral_bought: 'admin', referral_note: 'admin', referral_cancel: 'admin' }[body.action];
       if (need && RK[A.role] < RK[need]) return json(route, 403, { ok: false, code: 'role', message: 'Votre rôle ne permet pas cette action.' });
       if (body.action === 'me') return json(route, 200, { ok: true, role: A.role, email: USER.email });
       if (body.action === 'accounts') return json(route, 200, { ok: true, accounts: A.accounts });
@@ -117,11 +117,22 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       if (body.action === 'plan') { const st = A.accounts.flatMap((a) => a.stores).find((x) => x.id === body.storeId); st.plan = body.plan; if (body.endOffer) { st.promo = false; st.until = null; } return json(route, 200, { ok: true }); }
       if (body.action === 'installed') { A.accounts.flatMap((a) => a.purchases).find((x) => x.id === body.purchaseId).installedAt = body.done ? new Date().toISOString() : null; return json(route, 200, { ok: true }); }
       if (body.action === 'reset') return json(route, 200, { ok: true });
-      if (body.action === 'mail_list') return json(route, 200, { ok: true, more: false, mails: [
-        { id: 'm1', from: 'Awa Koné <awa@exemple.com>', to: ['contact@jehre.com'], subject: 'Question sur ma boutique', at: new Date().toISOString(), read: false },
-        { id: 'm2', from: 'Interac <catch@payments.interac.ca>', to: ['bonjour@jehre.com'], subject: 'Autodeposit', at: ago(30), read: true }] });
-      if (body.action === 'mail_get') return json(route, 200, { ok: true, mail: { id: body.id, from: 'Awa Koné <awa@exemple.com>', to: ['contact@jehre.com'], cc: [], replyTo: [], subject: 'Question sur ma boutique', at: new Date().toISOString(), text: 'Bonjour, comment ajouter un produit ?', html: '<p>Bonjour, comment <b>ajouter un produit</b> ?</p>', messageId: '<abc@mail>', files: [{ name: 'capture.png', url: 'https://example.com/capture.png', size: 20480 }] } });
-      if (body.action === 'mail_send') { (A.sent ??= []).push(body); return json(route, 200, { ok: true }); }
+      // the mailbox (Atlas › Courriels): folders, a search in all, conversations, a folder chosen by hand
+      if (body.action === 'mail_box') {
+        const M = A.mail ??= mailbox(), q = String(body.q ?? '').toLowerCase();
+        const list = M.filter((m) => (q ? `${m.subject} ${m.from} ${m.fromAddr} ${m.peer}`.toLowerCase().includes(q) : m.box === body.box)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+        const counts = ['principale', 'notifications', 'promotions', 'indesirables', 'envoyes', 'automatiques'].map((box) => ({ box, total: M.filter((m) => m.box === box).length, unread: M.filter((m) => m.box === box && m.dir === 'in' && !m.read).length }));
+        return json(route, 200, { ok: true, more: false, counts, mails: list.map((m) => ({ ...m, replied: m.dir === 'in' && M.some((o) => o.box === 'envoyes' && o.peer === m.peer && Date.parse(o.at) > Date.parse(m.at)) })) });
+      }
+      if (body.action === 'mail_thread') return json(route, 200, { ok: true, mails: (A.mail ??= mailbox()).filter((m) => m.peer === body.peer && m.box !== 'automatiques').sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) });
+      if (body.action === 'mail_get') {
+        const m = (A.mail ??= mailbox()).find((x) => x.id === body.id); (A.opened ??= []).push(body);
+        if (m.dir === 'in') m.read = true;
+        const from = m.dir === 'out' ? `Jehre <${m.fromAddr}>` : `${m.from} <${m.fromAddr}>`;
+        return json(route, 200, { ok: true, mail: { id: m.id, dir: m.dir, box: m.box, from, to: m.to, cc: [], replyTo: [], subject: m.subject, at: m.at, text: m.body, html: m.html ?? '', messageId: `<${m.id}@mail>`, status: m.dir === 'out' ? 'delivered' : '', files: m.files ?? [] } });
+      }
+      if (body.action === 'mail_move') { const m = A.mail.find((x) => x.id === body.id); m.box = body.box; (A.moved ??= []).push(body); return json(route, 200, { ok: true }); }
+      if (body.action === 'mail_send') { (A.sent ??= []).push(body); (A.mail ??= mailbox()).push({ id: 'sent' + A.sent.length, dir: 'out', box: 'envoyes', at: new Date().toISOString(), from: 'Jehre', fromAddr: body.from + '@jehre.com', to: [body.to], subject: body.subject, peer: body.to, read: true, body: body.text, html: body.html }); return json(route, 200, { ok: true }); }
       if (body.action === 'interac') { (A.interac ??= []).push(body); A.accounts.find((x) => x.id === body.userId).purchases.push({ model: body.model, amount: Math.round(body.amount * 100), currency: 'cad', method: 'interac', at: new Date().toISOString(), install: false }); return json(route, 200, { ok: true }); }
       if (body.action === 'referrals') return json(route, 200, { ok: true, referrals: A.referrals ?? [] });
       if (/^referral_/.test(body.action)) {
@@ -3677,6 +3688,23 @@ await test('The Ivory Sukundu, its other pages: Produits (order, a product with 
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+/** A mailbox like Jehre's: a client and the replies to her, services, a pitch, a scam, the automatic mail. */
+const mailbox = () => {
+  const inn = (id, h, from, fromAddr, subject, box, body, extra = {}) => ({ id, dir: 'in', box, at: ago(h), from, fromAddr, to: [extra.to ?? 'contact@jehre.com'], subject, peer: fromAddr, read: !!extra.read, body, html: extra.html, files: extra.files });
+  const out = (id, h, peer, subject, box, body, fromAddr = 'contact@jehre.com') => ({ id, dir: 'out', box, at: ago(h), from: 'Jehre', fromAddr, to: [peer], subject, peer, read: true, body });
+  return [
+    inn('m1', 2, 'Awa Koné', 'awa@exemple.com', 'Question sur ma boutique', 'principale', 'Bonjour, comment ajouter un produit ?', { html: '<p>Bonjour, comment <b>ajouter un produit</b> ?</p>', files: [{ name: 'capture.png', url: 'https://example.com/capture.png', size: 20480 }] }),
+    inn('m0', 50, 'Awa Koné', 'awa@exemple.com', 'Mon site', 'principale', 'Bonjour, je voudrais un site pour mes perruques.', { read: true }),
+    out('o0', 48, 'awa@exemple.com', 'Re: Mon site', 'envoyes', 'Bonjour Awa, avec plaisir : voici les modèles.'),
+    inn('m3', 30, 'Mariam Diallo', 'mariam@exemple.com', 'Abonnement', 'principale', 'Le premier mois est offert ?', { read: true }),
+    out('o3', 26, 'mariam@exemple.com', 'Re: Abonnement', 'envoyes', 'Oui, le premier mois est offert.'),
+    inn('m4', 5, 'Vercel', 'notifications@vercel.com', 'Deployment ready', 'notifications', 'Your deployment is ready.', { to: 'bonjour@jehre.com' }),
+    inn('m5', 20, 'Google', 'no-reply@accounts.google.com', 'Alerte de sécurité', 'notifications', 'Nouvelle connexion.', { to: 'bonjour@jehre.com', read: true }),
+    inn('m6', 8, 'Jordan', 'jordan@agence-seo.com', 'Partnership opportunity for jehre.com', 'promotions', 'We can rank your site.'),
+    inn('m7', 3, 'UPS', 'ups@colis-faux.com', 'Release your package now', 'indesirables', 'Pay 2 $ to release your package.', { to: 'qqq@jehre.com' }),
+    out('a1', 1, 'fanta@exemple.com', 'Votre code Jehre', 'automatiques', 'Votre code : 123456', 'bonjour@jehre.com'),
+  ];
+};
 const atlasWorld = (role = 'fondatrice', state = 'in') => world({ atlas: { state, role,
   admins: [{ email: USER.email, role: 'fondatrice', added_by: 'migration', added_at: '2026-11-01T10:00:00Z' }, { email: 'cofondatrice@exemple.com', role: 'fondatrice', added_by: 'migration', added_at: '2026-11-01T10:00:00Z' }],
   accounts: [
@@ -3905,21 +3933,51 @@ await test('atlas: a model paid by Interac is written by hand and opens for her'
   await o2.ctx.close();
 });
 
-await test('atlas: the mail of @jehre.com is read here and answered from contact@, seen before it leaves', async () => {
+await test('atlas: the mail of @jehre.com, like Gmail: folders and tabs, a conversation, « Répondu », a move, a reply seen before it leaves', async () => {
   const w = atlasWorld('support');
   const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/atlas/`);
-  await page.getByRole('button', { name: 'Courriels', exact: true }).click();
-  await page.getByText('1 non lus').waitFor();
+  // the menu of Atlas is on the left, with icons, like the dashboard
+  await page.getByRole('navigation', { name: 'Atlas' }).getByRole('button', { name: 'Courriels', exact: true }).click();
+  const tabs = page.getByRole('tablist', { name: 'Boîte de réception' });
+  await tabs.getByRole('tab', { name: /Principale/ }).waitFor();
+  assert.equal(await tabs.getByRole('tab', { name: /Principale/ }).getAttribute('aria-selected'), 'true');
+  // the inbox: the clients; the services and the pitches have their own tabs; « Répondu » where a reply went back
+  const rows = page.locator('ul[class*="rows"] > li > button');
+  assert.deepEqual(await rows.evaluateAll((r) => r.map((x) => x.querySelector('[class*="subj"]').textContent)), ['Question sur ma boutique', 'Abonnement', 'Mon site']);
+  assert.equal(await rows.nth(1).getByText('Répondu').count(), 1);
+  assert.equal(await rows.nth(0).getByText('Répondu').count(), 0);
+  assert.equal(await rows.nth(0).getAttribute('data-unread'), '');
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${SHOTS}187-atlas-courriels.png` });
+  await tabs.getByRole('tab', { name: /Promotions/ }).click();
+  await page.getByText('Partnership opportunity for jehre.com').waitFor();
+  await page.getByRole('navigation', { name: 'Dossiers' }).getByRole('button', { name: /Indésirables/ }).click();
+  await page.getByText('Release your package now').waitFor();
+  await page.getByRole('navigation', { name: 'Dossiers' }).getByRole('button', { name: /Envoyés/ }).click();
+  await page.getByText('Re: Abonnement').waitFor();
+  await page.getByRole('navigation', { name: 'Dossiers' }).getByRole('button', { name: /Automatiques/ }).click();
+  await page.getByText('Votre code Jehre').waitFor();
+  // one search for every folder
+  await page.getByLabel('Rechercher dans les courriels').fill('awa');
+  await page.getByText(/Résultats pour « awa »/).waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('ul[class*="rows"] > li > button').length === 3);
+  await page.getByLabel('Rechercher dans les courriels').fill('');
+  await page.getByRole('navigation', { name: 'Dossiers' }).getByRole('button', { name: /Boîte de réception/ }).click();
+  // the conversation: what she wrote and what went back, in order; the last one open
   await page.getByRole('button', { name: /Question sur ma boutique/ }).click();
   await page.getByRole('heading', { name: 'Question sur ma boutique' }).waitFor();
-  assert.match(await page.frameLocator('iframe[title="Contenu du courriel"]').locator('body').innerText(), /ajouter un produit/);
+  const msgs = page.locator('ol[class*="msgs"] > li');
+  await page.waitForFunction(() => document.querySelectorAll('ol[class*="msgs"] > li').length === 3);
+  assert.match(await msgs.nth(0).innerText(), /Mon site/);
+  assert.match(await msgs.nth(1).innerText(), /Re: Mon site/);
+  assert.match(await page.frameLocator('iframe[title="Courriel : Question sur ma boutique"]').locator('body').innerText(), /ajouter un produit/);
   await page.getByRole('link', { name: /capture\.png/ }).waitFor();
-  await page.waitForTimeout(300);
+  await msgs.nth(1).getByRole('button').click();
+  await msgs.nth(1).getByText('Délivré').waitFor();
+  await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}188-atlas-courriel.png` });
-  await page.getByRole('button', { name: 'Répondre' }).click();
+  await page.getByRole('button', { name: 'Répondre' }).first().click();
   assert.equal(await page.getByLabel('De', { exact: true }).inputValue(), 'contact@jehre.com');
   assert.equal(await page.getByLabel('À', { exact: true }).inputValue(), 'awa@exemple.com');
   assert.equal(await page.getByLabel('Objet').inputValue(), 'Re: Question sur ma boutique');
@@ -3935,10 +3993,32 @@ await test('atlas: the mail of @jehre.com is read here and answered from contact
   await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
   await page.getByText('Courriel envoyé à awa@exemple.com.').waitFor();
   const sent = w.atlas.sent[0];
-  assert.equal(sent.from, 'contact'); assert.equal(sent.to, 'awa@exemple.com'); assert.equal(sent.inReplyTo, '<abc@mail>');
+  assert.equal(sent.from, 'contact'); assert.equal(sent.to, 'awa@exemple.com'); assert.equal(sent.inReplyTo, '<m1@mail>');
   assert.match(sent.html, /touchez « Ajouter »/);
+  // now answered
+  await page.waitForFunction(() => document.querySelector('ul[class*="rows"] > li > button')?.textContent.includes('Répondu'));
+  // a mail in the wrong folder goes where it belongs (and stays there)
+  await page.getByRole('tablist', { name: 'Boîte de réception' }).getByRole('tab', { name: /Promotions/ }).click();
+  await page.getByRole('button', { name: /Partnership opportunity/ }).click();
+  await page.getByLabel('Déplacer vers').selectOption('Indésirables');
+  await page.getByText('Déplacé vers Indésirables.').waitFor();
+  assert.deepEqual(w.atlas.moved, [{ action: 'mail_move', id: 'm6', box: 'indesirables' }]);
   // the test's own start-up scripts also run in the sandboxed mail frames (no storage there): not the page's errors
   assert.deepEqual(errors.filter((e) => !/sandboxed/.test(e)), []); await ctx.close();
+  // on a phone: « Courriels » in the bar at the bottom, the folders in a row, nothing overflows
+  const ph = await open(browser, PHONE, atlasWorld('support'));
+  await ph.page.goto(`${BASE}/atlas/`);
+  await ph.page.getByRole('navigation', { name: 'Atlas' }).getByRole('button', { name: 'Courriels', exact: true }).click();
+  await ph.page.getByRole('button', { name: /Question sur ma boutique/ }).waitFor();
+  await noOverflow(ph.page);
+  await ph.page.waitForTimeout(300);
+  await ph.page.screenshot({ path: `${SHOTS}p19-atlas-courriels-telephone.png` });
+  await ph.page.getByRole('button', { name: /Question sur ma boutique/ }).click();
+  await ph.page.getByRole('link', { name: /capture\.png/ }).waitFor();
+  await noOverflow(ph.page);
+  await ph.page.waitForTimeout(400);
+  await ph.page.screenshot({ path: `${SHOTS}p20-atlas-courriel-telephone.png`, fullPage: true });
+  await ph.ctx.close();
   const o2 = await open(browser, DESK, atlasWorld('lecture'));
   await o2.page.goto(`${BASE}/atlas/`);
   await o2.page.getByRole('heading', { name: 'Vue d’ensemble' }).waitFor();
@@ -4206,7 +4286,10 @@ await test('atlas: « Parrainages » lists sponsor → friend, status, dates, mo
 await test('atlas: « Parrainages » is seen from support up (support cannot act), never by read-only; on a phone nothing overflows', async () => {
   const o = await open(browser, PHONE, refWorld('support'));
   await o.page.goto(`${BASE}/atlas/`);
-  await o.page.getByRole('button', { name: 'Parrainages', exact: true }).click();
+  // on a phone the menu is a bar at the bottom: four tabs, the rest under « Plus »
+  await o.page.getByRole('button', { name: 'Plus', exact: true }).click();
+  await o.page.getByRole('menu', { name: 'Plus' }).getByRole('button', { name: 'Parrainages', exact: true }).click();
+  assert.equal(await o.page.getByRole('menu', { name: 'Plus' }).count(), 0);
   await o.page.getByText('Awa Beauté → Fanta').waitFor();
   assert.equal(await o.page.getByRole('button', { name: 'Ajouter', exact: true }).count(), 0);
   await o.page.getByRole('button', { name: /Awa Beauté → Fanta/ }).click();
