@@ -55,6 +55,9 @@ export function mailHtml(text: string): string {
   const font = FONT + 'body,td,p,a,b,span{font-family:Poppins,Arial,Helvetica,sans-serif!important}';
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${font}</style></head><body style="margin:0;padding:0;background:#FFFFFF;font-family:Poppins,Arial,Helvetica,sans-serif;color:#141414;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 0 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;"><tr><td style="line-height:0;font-size:0;"><img src="https://jehre.com/img/brand/email-header.png" width="560" height="150" alt="Jehre" style="display:block;width:100%;height:auto;border:0;"></td></tr><tr><td style="padding:12px 20px 0;">${body}</td></tr></table></td></tr></table></body></html>`;
 }
+/** What a received e-mail may do in Atlas: never run a script, never send a form, never reach a server but for its
+ *  pictures and fonts; in « Indésirables » not even its pictures (a scam learns nothing when it is opened). */
+const csp = (spam: boolean) => `default-src 'none'; script-src 'none'; form-action 'none'; style-src 'unsafe-inline' https:; font-src https: data:; img-src ${spam ? 'data:' : 'https: data: cid:'}`;
 const quote = (m: Mail) => `\n\n\nLe ${full(m.at)}, ${name(m.from)} a écrit :\n${(m.text || '').trim().split('\n').slice(0, 40).map((l) => `> ${l}`).join('\n')}`;
 
 export function MailTab({ onToast }: { onToast: (m: string) => void }) {
@@ -265,11 +268,11 @@ function Message({ m }: { m: Mail }) {
       </header>
       {m.html ? (
         // no script runs in it (no allow-scripts); allow-same-origin only lets Atlas measure its height
-        <iframe ref={frame} className={styles.body} title={`Courriel : ${m.subject}`} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank"><style>${FONT}body{margin:0;overflow:hidden;font:400 14px/1.6 Poppins,Arial,Helvetica,sans-serif;color:#141414}</style>${m.html}`} onLoad={fit} />
+        <iframe ref={frame} className={styles.body} title={`Courriel : ${m.subject}`} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcDoc={`<meta http-equiv="Content-Security-Policy" content="${csp(m.box === 'indesirables')}"><base target="_blank"><style>${FONT}body{margin:0;overflow:hidden;font:400 14px/1.6 Poppins,Arial,Helvetica,sans-serif;color:#141414}</style>${m.html}`} onLoad={fit} />
       ) : <pre className={styles.text}>{m.text || '(vide)'}</pre>}
       {m.files.length ? (
         <ul className={styles.files} aria-label="Pièces jointes">
-          {m.files.map((f) => <li key={f.url}><a href={f.url} target="_blank" rel="noopener noreferrer"><Icon name="file" size={16} />{f.name}{f.size ? ` · ${Math.max(1, Math.round(f.size / 1024))}${NB}Ko` : ''}</a></li>)}
+          {m.files.filter((f) => /^https:\/\//i.test(f.url)).map((f) => <li key={f.url}><a href={f.url} target="_blank" rel="noopener noreferrer"><Icon name="file" size={16} />{f.name}{f.size ? ` · ${Math.max(1, Math.round(f.size / 1024))}${NB}Ko` : ''}</a></li>)}
         </ul>
       ) : null}
     </div>

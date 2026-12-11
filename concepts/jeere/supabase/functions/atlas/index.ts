@@ -44,6 +44,8 @@ const RESEND_READ = Deno.env.get('RESEND_FULL_KEY') || RESEND_SEND;
 const resend = (key: string, path: string, init: RequestInit = {}) => fetch('https://api.resend.com' + path, { ...init, headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', ...(init.headers ?? {}) } });
 const SENDERS: Record<string, string> = { bonjour: 'Jehre <bonjour@jehre.com>', contact: 'Jehre <contact@jehre.com>' };
 const MAIL_RE = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
+// an address safe to put in a filter of the REST API (no quote, comma or bracket: a sender's address is written by her)
+const ADDR = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 const MODELS = ['seve', 'soyeuse', 'michou', 'anse', 'regard', 'vernie', 'minuit', 'option-produits'];
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -302,7 +304,7 @@ Deno.serve(async (req) => {
     const ins = list.filter((m) => m.dir === 'in');
     const read = ins.length ? new Set((await rows<{ id: string }>('atlas_mail_read?select=id&id=in.(' + ins.map((m) => m.id).join(',') + ')')).map((x) => x.id)) : new Set<string>();
     // « Répondu »: a mail written by a person went back to her after she wrote
-    const peers = [...new Set(ins.map((m) => m.peer).filter((p) => MAIL_RE.test(p)))];
+    const peers = [...new Set(ins.map((m) => m.peer).filter((p) => ADDR.test(p) && !p.includes("'")))];
     const last = new Map<string, number>();
     if (peers.length) (await rows<{ peer: string; at: string }>('atlas_mail?select=peer,at&dir=eq.out&box=eq.envoyes&peer=in.(' + peers.map((p) => '"' + p + '"').join(',') + ')'))
       .forEach((o) => { const t = Date.parse(o.at); if (t > (last.get(o.peer) ?? 0)) last.set(o.peer, t); });
@@ -322,7 +324,7 @@ Deno.serve(async (req) => {
     const m = await r.json() as Obj;
     let files: { name: string; url: string; size: number }[] = [];
     const a = await resend(RESEND_READ, (out ? '/emails/' : '/emails/receiving/') + id + '/attachments');
-    if (a.ok) files = (((await a.json()) as { data?: Obj[] }).data ?? []).map((x) => ({ name: str(x.filename, 200) || 'pièce jointe', url: str(x.download_url, 2000), size: Number(x.size) || 0 })).filter((x) => x.url);
+    if (a.ok) files = (((await a.json()) as { data?: Obj[] }).data ?? []).map((x) => ({ name: str(x.filename, 200) || 'pièce jointe', url: str(x.download_url, 2000), size: Number(x.size) || 0 })).filter((x) => /^https:\/\//i.test(x.url));
     if (!out) await svc('/rest/v1/atlas_mail_read', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({ id, by: email }) });
     const hd = isObj(m.headers) ? m.headers as Obj : {};
     const list = (v: unknown) => (Array.isArray(v) ? v : v ? [v] : []).map((x) => str(x, 200)).filter(Boolean);
@@ -337,7 +339,7 @@ Deno.serve(async (req) => {
   // the conversation with one person: what she wrote and what was written to her by hand, oldest first
   if (action === 'mail_thread') {
     const peer = str(b.peer, 200).toLowerCase();
-    if (!MAIL_RE.test(peer)) return json({ ok: true, mails: [] });
+    if (!ADDR.test(peer)) return json({ ok: true, mails: [] });
     const list = await rows<MailRow>('atlas_mail?select=*&peer=eq.' + encodeURIComponent(peer) + '&box=neq.automatiques&order=at.asc&limit=40');
     return json({ ok: true, mails: list.map((m) => ({ id: m.id, dir: m.dir, box: m.box, at: m.at, from: m.from_name || m.from_addr, fromAddr: m.from_addr, to: m.to_addr, subject: m.subject, peer: m.peer })) });
   }
@@ -353,11 +355,12 @@ Deno.serve(async (req) => {
   if (action === 'mail_send') {
     const from = SENDERS[str(b.from, 20)];
     const to = str(b.to, 200).replace(/^.*<([^<>]+)>\s*$/, '$1').trim().toLowerCase();
-    const subject = str(b.subject, 300), text = typeof b.text === 'string' ? b.text.slice(0, 50000) : '', html = typeof b.html === 'string' ? b.html.slice(0, 200000) : '';
+    const subject = str(b.subject, 300).replace(/[\r\n\t]+/g, ' '), text = typeof b.text === 'string' ? b.text.slice(0, 50000) : '', html = typeof b.html === 'string' ? b.html.slice(0, 200000) : '';
     if (!from) return json({ ok: false, message: 'Choisissez bonjour@ ou contact@jehre.com.' }, 400);
     if (!MAIL_RE.test(to)) return json({ ok: false, message: 'L’adresse du destinataire n’est pas valide.' }, 400);
     if (!subject || !text.trim()) return json({ ok: false, message: 'Un objet et un message.' }, 400);
-    const ref = str(b.inReplyTo, 300);
+    // the message answered, as « <id@host> » only: nothing else may slip into the headers
+    const ref0 = str(b.inReplyTo, 300).replace(/^<|>$/g, ''), ref = /^[^<>\s]+$/.test(ref0) ? '<' + ref0 + '>' : '';
     const r = await resend(RESEND_SEND, '/emails', { method: 'POST', body: JSON.stringify({
       from, to: [to], subject, text, ...(html ? { html } : {}), reply_to: [from.replace(/^.*<|>$/g, '')],
       ...(ref ? { headers: { 'In-Reply-To': ref, References: ref } } : {}),
