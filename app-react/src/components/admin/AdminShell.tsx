@@ -112,6 +112,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     const m = /^#boutique(?:\/modele\/([a-z]+))?/.exec(window.location.hash);
     if (m) window.location.replace(m[1] ? `/admin/modeles/?choisir=${m[1]}` : '/admin/modeles/');
+    // a notification's link written for the previous dashboard (/admin/#commandes)
+    const old = /^#(commandes|rendez-vous|paiements|produits)\b/.exec(window.location.hash);
+    if (old && window.location.pathname === '/admin/') window.location.replace(`/admin/${old[1]}/`);
   }, []);
   useEffect(() => {
     if (!menu) return;

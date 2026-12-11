@@ -5,6 +5,7 @@ import { TisheSettings } from '@/components/tishe/TisheMore';
 import { useAdmin } from '@/components/admin/AdminContext';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { SaveBar } from '@/components/admin/SaveBar';
+import { AppSetup } from '@/components/admin/AppSetup';
 import { useSave } from '@/components/admin/useSave';
 import { Field, Select } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
@@ -113,7 +114,8 @@ function SettingsPage() {
         </section>
         <SaveBar busy={busy} problem={problem} saved={saved} dirty={dirty} />
       </form>
-      <Plate title="Vos données" style={{ gap: 'var(--sp-3)', maxWidth: 1440, marginTop: 'var(--sp-6)' }} aria-label="Vos données">
+      <div style={{ maxWidth: 1440, marginTop: 'var(--sp-6)' }}><AppSetup place="settings" /></div>
+      <Plate title="Vos données" style={{ gap: 'var(--sp-3)', maxWidth: 1440 }} aria-label="Vos données">
         <p className={styles.muted} style={{ margin: 0 }}>Elles vous appartiennent : téléchargez-les quand vous voulez.</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <Button variant="secondary" icon="down" busy={exporting === 'orders'} onClick={async () => {

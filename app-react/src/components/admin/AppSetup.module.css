@@ -1,0 +1,32 @@
+/* « Jehre sur votre téléphone »: two lines, install and notifications, on a plate like the other cards. */
+.box { margin-bottom: var(--sp-4); }
+section.box { padding: 0; overflow: hidden; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-4) var(--sp-4) var(--sp-2) var(--sp-5); }
+.head h2 { margin: 0; font: var(--w-title) var(--fs-lg)/var(--lh-lg) var(--font); }
+.close { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; }
+.close:hover { background: rgba(17, 17, 17, .05); color: var(--ink); }
+.rows { list-style: none; margin: 0; padding: 0; }
+.row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--line); }
+.ico { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: rgba(17, 17, 17, .05); color: var(--ink); }
+.row[data-done] .ico { width: 22px; height: 22px; margin: 0 7px; background: var(--ink); color: var(--white); }
+.main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.main b { font: var(--w-ui) var(--fs)/var(--lh) var(--font); }
+.main small { color: var(--muted); font: 400 12px/16px var(--font); overflow-wrap: anywhere; }
+.pair { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); }
+/* on a phone: the button goes under the text */
+@media (max-width: 520px) {
+  .row { flex-wrap: wrap; row-gap: var(--sp-2); }
+  .main { flex: 1 1 calc(100% - 60px); }
+  .row > :last-child:not(.main) { margin-left: 48px; }
+}
+
+.devices { display: grid; gap: var(--sp-4); }
+.device { padding: var(--sp-4); border-radius: var(--r-lg); box-shadow: 0 0 0 1px var(--line); }
+.device[data-mine] { box-shadow: 0 0 0 1.5px var(--ink); }
+.device h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--sp-3); font: var(--w-ui) var(--fs)/var(--lh) var(--font); }
+.device h3 small { color: var(--muted); font: 400 12px/16px var(--font); }
+.device ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--ink); font: 400 var(--fs-sm)/1.5 var(--font); }
+.device ol svg { vertical-align: -3px; }
+
+/* the message after an action: above the bottom bar on a phone */
+@media (max-width: 820px) { .toast { --toast-bottom: 112px; } }
