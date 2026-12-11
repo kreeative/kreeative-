@@ -16,6 +16,7 @@ import { CloudLoader } from '@/components/ui/CloudLoader';
 import { claimReferral, cleanCode, forgetAmi, keepAmi, lookupReferral, readAmi } from '@/lib/referral';
 import { safeReturn, sessionHasEmailCode, twoFactorOn } from '@/lib/security';
 import { supabase } from '@/lib/supabase';
+import { LangContext, tr, useReadLang, type Lang } from '@/lib/lang';
 import styles from './auth.module.css';
 
 /* The seller's account, one screen at a time:
@@ -30,6 +31,9 @@ const RESEND_AFTER = 60;
 const LINKS = { home: '/', dashboard: '/admin/', models: '/admin/#boutique', privacy: '/confidentialite/', terms: '/mentions-legales/' };
 
 export function AuthFlow() {
+  const lang = useReadLang();
+  const t = (fr: string) => tr(fr, lang);
+  const te = (fr?: string) => (fr ? t(fr) : fr);
   const [step, setStep] = useState<Step>('loading');
   const [mode, setMode] = useState<Mode>('signup');
   const [firstName, setFirstName] = useState('');
@@ -293,87 +297,88 @@ export function AuthFlow() {
   const slug = slugify(storeName) || 'ma-boutique';
 
   return (
+    <LangContext.Provider value={lang}>
     <div className={styles.page}>
       <header className={styles.top}>
-        <a className={styles.logo} href={LINKS.home} aria-label="Jehre, retour au site"><Logo height={34} /></a>
-        <a className={styles.back} href={LINKS.home}>Retour à Jehre</a>
+        <a className={styles.logo} href={LINKS.home} aria-label={t('Jehre, retour au site')}><Logo height={34} /></a>
+        <a className={styles.back} href={LINKS.home}>{t('Retour à Jehre')}</a>
       </header>
 
       <main className={styles.main}>
         <section className={styles.card} aria-live="polite" aria-busy={step === 'loading' || undefined}>
           {step === 'loading' && (
-            <CloudLoader label="Un instant…" />
+            <CloudLoader label={t('Un instant…')} />
           )}
 
           {step === 'signup' && (
             <form className={styles.form} onSubmit={askCode} noValidate>
-              <Progress label="Créer un compte" at={1} of={3} />
+              <Progress label={t('Créer un compte')} at={1} of={3} lang={lang} />
               <div className={styles.head}>
-                <h1 ref={title} tabIndex={-1}>Créez votre compte</h1>
-                {wanted ? <p><b>Créez votre compte pour choisir le modèle {wanted.name}.</b></p> : null}
-                <p>Votre boutique en ligne en quelques minutes.</p>
+                <h1 ref={title} tabIndex={-1}>{t('Créez votre compte')}</h1>
+                {wanted ? <p><b>{t('Créez votre compte pour choisir le modèle')} {wanted.name}.</b></p> : null}
+                <p>{t('Votre boutique en ligne en quelques minutes.')}</p>
               </div>
-              {sponsor ? <p className={styles.ami}><Icon name="users" size={18} /><span><b>{sponsor}</b> t’offre 10 % sur ton modèle</span></p> : null}
-              {offer ? <p className={styles.launch}><span className={styles.launchText}><b>{offer.title}</b> {offer.detail}</span>{offer.left ? <span className={styles.launchLeft}>{offer.left}</span> : null}</p> : null}
-              <Field label="Votre prénom" name="firstName" autoComplete="given-name" autoCapitalize="words" maxLength={40} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError('firstName'); }} error={errors.firstName} />
-              <Field label="Adresse e-mail" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="vous@exemple.com" value={email} onChange={(e) => { setEmail(e.target.value); clearError('email'); }} error={errors.email}
-                hint="Vous recevrez un code pour la confirmer." />
-              <PasswordField value={password} onChange={(v) => { setPass(v); clearError('password'); }} error={errors.password} />
-              <Field label="Numéro WhatsApp" optional name="phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="07 07 12 34 56" value={phone}
-                before={<label className={styles.dial}><span aria-hidden="true" className={styles.flag}>{dialFlag(dial) || '🌐'}</span><span aria-hidden="true">+</span><input aria-label="Indicatif du pays" inputMode="numeric" autoComplete="tel-country-code" value={dial} size={Math.max(1, dial.length)} onChange={(e) => { setDial(e.target.value.replace(/\D/g, '').slice(0, 4)); clearError('phone'); }} /></label>} onChange={(e) => { setPhone(e.target.value); clearError('phone'); }} error={errors.phone}
-                hint="Celui où vous recevez vos commandes. Vous pourrez l’ajouter plus tard." />
-              <Check checked={consent} onChange={(e) => { setConsent(e.target.checked); clearError('consent'); }} error={errors.consent}>
-                J’ai lu et j’accepte la <a href={LINKS.privacy} target="_blank" rel="noopener">politique de confidentialité</a> et les <a href={LINKS.terms} target="_blank" rel="noopener">conditions d’utilisation</a> de Jehre.
+              {sponsor ? <p className={styles.ami}><Icon name="users" size={18} /><span><b>{sponsor}</b> {t('t’offre 10 % sur ton modèle')}</span></p> : null}
+              {offer ? <p className={styles.launch}><span className={styles.launchText}><b>{t(offer.title)}</b> {t(offer.detail)}</span>{offer.left ? <span className={styles.launchLeft}>{t(offer.left)}</span> : null}</p> : null}
+              <Field label={t('Votre prénom')} name="firstName" autoComplete="given-name" autoCapitalize="words" maxLength={40} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError('firstName'); }} error={te(errors.firstName)} />
+              <Field label={t('Adresse e-mail')} name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder={t('vous@exemple.com')} value={email} onChange={(e) => { setEmail(e.target.value); clearError('email'); }} error={te(errors.email)}
+                hint={t('Vous recevrez un code pour la confirmer.')} />
+              <PasswordField value={password} onChange={(v) => { setPass(v); clearError('password'); }} error={te(errors.password)} />
+              <Field label={t('Numéro WhatsApp')} optional name="phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="07 07 12 34 56" value={phone}
+                before={<label className={styles.dial}><span aria-hidden="true" className={styles.flag}>{dialFlag(dial) || '🌐'}</span><span aria-hidden="true">+</span><input aria-label={t('Indicatif du pays')} inputMode="numeric" autoComplete="tel-country-code" value={dial} size={Math.max(1, dial.length)} onChange={(e) => { setDial(e.target.value.replace(/\D/g, '').slice(0, 4)); clearError('phone'); }} /></label>} onChange={(e) => { setPhone(e.target.value); clearError('phone'); }} error={te(errors.phone)}
+                hint={t('Celui où vous recevez vos commandes. Vous pourrez l’ajouter plus tard.')} />
+              <Check checked={consent} onChange={(e) => { setConsent(e.target.checked); clearError('consent'); }} error={te(errors.consent)}>
+                {t('J’ai lu et j’accepte la')} <a href={LINKS.privacy} target="_blank" rel="noopener">{t('politique de confidentialité')}</a> {t('et les')} <a href={LINKS.terms} target="_blank" rel="noopener">{t('conditions d’utilisation')}</a> {t('de Jehre.')}
               </Check>
-              {failure && <Notice tone="error">{failure.text}</Notice>}
-              <Button type="submit" variant="rainbow" block busy={busy} iconEnd="arrow">Créer mon compte</Button>
-              <p className={styles.switch}>Déjà un compte ? <button type="button" className={styles.link} onClick={() => switchTo('login')}>Se connecter</button></p>
+              {failure && <Notice tone="error">{t(failure.text)}</Notice>}
+              <Button type="submit" variant="rainbow" block busy={busy} iconEnd="arrow">{t('Créer mon compte')}</Button>
+              <p className={styles.switch}>{t('Déjà un compte ?')} <button type="button" className={styles.link} onClick={() => switchTo('login')}>{t('Se connecter')}</button></p>
               {!sponsor ? (amiOpen ? (
                 <div className={styles.amiForm}>
-                  <Field label="Code de ton amie" name="ami" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={40} value={amiCode} autoFocus
-                    onChange={(e) => { setAmiCode(e.target.value); setAmiError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void typeAmi(); } }} error={amiError} />
-                  <Button variant="secondary" block busy={amiBusy} onClick={() => void typeAmi()}>Valider</Button>
+                  <Field label={t('Code de ton amie')} name="ami" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={40} value={amiCode} autoFocus
+                    onChange={(e) => { setAmiCode(e.target.value); setAmiError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void typeAmi(); } }} error={te(amiError)} />
+                  <Button variant="secondary" block busy={amiBusy} onClick={() => void typeAmi()}>{t('Valider')}</Button>
                 </div>
-              ) : <p className={styles.switch}><button type="button" className={styles.link} onClick={() => setAmiOpen(true)}>Une amie t’a invitée ?</button></p>) : null}
+              ) : <p className={styles.switch}><button type="button" className={styles.link} onClick={() => setAmiOpen(true)}>{t('Une amie t’a invitée ?')}</button></p>) : null}
             </form>
           )}
 
           {step === 'login' && (
             <form className={styles.form} onSubmit={byPass ? enterPassword : askCode} noValidate>
-              {byPass ? null : <Progress label="Connexion" at={1} of={2} />}
+              {byPass ? null : <Progress label={t('Connexion')} at={1} of={2} lang={lang} />}
               <div className={styles.head}>
-                <h1 ref={title} tabIndex={-1}>Connectez-vous</h1>
-                {wanted ? <p><b>Connectez-vous pour choisir le modèle {wanted.name}.</b></p> : null}
-                {byPass ? null : <p>Recevez un code par e-mail pour entrer.</p>}
+                <h1 ref={title} tabIndex={-1}>{t('Connectez-vous')}</h1>
+                {wanted ? <p><b>{t('Connectez-vous pour choisir le modèle')} {wanted.name}.</b></p> : null}
+                {byPass ? null : <p>{t('Recevez un code par e-mail pour entrer.')}</p>}
               </div>
-              <Field label="Adresse e-mail" name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder="vous@exemple.com" value={email} onChange={(e) => { setEmail(e.target.value); clearError('email'); }} error={errors.email} />
-              {byPass ? <Field label="Mot de passe" name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => { setPass(e.target.value); clearError('password'); }} error={errors.password}
-                hint={resetSent ? 'E-mail envoyé.' : <>Mot de passe oublié ? <button type="button" className={styles.link} onClick={() => void forgot()}>Réinitialiser</button></>} /> : null}
+              <Field label={t('Adresse e-mail')} name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder={t('vous@exemple.com')} value={email} onChange={(e) => { setEmail(e.target.value); clearError('email'); }} error={te(errors.email)} />
+              {byPass ? <Field label={t('Mot de passe')} name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => { setPass(e.target.value); clearError('password'); }} error={te(errors.password)}
+                hint={resetSent ? t('E-mail envoyé.') : <>{t('Mot de passe oublié ?')} <button type="button" className={styles.link} onClick={() => void forgot()}>{t('Réinitialiser')}</button></>} /> : null}
               {failure?.kind === 'no-account'
-                ? <Notice tone="warn" title="Aucun compte avec cette adresse" action={<Button variant="secondary" onClick={() => switchTo('signup')}>Créer un compte</Button>}>Vérifiez l’adresse, ou créez votre compte : c’est gratuit.</Notice>
-                : failure && <Notice tone="error">{failure.text}</Notice>}
-              <Button type="submit" variant="rainbow" block busy={busy} iconEnd="arrow">{byPass ? 'Se connecter' : 'Recevoir mon code'}</Button>
-              <Button variant="quiet" block icon="lock" onClick={() => { setByPass((v) => !v); setPass(''); setErrors({}); setFailure(null); }}>{byPass ? 'Recevoir un code' : 'Mot de passe'}</Button>
-              <p className={styles.switch}>Pas encore de compte ? <button type="button" className={styles.link} onClick={() => switchTo('signup')}>Créer un compte</button></p>
+                ? <Notice tone="warn" title={t('Aucun compte avec cette adresse')} action={<Button variant="secondary" onClick={() => switchTo('signup')}>{t('Créer un compte')}</Button>}>{t('Vérifiez l’adresse, ou créez votre compte : c’est gratuit.')}</Notice>
+                : failure && <Notice tone="error">{t(failure.text)}</Notice>}
+              <Button type="submit" variant="rainbow" block busy={busy} iconEnd="arrow">{t(byPass ? 'Se connecter' : 'Recevoir mon code')}</Button>
+              <Button variant="quiet" block icon="lock" onClick={() => { setByPass((v) => !v); setPass(''); setErrors({}); setFailure(null); }}>{t(byPass ? 'Recevoir un code' : 'Mot de passe')}</Button>
+              <p className={styles.switch}>{t('Pas encore de compte ?')} <button type="button" className={styles.link} onClick={() => switchTo('signup')}>{t('Créer un compte')}</button></p>
             </form>
           )}
 
           {step === 'code' && (
             <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void checkCode(); }} noValidate>
-              <Progress label={mode === 'signup' ? 'Créer un compte' : 'Connexion'} at={2} of={mode === 'signup' ? 3 : 2} />
-              <button type="button" className={styles.backBtn} onClick={() => { setSecond(false); go(mode); }}><Icon name="back" size={16} />{second ? 'Retour' : 'Changer d’adresse'}</button>
+              <Progress label={t(mode === 'signup' ? 'Créer un compte' : 'Connexion')} at={2} of={mode === 'signup' ? 3 : 2} lang={lang} />
+              <button type="button" className={styles.backBtn} onClick={() => { setSecond(false); go(mode); }}><Icon name="back" size={16} />{t(second ? 'Retour' : 'Changer d’adresse')}</button>
               <div className={styles.head}>
-                <h1 ref={title} tabIndex={-1}>{second ? 'Double vérification' : mode === 'signup' ? 'Confirmez votre e-mail' : 'Entrez le code'}</h1>
-                <p>{second ? 'Mot de passe correct. Entrez le code reçu par e-mail à ' : mode === 'signup' ? 'Dernière étape : le code envoyé à ' : 'Code envoyé à '}<b>{maskEmail(normEmail(email))}</b>.</p>
+                <h1 ref={title} tabIndex={-1}>{t(second ? 'Double vérification' : mode === 'signup' ? 'Confirmez votre e-mail' : 'Entrez le code')}</h1>
+                <p>{t(second ? 'Mot de passe correct. Entrez le code reçu par e-mail à ' : mode === 'signup' ? 'Dernière étape : le code envoyé à ' : 'Code envoyé à ')}<b>{maskEmail(normEmail(email))}</b>.</p>
               </div>
-              <CodeInput label="Code reçu par e-mail" value={code} onChange={setCode} onComplete={(c) => void checkCode(c)} invalid={!!errors.code || failure?.kind === 'code'} disabled={busy} focusKey={codeKey} />
-              {errors.code && <Notice tone="error">{errors.code}</Notice>}
-              {failure && <Notice tone="error">{failure.text}</Notice>}
-              <Button type="submit" variant="rainbow" block busy={busy}>Valider</Button>
+              <CodeInput label={t('Code reçu par e-mail')} value={code} onChange={setCode} onComplete={(c) => void checkCode(c)} invalid={!!errors.code || failure?.kind === 'code'} disabled={busy} focusKey={codeKey} />
+              {errors.code && <Notice tone="error">{t(errors.code)}</Notice>}
+              {failure && <Notice tone="error">{t(failure.text)}</Notice>}
+              <Button type="submit" variant="rainbow" block busy={busy}>{t('Valider')}</Button>
               <p className={styles.switch}>
                 {wait > 0
-                  ? <>Renvoyer dans <span className={styles.timer}>{Math.floor(wait / 60)}:{String(wait % 60).padStart(2, '0')}</span></>
-                  : <button type="button" className={styles.link} onClick={() => void resend()}>Renvoyer le code</button>}
+                  ? <>{t('Renvoyer dans')} <span className={styles.timer}>{Math.floor(wait / 60)}:{String(wait % 60).padStart(2, '0')}</span></>
+                  : <button type="button" className={styles.link} onClick={() => void resend()}>{t('Renvoyer le code')}</button>}
               </p>
             </form>
           )}
@@ -381,31 +386,31 @@ export function AuthFlow() {
           {step === 'password' && (
             <form className={styles.form} onSubmit={savePassword} noValidate>
               <div className={styles.head}>
-                <h1 ref={title} tabIndex={-1}>Créez votre mot de passe</h1>
-                <p>Il protège votre compte.</p>
+                <h1 ref={title} tabIndex={-1}>{t('Créez votre mot de passe')}</h1>
+                <p>{t('Il protège votre compte.')}</p>
               </div>
-              <PasswordField value={password} onChange={(v) => { setPass(v); clearError('password'); }} error={errors.password} autoFocus />
-              {failure ? <Notice tone="error">{failure.text}</Notice> : null}
-              <Button type="submit" variant="rainbow" block busy={busy} iconEnd="arrow">Enregistrer</Button>
-              <Button variant="quiet" block icon="logout" onClick={() => void logout()}>Se déconnecter</Button>
+              <PasswordField value={password} onChange={(v) => { setPass(v); clearError('password'); }} error={te(errors.password)} autoFocus />
+              {failure ? <Notice tone="error">{t(failure.text)}</Notice> : null}
+              <Button type="submit" variant="rainbow" block busy={busy} iconEnd="arrow">{t('Enregistrer')}</Button>
+              <Button variant="quiet" block icon="logout" onClick={() => void logout()}>{t('Se déconnecter')}</Button>
             </form>
           )}
 
           {step === 'store' && (
             <form className={styles.form} onSubmit={saveStore} noValidate>
-              <Progress label="Créer un compte" at={3} of={3} />
+              <Progress label={t('Créer un compte')} at={3} of={3} lang={lang} />
               <div className={styles.head}>
-                <h1 ref={title} tabIndex={-1}>Le nom de votre boutique</h1>
-                <p>Modifiable à tout moment.</p>
+                <h1 ref={title} tabIndex={-1}>{t('Le nom de votre boutique')}</h1>
+                <p>{t('Modifiable à tout moment.')}</p>
               </div>
-              <Field label="Nom de la boutique" name="store" autoComplete="organization" autoCapitalize="words" maxLength={40} value={storeName} onChange={(e) => { setStoreName(e.target.value); clearError('store'); }} error={errors.store} />
+              <Field label={t('Nom de la boutique')} name="store" autoComplete="organization" autoCapitalize="words" maxLength={40} value={storeName} onChange={(e) => { setStoreName(e.target.value); clearError('store'); }} error={te(errors.store)} />
               <div className={styles.addr}>
-                <span>Votre adresse gratuite</span>
+                <span>{t('Votre adresse gratuite')}</span>
                 <b>{slug}.store.jehre.com</b>
               </div>
-              {failure && <Notice tone="error">{failure.text}</Notice>}
-              <Button type="submit" variant="rainbow" block busy={busy}>Créer mon compte</Button>
-              <Button variant="quiet" block disabled={busy} onClick={() => void saveStore('skip')}>Je ne veux pas de boutique</Button>
+              {failure && <Notice tone="error">{t(failure.text)}</Notice>}
+              <Button type="submit" variant="rainbow" block busy={busy}>{t('Créer mon compte')}</Button>
+              <Button variant="quiet" block disabled={busy} onClick={() => void saveStore('skip')}>{t('Je ne veux pas de boutique')}</Button>
             </form>
           )}
 
@@ -413,46 +418,47 @@ export function AuthFlow() {
             <div className={styles.form}>
               <div className={styles.head}>
                 <span className={styles.badge}><Icon name="check" size={22} /></span>
-                <h1 ref={title} tabIndex={-1}>Compte créé</h1>
-                <p>{account.firstName ? `Bienvenue ${account.firstName}. ` : ''}Comment voulez-vous commencer ?</p>
+                <h1 ref={title} tabIndex={-1}>{t('Compte créé')}</h1>
+                <p>{account.firstName ? `${t('Bienvenue')} ${account.firstName}. ` : ''}{t('Comment voulez-vous commencer ?')}</p>
               </div>
               <ul className={styles.choices}>
-                <li><a className={styles.choice} href={LINKS.models}><Icon name="template" size={22} /><span><b>Choisir un modèle</b><small>Des boutiques déjà dessinées. Changez les textes et les photos.</small></span><Icon name="arrow" size={18} /></a></li>
-                <li><a className={styles.choice} href={LINKS.dashboard}><Icon name="dashboard" size={22} /><span><b>Aller au tableau de bord</b><small>Commandes, produits, paiements, livraison et réglages.</small></span><Icon name="arrow" size={18} /></a></li>
+                <li><a className={styles.choice} href={LINKS.models}><Icon name="template" size={22} /><span><b>{t('Choisir un modèle')}</b><small>{t('Des boutiques déjà dessinées. Changez les textes et les photos.')}</small></span><Icon name="arrow" size={18} /></a></li>
+                <li><a className={styles.choice} href={LINKS.dashboard}><Icon name="dashboard" size={22} /><span><b>{t('Aller au tableau de bord')}</b><small>{t('Commandes, produits, paiements, livraison et réglages.')}</small></span><Icon name="arrow" size={18} /></a></li>
               </ul>
             </div>
           )}
 
           {step === 'account' && (
-            <CloudLoader label="Ouverture de votre tableau de bord…" />
+            <CloudLoader label={t('Ouverture de votre tableau de bord…')} />
           )}
         </section>
 
-        <aside ref={aside} className={`${styles.side} c-aside`} aria-label="Jehre pour les vendeurs">
+        <aside ref={aside} className={`${styles.side} c-aside`} aria-label={t('Jehre pour les vendeurs')}>
           <div className="c-aside__top">
-            <p className={styles.sideKicker}>Jehre pour les vendeurs</p>
-            <h2>Tout votre commerce, au même endroit.</h2>
-            <p className={styles.sideText}>Une boutique en ligne, les commandes WhatsApp, le paiement mobile money et la livraison par commune. Depuis votre téléphone.</p>
+            <p className={styles.sideKicker}>{t('Jehre pour les vendeurs')}</p>
+            <h2>{t('Tout votre commerce, au même endroit.')}</h2>
+            <p className={styles.sideText}>{t('Une boutique en ligne, les commandes WhatsApp, le paiement mobile money et la livraison par commune. Depuis votre téléphone.')}</p>
           </div>
           <ul className={`${styles.perks} c-perks`}>
-            <li><span><Icon name="check" size={16} /></span>Un modèle de designer, payé une seule fois</li>
-            <li><span><Icon name="check" size={16} /></span>Jehre ne garde jamais votre argent</li>
-            <li><span><Icon name="check" size={16} /></span>Une vraie personne vous répond sur WhatsApp, en français</li>
+            <li><span><Icon name="check" size={16} /></span>{t('Un modèle de designer, payé une seule fois')}</li>
+            <li><span><Icon name="check" size={16} /></span>{t('Jehre ne garde jamais votre argent')}</li>
+            <li><span><Icon name="check" size={16} /></span>{t('Une vraie personne vous répond sur WhatsApp, en français')}</li>
           </ul>
         </aside>
       </main>
 
-      <footer className={styles.foot}>© 2026 Jehre™. Tous droits réservés.</footer>
+      <footer className={styles.foot}>{t('© 2026 Jehre™. Tous droits réservés.')}</footer>
     </div>
+    </LangContext.Provider>
   );
 }
 
 /** Where she is in the flow: « Créer un compte · Étape 1 sur 4 ». */
-function Progress({ label, at, of }: { label: string; at: number; of: number }) {
+function Progress({ label, at, of, lang }: { label: string; at: number; of: number; lang: Lang }) {
   return (
     <div className={styles.progress}>
       <div className={styles.progressBar} aria-hidden="true">{Array.from({ length: of }, (_, i) => <span key={i} data-on={i < at || undefined} />)}</div>
-      <p>{label} · Étape {at} sur {of}</p>
+      <p>{label} · {tr('Étape', lang)} {at} {tr('sur', lang)} {of}</p>
     </div>
   );
 }
