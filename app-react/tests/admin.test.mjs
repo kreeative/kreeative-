@@ -179,6 +179,13 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       return json(route, 400, { ok: false });
     }
     if (p === '/functions/v1/appel') return json(route, 200, { ok: true });
+    // notifications (the push function): the key, this device subscribed, a test
+    if (p === '/functions/v1/push') {
+      (world.push ??= []).push(body.action);
+      if (body.action === 'key') return json(route, 200, { ok: true, publicKey: 'BNTVXLn_c6cRMVKbkpr1BduaKTraR6SiIdrmdERlPkz5dHN4cMITxqqfd6WqVzOv6qo83g8xnqedUt3hHZuQ57c' });
+      if (body.action === 'test') return json(route, 200, { ok: true, sent: 1, message: 'Notification de test envoyée.' });
+      return json(route, 200, { ok: true });
+    }
     if (p === '/functions/v1/payments') {
       const C = world.card ?? (world.card = { ok: true, configured: true, connected: false, chargesEnabled: false, detailsSubmitted: false, country: '' });
       if (!world.stores.some((x) => x.id === body.storeId)) return json(route, 403, { ok: false, code: 'forbidden' });
@@ -4481,6 +4488,58 @@ await test('a site in a preview never shows its scroll bar, even a site of anoth
       assert.deepEqual(errors, []); await ctx.close();
     }
   } finally { await barBrowser.close(); }
+});
+
+await test('Jehre on her phone: install (the steps of her device) and notifications, on the home page and in Paramètres', async () => {
+  const w = world(); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await ctx.grantPermissions(['notifications']);
+  // a push service is not reachable from a test browser: this device's subscription is played here
+  await ctx.addInitScript(() => {
+    const fake = { endpoint: 'https://fcm.googleapis.com/fcm/send/test', toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/test', keys: { p256dh: 'k', auth: 'a' } }), unsubscribe: async () => { localStorage.removeItem('t-sub'); return true; } };
+    PushManager.prototype.getSubscription = async function () { return localStorage.getItem('t-sub') ? fake : null; };
+    PushManager.prototype.subscribe = async function () { localStorage.setItem('t-sub', '1'); return fake; };
+    let perm = localStorage.getItem('t-sub') ? 'granted' : 'default';
+    Object.defineProperty(Notification, 'permission', { get: () => perm });
+    Notification.requestPermission = async () => { perm = 'granted'; return perm; };
+  });
+  await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
+  const box = page.locator('section', { has: page.getByRole('heading', { name: 'Jehre sur votre téléphone' }) });
+  await box.waitFor();
+  await page.screenshot({ path: `${SHOTS}90-app-accueil.png` });
+  // no install window offered by this browser: the steps, hers first
+  await box.getByRole('button', { name: 'Installer' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByText('Partager').waitFor(); await page.waitForTimeout(500);
+  assert.match(await sheet.innerText(), /Ordinateur[\s\S]*iPhone[\s\S]*Android/, 'her device first, then the others');
+  await page.screenshot({ path: `${SHOTS}91-app-installer.png` });
+  await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' });
+  await box.getByRole('button', { name: 'Activer' }).click();
+  await page.getByText('Notifications activées sur cet appareil.').first().waitFor();
+  assert.deepEqual(w.push.filter((a) => a !== 'test'), ['key', 'subscribe']);
+  // in Paramètres: on, with a test and « Couper »
+  await page.goto(`${BASE}/admin/parametres/`); await h1(page, 'Paramètres');
+  const set = page.locator('section', { has: page.getByRole('heading', { name: 'Jehre sur votre téléphone' }) });
+  await set.getByText('Activées sur cet appareil.').waitFor();
+  await set.getByRole('button', { name: 'Envoyer un test' }).click();
+  await page.getByText('Notification de test envoyée.').waitFor();
+  await set.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}92-app-parametres.png` });
+  await set.getByRole('button', { name: 'Couper' }).click();
+  await set.getByRole('button', { name: 'Activer' }).waitFor();
+  assert.ok(w.push.includes('unsubscribe'));
+  // hidden from the home page, it stays hidden
+  await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
+  await box.getByRole('button', { name: 'Masquer' }).click(); await box.waitFor({ state: 'detached' });
+  await page.reload(); await h1(page, 'Bonjour Kady'); await page.waitForTimeout(400);
+  assert.equal(await box.count(), 0);
+  // a notification's link of the previous dashboard opens today's page
+  await page.goto(`${BASE}/admin/parametres/`); await h1(page, 'Paramètres');
+  await page.goto(`${BASE}/admin/#commandes`); await page.waitForURL('**/admin/commandes/');
+  // installable: the dashboard names its manifest, and the service worker answers
+  await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
+  assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'), '/admin/manifest.webmanifest');
+  assert.equal((await page.request.get(`${BASE}/admin/sw.js`)).status(), 200);
+  assert.equal((await page.request.get(`${BASE}/admin/img/icon-192.png`)).status(), 200);
+  await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
 });
 
 await browser.close();
