@@ -95,6 +95,8 @@ const EN: Record<string, string> = {
   'Bienvenue': 'Welcome',
   'Comment voulez-vous commencer ?': 'How do you want to start?',
   'Choisir un modèle': 'Choose a template',
+  'Installer Jehre': 'Install Jehre',
+  'Une icône sur votre écran d’accueil, avec une notification à chaque commande.': 'An icon on your home screen, with a notification for every order.',
   'Des boutiques déjà dessinées. Changez les textes et les photos.': 'Stores already designed. Change the texts and photos.',
   'Aller au tableau de bord': 'Go to the dashboard',
   'Commandes, produits, paiements, livraison et réglages.': 'Orders, products, payments, delivery and settings.',
