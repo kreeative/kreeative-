@@ -90,12 +90,15 @@ await test('sign-up: an empty form says what is missing, and nothing is sent', a
   await page.goto(`${BASE}/compte/`); await page.waitForSelector('h1');
   assert.equal(await h1(page), 'Créez votre compte');
   await page.screenshot({ path: `${SHOTS}01-inscription-telephone.png`, fullPage: true });
-  // every African country can be chosen for the WhatsApp number (Côte d'Ivoire first), then the countries abroad
-  const dials = await page.getByLabel('Indicatif du pays').locator('option').allInnerTexts();
-  assert.equal(dials.length, 59); assert.equal(dials[0], '🇨🇮 +225 Côte d’Ivoire');
-  for (const d of ['🇲🇦 +212 Maroc', '🇨🇩 +243 RD Congo', '🇳🇬 +234 Nigeria', '🇿🇦 +27 Afrique du Sud', '🇨🇦 +1 Canada']) assert.ok(dials.includes(d), d);
-  await page.getByLabel('Indicatif du pays').selectOption('212');
-  assert.equal(await page.getByLabel('Indicatif du pays').locator('xpath=following-sibling::span[1]').innerText(), '🇲🇦 +212');
+  // the calling code is typed freely (any country); its flag shows by itself next to it
+  const dial = page.getByLabel('Indicatif du pays');
+  assert.equal(await dial.inputValue(), '225');
+  const flag = () => dial.locator('xpath=preceding-sibling::span[2]').innerText();
+  assert.equal(await flag(), '🇨🇮');
+  for (const [code, f] of [['212', '🇲🇦'], ['243', '🇨🇩'], ['234', '🇳🇬'], ['1', '🇨🇦'], ['33', '🇫🇷'], ['49', '🇩🇪'], ['971', '🇦🇪'], ['55', '🇧🇷'], ['999', '🌐']]) {
+    await dial.fill(code); assert.equal(await flag(), f, `+${code}`);
+  }
+  await dial.fill('+2a37'); assert.equal(await dial.inputValue(), '237', 'digits only'); assert.equal(await flag(), '🇨🇲');
   await page.getByRole('button', { name: 'Créer mon compte' }).click();
   assert.equal(await page.locator('main [role="alert"]').count(), 4, 'first name, e-mail, password and consent');
   assert.equal(w.calls.filter((c) => c.path === '/auth/v1/otp').length, 0);

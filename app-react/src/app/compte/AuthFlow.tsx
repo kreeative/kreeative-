@@ -10,7 +10,7 @@ import { Notice } from '@/components/ui/Notice';
 import { modelBySlug, type Model } from '@/lib/models';
 import { clip, completeLogin, readAccount, rememberSource, saveStoreName, signOut, slugify, type Account } from '@/lib/account';
 import { mountDoodles } from '@/lib/doodles';
-import { COUNTRIES, launchOffer, type LaunchOffer } from '@/lib/launch';
+import { dialFlag, launchOffer, type LaunchOffer } from '@/lib/launch';
 import { PASSWORD_RULE, currentUser, emailVerified, hasPassword, markPassword, resetPassword, maskEmail, normEmail, normPhone, sendCode, setPassword, signInPassword, validEmail, validPassword, verifyCode, type AuthFailure } from '@/lib/auth';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { claimReferral, cleanCode, forgetAmi, keepAmi, lookupReferral, readAmi } from '@/lib/referral';
@@ -320,7 +320,7 @@ export function AuthFlow() {
                 hint="Vous recevrez un code pour la confirmer." />
               <PasswordField value={password} onChange={(v) => { setPass(v); clearError('password'); }} error={errors.password} />
               <Field label="Numéro WhatsApp" optional name="phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="07 07 12 34 56" value={phone}
-                before={<span className={styles.dial}><select aria-label="Indicatif du pays" value={dial} onChange={(e) => setDial(e.target.value)}>{COUNTRIES.map(([code, flag, name]) => <option key={code} value={code}>{`${flag} +${code} ${name}`}</option>)}</select><span aria-hidden="true">{COUNTRIES.find((c) => c[0] === dial)?.[1]} +{dial}</span><Icon name="down" size={14} /></span>} onChange={(e) => { setPhone(e.target.value); clearError('phone'); }} error={errors.phone}
+                before={<label className={styles.dial}><span aria-hidden="true" className={styles.flag}>{dialFlag(dial) || '🌐'}</span><span aria-hidden="true">+</span><input aria-label="Indicatif du pays" inputMode="numeric" autoComplete="tel-country-code" value={dial} size={Math.max(1, dial.length)} onChange={(e) => { setDial(e.target.value.replace(/\D/g, '').slice(0, 4)); clearError('phone'); }} /></label>} onChange={(e) => { setPhone(e.target.value); clearError('phone'); }} error={errors.phone}
                 hint="Celui où vous recevez vos commandes. Vous pourrez l’ajouter plus tard." />
               <Check checked={consent} onChange={(e) => { setConsent(e.target.checked); clearError('consent'); }} error={errors.consent}>
                 J’ai lu et j’accepte la <a href={LINKS.privacy} target="_blank" rel="noopener">politique de confidentialité</a> et les <a href={LINKS.terms} target="_blank" rel="noopener">conditions d’utilisation</a> de Jehre.
