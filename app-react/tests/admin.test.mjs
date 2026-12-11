@@ -4586,8 +4586,9 @@ await test('Jehre on her phone: install (the steps of her device) and notificati
     Notification.requestPermission = async () => { perm = 'granted'; return perm; };
   });
   await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
-  const box = page.locator('section', { has: page.getByRole('heading', { name: 'Jehre sur votre téléphone' }) });
-  await box.waitFor();
+  // the home page: one short card, like the referral one
+  const box = page.getByRole('status', { name: 'Jehre sur votre téléphone' });
+  await box.getByText('Installez Jehre').waitFor();
   await page.screenshot({ path: `${SHOTS}90-app-accueil.png` });
   // no install window offered by this browser: the steps, hers first
   await box.getByRole('button', { name: 'Installer' }).click();
@@ -4596,12 +4597,12 @@ await test('Jehre on her phone: install (the steps of her device) and notificati
   assert.match(await sheet.innerText(), /Ordinateur[\s\S]*iPhone[\s\S]*Android/, 'her device first, then the others');
   await page.screenshot({ path: `${SHOTS}91-app-installer.png` });
   await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' });
-  await box.getByRole('button', { name: 'Activer' }).click();
-  await page.getByText('Notifications activées sur cet appareil.').first().waitFor();
-  assert.deepEqual(w.push.filter((a) => a !== 'test'), ['key', 'subscribe']);
   // in Paramètres: on, with a test and « Couper »
   await page.goto(`${BASE}/admin/parametres/`); await h1(page, 'Paramètres');
   const set = page.locator('section', { has: page.getByRole('heading', { name: 'Jehre sur votre téléphone' }) });
+  await set.getByRole('button', { name: 'Activer' }).click();
+  await page.getByText('Notifications activées sur cet appareil.').first().waitFor();
+  assert.deepEqual(w.push.filter((a) => a !== 'test'), ['key', 'subscribe']);
   await set.getByText('Activées sur cet appareil.').waitFor();
   await set.getByRole('button', { name: 'Envoyer un test' }).click();
   await page.getByText('Notification de test envoyée.').waitFor();

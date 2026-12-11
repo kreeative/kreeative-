@@ -114,7 +114,7 @@ function SettingsPage() {
         </section>
         <SaveBar busy={busy} problem={problem} saved={saved} dirty={dirty} />
       </form>
-      <div style={{ maxWidth: 1440, marginTop: 'var(--sp-6)' }}><AppSetup place="settings" /></div>
+      <div style={{ maxWidth: 1440, marginTop: 'var(--sp-6)' }}><AppSetup /></div>
       <Plate title="Vos données" style={{ gap: 'var(--sp-3)', maxWidth: 1440 }} aria-label="Vos données">
         <p className={styles.muted} style={{ margin: 0 }}>Elles vous appartiennent : téléchargez-les quand vous voulez.</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

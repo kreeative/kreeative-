@@ -147,6 +147,11 @@ await test('sign-up: code, store name, « Compte créé »; the profile and the 
   assert.ok(await page.evaluate(() => !!localStorage.getItem('sb-aezchxfvzfoqlvzchqyk-auth-token')), 'the session is kept where the current site reads it');
   assert.equal(await page.getByRole('link', { name: /Aller au tableau de bord/ }).getAttribute('href'), '/admin/');
   await page.screenshot({ path: `${SHOTS}05-compte-cree.png`, fullPage: true });
+  // Jehre on her phone, first: no install window from this browser → the steps of her device
+  await page.getByRole('button', { name: /Installer Jehre/ }).click();
+  await page.getByRole('dialog').getByText('Partager').waitFor(); await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}05b-compte-cree-installer.png` });
+  await page.keyboard.press('Escape');
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
 });
 
