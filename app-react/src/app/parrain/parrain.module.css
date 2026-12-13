@@ -2,7 +2,7 @@
    under it, rounded, with a soft bump that rises under the tab she is on. */
 .shell { min-height: 100dvh; padding: 0 8px 8px; background: #0B0B0B; color: var(--ink); font-family: var(--font); }
 .top { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; height: 76px; padding: 0 22px; background: #0B0B0B; color: var(--white); }
-.brand { align-self: center; justify-self: start; color: var(--white); font: 700 21px/1 var(--font); letter-spacing: -.01em; text-decoration: none; }
+.brand { display: inline-flex; align-items: center; gap: 10px; align-self: center; justify-self: start; color: var(--white); font: 700 21px/1 var(--font); letter-spacing: -.01em; text-decoration: none; }
 .tabs { display: flex; align-items: stretch; gap: 6px; }
 .tab { position: relative; display: inline-flex; align-items: center; gap: 9px; padding: 0 14px; border: 0; background: none; color: rgba(255, 255, 255, .75); font: 500 13px/1 var(--font); cursor: pointer; transition: color var(--dur) var(--ease); }
 .tab span { display: none; }

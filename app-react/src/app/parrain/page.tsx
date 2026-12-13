@@ -78,7 +78,7 @@ function Space({ account }: { account: Account | null }) {
   return (
     <div className={styles.shell}>
       <header className={styles.top}>
-        <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace ambassadrice">Jehre</a>
+        <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace ambassadrice"><Logo height={30} rainbow />Jehre</a>
         <nav className={styles.tabs} aria-label="Mon espace">
           {TABS.map(([id, label, icon]) => (
             <button key={id} type="button" className={styles.tab} aria-current={view === id ? 'page' : undefined} aria-label={label} onClick={() => go(id)}>
