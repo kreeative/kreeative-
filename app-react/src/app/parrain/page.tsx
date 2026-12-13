@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ButtonLink } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { Icon, Logo, type IconName } from '@/components/ui/Icon';
@@ -15,6 +15,13 @@ import styles from './parrain.module.css';
 const BACK = '/parrain/';
 const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Menu', 'home'], ['amies', 'Amies', 'users'], ['gains', 'Argent', 'wallet']];
 const HASH: Record<string, Exclude<AmbassadorView, 'all'>> = { '': 'home', '#gains': 'gains', '#amies': 'amies' };
+
+/** The time now, refreshed every 30 seconds (the greeting and the clock under it). */
+function useNow(): Date {
+  const [d, setD] = useState(() => new Date());
+  useEffect(() => { const t = window.setInterval(() => setD(new Date()), 30000); return () => window.clearInterval(t); }, []);
+  return d;
+}
 
 export default function ParrainPage() {
   const [state, setState] = useState<'loading' | 'out' | 'in'>('loading');
@@ -72,16 +79,34 @@ function Space({ account }: { account: Account | null }) {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
   }, [menu]);
   const name = account?.firstName || '';
-  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Toutes mes amies' : 'Parrainage';
+  const now = useNow();
+  const h = now.getHours();
+  const hello = `${h >= 18 || h < 5 ? 'Bonsoir' : h >= 12 ? 'Bon après-midi' : 'Bonjour'}${name ? `, ${name}` : ''}`;
+  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Toutes mes amies' : hello;
+  const day = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const when = day.charAt(0).toUpperCase() + day.slice(1) + ' · ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  // the bump under the tab she is on glides to the next one
+  const navRef = useRef<HTMLElement>(null);
+  const [bump, setBump] = useState({ x: 0, on: false });
+  useLayoutEffect(() => {
+    const place = () => {
+      const nav = navRef.current, el = nav?.querySelector<HTMLElement>(`[data-tab="${view}"]`);
+      if (!nav || !el) return;
+      setBump({ x: el.offsetLeft + el.offsetWidth / 2, on: true });
+    };
+    place(); window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [view]);
   async function logout() { await signOut(); window.location.replace(BACK); }
 
   return (
     <div className={styles.shell}>
       <header className={styles.top}>
-        <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace ambassadrice"><Logo height={30} rainbow />Jehre</a>
-        <nav className={styles.tabs} aria-label="Mon espace">
+        <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace ambassadrice"><Logo height={30} /></a>
+        <nav className={styles.tabs} aria-label="Mon espace" ref={navRef}>
+          <span className={styles.bump} style={{ transform: `translateX(${bump.x}px)`, opacity: bump.on ? 1 : 0 }} aria-hidden="true" />
           {TABS.map(([id, label, icon]) => (
-            <button key={id} type="button" className={styles.tab} aria-current={view === id ? 'page' : undefined} aria-label={label} onClick={() => go(id)}>
+            <button key={id} type="button" data-tab={id} className={styles.tab} aria-current={view === id ? 'page' : undefined} aria-label={label} onClick={() => go(id)}>
               <Icon name={icon} size={20} /><span>{label}</span>
             </button>
           ))}
@@ -103,9 +128,9 @@ function Space({ account }: { account: Account | null }) {
       <main className={styles.panel}>
         <div className={styles.head}>
           <h1>{title}</h1>
-          {view === 'home' ? <p>10 % pour toi en argent, 10 % de réduction pour ton amie.</p> : null}
+          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton amie.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : 'Toutes les amies inscrites avec ton lien.'}</p>
         </div>
-        <Ambassador view={view} />
+        <div key={view} className={styles.view}><Ambassador view={view} /></div>
       </main>
     </div>
   );

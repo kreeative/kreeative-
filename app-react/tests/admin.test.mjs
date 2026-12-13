@@ -4314,7 +4314,7 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
     payouts: [],
   } });
   const { page, ctx, errors } = await open(browser, PHONE, w);
-  await page.goto(`${BASE}/parrain/`); await h1(page, 'Parrainage');
+  await page.goto(`${BASE}/parrain/`); await page.waitForFunction(() => /^(Bonjour|Bon après-midi|Bonsoir), Kady$/.test(document.querySelector('h1')?.textContent ?? ''));
   assert.equal(await page.locator('aside nav').count(), 0, 'not the dashboard');
   for (const t of ['Commandes', 'Produits', 'Modèles']) assert.equal(await page.getByRole('link', { name: t }).count(), 0, t);
   await page.waitForFunction(() => document.querySelector('[data-testid=balance]')?.textContent.replace(/\s/g, ' ') === '55 000 F');
@@ -4338,7 +4338,7 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   await h1(page, 'Toutes mes amies');
   assert.equal(await page.locator('main ul > li > button').count(), 4);
   await page.screenshot({ path: `${SHOTS}p25-ambassadrice-amies.png` });
-  await tabs.getByRole('button', { name: 'Menu' }).click(); await h1(page, 'Parrainage');
+  await tabs.getByRole('button', { name: 'Menu' }).click(); await page.waitForFunction(() => /^(Bonjour|Bon après-midi|Bonsoir), Kady$/.test(document.querySelector('h1')?.textContent ?? ''));
   // « Retirer » works here too
   await page.getByRole('button', { name: 'Retirer 55 000 F' }).click();
   await page.getByRole('dialog', { name: 'Retirer' }).waitFor(); await page.waitForTimeout(500);
@@ -4350,7 +4350,7 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   assert.deepEqual(errors, []); await ctx.close();
   // on a computer
   const d = await open(browser, DESK, w);
-  await d.page.goto(`${BASE}/parrain/`); await h1(d.page, 'Parrainage');
+  await d.page.goto(`${BASE}/parrain/`); await d.page.waitForFunction(() => /^(Bonjour|Bon après-midi|Bonsoir), Kady$/.test(document.querySelector('h1')?.textContent ?? ''));
   await d.page.waitForTimeout(1200);
   await d.page.screenshot({ path: `${SHOTS}p27-ambassadrice-ordinateur.png` });
   assert.deepEqual(d.errors, []); await d.ctx.close();
