@@ -381,7 +381,7 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
         <p className={styles.sentAmt}>{creditMoney(sent.amount, sent.currency)}</p>
         <p>Retrait de {creditMoney(sent.amount, sent.currency)} demandé.</p>
         <small>En route vers ton {m.name}. L’équipe te l’envoie très vite.</small>
-        <Button variant="rainbow" block onClick={onDone}>Super</Button>
+        <Button variant="ink" block onClick={onDone}>Super</Button>
       </div>
     </Sheet>
   );
@@ -414,7 +414,7 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
           ))}
         </div>
         {error ? <p className={styles.error} role="alert">{error}</p> : null}
-        <Button variant="rainbow" block busy={busy} disabled={tooMuch || tooLow} onClick={() => void send()}>Retirer {creditMoney(amount, b.currency)}</Button>
+        <Button variant="ink" block busy={busy} disabled={tooMuch || tooLow} onClick={() => void send()}>Retirer {creditMoney(amount, b.currency)}</Button>
       </div>
     </Sheet>
   );
