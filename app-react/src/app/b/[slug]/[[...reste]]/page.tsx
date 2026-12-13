@@ -27,14 +27,14 @@ export default async function StoreAddress({ params, searchParams }: Props) {
 
   if (!got.ok && got.code === 'network') {
     return (
-      <StoreState title="Connexion impossible" role="alert" action={{ href: '/b/' + encodeURIComponent(slug) + '/', label: 'Réessayer' }}>
+      <StoreState sad title="Connexion impossible" role="alert" action={{ href: '/b/' + encodeURIComponent(slug) + '/', label: 'Réessayer' }}>
         Nous n’avons pas pu charger la boutique. Vérifiez votre connexion internet, puis réessayez.
       </StoreState>
     );
   }
   if (!got.ok) {
     return (
-      <StoreState title="Boutique introuvable" action={{ href: 'https://jehre.com/', label: 'Créer ma boutique avec Jehre' }}>
+      <StoreState sad title="Boutique introuvable" action={{ href: 'https://jehre.com/', label: 'Créer ma boutique avec Jehre' }}>
         Aucune boutique en ligne à l’adresse <StoreCode>{slug + '.store.jehre.com'}</StoreCode>. Vérifiez l’adresse, ou demandez le bon lien à la boutique : elle n’est peut-être pas encore publiée.
       </StoreState>
     );

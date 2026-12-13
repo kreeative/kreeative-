@@ -2400,6 +2400,13 @@ await test('subscription: the plan of this store, the five plans with their pric
   const sub = w.calls.find((c) => c.path === '/functions/v1/billing' && c.body.action === 'subscribe');
   assert.deepEqual({ kind: sub.body.kind, plan: sub.body.plan, period: sub.body.period, storeId: sub.body.storeId }, { kind: 'boutique', plan: 'pro', period: 'mois', storeId: w.stores[0].id });
   assert.ok(sub.body.returnUrl.endsWith('/admin/abonnement/'));
+  // « Arrêter mon abonnement »: Jehre is sad first; « Je reste » closes, « Arrêter quand même » opens Stripe
+  await page.getByRole('button', { name: 'Arrêter mon abonnement' }).click();
+  const bye = page.getByRole('dialog', { name: 'Arrêter mon abonnement' });
+  await bye.getByRole('heading', { name: 'Jehre est triste de te voir partir' }).waitFor(); await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}80b-abonnement-arreter.png` });
+  await bye.getByRole('button', { name: 'Je reste' }).click(); await bye.waitFor({ state: 'detached' });
+  assert.equal(w.calls.filter((c) => c.path === '/functions/v1/billing' && c.body.action === 'portal').length, 0, 'nothing opened when she stays');
   await page.getByRole('button', { name: 'Gérer mon abonnement' }).click();
   await page.waitForFunction(() => true); assert.ok(w.calls.some((c) => c.path === '/functions/v1/billing' && c.body.action === 'portal'));
   // back from Stripe: the plan is read from Stripe at once
@@ -4354,6 +4361,17 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   await d.page.waitForTimeout(1200);
   await d.page.screenshot({ path: `${SHOTS}p27-ambassadrice-ordinateur.png` });
   assert.deepEqual(d.errors, []); await d.ctx.close();
+});
+
+await test('a page that does not exist: the sad cloud and the way home', async () => {
+  const { page, ctx, errors } = await open(browser, PHONE, world());
+  const r = await page.goto(`${BASE}/studio/nexiste-pas/`);
+  assert.equal(r.status(), 404);
+  await page.getByRole('heading', { name: 'Cette page n’existe pas' }).waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Retour à l’accueil' }).getAttribute('href'), 'https://jehre.com/');
+  await page.waitForTimeout(400); await noOverflow(page);
+  await page.screenshot({ path: `${SHOTS}p28-page-introuvable.png` });
+  assert.deepEqual(errors, []); await ctx.close();
 });
 
 await test('parrainage: without a friend yet, a short empty state', async () => {

@@ -61,3 +61,8 @@
 .usage s { display: block; height: 100%; border-radius: 6px; background: var(--ink); }
 .usage[data-level='over'] s { background: var(--rainbow); }
 .note { margin: calc(var(--sp-2) * -1) 0 var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
+
+/* « Arrêter mon abonnement »: quiet, at the bottom; it opens the sad cloud first */
+.stop { margin: var(--sp-5) 0 0; text-align: center; }
+.stop button { padding: 8px 12px; border: 0; background: none; color: var(--muted); font: 500 var(--fs-sm)/1 var(--font); cursor: pointer; }
+.stop button:hover { color: var(--ink); }

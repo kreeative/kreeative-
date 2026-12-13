@@ -7,6 +7,8 @@ import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
+import { SadCloud } from '@/components/ui/SadCloud';
+import { Sheet } from '@/components/ui/Sheet';
 import { PLANS, PLAN_FEATURES, cardNeed, hasPlan, monthOrders, openPortal, planOf, subscribe, syncPlans, usage, type Plan } from '@/lib/billing';
 import { money } from '@/lib/format';
 import { storeName } from '@/lib/stores';
@@ -23,6 +25,7 @@ export default function PlanPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState<{ tone: 'ok' | 'info'; text: string } | null>(null);
   const [count, setCount] = useState<number | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const sid = store?.id ?? '';
   useEffect(() => { if (!sid) return; let on = true; void monthOrders(sid).then((x) => { if (on) setCount(x); }); return () => { on = false; }; }, [sid]);
 
@@ -99,6 +102,16 @@ export default function PlanPage() {
         <ul>{PLAN_FEATURES.map((f) => <li key={f}><Icon name="check" size={16} />{f}</li>)}</ul>
         <p className={styles.small}>Paiement par carte, sécurisé par Stripe. Les frais du partenaire de paiement s’ajoutent.</p>
       </section>
+      {current.month && owner ? <p className={styles.stop}><button type="button" onClick={() => setLeaving(true)}>Arrêter mon abonnement</button></p> : null}
+      {/* stopping: Jehre is sad first; « Arrêter quand même » opens the Stripe page where it stops */}
+      {leaving ? (
+        <Sheet title="Arrêter mon abonnement" label="Arrêter mon abonnement" onClose={() => setLeaving(false)}>
+          <SadCloud title="Jehre est triste de te voir partir"
+            action={<><Button variant="ink" onClick={() => setLeaving(false)}>Je reste</Button><Button variant="secondary" busy={busy === 'portal'} onClick={() => void manage()}>Arrêter quand même</Button></>}>
+            Ta formule reste active jusqu’à la fin de la période déjà payée. Tu peux revenir quand tu veux.
+          </SadCloud>
+        </Sheet>
+      ) : null}
     </>
   );
 }

@@ -1,0 +1,9 @@
+/* the sad cloud: centred, swaying slowly, the page around it white and calm */
+.wrap { display: grid; justify-items: center; align-content: center; gap: 12px; padding: 40px 16px; text-align: center; font-family: var(--font); color: var(--ink); }
+.wrap[data-full] { min-height: 100dvh; background: var(--white); }
+.cloud { width: min(180px, 46vw); height: auto; margin-bottom: 8px; transform-origin: 50% 80%; animation: sway 3.4s ease-in-out infinite; }
+@keyframes sway { 0%, 100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(3deg) translateY(-4px); } }
+.title { margin: 0; font: 600 clamp(22px, 3vw, 28px)/1.2 var(--font); letter-spacing: -.01em; }
+.text { margin: 0; max-width: 380px; color: var(--muted); font-size: var(--fs); line-height: 1.5; }
+.action { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+@media (prefers-reduced-motion: reduce) { .cloud { animation: none; } }

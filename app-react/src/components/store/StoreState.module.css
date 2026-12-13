@@ -13,3 +13,8 @@
 .btn:hover { background: #333333; }
 .btn:focus-visible { outline: 3px solid #111111; outline-offset: 2px; }
 .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #F5F5F3; padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; color: #111111; }
+
+/* the sad cloud (no store, no connection): it sways a little */
+.sad { width: 150px; height: auto; margin: 0 auto; transform-origin: 50% 80%; animation: sway 3.4s ease-in-out infinite; }
+@keyframes sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .sad { animation: none; } }
