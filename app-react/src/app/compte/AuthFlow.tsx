@@ -76,6 +76,9 @@ export function AuthFlow() {
   // Anyone can look at a model; choosing one needs an account. She comes here from « Choisir ce modèle »: the page
   // says why, and the choice opens as soon as she is in.
   const [wanted, setWanted] = useState<Model | null>(null);
+  // an ambassador (she comes from /parrain/): no store to name, straight back to her space
+  const [ambassador, setAmbassador] = useState(false);
+  useEffect(() => { setAmbassador(/^\/parrain(\/|$)/.test(safeReturn(new URLSearchParams(window.location.search).get('retour')) ?? '')); }, []);
   useEffect(() => { const q = new URLSearchParams(window.location.search); if (q.get('suite') === 'modele') setWanted(modelBySlug(q.get('m') ?? '') ?? null); }, []);
   useEffect(() => { if (wanted && (step === 'account' || step === 'done')) window.location.replace(`/admin/modeles/?choisir=${wanted.slug}`); }, [wanted, step]);
   // logged in: straight into the dashboard, or the page she asked for before logging in
@@ -188,7 +191,7 @@ export function AuthFlow() {
       setStoreName(acc.storeName);
       setBusy(false);
       // a new seller names her store; one who has a name already (or who logs in) goes to her account
-      after.current = mode === 'signup' && !acc.storeName ? 'store' : 'account';
+      after.current = mode === 'signup' && !acc.storeName && !ambassador ? 'store' : 'account';
       setSecond(false);
       // the password she chose when signing up is given to her account now that her e-mail is confirmed
       if (mode === 'signup' && !hasPassword(r.user) && validPassword(password)) {
@@ -321,19 +324,19 @@ export function AuthFlow() {
             <form className={styles.form} onSubmit={askCode} noValidate>
               <Progress label={t('Créer un compte')} at={1} of={3} lang={lang} />
               <div className={styles.head}>
-                <h1 ref={title} tabIndex={-1}>{t('Créez votre compte')}</h1>
+                <h1 ref={title} tabIndex={-1}>{ambassador ? t('Devenez ambassadrice') : t('Créez votre compte')}</h1>
                 {wanted ? <p><b>{t('Créez votre compte pour choisir le modèle')} {wanted.name}.</b></p> : null}
-                <p>{t('Votre boutique en ligne en quelques minutes.')}</p>
+                <p>{ambassador ? t('Gagnez de l’argent en invitant vos amies sur Jehre.') : t('Votre boutique en ligne en quelques minutes.')}</p>
               </div>
               {sponsor ? <p className={styles.ami}><Icon name="users" size={18} /><span><b>{sponsor}</b> {t('t’offre 10 % sur ton modèle')}</span></p> : null}
-              {offer ? <p className={styles.launch}><span className={styles.launchText}><b>{t(offer.title)}</b> {t(offer.detail)}</span>{offer.left ? <span className={styles.launchLeft}>{t(offer.left)}</span> : null}</p> : null}
+              {offer && !ambassador ? <p className={styles.launch}><span className={styles.launchText}><b>{t(offer.title)}</b> {t(offer.detail)}</span>{offer.left ? <span className={styles.launchLeft}>{t(offer.left)}</span> : null}</p> : null}
               <Field label={t('Votre prénom')} name="firstName" autoComplete="given-name" autoCapitalize="words" maxLength={40} value={firstName} onChange={(e) => { setFirstName(e.target.value); clearError('firstName'); }} error={te(errors.firstName)} />
               <Field label={t('Adresse e-mail')} name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder={t('vous@exemple.com')} value={email} onChange={(e) => { setEmail(e.target.value); clearError('email'); }} error={te(errors.email)}
                 hint={t('Vous recevrez un code pour la confirmer.')} />
               <PasswordField value={password} onChange={(v) => { setPass(v); clearError('password'); }} error={te(errors.password)} />
               <Field label={t('Numéro WhatsApp')} optional name="phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="07 07 12 34 56" value={phone}
                 before={<label className={styles.dial}><span aria-hidden="true" className={styles.flag}>{dialFlag(dial) || '🌐'}</span><span aria-hidden="true">+</span><input aria-label={t('Indicatif du pays')} inputMode="numeric" autoComplete="tel-country-code" value={dial} size={Math.max(1, dial.length)} onChange={(e) => { setDial(e.target.value.replace(/\D/g, '').slice(0, 4)); clearError('phone'); }} /></label>} onChange={(e) => { setPhone(e.target.value); clearError('phone'); }} error={te(errors.phone)}
-                hint={t('Celui où vous recevez vos commandes. Vous pourrez l’ajouter plus tard.')} />
+                hint={ambassador ? undefined : t('Celui où vous recevez vos commandes. Vous pourrez l’ajouter plus tard.')} />
               <Check checked={consent} onChange={(e) => { setConsent(e.target.checked); clearError('consent'); }} error={te(errors.consent)}>
                 {t('J’ai lu et j’accepte la')} <a href={LINKS.privacy} target="_blank" rel="noopener">{t('politique de confidentialité')}</a> {t('et les')} <a href={LINKS.terms} target="_blank" rel="noopener">{t('conditions d’utilisation')}</a> {t('de Jehre.')}
               </Check>
@@ -438,7 +441,7 @@ export function AuthFlow() {
           )}
 
           {step === 'account' && (
-            <CloudLoader label={t('Ouverture de votre tableau de bord…')} />
+            <CloudLoader label={ambassador ? t('Ouverture de votre espace…') : t('Ouverture de votre tableau de bord…')} />
           )}
         </section>
 

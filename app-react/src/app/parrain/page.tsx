@@ -1,0 +1,106 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ButtonLink } from '@/components/ui/Button';
+import { CloudLoader } from '@/components/ui/CloudLoader';
+import { Icon, Logo, type IconName } from '@/components/ui/Icon';
+import { Ambassador, type AmbassadorView } from '@/components/parrain/Ambassador';
+import { completeLogin, readAccount, signOut, type Account } from '@/lib/account';
+import { currentUser, emailVerified, hasPassword } from '@/lib/auth';
+import { claimReferral } from '@/lib/referral';
+import styles from './parrain.module.css';
+
+/* /parrain/ : l'espace d'une ambassadrice, à part comme Atlas. Pas de boutique, pas de produits : son argent, son lien,
+   ses amies. Sans compte : « Devenir ambassadrice » (l'inscription la ramène ici, sans lui demander de boutique). */
+const BACK = '/parrain/';
+const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Accueil', 'home'], ['gains', 'Gains', 'wallet'], ['amies', 'Amies', 'users']];
+const HASH: Record<string, Exclude<AmbassadorView, 'all'>> = { '': 'home', '#gains': 'gains', '#amies': 'amies' };
+
+export default function ParrainPage() {
+  const [state, setState] = useState<'loading' | 'out' | 'in'>('loading');
+  const [account, setAccount] = useState<Account | null>(null);
+  useEffect(() => {
+    let on = true;
+    void currentUser().then(async (user) => {
+      if (!on) return;
+      if (!user) { setState('out'); return; }
+      // every account: an e-mail confirmed and a password, done on the account page, which brings her back here
+      if (!emailVerified(user) || !hasPassword(user)) { window.location.replace(`/compte/?retour=${encodeURIComponent(BACK)}#connexion`); return; }
+      const acc = readAccount() ?? await completeLogin(user).catch(() => null);
+      void claimReferral();
+      if (!on) return;
+      setAccount(acc); setState('in');
+    });
+    return () => { on = false; };
+  }, []);
+
+  if (state === 'loading') return <CloudLoader full label="Ouverture de ton espace…" />;
+  if (state === 'out') return (
+    <main className={styles.gate}>
+      <section className={styles.gateCard}>
+        <Logo height={40} rainbow />
+        <h1>Espace ambassadrice</h1>
+        <p>Invite tes amies sur Jehre et gagne <b>10 %</b> en argent sur chaque modèle, <b>15 %</b> sur un site sur mesure.</p>
+        <div className={styles.gateActs}>
+          <ButtonLink variant="rainbow" block href={`/compte/?retour=${encodeURIComponent(BACK)}`} iconEnd="arrow">Devenir ambassadrice</ButtonLink>
+          <ButtonLink variant="secondary" block href={`/compte/?retour=${encodeURIComponent(BACK)}#connexion`} icon="user">Se connecter</ButtonLink>
+        </div>
+      </section>
+    </main>
+  );
+  return <Space account={account} />;
+}
+
+function Space({ account }: { account: Account | null }) {
+  const [view, setView] = useState<Exclude<AmbassadorView, 'all'>>('home');
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const read = () => setView(HASH[window.location.hash] ?? 'home');
+    read(); window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+  const go = useCallback((v: AmbassadorView) => {
+    const next = v === 'all' ? 'home' : v;
+    setView(next);
+    history.replaceState(null, '', next === 'home' ? BACK : `${BACK}#${next}`);
+    window.scrollTo({ top: 0 });
+  }, []);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent | KeyboardEvent) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMenu(false); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', close);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
+  }, [menu]);
+  const name = account?.firstName || '';
+  const title = view === 'gains' ? 'Mes gains' : view === 'amies' ? 'Mes amies' : name ? `Bonjour, ${name}` : 'Bonjour';
+  async function logout() { await signOut(); window.location.replace(BACK); }
+
+  return (
+    <div className={styles.shell}>
+      <header className={styles.top}>
+        <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace ambassadrice"><Logo height={30} rainbow /><span>Ambassadrice</span></a>
+        <div className={styles.me} ref={menuRef}>
+          <button type="button" className={styles.avatar} aria-label="Mon compte" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>{(name || 'J').slice(0, 1).toUpperCase()}</button>
+          {menu ? (
+            <div className={styles.menu} role="menu" aria-label="Mon compte">
+              {account?.storeName ? <a role="menuitem" href="/admin/"><Icon name="dashboard" size={18} />Ma boutique</a> : null}
+              <button type="button" role="menuitem" onClick={() => void logout()}><Icon name="logout" size={18} />Se déconnecter</button>
+            </div>
+          ) : null}
+        </div>
+      </header>
+      <main className={styles.main}>
+        <h1 className={styles.h1}>{title}</h1>
+        <Ambassador view={view} onView={go} />
+      </main>
+      <nav className={styles.tabs} aria-label="Mon espace">
+        {TABS.map(([id, label, icon]) => (
+          <button key={id} type="button" className={styles.tab} aria-current={view === id ? 'page' : undefined} aria-label={label} onClick={() => go(id)}>
+            <Icon name={icon} size={22} /><span>{label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}

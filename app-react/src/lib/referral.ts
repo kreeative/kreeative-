@@ -150,11 +150,12 @@ export async function myEarnings(): Promise<Earnings | null> {
 const PAYOUT_REFUSED: Record<string, string> = {
   login: 'Reconnectez-vous, puis réessayez.', currency: 'Monnaie inconnue.', method: 'Choisissez comment recevoir l’argent.',
   account: 'Vérifie ton adresse e-mail PayPal.', open: 'Un retrait est déjà en cours : il arrive bientôt.',
-  min: 'Pas encore assez pour un retrait.',
+  min: 'Le retrait minimum est de 10 000 F (ou 20 $ CA).', more: 'C’est plus que ton disponible.',
 };
-export async function requestPayout(currency: string, method: PayoutMethod, account: string): Promise<{ ok: true; amount: number; currency: string } | { ok: false; message: string }> {
+/** A withdrawal of `amount` (francs, or cents of $ CA); without it, all that is available. */
+export async function requestPayout(currency: string, method: PayoutMethod, account: string, amount?: number): Promise<{ ok: true; amount: number; currency: string } | { ok: false; message: string }> {
   try {
-    const { data, error } = await supabase().rpc('request_referral_payout', { p_currency: currency, p_method: method, p_account: account.trim() });
+    const { data, error } = await supabase().rpc('request_referral_payout', { p_currency: currency, p_method: method, p_account: account.trim(), ...(amount ? { p_amount: Math.round(amount) } : {}) });
     if (error) return { ok: false, message: 'Vérifiez votre connexion, puis réessayez.' };
     const d = (data ?? {}) as { ok?: boolean; reason?: string; amount?: number; currency?: string };
     if (d.ok) return { ok: true, amount: Number(d.amount) || 0, currency: String(d.currency ?? currency) };
