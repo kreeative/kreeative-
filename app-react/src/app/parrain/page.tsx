@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ButtonLink } from '@/components/ui/Button';
-import { CloudLoader } from '@/components/ui/CloudLoader';
 import { Icon, Logo, type IconName } from '@/components/ui/Icon';
-import { Ambassador, type AmbassadorView } from '@/components/parrain/Ambassador';
+import { Ambassador, SacLoader, type AmbassadorView } from '@/components/parrain/Ambassador';
 import { completeLogin, readAccount, signOut, type Account } from '@/lib/account';
 import { currentUser, emailVerified, hasPassword } from '@/lib/auth';
 import { claimReferral } from '@/lib/referral';
@@ -13,7 +12,7 @@ import styles from './parrain.module.css';
 /* /parrain/ : l'espace d'une ambassadrice, à part comme Atlas. Pas de boutique, pas de produits : son argent, son lien,
    ses amies. Sans compte : « Devenir ambassadrice » (l'inscription la ramène ici, sans lui demander de boutique). */
 const BACK = '/parrain/';
-const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Menu', 'home'], ['amies', 'Filleules', 'users'], ['gains', 'Argent', 'wallet']];
+const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Menu', 'home'], ['amies', 'Filleuls', 'users'], ['gains', 'Argent', 'wallet']];
 const HASH: Record<string, Exclude<AmbassadorView, 'all'>> = { '': 'home', '#gains': 'gains', '#amies': 'amies' };
 
 /** The time now, refreshed every 30 seconds (the greeting and the clock under it). */
@@ -41,15 +40,15 @@ export default function ParrainPage() {
     return () => { on = false; };
   }, []);
 
-  if (state === 'loading') return <CloudLoader full label="Ouverture de ton espace…" />;
+  if (state === 'loading') return <SacLoader full label="Ouverture de ton espace…" />;
   if (state === 'out') return (
     <main className={styles.gate}>
       <section className={styles.gateCard}>
         <Logo height={40} rainbow />
-        <h1>Espace ambassadrice</h1>
-        <p>Invite tes amies sur Jehre et gagne <b>10 %</b> en argent sur chaque modèle, <b>15 %</b> sur un site sur mesure.</p>
+        <h1>Espace parrainage</h1>
+        <p>Invite tes proches sur Jehre et gagne <b>10 %</b> en argent sur chaque modèle, <b>15 %</b> sur un site sur mesure.</p>
         <div className={styles.gateActs}>
-          <ButtonLink variant="rainbow" block href={`/compte/?retour=${encodeURIComponent(BACK)}`} iconEnd="arrow">Devenir ambassadrice</ButtonLink>
+          <ButtonLink variant="rainbow" block href={`/compte/?retour=${encodeURIComponent(BACK)}`} iconEnd="arrow">Rejoindre le parrainage</ButtonLink>
           <ButtonLink variant="secondary" block href={`/compte/?retour=${encodeURIComponent(BACK)}#connexion`} icon="user">Se connecter</ButtonLink>
         </div>
       </section>
@@ -82,7 +81,7 @@ function Space({ account }: { account: Account | null }) {
   const now = useNow();
   const h = now.getHours();
   const hello = `${h >= 18 || h < 5 ? 'Bonsoir' : h >= 12 ? 'Bon après-midi' : 'Bonjour'}${name ? `, ${name}` : ''}`;
-  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Toutes mes filleules' : hello;
+  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Tous mes filleuls' : hello;
   const day = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const when = day.charAt(0).toUpperCase() + day.slice(1) + ' · ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   // the bump under the tab she is on glides to the next one
@@ -102,7 +101,7 @@ function Space({ account }: { account: Account | null }) {
   return (
     <div className={styles.shell}>
       <header className={styles.top}>
-        <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace ambassadrice"><Logo height={30} /></a>
+        <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace parrainage"><Logo height={30} /></a>
         <nav className={styles.tabs} aria-label="Mon espace" ref={navRef}>
           <span className={styles.bump} style={{ transform: `translateX(${bump.x}px)`, opacity: bump.on ? 1 : 0 }} aria-hidden="true" />
           {TABS.map(([id, label, icon]) => (
@@ -114,7 +113,7 @@ function Space({ account }: { account: Account | null }) {
         <div className={styles.me} ref={menuRef}>
           <button type="button" className={styles.meBtn} aria-label="Mon compte" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
             <span className={styles.avatar} aria-hidden="true">{(name || 'J').slice(0, 1).toUpperCase()}</span>
-            <span className={styles.who}><b>{name || 'Mon compte'}</b><small>Ambassadrice</small></span>
+            <span className={styles.who}><b>{name || 'Mon compte'}</b><small>Parrainage</small></span>
             <Icon name="down" size={16} />
           </button>
           {menu ? (
@@ -128,7 +127,7 @@ function Space({ account }: { account: Account | null }) {
       <main className={styles.panel}>
         <div className={styles.head}>
           <h1>{title}</h1>
-          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton amie.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : 'Toutes les filleules inscrites avec ton lien.'}</p>
+          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton filleul.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : 'Tous ceux qui se sont inscrits avec ton lien.'}</p>
         </div>
         <div key={view} className={styles.view}><Ambassador view={view} /></div>
       </main>

@@ -4124,7 +4124,7 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   await page.goto(`${BASE}/admin/`);
   await page.locator('aside nav').getByRole('link', { name: 'Parrainage' }).click();
   await h1(page, 'Parrainage');
-  await page.getByText('10 % pour toi en argent, 10 % de réduction pour ton amie.').waitFor();
+  await page.getByText('10 % pour toi en argent, 10 % de réduction pour ton filleul.').waitFor();
   const box = page.getByLabel('Mon lien', { exact: true });
   assert.match((await box.innerText()).replace(/\s+/g, ' '), /Modèle : 10 % · Site sur mesure : 15 %/);
   assert.match(await box.getByRole('img', { name: 'QR code de mon lien' }).getAttribute('src'), /^data:image\/svg\+xml/);
@@ -4132,11 +4132,11 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   const kpi = async (t) => (await page.locator('dl > div', { hasText: t }).locator('dd').innerText()).replace(/\s/g, ' ');
   assert.equal((await page.getByTestId('balance').innerText()).replace(/\s/g, ' '), '0 F');
   assert.ok(await page.getByRole('button', { name: 'Retirer', exact: true }).isDisabled(), 'nothing to withdraw yet');
-  assert.equal(await kpi('Filleules'), '4');
+  assert.equal(await kpi('Filleuls'), '4');
   const cards = page.locator('main ul > li > button');
   assert.equal(await cards.count(), 4);
   // her friends' feed: the latest move first
-  assert.deepEqual(await cards.evaluateAll((els) => els.map((b) => b.getAttribute('aria-label'))), ['Aïcha, Gagné', 'Mariam, Invitée', 'Grâce, En cours', 'Fatou, Invitée']);
+  assert.deepEqual(await cards.evaluateAll((els) => els.map((b) => b.getAttribute('aria-label'))), ['Aïcha, Gagné', 'Mariam, Invité', 'Grâce, En cours', 'Fatou, Invité']);
   assert.deepEqual(await cards.evaluateAll((els) => els.map((b) => b.querySelectorAll('i[data-on]').length)), [5, 1, 4, 3]);
   const main = (await page.locator('main').innerText()).replace(/\s/g, ' ');
   for (const t of ['Prochaine étape : confirmer son e-mail', 'Prochaine étape : acheter son modèle', 'Prochaine étape : ton gain, le', 'Gagné : 10 000 F', '28 jours restants', '24 jours restants', 'En cours 3']) assert.ok(main.includes(t), t);
@@ -4154,18 +4154,18 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   await page.getByText('Lien copié.').waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://jehre.com/compte/?parrain=boutique-test');
   // a friend's sheet: her five steps, dated; « Relancer » writes to her on WhatsApp with the link
-  await page.getByRole('button', { name: 'Mariam, Invitée' }).click();
+  await page.getByRole('button', { name: 'Mariam, Invité' }).click();
   const sheet = page.getByRole('dialog', { name: 'Mariam' });
   await sheet.waitFor();
   const steps = await sheet.locator('ol li').allInnerTexts();
-  assert.equal(steps.length, 5); assert.match(steps[0], /^Inscrite le /); assert.equal(steps[1], 'E-mail à confirmer'); assert.equal(steps[2], 'Boutique à créer'); assert.match(steps[3], /^Modèle à acheter avant le /);
+  assert.equal(steps.length, 5); assert.match(steps[0], /^Inscription le /); assert.equal(steps[1], 'E-mail à confirmer'); assert.equal(steps[2], 'Boutique à créer'); assert.match(steps[3], /^Modèle à acheter avant le /);
   const wa = await sheet.getByRole('link', { name: 'Relancer' }).getAttribute('href');
   assert.ok(wa.startsWith('https://wa.me/?text='));
   assert.equal(decodeURIComponent(wa.slice('https://wa.me/?text='.length)), 'Coucou Mariam ! Confirme ton e-mail sur Jehre, tes 10 % t’attendent : https://jehre.com/compte/?parrain=boutique-test');
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}p11-parrainage-fiche.png` });
   await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' });
-  await page.getByRole('button', { name: 'Fatou, Invitée' }).click();
+  await page.getByRole('button', { name: 'Fatou, Invité' }).click();
   assert.match(decodeURIComponent(await page.getByRole('dialog', { name: 'Fatou' }).getByRole('link', { name: 'Relancer' }).getAttribute('href')), /Plus que 24 jours pour tes 10 % sur ton modèle Jehre : https:\/\/jehre\.com\/compte\/\?parrain=boutique-test$/);
   await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Grâce, En cours' }).click();
@@ -4186,7 +4186,7 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   await o.page.waitForTimeout(400);
   await noOverflow(o.page);
   await o.page.screenshot({ path: `${SHOTS}p12-parrainage-telephone.png`, fullPage: true });
-  await o.page.getByRole('button', { name: 'Fatou, Invitée' }).click();
+  await o.page.getByRole('button', { name: 'Fatou, Invité' }).click();
   await o.page.getByRole('dialog', { name: 'Fatou' }).waitFor(); await o.page.waitForTimeout(500);
   await o.page.screenshot({ path: `${SHOTS}p13-parrainage-fiche-telephone.png` });
   assert.deepEqual(o.errors, []); await o.ctx.close();
@@ -4198,7 +4198,7 @@ await test('accueil: a friend joined with her link → a white card among the ot
   await page.goto(`${BASE}/admin/`);
   const card = page.getByRole('status', { name: 'Parrainage' });
   await card.waitFor();
-  assert.equal((await card.innerText()).replace(/\s+/g, ' ').trim(), 'Mariam et 3 autres amies se sont inscrites avec ton lien. Voir');
+  assert.equal((await card.innerText()).replace(/\s+/g, ' ').trim(), 'Mariam et 3 autres personnes viennent de s’inscrire avec ton lien. Voir');
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}p17-parrainage-notification-ordinateur.png` });
   await card.getByRole('button', { name: 'Supprimer la notification' }).click();
@@ -4209,7 +4209,7 @@ await test('accueil: a friend joined with her link → a white card among the ot
   w.referrals.unshift({ ...friends()[0], id: 'f5', firstName: 'Nadia' });
   await page.reload();
   await card.waitFor();
-  assert.match(await card.innerText(), /Nadia s’est inscrite avec ton lien\./);
+  assert.match(await card.innerText(), /Nadia vient de s’inscrire avec ton lien\./);
   assert.deepEqual(errors, []); await ctx.close();
   // on a phone: nothing overflows; « Voir » opens the Parrainage page
   const o = await open(browser, PHONE, world({ referrals: friends().slice(0, 1) }));
@@ -4296,8 +4296,8 @@ await test('ambassadrices: her money to withdraw (10 % of a model, 15 % of a cus
 await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a store): a door without an account, then her money, her gains, her friends in three tabs', async () => {
   // without an account: « Devenir ambassadrice » and « Se connecter », both back here
   const g = await open(browser, PHONE, world(), { logged: false });
-  await g.page.goto(`${BASE}/parrain/`); await h1(g.page, 'Espace ambassadrice');
-  assert.equal(await g.page.getByRole('link', { name: 'Devenir ambassadrice' }).getAttribute('href'), '/compte/?retour=%2Fparrain%2F');
+  await g.page.goto(`${BASE}/parrain/`); await h1(g.page, 'Espace parrainage');
+  assert.equal(await g.page.getByRole('link', { name: 'Rejoindre le parrainage' }).getAttribute('href'), '/compte/?retour=%2Fparrain%2F');
   assert.equal(await g.page.getByRole('link', { name: 'Se connecter' }).getAttribute('href'), '/compte/?retour=%2Fparrain%2F#connexion');
   await g.page.waitForTimeout(300);
   await g.page.screenshot({ path: `${SHOTS}p23-ambassadrice-porte.png` });
@@ -4319,9 +4319,9 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   for (const t of ['Commandes', 'Produits', 'Modèles']) assert.equal(await page.getByRole('link', { name: t }).count(), 0, t);
   await page.waitForFunction(() => document.querySelector('[data-testid=balance]')?.textContent.replace(/\s/g, ' ') === '55 000 F');
   const tabs = page.getByRole('navigation', { name: 'Mon espace' });
-  assert.deepEqual(await tabs.getByRole('button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Menu', 'Filleules', 'Argent']);
+  assert.deepEqual(await tabs.getByRole('button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Menu', 'Filleuls', 'Argent']);
   // the menu: her money, her link with its QR code, her friends' feed (no gains here)
-  assert.equal(await page.getByRole('region', { name: 'Mes filleules' }).locator('li').count(), 4);
+  assert.equal(await page.getByRole('region', { name: 'Mes filleuls' }).locator('li').count(), 4);
   assert.equal(await page.getByRole('region', { name: 'Mes gains' }).count(), 0);
   await page.waitForTimeout(400);
   await noOverflow(page);
@@ -4334,8 +4334,8 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   assert.ok(page.url().endsWith('/parrain/#gains'));
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${SHOTS}p25b-ambassadrice-argent.png`, fullPage: true });
-  await tabs.getByRole('button', { name: 'Filleules' }).click();
-  await h1(page, 'Toutes mes filleules');
+  await tabs.getByRole('button', { name: 'Filleuls' }).click();
+  await h1(page, 'Tous mes filleuls');
   assert.equal(await page.locator('main ul > li > button').count(), 4);
   await page.screenshot({ path: `${SHOTS}p25-ambassadrice-amies.png` });
   await tabs.getByRole('button', { name: 'Menu' }).click(); await page.waitForFunction(() => /^(Bonjour|Bon après-midi|Bonsoir), Kady$/.test(document.querySelector('h1')?.textContent ?? ''));
@@ -4359,7 +4359,7 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
 await test('parrainage: without a friend yet, a short empty state', async () => {
   const { page, ctx, errors } = await open(browser, PHONE, world());
   await page.goto(`${BASE}/admin/parrainage/`); await h1(page, 'Parrainage');
-  await page.getByRole('heading', { name: 'Aucune filleule pour l’instant' }).waitFor();
+  await page.getByRole('heading', { name: 'Aucun filleul pour l’instant' }).waitFor();
   await page.getByText('Partage ton lien.').waitFor();
   assert.deepEqual(errors, []); await ctx.close();
 });

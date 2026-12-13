@@ -25,11 +25,11 @@ function keepSeen(ids: string[]) {
 
 /** « Mariam », « Mariam et Fatou », « Mariam et 2 autres amies » */
 function who(list: Referral[]): string {
-  const names = list.map((r) => r.firstName || 'Une amie');
-  const [a = 'Une amie', b = 'une amie'] = names;
+  const names = list.map((r) => r.firstName || 'Quelqu’un');
+  const [a = 'Quelqu’un', b = 'quelqu’un'] = names;
   if (names.length === 1) return a;
   if (names.length === 2) return `${a} et ${b}`;
-  return `${a} et ${names.length - 1} autres amies`;
+  return `${a} et ${names.length - 1} autres personnes`;
 }
 
 export function ReferralBanner() {
@@ -55,7 +55,7 @@ export function ReferralBanner() {
     <div className={styles.banner} role="status" aria-label="Parrainage" data-leaving={leaving || undefined}>
       <Icon name="users" size={20} className={styles.icon} />
       <p className={styles.text}>
-        <b>{who(news)}</b> {one ? 's’est inscrite' : 'se sont inscrites'} avec ton lien.
+        <b>{who(news)}</b> {one ? 'vient de s’inscrire' : 'viennent de s’inscrire'} avec ton lien.
       </p>
       <Link href="/admin/parrainage/" className={styles.see} onClick={() => keepSeen(news.map((r) => r.id))}>Voir</Link>
       <button type="button" className={styles.close} onClick={close} aria-label="Supprimer la notification">

@@ -324,9 +324,9 @@ export function AuthFlow() {
             <form className={styles.form} onSubmit={askCode} noValidate>
               <Progress label={t('Créer un compte')} at={1} of={3} lang={lang} />
               <div className={styles.head}>
-                <h1 ref={title} tabIndex={-1}>{ambassador ? t('Devenez ambassadrice') : t('Créez votre compte')}</h1>
+                <h1 ref={title} tabIndex={-1}>{ambassador ? t('Rejoignez le parrainage') : t('Créez votre compte')}</h1>
                 {wanted ? <p><b>{t('Créez votre compte pour choisir le modèle')} {wanted.name}.</b></p> : null}
-                <p>{ambassador ? t('Gagnez de l’argent en invitant vos amies sur Jehre.') : t('Votre boutique en ligne en quelques minutes.')}</p>
+                <p>{ambassador ? t('Gagnez de l’argent en invitant vos proches sur Jehre.') : t('Votre boutique en ligne en quelques minutes.')}</p>
               </div>
               {sponsor ? <p className={styles.ami}><Icon name="users" size={18} /><span><b>{sponsor}</b> {t('t’offre 10 % sur ton modèle')}</span></p> : null}
               {offer && !ambassador ? <p className={styles.launch}><span className={styles.launchText}><b>{t(offer.title)}</b> {t(offer.detail)}</span>{offer.left ? <span className={styles.launchLeft}>{t(offer.left)}</span> : null}</p> : null}
@@ -345,11 +345,11 @@ export function AuthFlow() {
               <p className={styles.switch}>{t('Déjà un compte ?')} <button type="button" className={styles.link} onClick={() => switchTo('login')}>{t('Se connecter')}</button></p>
               {!sponsor ? (amiOpen ? (
                 <div className={styles.amiForm}>
-                  <Field label={t('Code de ton amie')} name="ami" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={40} value={amiCode} autoFocus
+                  <Field label={t('Code de parrainage')} name="ami" autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={40} value={amiCode} autoFocus
                     onChange={(e) => { setAmiCode(e.target.value); setAmiError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void typeAmi(); } }} error={te(amiError)} />
                   <Button variant="secondary" block busy={amiBusy} onClick={() => void typeAmi()}>{t('Valider')}</Button>
                 </div>
-              ) : <p className={styles.switch}><button type="button" className={styles.link} onClick={() => setAmiOpen(true)}>{t('Une amie t’a invitée ?')}</button></p>) : null}
+              ) : <p className={styles.switch}><button type="button" className={styles.link} onClick={() => setAmiOpen(true)}>{t('Tu as un code de parrainage ?')}</button></p>) : null}
             </form>
           )}
 

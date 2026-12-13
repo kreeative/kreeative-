@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Empty } from '@/components/admin/Empty';
 import { Button, ButtonLink } from '@/components/ui/Button';
-import { CloudLoader } from '@/components/ui/CloudLoader';
+import sac from './sac.png';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
@@ -21,7 +21,7 @@ import styles from './ambassador.module.css';
    from here (request_referral_payout, which checks the amount). */
 
 export type AmbassadorView = 'all' | 'home' | 'gains' | 'amies';
-const BADGE: Record<ReferralStatus, string> = { inscrite: 'Invitée', achete: 'En cours', credite: 'Gagné', expiree: 'Expiré', annulee: 'Annulé' };
+const BADGE: Record<ReferralStatus, string> = { inscrite: 'Invité', achete: 'En cours', credite: 'Gagné', expiree: 'Expiré', annulee: 'Annulé' };
 const SHARE_TEXT = '10 % offerts sur ton modèle Jehre avec mon lien :';
 const NB = ' ';
 const HIDE_KEY = 'jeere-hide-money';
@@ -31,7 +31,7 @@ const waShare = (text: string) => `https://wa.me/?text=${encodeURIComponent(text
 
 function steps(r: Referral): { label: string; at: string | null }[] {
   return [
-    { label: 'Inscrite', at: r.createdAt },
+    { label: 'Inscription', at: r.createdAt },
     { label: 'E-mail confirmé', at: r.emailConfirmedAt },
     { label: 'Boutique créée', at: r.storeCreatedAt },
     { label: 'Modèle acheté', at: r.boughtAt },
@@ -48,7 +48,7 @@ function next(r: Referral): string {
   return 'Prochaine étape : acheter son modèle';
 }
 function meta(r: Referral): string {
-  const since = `Inscrite le ${shortDate(r.createdAt)}`;
+  const since = `Inscription le ${shortDate(r.createdAt)}`;
   if (r.status === 'inscrite') { const n = daysLeft(r.expiresAt); return `${since} · ${n ? `${days(n)} restant${n > 1 ? 's' : ''}` : 'dernier jour'}`; }
   if (r.status === 'achete') return `${since} · gain prévu le ${shortDate(r.creditDueAt)}`;
   if (r.status === 'credite') return `${since} · gain disponible le ${shortDate(r.creditedAt)}`;
@@ -96,6 +96,17 @@ function useCountUp(target: number): number {
 }
 const isNew = (at: string) => Date.now() - Date.parse(at) < 3 * 864e5;
 
+/** The money bag (Kelly's drawing) that swings while her space opens, in place of the cloud. */
+export function SacLoader({ label = 'Un instant…', full }: { label?: string; full?: boolean }) {
+  return (
+    <div className={styles.loader} data-full={full || undefined} role="status" aria-live="polite">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={sac.src} alt="" width={72} height={96} />
+      <span>{label}</span>
+    </div>
+  );
+}
+
 export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
   const [code, setCode] = useState<string | null | undefined>(undefined);
   const [list, setList] = useState<Referral[] | null | undefined>(undefined);
@@ -139,7 +150,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
     await copy();
   }
 
-  if (code === undefined || list === undefined) return <CloudLoader />;
+  if (code === undefined || list === undefined) return <SacLoader />;
   if (!code || list === null) return <Notice tone="error" action={<Button variant="secondary" icon="refresh" onClick={load}>Réessayer</Button>}>Ton espace n’a pas pu s’ouvrir.</Notice>;
 
   const going = list.filter((r) => r.status === 'inscrite' || r.status === 'achete');
@@ -184,7 +195,8 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
           <small>Encore {creditMoney(low - main.available, main.currency)} pour retirer</small>
         </div>
       ) : null}
-      <span className={styles.coin} aria-hidden="true"><Icon name="wallet" size={30} /></span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <span className={styles.coin} aria-hidden="true"><img src={sac.src} alt="" width={40} height={54} /></span>
       <div className={styles.moneyFoot}>
         {asked
           ? <span className={styles.retirer} aria-label="Retrait en cours" data-off><Icon name="wallet" size={16} />En cours</span>
@@ -212,10 +224,10 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
           <div className={styles.main}>
             <div className={styles.top}>
               {moneyCard}
-              <section className={styles.friendsStat} aria-label="Mes filleules">
+              <section className={styles.friendsStat} aria-label="Mes filleuls">
                 <span className={styles.stack} aria-hidden="true">{list.slice(0, 4).map((r, i) => <span key={r.id} data-i={i}>{r.firstName.slice(0, 1).toUpperCase()}</span>)}{list.length > 4 ? <span data-i="more">+{list.length - 4}</span> : null}</span>
                 <dl className={styles.stats}>
-                  <div><dt>Filleules</dt><dd>{list.length}</dd></div>
+                  <div><dt>Filleuls</dt><dd>{list.length}</dd></div>
                   <div><dt>En cours</dt><dd>{going.length}</dd></div>
                 </dl>
               </section>
@@ -241,15 +253,15 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
             ) : null}
           </div>
           <section className={styles.side} aria-labelledby="feed-h">
-            <h2 id="feed-h" className={styles.sideH}>Mes filleules</h2>
-            {feed.length ? <ul className={styles.feed}>{feed.map(friendCard)}</ul> : <Empty icon="users" title="Aucune filleule pour l’instant">Partage ton lien.</Empty>}
+            <h2 id="feed-h" className={styles.sideH}>Mes filleuls</h2>
+            {feed.length ? <ul className={styles.feed}>{feed.map(friendCard)}</ul> : <Empty icon="users" title="Aucun filleul pour l’instant">Partage ton lien.</Empty>}
           </section>
         </>
       ) : null}
 
       {view === 'amies' ? (
         <div className={styles.main}>
-          {feed.length ? <ul className={styles.feed} data-wide>{feed.map(friendCard)}</ul> : <Empty icon="users" title="Aucune filleule pour l’instant">Partage ton lien.</Empty>}
+          {feed.length ? <ul className={styles.feed} data-wide>{feed.map(friendCard)}</ul> : <Empty icon="users" title="Aucun filleul pour l’instant">Partage ton lien.</Empty>}
         </div>
       ) : null}
 
@@ -286,7 +298,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
 function FriendSheet({ r, link, onClose }: { r: Referral; link: string; onClose: () => void }) {
   const credit = r.creditAmount ? ` · ${creditMoney(r.creditAmount, r.creditCurrency)}` : '';
   const ls: { label: string; on: boolean }[] = [
-    { label: `Inscrite le ${shortDate(r.createdAt)}`, on: true },
+    { label: `Inscription le ${shortDate(r.createdAt)}`, on: true },
     { label: r.emailConfirmedAt ? `E-mail confirmé le ${shortDate(r.emailConfirmedAt)}` : 'E-mail à confirmer', on: !!r.emailConfirmedAt },
     { label: r.storeCreatedAt ? `Boutique créée le ${shortDate(r.storeCreatedAt)}` : 'Boutique à créer', on: !!r.storeCreatedAt },
     { label: r.boughtAt ? `${r.model ? `Modèle ${modelName(r.model)}` : 'Modèle'} acheté le ${shortDate(r.boughtAt)}` : r.status === 'expiree' ? `Offre expirée le ${shortDate(r.expiresAt)}` : `Modèle à acheter avant le ${shortDate(r.expiresAt)}`, on: !!r.boughtAt },

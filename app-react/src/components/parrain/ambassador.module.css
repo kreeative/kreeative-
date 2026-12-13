@@ -247,3 +247,16 @@
   .board[data-view="home"] .side, .board[data-view="all"] .side { border-radius: 0 30px 30px 0; }
 }
 .board[data-view="amies"], .board[data-view="gains"] { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* Kelly's money bag: a soft pattern drifting behind the money, the bag swinging in its white circle, and while the space opens */
+.money { overflow: hidden; }
+.money::before { content: ''; position: absolute; inset: -60px; z-index: -1; background: url('./sac.png') 0 0 / 46px auto repeat; opacity: .09; transform: rotate(-8deg); animation: drift 22s linear infinite; pointer-events: none; }
+@keyframes drift { to { background-position: 184px 248px; } }
+.coin { overflow: hidden; }
+.coin img { width: 36px; height: auto; transform-origin: 60% 10%; animation: swing 2.6s ease-in-out infinite; }
+@keyframes swing { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+.coin { animation: none; }
+.loader { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 260px; color: var(--muted); font: 500 var(--fs-sm)/1.3 var(--font); }
+.loader[data-full] { min-height: 100dvh; background: #F6F6F6; }
+.loader img { width: 64px; height: auto; transform-origin: 60% 8%; animation: swing 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .money::before, .coin img, .loader img { animation: none; } }

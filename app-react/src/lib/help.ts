@@ -150,8 +150,8 @@ export const HELP: HelpItem[] = [
     steps: ['Ouvrez Associés.', 'Écrivez son adresse e-mail, puis « Inviter ».', 'Elle se connecte avec son propre e-mail.'], action: { label: 'Ouvrir Associés', href: '/admin/equipe/' } },
 
   /* ------------------------------------------------------------ Parrainage */
-  { id: 'parrainer', theme: 'parrainage', q: 'Comment parrainer une amie ?', also: ['parrainage', 'inviter une amie', 'lien de parrainage', 'gagner de l’argent', 'ambassadrice', 'retirer mes gains', 'crédit'],
-    steps: ['Ouvrez Parrainage.', 'Touchez « Partager mon lien » ou « Copier ».', 'Votre amie a 10 % sur son modèle. Vous gagnez 10 % en argent (15 % pour un site sur mesure), à retirer par PayPal.'], action: { label: 'Ouvrir Parrainage', href: '/admin/parrainage/' } },
+  { id: 'parrainer', theme: 'parrainage', q: 'Comment parrainer quelqu’un ?', also: ['parrainage', 'inviter une amie', 'lien de parrainage', 'gagner de l’argent', 'ambassadrice', 'retirer mes gains', 'crédit'],
+    steps: ['Ouvrez Parrainage.', 'Touchez « Partager mon lien » ou « Copier ».', 'Votre filleul a 10 % sur son modèle. Vous gagnez 10 % en argent (15 % pour un site sur mesure), à retirer par PayPal.'], action: { label: 'Ouvrir Parrainage', href: '/admin/parrainage/' } },
 ];
 
 /* ------------------------------------------------------------------------------------------------ la recherche */

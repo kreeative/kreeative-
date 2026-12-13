@@ -282,7 +282,7 @@ await test('referral: a sponsor’s link (?parrain=, or ?ami= shared before) sho
   await page.getByText('Awa Beauté t’offre 10 % sur ton modèle').waitFor();
   assert.equal(w.calls.find((c) => c.path === '/rest/v1/rpc/referral_lookup').body.p_code, 'awa-beaute');
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('jeere-ami'))).code, 'awa-beaute');
-  assert.equal(await page.getByRole('button', { name: 'Une amie t’a invitée ?' }).count(), 0, 'no code field once her friend is known');
+  assert.equal(await page.getByRole('button', { name: 'Tu as un code de parrainage ?' }).count(), 0, 'no code field once her friend is known');
   assert.equal(claims(w).length, 0, 'nothing claimed before the account exists');
   await page.screenshot({ path: `${SHOTS}p01-parrainage-inscription.png`, fullPage: true });
   await signUp(page);
@@ -303,13 +303,13 @@ await test('referral: an unknown code in a link says nothing; a typed one says �
   await page.waitForTimeout(300);
   assert.doesNotMatch(await page.locator('main').innerText(), /t’offre|introuvable/);
   assert.equal(await page.evaluate(() => localStorage.getItem('jeere-ami')), null, 'an unknown code is not kept');
-  await page.getByRole('button', { name: 'Une amie t’a invitée ?' }).click();
-  await page.getByLabel('Code de ton amie').fill('xyz-inconnu');
+  await page.getByRole('button', { name: 'Tu as un code de parrainage ?' }).click();
+  await page.getByLabel('Code de parrainage').fill('xyz-inconnu');
   await page.getByRole('button', { name: 'Valider' }).click();
   await page.getByText('Code introuvable').waitFor();
   await page.screenshot({ path: `${SHOTS}p02-parrainage-code-introuvable.png` });
-  await page.getByLabel('Code de ton amie').fill(' Awa-Beaute ');
-  await page.getByLabel('Code de ton amie').press('Enter');
+  await page.getByLabel('Code de parrainage').fill(' Awa-Beaute ');
+  await page.getByLabel('Code de parrainage').press('Enter');
   await page.getByText('Awa Beauté t’offre 10 % sur ton modèle').waitFor();
   assert.equal(await h1(page), 'Créez votre compte', 'Entrée in the code field does not send the sign-up form');
   assert.equal(w.calls.filter((c) => c.path === '/auth/v1/otp').length, 0);
