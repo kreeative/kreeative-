@@ -109,7 +109,7 @@
       }
     },
     {
-      "src": "^/(admin|compte|atlas)$",
+      "src": "^/(admin|compte|atlas|parrain)$",
       "has": [
         {
           "type": "host",
@@ -122,7 +122,7 @@
       }
     },
     {
-      "src": "^/(admin|compte|atlas)/((?:[^.?]*/)?[^./?]*/?)$",
+      "src": "^/(admin|compte|atlas|parrain)/((?:[^.?]*/)?[^./?]*/?)$",
       "has": [
         {
           "type": "host",
