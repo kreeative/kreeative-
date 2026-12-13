@@ -13,7 +13,7 @@ import styles from './parrain.module.css';
 /* /parrain/ : l'espace d'une ambassadrice, à part comme Atlas. Pas de boutique, pas de produits : son argent, son lien,
    ses amies. Sans compte : « Devenir ambassadrice » (l'inscription la ramène ici, sans lui demander de boutique). */
 const BACK = '/parrain/';
-const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Menu', 'home'], ['amies', 'Amies', 'users'], ['gains', 'Argent', 'wallet']];
+const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Menu', 'home'], ['amies', 'Filleules', 'users'], ['gains', 'Argent', 'wallet']];
 const HASH: Record<string, Exclude<AmbassadorView, 'all'>> = { '': 'home', '#gains': 'gains', '#amies': 'amies' };
 
 /** The time now, refreshed every 30 seconds (the greeting and the clock under it). */
@@ -82,7 +82,7 @@ function Space({ account }: { account: Account | null }) {
   const now = useNow();
   const h = now.getHours();
   const hello = `${h >= 18 || h < 5 ? 'Bonsoir' : h >= 12 ? 'Bon après-midi' : 'Bonjour'}${name ? `, ${name}` : ''}`;
-  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Toutes mes amies' : hello;
+  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Toutes mes filleules' : hello;
   const day = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const when = day.charAt(0).toUpperCase() + day.slice(1) + ' · ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   // the bump under the tab she is on glides to the next one
@@ -128,7 +128,7 @@ function Space({ account }: { account: Account | null }) {
       <main className={styles.panel}>
         <div className={styles.head}>
           <h1>{title}</h1>
-          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton amie.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : 'Toutes les amies inscrites avec ton lien.'}</p>
+          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton amie.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : 'Toutes les filleules inscrites avec ton lien.'}</p>
         </div>
         <div key={view} className={styles.view}><Ambassador view={view} /></div>
       </main>

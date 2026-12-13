@@ -4132,7 +4132,7 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   const kpi = async (t) => (await page.locator('dl > div', { hasText: t }).locator('dd').innerText()).replace(/\s/g, ' ');
   assert.equal((await page.getByTestId('balance').innerText()).replace(/\s/g, ' '), '0 F');
   assert.ok(await page.getByRole('button', { name: 'Retirer', exact: true }).isDisabled(), 'nothing to withdraw yet');
-  assert.equal(await kpi('Amies invitées'), '4');
+  assert.equal(await kpi('Filleules'), '4');
   const cards = page.locator('main ul > li > button');
   assert.equal(await cards.count(), 4);
   // her friends' feed: the latest move first
@@ -4319,9 +4319,9 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   for (const t of ['Commandes', 'Produits', 'Modèles']) assert.equal(await page.getByRole('link', { name: t }).count(), 0, t);
   await page.waitForFunction(() => document.querySelector('[data-testid=balance]')?.textContent.replace(/\s/g, ' ') === '55 000 F');
   const tabs = page.getByRole('navigation', { name: 'Mon espace' });
-  assert.deepEqual(await tabs.getByRole('button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Menu', 'Amies', 'Argent']);
+  assert.deepEqual(await tabs.getByRole('button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Menu', 'Filleules', 'Argent']);
   // the menu: her money, her link with its QR code, her friends' feed (no gains here)
-  assert.equal(await page.getByRole('region', { name: 'Mes amies' }).locator('li').count(), 4);
+  assert.equal(await page.getByRole('region', { name: 'Mes filleules' }).locator('li').count(), 4);
   assert.equal(await page.getByRole('region', { name: 'Mes gains' }).count(), 0);
   await page.waitForTimeout(400);
   await noOverflow(page);
@@ -4334,8 +4334,8 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   assert.ok(page.url().endsWith('/parrain/#gains'));
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${SHOTS}p25b-ambassadrice-argent.png`, fullPage: true });
-  await tabs.getByRole('button', { name: 'Amies' }).click();
-  await h1(page, 'Toutes mes amies');
+  await tabs.getByRole('button', { name: 'Filleules' }).click();
+  await h1(page, 'Toutes mes filleules');
   assert.equal(await page.locator('main ul > li > button').count(), 4);
   await page.screenshot({ path: `${SHOTS}p25-ambassadrice-amies.png` });
   await tabs.getByRole('button', { name: 'Menu' }).click(); await page.waitForFunction(() => /^(Bonjour|Bon après-midi|Bonsoir), Kady$/.test(document.querySelector('h1')?.textContent ?? ''));
@@ -4359,7 +4359,7 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
 await test('parrainage: without a friend yet, a short empty state', async () => {
   const { page, ctx, errors } = await open(browser, PHONE, world());
   await page.goto(`${BASE}/admin/parrainage/`); await h1(page, 'Parrainage');
-  await page.getByRole('heading', { name: 'Aucune amie pour l’instant' }).waitFor();
+  await page.getByRole('heading', { name: 'Aucune filleule pour l’instant' }).waitFor();
   await page.getByText('Partage ton lien.').waitFor();
   assert.deepEqual(errors, []); await ctx.close();
 });

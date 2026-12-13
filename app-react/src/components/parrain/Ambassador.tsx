@@ -212,10 +212,10 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
           <div className={styles.main}>
             <div className={styles.top}>
               {moneyCard}
-              <section className={styles.friendsStat} aria-label="Mes amies invitées">
+              <section className={styles.friendsStat} aria-label="Mes filleules">
                 <span className={styles.stack} aria-hidden="true">{list.slice(0, 4).map((r, i) => <span key={r.id} data-i={i}>{r.firstName.slice(0, 1).toUpperCase()}</span>)}{list.length > 4 ? <span data-i="more">+{list.length - 4}</span> : null}</span>
                 <dl className={styles.stats}>
-                  <div><dt>Amies invitées</dt><dd>{list.length}</dd></div>
+                  <div><dt>Filleules</dt><dd>{list.length}</dd></div>
                   <div><dt>En cours</dt><dd>{going.length}</dd></div>
                 </dl>
               </section>
@@ -241,15 +241,15 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
             ) : null}
           </div>
           <section className={styles.side} aria-labelledby="feed-h">
-            <h2 id="feed-h" className={styles.sideH}>Mes amies</h2>
-            {feed.length ? <ul className={styles.feed}>{feed.map(friendCard)}</ul> : <Empty icon="users" title="Aucune amie pour l’instant">Partage ton lien.</Empty>}
+            <h2 id="feed-h" className={styles.sideH}>Mes filleules</h2>
+            {feed.length ? <ul className={styles.feed}>{feed.map(friendCard)}</ul> : <Empty icon="users" title="Aucune filleule pour l’instant">Partage ton lien.</Empty>}
           </section>
         </>
       ) : null}
 
       {view === 'amies' ? (
         <div className={styles.main}>
-          {feed.length ? <ul className={styles.feed} data-wide>{feed.map(friendCard)}</ul> : <Empty icon="users" title="Aucune amie pour l’instant">Partage ton lien.</Empty>}
+          {feed.length ? <ul className={styles.feed} data-wide>{feed.map(friendCard)}</ul> : <Empty icon="users" title="Aucune filleule pour l’instant">Partage ton lien.</Empty>}
         </div>
       ) : null}
 
