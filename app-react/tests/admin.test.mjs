@@ -4126,20 +4126,20 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   await h1(page, 'Parrainage');
   await page.getByText('10 % pour toi en argent, 10 % de réduction pour ton amie.').waitFor();
   const box = page.getByLabel('Mon lien', { exact: true });
-  assert.match((await box.innerText()).replace(/\s+/g, ' '), /Modèle 10 % · Site sur mesure 15 %/);
+  assert.match((await box.innerText()).replace(/\s+/g, ' '), /Modèle : 10 % · Site sur mesure : 15 %/);
   assert.match(await box.getByRole('img', { name: 'QR code de mon lien' }).getAttribute('src'), /^data:image\/svg\+xml/);
   await page.getByText('jehre.com/compte/?parrain=boutique-test', { exact: true }).waitFor();
   const kpi = async (t) => (await page.locator('dl > div', { hasText: t }).locator('dd').innerText()).replace(/\s/g, ' ');
   assert.equal((await page.getByTestId('balance').innerText()).replace(/\s/g, ' '), '0 F');
   assert.ok(await page.getByRole('button', { name: 'Retirer', exact: true }).isDisabled(), 'nothing to withdraw yet');
   assert.equal(await kpi('Amies invitées'), '4');
-  assert.equal(await kpi('Déjà reçu'), '0 F');
   const cards = page.locator('main ul > li > button');
   assert.equal(await cards.count(), 4);
-  assert.deepEqual(await cards.evaluateAll((els) => els.map((b) => b.querySelector('span span')?.textContent)), ['Invitée', 'Invitée', 'En cours', 'Gagné']);
-  assert.deepEqual(await cards.evaluateAll((els) => els.map((b) => b.querySelectorAll('i[data-on]').length)), [1, 3, 4, 5]);
+  // her friends' feed: the latest move first
+  assert.deepEqual(await cards.evaluateAll((els) => els.map((b) => b.getAttribute('aria-label'))), ['Aïcha, Gagné', 'Mariam, Invitée', 'Grâce, En cours', 'Fatou, Invitée']);
+  assert.deepEqual(await cards.evaluateAll((els) => els.map((b) => b.querySelectorAll('i[data-on]').length)), [5, 1, 4, 3]);
   const main = (await page.locator('main').innerText()).replace(/\s/g, ' ');
-  for (const t of ['Prochaine étape : confirmer son e-mail', 'Prochaine étape : acheter son modèle', 'Prochaine étape : ton gain, le', 'Gagné : 10 000 F', '28 jours restants', '24 jours restants', '3 en cours']) assert.ok(main.includes(t), t);
+  for (const t of ['Prochaine étape : confirmer son e-mail', 'Prochaine étape : acheter son modèle', 'Prochaine étape : ton gain, le', 'Gagné : 10 000 F', '28 jours restants', '24 jours restants', 'En cours 3']) assert.ok(main.includes(t), t);
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}p10-parrainage-ordinateur.png` });
   // « Partager mon lien »: the phone's own share; « Copier »: the link in the clipboard
@@ -4154,7 +4154,7 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   await page.getByText('Lien copié.').waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://jehre.com/compte/?parrain=boutique-test');
   // a friend's sheet: her five steps, dated; « Relancer » writes to her on WhatsApp with the link
-  await cards.nth(0).click();
+  await page.getByRole('button', { name: 'Mariam, Invitée' }).click();
   const sheet = page.getByRole('dialog', { name: 'Mariam' });
   await sheet.waitFor();
   const steps = await sheet.locator('ol li').allInnerTexts();
@@ -4165,16 +4165,16 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}p11-parrainage-fiche.png` });
   await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' });
-  await cards.nth(1).click();
+  await page.getByRole('button', { name: 'Fatou, Invitée' }).click();
   assert.match(decodeURIComponent(await page.getByRole('dialog', { name: 'Fatou' }).getByRole('link', { name: 'Relancer' }).getAttribute('href')), /Plus que 24 jours pour tes 10 % sur ton modèle Jehre : https:\/\/jehre\.com\/compte\/\?parrain=boutique-test$/);
   await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
-  await cards.nth(2).click();
+  await page.getByRole('button', { name: 'Grâce, En cours' }).click();
   const g = page.getByRole('dialog', { name: 'Grâce' });
   assert.match(await g.locator('ol li').nth(3).innerText(), /^Modèle SÈVE acheté le /);
   assert.match((await g.locator('ol li').nth(4).innerText()).replace(/\s/g, ' '), /^Gain prévu le .* · 5 000 F$/);
   assert.equal(await g.getByRole('link', { name: 'Relancer' }).count(), 0, 'nothing to remind once she bought');
   await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
-  await cards.nth(3).click();
+  await page.getByRole('button', { name: 'Aïcha, Gagné' }).click();
   assert.match((await page.getByRole('dialog', { name: 'Aïcha' }).locator('ol li').nth(4).innerText()).replace(/\s/g, ' '), /^Gain disponible le .* · 10 000 F$/);
   await page.keyboard.press('Escape');
   const writes = w.calls.filter((c) => c.method !== 'GET' && c.method !== 'HEAD' && c.path.startsWith('/rest/v1/') && !/^\/rest\/v1\/rpc\//.test(c.path)); assert.deepEqual(writes.map((c) => c.method + ' ' + c.path), [], 'nothing written');
@@ -4186,7 +4186,7 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   await o.page.waitForTimeout(400);
   await noOverflow(o.page);
   await o.page.screenshot({ path: `${SHOTS}p12-parrainage-telephone.png`, fullPage: true });
-  await o.page.locator('main ul > li > button').nth(1).click();
+  await o.page.getByRole('button', { name: 'Fatou, Invitée' }).click();
   await o.page.getByRole('dialog', { name: 'Fatou' }).waitFor(); await o.page.waitForTimeout(500);
   await o.page.screenshot({ path: `${SHOTS}p13-parrainage-fiche-telephone.png` });
   assert.deepEqual(o.errors, []); await o.ctx.close();
@@ -4248,11 +4248,10 @@ await test('ambassadrices: her money to withdraw (10 % of a model, 15 % of a cus
   const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/parrainage/`); await h1(page, 'Parrainage');
   const kpi = async (t) => (await page.locator('dl > div', { hasText: t }).locator('dd').innerText()).replace(/\s/g, ' ');
-  assert.equal((await page.getByTestId('balance').innerText()).replace(/\s/g, ' '), '55 000 F');
-  assert.equal(await kpi('Déjà reçu'), '10 000 F');
+  await page.waitForFunction(() => document.querySelector('[data-testid=balance]')?.textContent.replace(/\s/g, ' ') === '55 000 F');
   await page.getByText('5 000 F en attente').waitFor();
   const hist = (await page.getByRole('region', { name: 'Mes gains' }).innerText()).replace(/\s/g, ' ');
-  for (const t of ['Site sur mesure · Princess Room', '+45 000 F', 'Disponible · depuis le', 'SÈVE · Grâce', 'En attente · disponible le', 'Retrait · Orange Money', 'Reçu ·', '−10 000 F']) assert.ok(hist.includes(t), t);
+  for (const t of ['Site sur mesure · Princess Room', '45 000 F', 'Disponible · depuis le', 'SÈVE · Grâce', 'En attente · disponible le', 'Retrait · Orange Money', 'Reçu ·', '−10 000 F']) assert.ok(hist.includes(t), t);
   // the eye hides the amounts (and remembers it)
   await page.getByRole('button', { name: 'Masquer les montants' }).click();
   assert.equal(await page.getByTestId('balance').innerText(), '•••••');
@@ -4278,7 +4277,12 @@ await test('ambassadrices: her money to withdraw (10 % of a model, 15 % of a cus
   await sheet.getByLabel('Ton e-mail PayPal').fill('kady@exemple.com');
   await page.screenshot({ path: `${SHOTS}p21-ambassadrice-retirer.png` });
   await sheet.getByRole('button', { name: 'Retirer 20 000 F' }).click();
-  await page.getByText('Retrait de 20 000 F demandé.').waitFor();
+  // the withdrawal sent: confetti, the amount, « Super »
+  const done = page.getByRole('dialog', { name: 'C’est parti' });
+  await done.getByText('Retrait de 20 000 F demandé.').waitFor();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}p21b-ambassadrice-retrait-envoye.png` });
+  await done.getByRole('button', { name: 'Super' }).click();
   assert.deepEqual(w.payoutCalls.at(-1), { p_currency: 'xof', p_method: 'paypal', p_account: 'kady@exemple.com', p_amount: 20000 });
   await page.getByText('Retrait de 20 000 F en cours').waitFor();
   assert.equal(await page.getByRole('button', { name: /^Retirer/ }).count(), 0, 'one request at a time');
@@ -4310,27 +4314,31 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
     payouts: [],
   } });
   const { page, ctx, errors } = await open(browser, PHONE, w);
-  await page.goto(`${BASE}/parrain/`); await h1(page, 'Bonjour, Kady');
+  await page.goto(`${BASE}/parrain/`); await h1(page, 'Parrainage');
   assert.equal(await page.locator('aside nav').count(), 0, 'not the dashboard');
   for (const t of ['Commandes', 'Produits', 'Modèles']) assert.equal(await page.getByRole('link', { name: t }).count(), 0, t);
-  assert.equal((await page.getByTestId('balance').innerText()).replace(/\s/g, ' '), '55 000 F');
+  await page.waitForFunction(() => document.querySelector('[data-testid=balance]')?.textContent.replace(/\s/g, ' ') === '55 000 F');
   const tabs = page.getByRole('navigation', { name: 'Mon espace' });
-  assert.deepEqual(await tabs.getByRole('button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Accueil', 'Gains', 'Amies']);
-  // the home: the last three gains and « Voir tout »
-  assert.equal(await page.getByRole('region', { name: 'Mes gains' }).locator('li').count(), 3);
+  assert.deepEqual(await tabs.getByRole('button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Menu', 'Amies', 'Argent']);
+  // the menu: her money, her link with its QR code, her friends' feed (no gains here)
+  assert.equal(await page.getByRole('region', { name: 'Mes amies' }).locator('li').count(), 4);
+  assert.equal(await page.getByRole('region', { name: 'Mes gains' }).count(), 0);
   await page.waitForTimeout(400);
   await noOverflow(page);
   await page.screenshot({ path: `${SHOTS}p24-ambassadrice-accueil.png`, fullPage: true });
-  await page.getByRole('region', { name: 'Mes gains' }).getByRole('button', { name: 'Voir tout' }).click();
-  await h1(page, 'Mes gains');
+  // « Argent »: the money, what came in, what waits, all her gains
+  await tabs.getByRole('button', { name: 'Argent' }).click();
+  await h1(page, 'Mon argent');
   assert.equal(await page.getByRole('region', { name: 'Mes gains' }).locator('li').count(), 4);
-  assert.equal(await page.getByTestId('balance').count(), 0);
+  await page.getByTestId('balance').waitFor();
   assert.ok(page.url().endsWith('/parrain/#gains'));
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${SHOTS}p25b-ambassadrice-argent.png`, fullPage: true });
   await tabs.getByRole('button', { name: 'Amies' }).click();
-  await h1(page, 'Mes amies');
+  await h1(page, 'Toutes mes amies');
   assert.equal(await page.locator('main ul > li > button').count(), 4);
   await page.screenshot({ path: `${SHOTS}p25-ambassadrice-amies.png` });
-  await tabs.getByRole('button', { name: 'Accueil' }).click(); await h1(page, 'Bonjour, Kady');
+  await tabs.getByRole('button', { name: 'Menu' }).click(); await h1(page, 'Parrainage');
   // « Retirer » works here too
   await page.getByRole('button', { name: 'Retirer 55 000 F' }).click();
   await page.getByRole('dialog', { name: 'Retirer' }).waitFor(); await page.waitForTimeout(500);
@@ -4342,8 +4350,8 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   assert.deepEqual(errors, []); await ctx.close();
   // on a computer
   const d = await open(browser, DESK, w);
-  await d.page.goto(`${BASE}/parrain/`); await h1(d.page, 'Bonjour, Kady');
-  await d.page.waitForTimeout(400);
+  await d.page.goto(`${BASE}/parrain/`); await h1(d.page, 'Parrainage');
+  await d.page.waitForTimeout(1200);
   await d.page.screenshot({ path: `${SHOTS}p27-ambassadrice-ordinateur.png` });
   assert.deepEqual(d.errors, []); await d.ctx.close();
 });

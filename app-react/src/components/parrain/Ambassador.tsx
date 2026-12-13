@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Empty } from '@/components/admin/Empty';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -60,24 +60,19 @@ function nudge(r: Referral, link: string): string {
   if (!r.storeCreatedAt) return `Coucou ${r.firstName} ! Crée ta boutique sur Jehre, tes 10 % t’attendent : ${link}`;
   return `Coucou ${r.firstName} ! Plus que ${days(n)} pour tes 10 % sur ton modèle Jehre : ${link}`;
 }
-/** « 55 000 F » → the figure in black, the currency in grey (like the cents of a bank app). */
-function Big({ text }: { text: string }) {
-  const m = /^(.*?\d)(\s?(?:F|\$\sCA))$/.exec(text);
-  return m ? <>{m[1]}<span className={styles.unit}>{m[2]}</span></> : <>{text}</>;
-}
 
-interface Line { at: string; key: string; title: string; word: string; tone: 'ok' | 'wait' | 'bad'; date: string; amount: string; k: 'in' | 'out' }
+interface Line { at: string; key: string; title: string; word: string; tone: 'ok' | 'wait' | 'bad'; date: string; amount: string; k: 'in' | 'out'; kind: 'modele' | 'site' | 'retrait' }
 function lines(money: Earnings | null): Line[] {
   if (!money) return [];
   return [
     ...money.earnings.map((e): Line => ({
-      at: e.createdAt, key: `e${e.id}`, title: `${e.label} · ${e.client}`, k: 'in', amount: `+${creditMoney(e.amount, e.currency)}`,
+      at: e.createdAt, key: `e${e.id}`, title: `${e.label} · ${e.client}`, k: 'in', kind: e.kind === 'site' ? 'site' : 'modele', amount: `+${creditMoney(e.amount, e.currency)}`,
       ...(e.status === 'en_attente' ? { word: 'En attente', tone: 'wait' as const, date: `disponible le ${shortDate(e.availableAt)}` }
         : e.status === 'annule' ? { word: 'Annulé', tone: 'bad' as const, date: e.cancelReason || shortDate(e.createdAt) }
         : { word: 'Disponible', tone: 'ok' as const, date: `depuis le ${shortDate(e.availableAt)}` }),
     })),
     ...money.payouts.map((p): Line => ({
-      at: p.requestedAt, key: `p${p.id}`, title: `Retrait · ${methodName(p.method)}`, k: 'out', amount: `−${creditMoney(p.amount, p.currency)}`,
+      at: p.requestedAt, key: `p${p.id}`, title: `Retrait · ${methodName(p.method)}`, k: 'out', kind: 'retrait', amount: `−${creditMoney(p.amount, p.currency)}`,
       ...(p.status === 'paye' ? { word: 'Reçu', tone: 'ok' as const, date: shortDate(p.paidAt) }
         : p.status === 'annule' ? { word: 'Refusé', tone: 'bad' as const, date: p.cancelReason || shortDate(p.requestedAt) }
         : { word: 'Demandé', tone: 'wait' as const, date: shortDate(p.requestedAt) }),
@@ -85,7 +80,23 @@ function lines(money: Earnings | null): Line[] {
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 
-export function Ambassador({ view = 'all', onView }: { view?: AmbassadorView; onView?: (v: AmbassadorView) => void }) {
+/** The balance counts up to its amount (like a money app), once, unless she prefers less motion. */
+function useCountUp(target: number): number {
+  const [v, setV] = useState(target);
+  const from = useRef(0);
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || target <= 0) { setV(target); from.current = target; return; }
+    const a = from.current, t0 = performance.now(), d = 900;
+    let raf = 0;
+    const step = (t: number) => { const k = Math.min(1, (t - t0) / d); const e = 1 - Math.pow(1 - k, 3); setV(Math.round(a + (target - a) * e)); if (k < 1) raf = requestAnimationFrame(step); else from.current = target; };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  return v;
+}
+const isNew = (at: string) => Date.now() - Date.parse(at) < 3 * 864e5;
+
+export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
   const [code, setCode] = useState<string | null | undefined>(undefined);
   const [list, setList] = useState<Referral[] | null | undefined>(undefined);
   const [money, setMoney] = useState<Earnings | null>(null);
@@ -108,10 +119,13 @@ export function Ambassador({ view = 'all', onView }: { view?: AmbassadorView; on
   useEffect(() => {
     if (!link) return;
     let on = true;
-    void QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#FFFFFF' } })
+    void QRCode.toString(link, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#FFFFFF00' } })
       .then((svg) => { if (on) setQr(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`); }).catch(() => setQr(''));
     return () => { on = false; };
   }, [link]);
+  const balances = money?.balances.length ? money.balances : [{ currency: 'xof', pending: 0, available: 0, requested: 0, paid: 0 }];
+  const main = balances.find((b) => b.available > 0) ?? balances[0]!;
+  const counted = useCountUp(main.available);
 
   async function copy() {
     try { await navigator.clipboard.writeText(link); setToast('Lien copié.'); }
@@ -129,104 +143,127 @@ export function Ambassador({ view = 'all', onView }: { view?: AmbassadorView; on
   if (!code || list === null) return <Notice tone="error" action={<Button variant="secondary" icon="refresh" onClick={load}>Réessayer</Button>}>Ton espace n’a pas pu s’ouvrir.</Notice>;
 
   const going = list.filter((r) => r.status === 'inscrite' || r.status === 'achete');
-  const balances = money?.balances.length ? money.balances : [{ currency: 'xof', pending: 0, available: 0, requested: 0, paid: 0 }];
   const sum = (k: keyof Omit<Balance, 'currency'>) => balances.filter((b) => b[k] > 0).map((b) => creditMoney(b[k], b.currency)).join(' · ') || creditMoney(0, balances[0]!.currency);
   const asked = balances.find((b) => b.requested > 0);
   const ready = balances.find((b) => b.requested === 0 && b.available >= payoutMin(b.currency));
-  const short = balances.some((b) => b.available > 0 && b.available < payoutMin(b.currency));
+  const low = payoutMin(main.currency);
+  const short = !asked && main.available > 0 && main.available < low;
   const all = lines(money);
-  const shown = view === 'home' ? all.slice(0, 3) : all;
-  const friends = view === 'home' ? list.slice(0, 4) : list;
-  const showWallet = view === 'all' || view === 'home';
-  const showGains = view !== 'amies' && (view === 'gains' || all.length > 0);
-  const showFriends = view !== 'gains';
+  const big = balances.filter((b) => b.available > 0).length > 1 ? sum('available') : creditMoney(counted, main.currency);
+
+  // her friends now, the latest move first (the feed on the right)
+  const lastAt = (r: Referral) => Math.max(...steps(r).map((x) => (x.at ? Date.parse(x.at) : 0)));
+  const feed = [...list].sort((x, y) => lastAt(y) - lastAt(x));
+  const tone = (r: Referral) => (r.status === 'credite' ? 'mint' : r.status === 'achete' ? 'sun' : r.status === 'inscrite' ? (r.storeCreatedAt ? 'lilac' : 'blue') : 'off');
+  const friendCard = (r: Referral, i: number) => {
+    const st = steps(r), done = st.filter((x) => x.at).length;
+    return (
+      <li key={r.id} style={{ animationDelay: `${Math.min(i, 8) * 70}ms` }}>
+        <button type="button" className={styles.feedCard} data-tone={tone(r)} onClick={() => setOpen(r)} aria-label={`${r.firstName}, ${BADGE[r.status]}`}>
+          <span className={styles.feedHead}><span className={styles.initial} aria-hidden="true">{r.firstName.slice(0, 1).toUpperCase()}</span><b>{r.firstName}</b><span className={styles.badge} data-s={r.status}>{BADGE[r.status]}</span></span>
+          <span className={styles.feedIn}><span>{next(r)}</span><small>{meta(r)}</small></span>
+          <span className={styles.feedFoot}><span className={styles.bar} data-s={r.status} role="img" aria-label={`${done} étapes sur 5`}>{st.map((x) => <i key={x.label} data-on={x.at ? '' : undefined} />)}</span><small>{done}/5</small></span>
+        </button>
+      </li>
+    );
+  };
+  const moneyCard = (
+    <section className={styles.money} aria-label="Mon argent">
+      <div className={styles.moneyHead}>
+        <small>À retirer</small>
+        <button type="button" className={styles.eye} aria-label={hidden ? 'Afficher les montants' : 'Masquer les montants'} aria-pressed={hidden} onClick={toggleHidden}><Icon name={hidden ? 'eye' : 'eyeOff'} size={16} /></button>
+      </div>
+      <p className={styles.big} data-testid="balance">{hidden ? '•••••' : big}</p>
+      <p className={styles.moneySub}>
+        {asked ? <span className={styles.live}><i aria-hidden="true" />Retrait de {creditMoney(asked.requested, asked.currency)} en cours</span>
+          : balances.some((b) => b.pending > 0) ? `${hidden ? '•••' : sum('pending')} en attente` : 'Disponible 14 jours après l’achat'}
+      </p>
+      {short ? (
+        <div className={styles.goal}>
+          <span className={styles.goalBar}><i style={{ width: `${Math.round((main.available / low) * 100)}%` }} /></span>
+          <small>Encore {creditMoney(low - main.available, main.currency)} pour retirer</small>
+        </div>
+      ) : null}
+      <span className={styles.coin} aria-hidden="true"><Icon name="wallet" size={30} /></span>
+      <div className={styles.moneyFoot}>
+        {asked
+          ? <span className={styles.retirer} aria-label="Retrait en cours" data-off><Icon name="wallet" size={16} />En cours</span>
+          : <button type="button" className={styles.retirer} disabled={!ready} aria-label={ready ? `Retirer ${creditMoney(ready.available, ready.currency)}` : 'Retirer'} onClick={() => ready && setWithdraw(ready)}><Icon name="wallet" size={16} />{ready && !hidden ? `Retirer ${creditMoney(ready.available, ready.currency)}` : 'Retirer'}</button>}
+        <small>Par PayPal</small>
+      </div>
+    </section>
+  );
+  const gainsList = all.length ? (
+    <ul className={styles.gains}>
+      {all.map((x, i) => (
+        <li key={x.key} className={styles.gain} data-kind={x.tone === 'bad' ? 'off' : x.kind} style={{ animationDelay: `${Math.min(i, 8) * 70}ms` }}>
+          <header><span><Icon name={x.k === 'in' ? 'tag' : 'wallet'} size={16} />{x.title}</span>{isNew(x.at) && x.k === 'in' ? <em className={styles.fresh}>Nouveau</em> : <time>{shortDate(x.at)}</time>}</header>
+          <p className={styles.gainIn}><em data-tone={x.tone}>{x.word}</em> · {x.date}</p>
+          <p className={styles.gainAmt} data-k={x.k}>{x.k === 'in' ? <Icon name="plus" size={14} /> : null}<b>{hidden ? '•••' : x.amount.replace(/^\+/, '')}</b></p>
+        </li>
+      ))}
+    </ul>
+  ) : <Empty icon="wallet" title="Aucun gain pour l’instant">10 % de chaque modèle acheté avec ton lien.</Empty>;
 
   return (
-    <div className={styles.space} data-view={view}>
-      {showWallet ? (
-        <div className={styles.walletCol}>
-          <section className={styles.hero} aria-label="Mon argent">
-            <p className={styles.balLabel}>À retirer</p>
-            <div className={styles.balRow}>
-              <p className={styles.bal} data-testid="balance">{hidden ? '•••••' : <Big text={sum('available')} />}</p>
-              <button type="button" className={styles.eye} aria-label={hidden ? 'Afficher les montants' : 'Masquer les montants'} aria-pressed={hidden} onClick={toggleHidden}><Icon name={hidden ? 'eye' : 'eyeOff'} size={18} /></button>
+    <div className={styles.board} data-view={view}>
+      {view === 'home' || view === 'all' ? (
+        <>
+          <div className={styles.main}>
+            <div className={styles.top}>
+              {moneyCard}
+              <section className={styles.friendsStat} aria-label="Mes amies invitées">
+                <span className={styles.stack} aria-hidden="true">{list.slice(0, 4).map((r, i) => <span key={r.id} data-i={i}>{r.firstName.slice(0, 1).toUpperCase()}</span>)}{list.length > 4 ? <span data-i="more">+{list.length - 4}</span> : null}</span>
+                <dl className={styles.stats}>
+                  <div><dt>Amies invitées</dt><dd>{list.length}</dd></div>
+                  <div><dt>En cours</dt><dd>{going.length}</dd></div>
+                </dl>
+              </section>
             </div>
-            <p className={styles.balSub}>
-              {asked ? <b>Retrait de {creditMoney(asked.requested, asked.currency)} en cours</b>
-                : balances.some((b) => b.pending > 0) ? `${hidden ? '•••' : sum('pending')} en attente`
-                : short ? `Retrait dès ${creditMoney(10000, 'xof')} (ou ${creditMoney(2000, 'cad')})` : 'Disponible 14 jours après l’achat'}
-            </p>
-            <div className={styles.linkBox} aria-label="Mon lien">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {qr ? <img className={styles.qrSmall} src={qr} alt="QR code de mon lien" width={96} height={96} /> : <span className={styles.qrSmall} aria-hidden="true" />}
-              <span className={styles.linkText}>
-                <small>Mon lien</small>
-                <b>{link.replace(/^https:\/\//, '')}</b>
-                <span className={styles.rates}><span>Modèle <b>10 %</b></span> · <span>Site sur mesure <b>15 %</b></span></span>
-              </span>
-            </div>
-          </section>
-
-          <div className={styles.tiles}>
-            {asked
-              ? <button type="button" className={styles.tile} disabled aria-label="Retrait en cours"><Icon name="wallet" size={22} /><span>En cours</span></button>
-              : <button type="button" className={styles.tile} data-main disabled={!ready} aria-label={ready ? `Retirer ${creditMoney(ready.available, ready.currency)}` : 'Retirer'} onClick={() => ready && setWithdraw(ready)}><Icon name="wallet" size={22} /><span>Retirer</span></button>}
-            <button type="button" className={styles.tile} aria-label="Partager mon lien" onClick={() => void share()}><Icon name="send" size={22} /><span>Partager</span></button>
-            <button type="button" className={styles.tile} aria-label="Copier" onClick={() => void copy()}><Icon name="copy" size={22} /><span>Copier</span></button>
-            <button type="button" className={styles.tile} aria-label="QR code" onClick={() => setQrOpen(true)}><Icon name="gridCells" size={22} /><span>QR code</span></button>
+            <section className={styles.linkCard} aria-label="Mon lien">
+              <div className={styles.linkMain}>
+                <h2>Mon lien</h2>
+                <p className={styles.linkText}>{link.replace(/^https:\/\//, '')}</p>
+                <p className={styles.rates}><span>Modèle : <b>10 %</b></span> · <span>Site sur mesure : <b>15 %</b></span></p>
+                <div className={styles.linkActs}>
+                  <button type="button" className={styles.pillBtn} data-dark onClick={() => void share()}><Icon name="send" size={15} />Partager mon lien</button>
+                  <button type="button" className={styles.pillBtn} aria-label="Copier" onClick={() => void copy()}><Icon name="copy" size={15} />Copier</button>
+                </div>
+              </div>
+              <button type="button" className={styles.qrBig} aria-label="QR code" onClick={() => setQrOpen(true)}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {qr ? <img src={qr} alt="QR code de mon lien" width={150} height={150} /> : null}
+                <small>Agrandir</small>
+              </button>
+            </section>
+            {view === 'all' ? (
+              <section className={styles.block} aria-labelledby="gains-h"><h2 id="gains-h" className={styles.h2}>Mes gains</h2>{gainsList}</section>
+            ) : null}
           </div>
+          <section className={styles.side} aria-labelledby="feed-h">
+            <h2 id="feed-h" className={styles.sideH}>Mes amies</h2>
+            {feed.length ? <ul className={styles.feed}>{feed.map(friendCard)}</ul> : <Empty icon="users" title="Aucune amie pour l’instant">Partage ton lien.</Empty>}
+          </section>
+        </>
+      ) : null}
 
-          <dl className={styles.stats}>
-            <div><dt>Amies invitées</dt><dd>{list.length}</dd><small>{going.length} en cours</small></div>
-            <div><dt>Déjà reçu</dt><dd>{hidden ? '•••' : sum('paid')}</dd><small>par PayPal</small></div>
-          </dl>
+      {view === 'amies' ? (
+        <div className={styles.main}>
+          {feed.length ? <ul className={styles.feed} data-wide>{feed.map(friendCard)}</ul> : <Empty icon="users" title="Aucune amie pour l’instant">Partage ton lien.</Empty>}
         </div>
       ) : null}
 
-      {showGains ? (
-        <section className={styles.block} aria-labelledby="gains-h">
-          <div className={styles.blockHead}>
-            <h2 id="gains-h">Mes gains</h2>
-            {view === 'home' && all.length > shown.length && onView ? <button type="button" className={styles.more} onClick={() => onView('gains')}>Voir tout<Icon name="chevron" size={16} /></button> : null}
+      {view === 'gains' ? (
+        <div className={styles.main}>
+          <div className={styles.top}>
+            {moneyCard}
+            <dl className={styles.wStats}>
+              <div data-c="green"><dt>Déjà reçu</dt><dd>{hidden ? '•••' : sum('paid')}</dd></div>
+              <div data-c="dash"><dt>En attente</dt><dd>{hidden ? '•••' : sum('pending')}</dd></div>
+            </dl>
           </div>
-          {shown.length ? (
-            <ul className={styles.history}>
-              {shown.map((x) => (
-                <li key={x.key} data-tone={x.tone}>
-                  <span className={styles.hIco} data-k={x.k} aria-hidden="true"><Icon name={x.k === 'in' ? 'plus' : 'wallet'} size={18} /></span>
-                  <span className={styles.hText}><b>{x.title}</b><small><em data-tone={x.tone}>{x.word}</em> · {x.date}</small></span>
-                  <b className={styles.amount}>{hidden ? '•••' : x.amount}</b>
-                </li>
-              ))}
-            </ul>
-          ) : <Empty icon="wallet" title="Aucun gain pour l’instant">10 % de chaque modèle acheté avec ton lien.</Empty>}
-        </section>
-      ) : null}
-
-      {showFriends ? (
-        <section className={styles.block} data-wide aria-labelledby="amies-h">
-          <div className={styles.blockHead}>
-            <h2 id="amies-h">Mes amies</h2>
-            {view === 'home' && list.length > friends.length && onView ? <button type="button" className={styles.more} onClick={() => onView('amies')}>Voir tout<Icon name="chevron" size={16} /></button> : null}
-          </div>
-          {list.length === 0 ? <Empty icon="users" title="Aucune amie pour l’instant">Partage ton lien.</Empty> : (
-            <ul className={styles.cards}>
-              {friends.map((r) => {
-                const st = steps(r), done = st.filter((s) => s.at).length;
-                return (
-                  <li key={r.id}>
-                    <button type="button" className={styles.friend} onClick={() => setOpen(r)} aria-label={`${r.firstName}, ${BADGE[r.status]}`}>
-                      <span className={styles.friendHead}><b>{r.firstName}</b><span className={styles.badge} data-s={r.status}>{BADGE[r.status]}</span></span>
-                      <span className={styles.bar} data-s={r.status} role="img" aria-label={`${done} étapes sur 5`}>{st.map((s) => <i key={s.label} data-on={s.at ? '' : undefined} />)}</span>
-                      <span className={styles.next}>{next(r)}</span>
-                      <small className={styles.meta}>{meta(r)}</small>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+          <section className={styles.block} aria-labelledby="gains-h"><h2 id="gains-h" className={styles.h2}>Mes gains</h2>{gainsList}</section>
+        </div>
       ) : null}
 
       {open ? <FriendSheet r={open} link={link} onClose={() => setOpen(null)} /> : null}
@@ -239,7 +276,7 @@ export function Ambassador({ view = 'all', onView }: { view?: AmbassadorView; on
           </div>
         </Sheet>
       ) : null}
-      {withdraw ? <WithdrawSheet b={withdraw} onClose={() => setWithdraw(null)} onDone={(m) => { setWithdraw(null); setToast(m); void myEarnings().then(setMoney); }} /> : null}
+      {withdraw ? <WithdrawSheet b={withdraw} onClose={() => setWithdraw(null)} onDone={() => { setWithdraw(null); void myEarnings().then(setMoney); }} /> : null}
       {toast ? <Toast onDone={() => setToast('')}>{toast}</Toast> : null}
     </div>
   );
@@ -266,10 +303,39 @@ function FriendSheet({ r, link, onClose }: { r: Referral; link: string; onClose:
   );
 }
 
+/** A little « ka-ching » made on the spot (two bright notes), never in the way. */
+function chime() {
+  try {
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    [[1318.5, 0], [1975.5, 0.09]].forEach(([f, t]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = f!;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + t!);
+      g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + t! + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t! + 0.45);
+      o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + t!); o.stop(ctx.currentTime + t! + 0.5);
+    });
+    window.setTimeout(() => void ctx.close(), 900);
+  } catch { /* no sound: fine */ }
+}
+const RAINBOW = ['#E8467C', '#F08A3C', '#F0C414', '#22C97E', '#1E9BE0', '#6A4CFF', '#C13CE0'];
+/** Confetti of the full rainbow, falling once over the screen (none when she prefers less motion). */
+function Confetti() {
+  const [bits] = useState(() => Array.from({ length: 70 }, (_, i) => ({ x: Math.random() * 100, d: Math.random() * 0.5, r: Math.random() * 720 - 360, w: 6 + Math.random() * 6, c: RAINBOW[i % RAINBOW.length]!, s: 1.4 + Math.random() * 1.2, dx: Math.random() * 30 - 15 })));
+  return (
+    <div className={styles.confetti} aria-hidden="true">
+      {bits.map((b, i) => <i key={i} style={{ left: `${b.x}%`, width: b.w, height: b.w * 0.45, background: b.c, animationDelay: `${b.d}s`, animationDuration: `${b.s}s`, ['--r' as string]: `${b.r}deg`, ['--dx' as string]: `${b.dx}vw` }} />)}
+    </div>
+  );
+}
+
 /** « Retirer »: like a money app. To whom (her PayPal), how much (the big amount, typed on the keypad or the
  *  keyboard; all that is available at first), from where (her gains), then « Retirer ». */
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'del'] as const;
-function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void; onDone: (m: string) => void }) {
+function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void; onDone: () => void }) {
+  const [sent, setSent] = useState<{ amount: number; currency: string } | null>(null);
   const unit = b.currency === 'cad' ? 100 : 1;      // she types whole francs or whole dollars (cents for the server)
   const [digits, setDigits] = useState(String(Math.floor(b.available / unit)));
   const [pressed, setPressed] = useState('');
@@ -282,7 +348,7 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
   const low = payoutMin(b.currency);
   const tooMuch = amount > b.available, tooLow = amount < low;
   const press = useCallback((k: string) => {
-    setError(''); setPressed(k); window.setTimeout(() => setPressed((p) => (p === k ? '' : p)), 160);
+    setError(''); setPressed(k); try { navigator.vibrate?.(8); } catch { /* ignore */ } window.setTimeout(() => setPressed((p) => (p === k ? '' : p)), 160);
     setDigits((d) => {
       if (k === 'del') return d.length > 1 ? d.slice(0, -1) : '0';
       const n = (d === '0' ? '' : d) + k;
@@ -305,8 +371,20 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
     const r = await requestPayout(b.currency, method, account, amount);
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
-    onDone(`Retrait de ${creditMoney(r.amount, r.currency)} demandé. L’équipe te l’envoie très vite.`);
+    setSent({ amount: r.amount, currency: r.currency }); chime(); try { navigator.vibrate?.([12, 40, 18]); } catch { /* ignore */ }
   }
+  if (sent) return (
+    <Sheet title="C’est parti" onClose={onDone}>
+      <Confetti />
+      <div className={styles.sent}>
+        <span className={styles.sentRing} aria-hidden="true"><Icon name="check" size={34} /></span>
+        <p className={styles.sentAmt}>{creditMoney(sent.amount, sent.currency)}</p>
+        <p>Retrait de {creditMoney(sent.amount, sent.currency)} demandé.</p>
+        <small>En route vers ton {m.name}. L’équipe te l’envoie très vite.</small>
+        <Button variant="rainbow" block onClick={onDone}>Super</Button>
+      </div>
+    </Sheet>
+  );
   return (
     <Sheet title="Retirer" sub={`Par ${m.name}.`} onClose={onClose}>
       <div className={styles.withdraw}>
@@ -319,7 +397,7 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
           </div>
         </section>
         <div className={styles.amountBox}>
-          <output className={styles.typed} aria-live="polite" aria-label="Montant à retirer" data-bad={tooMuch || undefined}>{creditMoney(amount, b.currency)}<i aria-hidden="true" /></output>
+          <output key={digits} className={styles.typed} aria-live="polite" aria-label="Montant à retirer" data-bad={tooMuch || undefined}>{creditMoney(amount, b.currency)}<i aria-hidden="true" /></output>
           <button type="button" className={styles.all} onClick={() => setDigits(String(Math.floor(b.available / unit)))}>Tout retirer</button>
         </div>
         <section className={styles.panel} aria-label="Depuis">

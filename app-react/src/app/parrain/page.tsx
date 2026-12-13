@@ -13,7 +13,7 @@ import styles from './parrain.module.css';
 /* /parrain/ : l'espace d'une ambassadrice, à part comme Atlas. Pas de boutique, pas de produits : son argent, son lien,
    ses amies. Sans compte : « Devenir ambassadrice » (l'inscription la ramène ici, sans lui demander de boutique). */
 const BACK = '/parrain/';
-const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Accueil', 'home'], ['gains', 'Gains', 'wallet'], ['amies', 'Amies', 'users']];
+const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Menu', 'home'], ['amies', 'Amies', 'users'], ['gains', 'Argent', 'wallet']];
 const HASH: Record<string, Exclude<AmbassadorView, 'all'>> = { '': 'home', '#gains': 'gains', '#amies': 'amies' };
 
 export default function ParrainPage() {
@@ -60,10 +60,9 @@ function Space({ account }: { account: Account | null }) {
     read(); window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
   }, []);
-  const go = useCallback((v: AmbassadorView) => {
-    const next = v === 'all' ? 'home' : v;
-    setView(next);
-    history.replaceState(null, '', next === 'home' ? BACK : `${BACK}#${next}`);
+  const go = useCallback((v: Exclude<AmbassadorView, 'all'>) => {
+    setView(v);
+    history.replaceState(null, '', v === 'home' ? BACK : `${BACK}#${v}`);
     window.scrollTo({ top: 0 });
   }, []);
   useEffect(() => {
@@ -73,15 +72,26 @@ function Space({ account }: { account: Account | null }) {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
   }, [menu]);
   const name = account?.firstName || '';
-  const title = view === 'gains' ? 'Mes gains' : view === 'amies' ? 'Mes amies' : name ? `Bonjour, ${name}` : 'Bonjour';
+  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Toutes mes amies' : 'Parrainage';
   async function logout() { await signOut(); window.location.replace(BACK); }
 
   return (
     <div className={styles.shell}>
       <header className={styles.top}>
-        <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace ambassadrice"><Logo height={30} rainbow /><span>Ambassadrice</span></a>
+        <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace ambassadrice">Jehre</a>
+        <nav className={styles.tabs} aria-label="Mon espace">
+          {TABS.map(([id, label, icon]) => (
+            <button key={id} type="button" className={styles.tab} aria-current={view === id ? 'page' : undefined} aria-label={label} onClick={() => go(id)}>
+              <Icon name={icon} size={20} /><span>{label}</span>
+            </button>
+          ))}
+        </nav>
         <div className={styles.me} ref={menuRef}>
-          <button type="button" className={styles.avatar} aria-label="Mon compte" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>{(name || 'J').slice(0, 1).toUpperCase()}</button>
+          <button type="button" className={styles.meBtn} aria-label="Mon compte" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+            <span className={styles.avatar} aria-hidden="true">{(name || 'J').slice(0, 1).toUpperCase()}</span>
+            <span className={styles.who}><b>{name || 'Mon compte'}</b><small>Ambassadrice</small></span>
+            <Icon name="down" size={16} />
+          </button>
           {menu ? (
             <div className={styles.menu} role="menu" aria-label="Mon compte">
               {account?.storeName ? <a role="menuitem" href="/admin/"><Icon name="dashboard" size={18} />Ma boutique</a> : null}
@@ -90,17 +100,13 @@ function Space({ account }: { account: Account | null }) {
           ) : null}
         </div>
       </header>
-      <main className={styles.main}>
-        <h1 className={styles.h1}>{title}</h1>
-        <Ambassador view={view} onView={go} />
+      <main className={styles.panel}>
+        <div className={styles.head}>
+          <h1>{title}</h1>
+          {view === 'home' ? <p>10 % pour toi en argent, 10 % de réduction pour ton amie.</p> : null}
+        </div>
+        <Ambassador view={view} />
       </main>
-      <nav className={styles.tabs} aria-label="Mon espace">
-        {TABS.map(([id, label, icon]) => (
-          <button key={id} type="button" className={styles.tab} aria-current={view === id ? 'page' : undefined} aria-label={label} onClick={() => go(id)}>
-            <Icon name={icon} size={22} /><span>{label}</span>
-          </button>
-        ))}
-      </nav>
     </div>
   );
 }
