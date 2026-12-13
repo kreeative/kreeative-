@@ -10,8 +10,8 @@ import { claimReferral } from '@/lib/referral';
 import styles from './parrain.module.css';
 import { Landing } from './Landing';
 
-/* /parrain/ : l'espace d'une ambassadrice, à part comme Atlas. Pas de boutique, pas de produits : son argent, son lien,
-   ses amies. Sans compte : « Devenir ambassadrice » (l'inscription la ramène ici, sans lui demander de boutique). */
+/* /parrain/ : l'espace d'un ambassadeur, à part comme Atlas. Pas de boutique, pas de produits : son argent, son lien,
+   ses amies. Sans compte : « Rejoindre le parrainage » (l'inscription la ramène ici, sans lui demander de boutique). */
 const BACK = '/parrain/';
 const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Menu', 'home'], ['amies', 'Filleuls', 'users'], ['gains', 'Argent', 'wallet']];
 const HASH: Record<string, Exclude<AmbassadorView, 'all'>> = { '': 'home', '#gains': 'gains', '#amies': 'amies' };
