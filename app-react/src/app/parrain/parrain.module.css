@@ -6,10 +6,10 @@
 .tabs { position: relative; display: flex; align-items: stretch; gap: 6px; }
 /* the soft bump of the light board, under the tab she is on: it glides from one tab to the next */
 .bump { position: absolute; left: 0; bottom: -1px; z-index: 0; height: 58px; border-radius: 26px 26px 0 0; background: #F6F6F6; transition: transform .5s cubic-bezier(.3, 1.3, .4, 1), width .4s cubic-bezier(.3, 1.3, .4, 1), opacity .2s; pointer-events: none; }
-/* its two soft feet: a long easing curve into the board (no hard end) */
-.bump::before, .bump::after { content: ''; position: absolute; bottom: 0; width: 44px; height: 30px; }
-.bump::before { right: calc(100% - 1px); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 30' preserveAspectRatio='none'%3E%3Cpath d='M0 30 C30 30 44 22 44 0 L44 30Z' fill='%23F6F6F6'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
-.bump::after { left: calc(100% - 1px); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 30' preserveAspectRatio='none'%3E%3Cpath d='M44 30 C14 30 0 22 0 0 L0 30Z' fill='%23F6F6F6'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+/* its two soft feet, curving into the board */
+.bump::before, .bump::after { content: ''; position: absolute; bottom: 0; width: 24px; height: 24px; }
+.bump::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 23.5px, #F6F6F6 24px); }
+.bump::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 23.5px, #F6F6F6 24px); }
 .tab svg { transition: transform .35s cubic-bezier(.2, 1.6, .4, 1); }
 .tab[aria-current="page"] svg { transform: scale(1.12); }
 .tab span { animation: label .35s ease both; }
