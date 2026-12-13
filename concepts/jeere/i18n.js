@@ -242,7 +242,7 @@ window.JEERE_EN = {
   'price.title': 'Every feature in every plan. The price follows your sales.',
   'price.lead': 'You move up a plan when you sell more, never to unlock a feature: Jehre wins when you win. In FCFA, monthly. One subscription per store.',
   'price.p1': 'Essential',
-  'price.p1orders': 'Up to <b>50</b> orders a month',
+  'price.p1orders': 'Up to <b>30</b> orders a month',
   'price.p1for': 'For your first sales',
   'price.p2': 'Growth',
   'price.p2orders': 'Up to <b>100</b> orders a month',
