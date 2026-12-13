@@ -4303,12 +4303,28 @@ await test('ambassadrices: her money to withdraw (10 % of a model, 15 % of a cus
 await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a store): a door without an account, then her money, her gains, her friends in three tabs', async () => {
   // without an account: « Devenir ambassadrice » and « Se connecter », both back here
   const g = await open(browser, PHONE, world(), { logged: false });
-  await g.page.goto(`${BASE}/parrain/`); await h1(g.page, 'Espace parrainage');
-  assert.equal(await g.page.getByRole('link', { name: 'Rejoindre le parrainage' }).getAttribute('href'), '/compte/?retour=%2Fparrain%2F');
+  await g.page.goto(`${BASE}/parrain/`); await h1(g.page, 'Gagne de l’argent en aidant les commerces autour de toi.');
+  const joins = g.page.getByRole('link', { name: 'Rejoindre le parrainage' });
+  assert.equal(await joins.count(), 2);
+  assert.equal(await joins.first().getAttribute('href'), '/compte/?retour=%2Fparrain%2F');
   assert.equal(await g.page.getByRole('link', { name: 'Se connecter' }).getAttribute('href'), '/compte/?retour=%2Fparrain%2F#connexion');
-  await g.page.waitForTimeout(300);
-  await g.page.screenshot({ path: `${SHOTS}p23-ambassadrice-porte.png` });
+  // the calculator, in her money (franc CFA zone here): 100 models → 500 000 F; a custom site from 300 000 F → 15 %
+  const gain = async (p) => (await p.getByTestId('gain').innerText()).replace(/\s/g, ' ');
+  assert.equal(await gain(g.page), '500 000 FCFA');
+  await g.page.getByRole('radio', { name: 'Site sur mesure · 15 %' }).click();
+  assert.equal(await gain(g.page), '4 500 000 FCFA');
+  await g.page.getByLabel('Ventes avec ton lien').fill('10');
+  assert.equal(await gain(g.page), '450 000 FCFA');
+  await g.page.waitForTimeout(300); await noOverflow(g.page);
+  await g.page.screenshot({ path: `${SHOTS}p23-ambassadrice-porte.png`, fullPage: true });
   assert.deepEqual(g.errors, []); await g.ctx.close();
+  const c = await open(browser, DESK, world({ zone: { pay: 'cad', show: 'CAD', rate: 1 } }), { logged: false });
+  await c.page.goto(`${BASE}/parrain/`); await c.page.getByTestId('gain').waitFor();
+  await c.page.waitForFunction(() => /\$/.test(document.querySelector('[data-testid=gain]')?.textContent ?? ''));
+  assert.equal((await c.page.getByTestId('gain').innerText()).replace(/\s/g, ' '), '1 200 $ CA');
+  await c.page.waitForTimeout(400);
+  await c.page.screenshot({ path: `${SHOTS}p23b-ambassadeur-page-ordinateur.png`, fullPage: true });
+  assert.deepEqual(c.errors, []); await c.ctx.close();
   // her space: no store, no products, no dashboard menu
   const w = world({ referrals: friends(), earnings: {
     balances: [{ currency: 'xof', pending: 5000, available: 55000, requested: 0, paid: 10000 }],

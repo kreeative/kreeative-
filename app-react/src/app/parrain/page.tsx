@@ -8,6 +8,7 @@ import { completeLogin, readAccount, signOut, type Account } from '@/lib/account
 import { currentUser, emailVerified, hasPassword } from '@/lib/auth';
 import { claimReferral } from '@/lib/referral';
 import styles from './parrain.module.css';
+import { Landing } from './Landing';
 
 /* /parrain/ : l'espace d'une ambassadrice, à part comme Atlas. Pas de boutique, pas de produits : son argent, son lien,
    ses amies. Sans compte : « Devenir ambassadrice » (l'inscription la ramène ici, sans lui demander de boutique). */
@@ -41,19 +42,7 @@ export default function ParrainPage() {
   }, []);
 
   if (state === 'loading') return <SacLoader full label="Ouverture de ton espace…" />;
-  if (state === 'out') return (
-    <main className={styles.gate}>
-      <section className={styles.gateCard}>
-        <Logo height={40} rainbow />
-        <h1>Espace parrainage</h1>
-        <p>Invite tes proches sur Jehre et gagne <b>10 %</b> en argent sur chaque modèle, <b>15 %</b> sur un site sur mesure.</p>
-        <div className={styles.gateActs}>
-          <ButtonLink variant="rainbow" block href={`/compte/?retour=${encodeURIComponent(BACK)}`} iconEnd="arrow">Rejoindre le parrainage</ButtonLink>
-          <ButtonLink variant="secondary" block href={`/compte/?retour=${encodeURIComponent(BACK)}#connexion`} icon="user">Se connecter</ButtonLink>
-        </div>
-      </section>
-    </main>
-  );
+  if (state === 'out') return <Landing />;
   return <Space account={account} />;
 }
 

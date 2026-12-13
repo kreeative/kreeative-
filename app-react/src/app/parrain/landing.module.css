@@ -1,0 +1,58 @@
+/* « Devenir ambassadeur »: the black bar, the light board, pastel cards, the money bag. Light, Poppins, no underline. */
+.page { --l-lilac: #EBC9F4; --l-blue: #D9F1F8; --l-mint: #CDEFD3; --l-sun: #FBE7B5; min-height: 100dvh; background: #0B0B0B; color: var(--ink); font-family: var(--font); }
+.top { display: flex; align-items: center; justify-content: space-between; height: 72px; padding: 0 20px; color: var(--white); }
+.top a { color: var(--white); text-decoration: none; }
+.topLinks { display: flex; align-items: center; gap: 18px; font: 500 14px/1 var(--font); }
+.topJoin { padding: 10px 18px; border-radius: 999px; background: var(--white); color: var(--ink) !important; }
+.board { padding: 0 0 48px; border-radius: 30px 30px 0 0; background: #F6F6F6; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+.hero { display: grid; gap: 30px; align-items: center; padding: 48px 0 28px; }
+.kicker { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 6px 14px; border-radius: 999px; background: var(--white); font: 500 13px/1.3 var(--font); }
+.hero h1 { margin: 0 0 16px; font: 600 clamp(32px, 5vw, 52px)/1.08 var(--font); letter-spacing: -.03em; }
+.lead { margin: 0 0 26px; max-width: 520px; color: #555; font-size: 17px; line-height: 1.55; }
+.heroCard { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: 4px; padding: 26px; border-radius: 30px; background: var(--l-lilac); transform: rotate(-2.5deg); box-shadow: 0 30px 50px -30px rgba(90, 40, 110, .5); }
+.heroCard::before { content: ''; position: absolute; inset: -60px; z-index: -1; background: url('../../components/parrain/sac.png') 0 0 / 46px auto repeat; opacity: .09; transform: rotate(-8deg); animation: drift 22s linear infinite; }
+@keyframes drift { to { background-position: 184px 248px; } }
+.heroCard small { color: #5c4766; font-size: 14px; }
+.heroBig { margin: 6px 0; padding-right: 86px; font: 600 clamp(36px, 5vw, 48px)/1.05 var(--font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.coin { position: absolute; right: 22px; top: 22px; display: grid; place-items: center; width: 70px; height: 70px; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 8px rgba(255, 255, 255, .45); }
+.coin img { width: 34px; height: auto; transform-origin: 60% 10%; animation: swing 2.6s ease-in-out infinite; }
+@keyframes swing { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+.pill { justify-self: start; display: inline-flex; align-items: center; gap: 8px; height: 38px; margin-top: 14px; padding: 0 16px; border-radius: 999px; background: var(--white); font: 600 14px/1 var(--font); }
+.block { padding: 30px 0; }
+.block h2, .cta h2 { margin: 0 0 8px; font: 600 clamp(24px, 3.2vw, 34px)/1.15 var(--font); letter-spacing: -.02em; }
+.sub { margin: 0 0 20px; color: #666; font-size: 15px; }
+.three { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.card, .step { padding: 22px; border-radius: 24px; background: var(--white); }
+.card b, .step b { display: block; margin: 12px 0 6px; font: 600 16px/1.3 var(--font); }
+.card p, .step p { margin: 0; color: #555; font-size: 14px; line-height: 1.5; }
+.ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.n { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--white); font: 700 15px/1 var(--font); }
+.msg { margin-top: 14px !important; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .75); color: #333 !important; font-size: 12.5px !important; }
+.calc { display: grid; gap: 16px; padding: 24px; border-radius: 30px; background: var(--white); }
+.label { display: block; margin-bottom: 8px; color: #555; font: 500 14px/1.3 var(--font); }
+.count { margin: 0; color: #777; font: 500 15px/1.2 var(--font); }
+.count b { color: var(--ink); font: 600 40px/1 var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-right: 6px; }
+.range { width: 100%; margin: 18px 0 14px; accent-color: #111; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 999px; background: #F1F1F1; }
+.seg button { padding: 9px 14px; border: 0; border-radius: 999px; background: none; color: var(--ink); font: 500 13px/1 var(--font); cursor: pointer; }
+.seg button[aria-checked="true"] { background: var(--ink); color: var(--white); }
+.result { display: grid; align-content: center; gap: 6px; padding: 24px; border-radius: 24px; background: var(--l-mint); }
+.result small, .result p { margin: 0; color: #2f5e3a; font-size: 13px; line-height: 1.5; }
+.result small { font-size: 14px; }
+.resultBig { color: var(--ink) !important; font: 700 clamp(40px, 6vw, 60px)/1 var(--font) !important; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.faq { display: grid; gap: 10px; }
+.faq > div { padding: 18px 20px; border-radius: 20px; background: var(--white); }
+.faq b { display: block; margin-bottom: 4px; font: 600 15px/1.3 var(--font); }
+.faq p { margin: 0; color: #666; font-size: 14px; line-height: 1.5; }
+.cta { display: grid; justify-items: center; gap: 12px; margin-top: 20px; padding: 40px 24px; border-radius: 30px; background: var(--ink); color: var(--white); text-align: center; }
+.cta h2 { color: var(--white); }
+.cta p { margin: 0 0 6px; color: #bbb; }
+.cta img { width: 54px; height: auto; filter: invert(1); animation: swing 2.6s ease-in-out infinite; transform-origin: 60% 10%; }
+@media (min-width: 761px) {
+  .top { padding: 0 24px; }
+  .hero { grid-template-columns: 1.1fr .9fr; padding: 56px 0 40px; }
+  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .calc { grid-template-columns: 1fr 1fr; padding: 28px; }
+}
+@media (prefers-reduced-motion: reduce) { .heroCard::before, .coin img, .cta img { animation: none; } }
