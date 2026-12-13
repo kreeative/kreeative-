@@ -3623,6 +3623,13 @@ await test('The Ivory Sukundu, its other pages: Produits (order, a product with 
   await page.getByRole('button', { name: 'Descendre Kente Wave Wig' }).click();
   await page.getByText('Ordre enregistré.').waitFor();
   assert.deepEqual(w.tishe.doc.products.map((x) => x.handle), ['ivory-straight', 'kente-wave']);
+  // on a phone: the price under the name, never on it
+  await page.setViewportSize(PHONE); await page.waitForTimeout(200);
+  const row = page.getByRole('button', { name: /^Kente Wave Wig/ });
+  const [nb, pb] = await Promise.all([row.locator('b').boundingBox(), row.locator('span').last().boundingBox()]);
+  assert.ok(pb.y >= nb.y + nb.height - 1, 'the price sits under the name');
+  await page.screenshot({ path: `${SHOTS}171b-tishe-produits-telephone.png` });
+  await page.setViewportSize(DESK);
   await page.getByRole('button', { name: /^Kente Wave Wig/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Kente Wave Wig' });
   await sheet.getByLabel('Prix CAD 1').fill('299');
