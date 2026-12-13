@@ -5,11 +5,11 @@
 .brand { display: inline-flex; align-items: center; gap: 10px; align-self: center; justify-self: start; color: var(--white); font: 700 21px/1 var(--font); letter-spacing: -.01em; text-decoration: none; }
 .tabs { position: relative; display: flex; align-items: stretch; gap: 6px; }
 /* the soft bump of the light board, under the tab she is on: it glides from one tab to the next */
-.bump { position: absolute; left: 0; bottom: -1px; z-index: 0; height: 58px; border-radius: 20px 20px 0 0; background: #F6F6F6; transition: transform .5s cubic-bezier(.3, 1.3, .4, 1), width .4s cubic-bezier(.3, 1.3, .4, 1), opacity .2s; pointer-events: none; }
+.bump { position: absolute; left: 0; bottom: -1px; z-index: 0; height: 58px; border-radius: 26px 26px 0 0; background: #F6F6F6; transition: transform .5s cubic-bezier(.3, 1.3, .4, 1), width .4s cubic-bezier(.3, 1.3, .4, 1), opacity .2s; pointer-events: none; }
 /* its two soft feet, curving into the board */
-.bump::before, .bump::after { content: ''; position: absolute; bottom: 0; width: 18px; height: 18px; }
-.bump::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 17.5px, #F6F6F6 18px); }
-.bump::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 17.5px, #F6F6F6 18px); }
+.bump::before, .bump::after { content: ''; position: absolute; bottom: 0; width: 24px; height: 24px; }
+.bump::before { right: 100%; background: radial-gradient(circle at 0 0, transparent 23.5px, #F6F6F6 24px); }
+.bump::after { left: 100%; background: radial-gradient(circle at 100% 0, transparent 23.5px, #F6F6F6 24px); }
 .tab svg { transition: transform .35s cubic-bezier(.2, 1.6, .4, 1); }
 .tab[aria-current="page"] svg { transform: scale(1.12); }
 .tab span { animation: label .35s ease both; }
