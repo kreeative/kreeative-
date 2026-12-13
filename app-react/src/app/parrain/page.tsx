@@ -86,12 +86,12 @@ function Space({ account }: { account: Account | null }) {
   const when = day.charAt(0).toUpperCase() + day.slice(1) + ' · ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   // the bump under the tab she is on glides to the next one
   const navRef = useRef<HTMLElement>(null);
-  const [bump, setBump] = useState({ x: 0, on: false });
+  const [bump, setBump] = useState({ x: 0, w: 56, on: false });
   useLayoutEffect(() => {
     const place = () => {
       const nav = navRef.current, el = nav?.querySelector<HTMLElement>(`[data-tab="${view}"]`);
       if (!nav || !el) return;
-      setBump({ x: el.offsetLeft + el.offsetWidth / 2, on: true });
+      setBump({ x: el.offsetLeft, w: el.offsetWidth, on: true });
     };
     place(); window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
@@ -103,7 +103,7 @@ function Space({ account }: { account: Account | null }) {
       <header className={styles.top}>
         <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace parrainage"><Logo height={30} /></a>
         <nav className={styles.tabs} aria-label="Mon espace" ref={navRef}>
-          <span className={styles.bump} style={{ transform: `translateX(${bump.x}px)`, opacity: bump.on ? 1 : 0 }} aria-hidden="true" />
+          <span className={styles.bump} style={{ transform: `translateX(${bump.x}px)`, width: bump.w, opacity: bump.on ? 1 : 0 }} aria-hidden="true" />
           {TABS.map(([id, label, icon]) => (
             <button key={id} type="button" data-tab={id} className={styles.tab} aria-current={view === id ? 'page' : undefined} aria-label={label} onClick={() => go(id)}>
               <Icon name={icon} size={20} /><span>{label}</span>
