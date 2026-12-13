@@ -4,12 +4,13 @@ import { supabase } from '@/lib/supabase';
 
 /* Le parrainage : « 10 % pour toi, 10 % pour ton amie ».
    L'amie a 10 % sur son modèle si elle l'achète dans les 30 jours qui suivent la création de son compte avec le lien
-   (ou le code) de sa marraine ; la marraine reçoit 10 % du prix de ce modèle en crédit Jehre, 14 jours après le
+   (ou le code) de sa marraine ; la marraine gagne 10 % du prix de ce modèle en argent (« Ambassadrices », plus bas), disponibles 14 jours après le
    paiement. Tout est vérifié et appliqué par le serveur (concepts/jeere/supabase/migrations/…_jeere_referrals.sql) :
    ici, on garde le code jusqu'à l'inscription, et on montre où en sont les amies. */
 
 const KEY = 'jeere-ami';
-export const REFERRAL_LINK = 'https://jehre.com/compte/?ami=';
+// « ?parrain= » since 13 Dec 2026 (it is a parrainage); the links already shared with « ?ami= » still work
+export const REFERRAL_LINK = 'https://jehre.com/compte/?parrain=';
 export const referralLink = (code: string) => `${REFERRAL_LINK}${encodeURIComponent(code)}`;
 
 type Source = 'lien' | 'code';
@@ -117,3 +118,46 @@ export function shortDate(v?: string | null): string {
 }
 /** Jours restants avant une date (0 quand elle est passée). */
 export const daysLeft = (v?: string | null): number => (v ? Math.max(0, Math.ceil((Date.parse(v) - Date.now()) / 864e5)) : 0);
+
+/* « Ambassadrices »: her gains in money (10 % of a model bought with her link, 15 % of a custom site), available 14
+   days after the payment, and her withdrawals (Wave, Orange Money, MTN, Moov, PayPal, Interac). Read through
+   my_earnings(); a withdrawal is asked through request_referral_payout(), which takes all that is available. */
+export const MODEL_RATE = 0.10, SITE_RATE = 0.15;
+export type PayoutMethod = 'wave' | 'orange' | 'mtn' | 'moov' | 'paypal' | 'interac';
+export const METHODS: { id: PayoutMethod; name: string; byMail: boolean }[] = [
+  { id: 'wave', name: 'Wave', byMail: false }, { id: 'orange', name: 'Orange Money', byMail: false }, { id: 'mtn', name: 'MTN MoMo', byMail: false },
+  { id: 'moov', name: 'Moov Money', byMail: false }, { id: 'paypal', name: 'PayPal', byMail: true }, { id: 'interac', name: 'Interac', byMail: true },
+];
+export const methodName = (m: string) => METHODS.find((x) => x.id === m)?.name ?? m;
+/** How she can withdraw for now: PayPal only (decided by Kelly on 13 Dec 2026, like TikTok). The others come later. */
+export const PAYOUT_METHODS: PayoutMethod[] = ['paypal'];
+/** The smallest withdrawal: 10 000 F, or 20 $ CA (in cents). */
+export const payoutMin = (currency: string) => (currency === 'cad' ? 2000 : 10000);
+export interface Balance { currency: string; pending: number; available: number; requested: number; paid: number }
+export interface Earning { id: string; kind: 'modele' | 'site'; client: string; label: string; amount: number; currency: string; status: 'en_attente' | 'disponible' | 'annule'; availableAt: string; createdAt: string; cancelReason?: string | null }
+export interface Payout { id: string; amount: number; currency: string; method: string; status: 'demande' | 'paye' | 'annule'; requestedAt: string; paidAt?: string | null; cancelReason?: string | null }
+export interface Earnings { balances: Balance[]; earnings: Earning[]; payouts: Payout[] }
+
+export async function myEarnings(): Promise<Earnings | null> {
+  try {
+    const { data, error } = await supabase().rpc('my_earnings');
+    if (error || !data || typeof data !== 'object') return null;
+    const d = data as Partial<Earnings>;
+    return { balances: Array.isArray(d.balances) ? d.balances : [], earnings: Array.isArray(d.earnings) ? d.earnings : [], payouts: Array.isArray(d.payouts) ? d.payouts : [] };
+  } catch { return null; }
+}
+
+const PAYOUT_REFUSED: Record<string, string> = {
+  login: 'Reconnectez-vous, puis réessayez.', currency: 'Monnaie inconnue.', method: 'Choisissez comment recevoir l’argent.',
+  account: 'Vérifie ton adresse e-mail PayPal.', open: 'Un retrait est déjà en cours : il arrive bientôt.',
+  min: 'Pas encore assez pour un retrait.',
+};
+export async function requestPayout(currency: string, method: PayoutMethod, account: string): Promise<{ ok: true; amount: number; currency: string } | { ok: false; message: string }> {
+  try {
+    const { data, error } = await supabase().rpc('request_referral_payout', { p_currency: currency, p_method: method, p_account: account.trim() });
+    if (error) return { ok: false, message: 'Vérifiez votre connexion, puis réessayez.' };
+    const d = (data ?? {}) as { ok?: boolean; reason?: string; amount?: number; currency?: string };
+    if (d.ok) return { ok: true, amount: Number(d.amount) || 0, currency: String(d.currency ?? currency) };
+    return { ok: false, message: PAYOUT_REFUSED[String(d.reason)] ?? 'Le retrait n’a pas pu être demandé.' };
+  } catch { return { ok: false, message: 'Vérifiez votre connexion, puis réessayez.' }; }
+}

@@ -57,3 +57,18 @@
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpis > div:first-child { grid-column: 1 / -1; }
 }
+
+/* « Ambassadrices »: her rates, her money to withdraw, her history */
+.rates { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.rates b { color: var(--ink); font-weight: 600; }
+.cash { display: grid; gap: 6px; align-content: start; }
+.cash button { justify-self: start; margin-top: 6px; }
+.asked { margin: 6px 0 0; color: var(--ink); font: 500 var(--fs-sm)/1.4 var(--font); }
+.history { list-style: none; margin: 0 0 var(--sp-6); padding: 0; max-width: 1440px; }
+.history li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 12px var(--sp-5); }
+.history li + li { border-top: 1px solid var(--line); }
+.history li > span { display: grid; gap: 2px; min-width: 0; }
+.history li small { color: var(--muted); font-size: var(--fs-sm); }
+.history li[data-s="annule"] { opacity: .55; }
+.amount { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.withdraw { display: grid; gap: var(--sp-4); }

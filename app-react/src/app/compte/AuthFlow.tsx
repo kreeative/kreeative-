@@ -60,7 +60,7 @@ export function AuthFlow() {
   const recovering = useRef(false);
   const after = useRef<Step>('account');      // where she goes once her password exists
   const title = useRef<HTMLHeadingElement>(null);
-  // the referral: her friend's link (?ami=…) or code, kept until her account exists (../../lib/referral.ts)
+  // the referral: her sponsor's link (?parrain=…, or ?ami=… for the links shared before 13 Dec 2026) or code, kept until her account exists (../../lib/referral.ts)
   const [sponsor, setSponsor] = useState('');
   const [amiOpen, setAmiOpen] = useState(false);
   const [amiCode, setAmiCode] = useState('');
@@ -115,7 +115,8 @@ export function AuthFlow() {
 
   // a friend's link: the code is kept, and her name shown when it is known (an unknown code says nothing)
   useEffect(() => {
-    const fromLink = cleanCode(new URLSearchParams(window.location.search).get('ami') ?? '');
+    const q = new URLSearchParams(window.location.search);
+    const fromLink = cleanCode(q.get('parrain') ?? q.get('ami') ?? '');
     if (fromLink) keepAmi(fromLink, 'lien');
     const kept = readAmi();
     if (!kept) return;

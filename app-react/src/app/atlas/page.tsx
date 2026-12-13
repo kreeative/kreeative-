@@ -21,7 +21,7 @@ import { Referrals } from './Referrals';
 import { onAtlasHost } from '@/lib/security';
 
 type Tab = 'vue' | 'comptes' | 'boutiques' | 'achats' | 'parrainages' | 'courriels' | 'direct' | 'admins' | 'journal';
-const TABS: [Tab, string, IconName][] = [['vue', 'Vue d’ensemble', 'dashboard'], ['comptes', 'Comptes', 'users'], ['boutiques', 'Boutiques', 'store'], ['achats', 'Achats', 'receipt'], ['parrainages', 'Parrainages', 'discount'], ['courriels', 'Courriels', 'mail'], ['direct', 'En direct', 'globe'], ['admins', 'Administrateurs', 'shield'], ['journal', 'Journal', 'pages']];
+const TABS: [Tab, string, IconName][] = [['vue', 'Vue d’ensemble', 'dashboard'], ['comptes', 'Comptes', 'users'], ['boutiques', 'Boutiques', 'store'], ['achats', 'Achats', 'receipt'], ['parrainages', 'Parrainages', 'userAdd'], ['courriels', 'Courriels', 'mail'], ['direct', 'En direct', 'globe'], ['admins', 'Administrateurs', 'shield'], ['journal', 'Journal', 'pages']];
 /* on a phone: four tabs in the bar at the bottom, the rest under « Plus » */
 const BAR: Tab[] = ['vue', 'comptes', 'courriels', 'boutiques'];
 const ROLES: AtlasRole[] = ['fondatrice', 'admin', 'support', 'lecture'];

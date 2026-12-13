@@ -109,7 +109,7 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       if (!A || A.state === 'denied') return json(route, 403, { ok: false, code: 'denied', message: 'Cet espace est réservé à l’équipe Jehre.' });
       if (A.state === 'code') return json(route, 403, { ok: false, code: 'code', message: 'Confirmez avec le code reçu par e-mail.', email: USER.email });
       const RK = { fondatrice: 4, admin: 3, support: 2, lecture: 1 };
-      const need = { suspend: 'admin', plan: 'admin', interac: 'admin', reset: 'support', mail_box: 'support', mail_get: 'support', mail_thread: 'support', mail_move: 'support', mail_send: 'support', admin_set: 'fondatrice', installed: 'admin', referrals: 'support', referral_add: 'admin', referral_bought: 'admin', referral_note: 'admin', referral_cancel: 'admin' }[body.action];
+      const need = { suspend: 'admin', plan: 'admin', interac: 'admin', reset: 'support', mail_box: 'support', mail_get: 'support', mail_thread: 'support', mail_move: 'support', mail_send: 'support', admin_set: 'fondatrice', installed: 'admin', referrals: 'support', referral_add: 'admin', referral_bought: 'admin', referral_note: 'admin', referral_cancel: 'admin', gain_site: 'admin', gain_cancel: 'admin', payout_paid: 'admin', payout_cancel: 'admin' }[body.action];
       if (need && RK[A.role] < RK[need]) return json(route, 403, { ok: false, code: 'role', message: 'Votre rôle ne permet pas cette action.' });
       if (body.action === 'me') return json(route, 200, { ok: true, role: A.role, email: USER.email });
       if (body.action === 'accounts') return json(route, 200, { ok: true, accounts: A.accounts });
@@ -134,7 +134,15 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       if (body.action === 'mail_move') { const m = A.mail.find((x) => x.id === body.id); m.box = body.box; (A.moved ??= []).push(body); return json(route, 200, { ok: true }); }
       if (body.action === 'mail_send') { (A.sent ??= []).push(body); (A.mail ??= mailbox()).push({ id: 'sent' + A.sent.length, dir: 'out', box: 'envoyes', at: new Date().toISOString(), from: 'Jehre', fromAddr: body.from + '@jehre.com', to: [body.to], subject: body.subject, peer: body.to, read: true, body: body.text, html: body.html }); return json(route, 200, { ok: true }); }
       if (body.action === 'interac') { (A.interac ??= []).push(body); A.accounts.find((x) => x.id === body.userId).purchases.push({ model: body.model, amount: Math.round(body.amount * 100), currency: 'cad', method: 'interac', at: new Date().toISOString(), install: false }); return json(route, 200, { ok: true }); }
-      if (body.action === 'referrals') return json(route, 200, { ok: true, referrals: A.referrals ?? [] });
+      if (body.action === 'referrals') return json(route, 200, { ok: true, referrals: A.referrals ?? [], earnings: A.earnings ?? [], payouts: A.payouts ?? [] });
+      // « Ambassadrices »: a custom site's gain, a gain cancelled, a withdrawal paid or refused
+      if (['gain_site', 'gain_cancel', 'payout_paid', 'payout_cancel'].includes(body.action)) {
+        (A.refCalls ??= []).push(body);
+        if (body.action === 'gain_site') { const amount = Math.round((body.currency === 'cad' ? body.paid * 100 : body.paid) * 0.15); (A.earnings ??= []).unshift({ id: 'g' + Date.now(), referrer: { id: 'u1', email: body.referrerEmail, name: 'Awa Beauté' }, kind: 'site', client: body.client, label: 'Site sur mesure', baseAmount: body.currency === 'cad' ? body.paid * 100 : body.paid, rate: 0.15, amount, currency: body.currency, status: 'en_attente', availableAt: new Date(Date.now() + 14 * 864e5).toISOString(), createdAt: new Date().toISOString() }); return json(route, 200, { ok: true, amount, currency: body.currency }); }
+        if (body.action === 'gain_cancel') { const g = (A.earnings ?? []).find((x) => x.id === body.id); if (g) Object.assign(g, { status: 'annule', cancelReason: body.reason }); }
+        if (body.action === 'payout_paid' || body.action === 'payout_cancel') { const q = (A.payouts ?? []).find((x) => x.id === body.id); if (q) Object.assign(q, body.action === 'payout_paid' ? { status: 'paye', paidAt: new Date().toISOString(), reference: body.reference } : { status: 'annule', cancelReason: body.reason }); }
+        return json(route, 200, { ok: true });
+      }
       if (/^referral_/.test(body.action)) {
         (A.refCalls ??= []).push(body);
         if (body.action === 'referral_add') { if (body.friendEmail === 'inconnue@exemple.com') return json(route, 200, { ok: false, message: 'Aucun compte avec l’adresse inconnue@exemple.com.' }); A.referrals.unshift({ id: 'r' + (A.referrals.length + 1), referrer: { id: 'u1', email: body.referrerEmail, name: 'Awa Beauté' }, friend: { id: 'u9', email: body.friendEmail, firstName: '' }, source: 'atlas', createdAt: ago(10), expiresAt: new Date(Date.now() + 29 * 864e5).toISOString(), status: 'inscrite' }); }
@@ -153,6 +161,17 @@ async function open(browser, viewport, world, { logged = true } = {}) {
     // the referral (my_referral_code, my_referrals, my_referral_offer): read only, answered here
     if (p === '/rest/v1/rpc/my_referral_code') return json(route, 200, 'boutique-test');
     if (p === '/rest/v1/rpc/my_referrals') return json(route, 200, world.referrals ?? []);
+    // her gains in money (« Ambassadrices »): read, and one withdrawal of all that is available
+    if (p === '/rest/v1/rpc/my_earnings') return json(route, 200, world.earnings ?? { balances: [], earnings: [], payouts: [] });
+    if (p === '/rest/v1/rpc/request_referral_payout') {
+      (world.payoutCalls ??= []).push(body);
+      const E = world.earnings; const b = E?.balances.find((x) => x.currency === body.p_currency);
+      if (!b || b.available < (body.p_currency === 'cad' ? 2000 : 10000)) return json(route, 200, { ok: false, reason: 'min' });
+      if (body.p_method === 'paypal' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.p_account)) return json(route, 200, { ok: false, reason: 'account' });
+      const amount = b.available; b.requested += amount; b.available = 0;
+      E.payouts.unshift({ id: 'q1', amount, currency: body.p_currency, method: body.p_method, status: 'demande', requestedAt: new Date().toISOString() });
+      return json(route, 200, { ok: true, amount, currency: body.p_currency });
+    }
     if (p === '/rest/v1/rpc/my_referral_offer') return json(route, 200, world.offer ?? null);
     if (p === '/functions/v1/sites-publish') return json(route, 200, { ok: true, editor: !!world.founder });
     if (p === '/rest/v1/rpc/my_ext_stores') return json(route, 200, world.extStores ?? []);
@@ -573,21 +592,24 @@ await test('settings: the store\u2019s name and WhatsApp are saved; the menu rea
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('the product panel opens full page and comes back; on a phone it is a bottom sheet, like « Plus »', async () => {
+await test('the product window opens in the middle of the screen, full page and back; on a phone it is a bottom sheet, like « Plus »', async () => {
   const w = world(); const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/produits/`); await h1(page, 'Produits');
   await page.getByText('Beurre de karité brut').click();
   const sheet = page.getByRole('dialog');
   const width = async () => Math.round((await sheet.boundingBox()).width);
   await page.waitForTimeout(400);
-  assert.equal(await width(), 480);
+  assert.equal(await width(), 560);
+  // a window in the middle of the screen, never a panel on the side
+  const mid = await sheet.boundingBox();
+  assert.ok(Math.abs(mid.x + mid.width / 2 - 640) <= 1 && mid.y > 0 && mid.y + mid.height < 860, `centred (${JSON.stringify(mid)})`);
   await page.screenshot({ path: `${SHOTS}30-produit-panneau.png` });
   await sheet.getByRole('button', { name: 'Ouvrir en grand' }).click(); await page.waitForTimeout(400);
   assert.equal(await width(), 1280, 'the panel takes the whole page');
   await sheet.getByLabel('Prix', { exact: true }).fill('6 900');                       // what she typed stays when the size changes
   await page.screenshot({ path: `${SHOTS}31-produit-pleine-page.png` });
   await sheet.getByRole('button', { name: 'Revenir au panneau' }).click(); await page.waitForTimeout(400);
-  assert.equal(await width(), 480); assert.equal(await sheet.getByLabel('Prix', { exact: true }).inputValue(), '6 900');
+  assert.equal(await width(), 560); assert.equal(await sheet.getByLabel('Prix', { exact: true }).inputValue(), '6 900');
   await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
   // a phone
   await page.setViewportSize(PHONE);
@@ -4102,28 +4124,29 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   await page.goto(`${BASE}/admin/`);
   await page.locator('aside nav').getByRole('link', { name: 'Parrainage' }).click();
   await h1(page, 'Parrainage');
-  await page.getByText('10 % pour toi, 10 % pour ton amie.').waitFor();
-  await page.getByText('jehre.com/compte/?ami=boutique-test', { exact: true }).waitFor();
+  await page.getByText('10 % pour toi en argent, 10 % de réduction pour ton amie.').waitFor();
+  await page.getByText('Site sur mesure : 15 % pour toi').waitFor();
+  await page.getByText('jehre.com/compte/?parrain=boutique-test', { exact: true }).waitFor();
   await page.getByRole('img', { name: 'QR code de mon lien' }).waitFor();
   assert.match(await page.getByRole('img', { name: 'QR code de mon lien' }).getAttribute('src'), /^data:image\/svg\+xml/);
   const kpi = async (t) => (await page.locator('dl > div', { hasText: t }).locator('dd').innerText()).replace(/\s/g, ' ');
-  assert.equal(await kpi('Crédit gagné'), '10 000 F');
+  assert.equal(await kpi('À retirer'), '0 F');
   assert.equal(await kpi('Amies invitées'), '4');
-  assert.equal(await kpi('En cours'), '3');
+  assert.equal(await kpi('Déjà reçu'), '0 F');
   const cards = page.locator('main ul > li > button');
   assert.equal(await cards.count(), 4);
   assert.deepEqual(await cards.evaluateAll((els) => els.map((b) => b.querySelector('span span')?.textContent)), ['Invitée', 'Invitée', 'En cours', 'Gagné']);
   assert.deepEqual(await cards.evaluateAll((els) => els.map((b) => b.querySelectorAll('i[data-on]').length)), [1, 3, 4, 5]);
   const main = (await page.locator('main').innerText()).replace(/\s/g, ' ');
-  for (const t of ['Prochaine étape : confirmer son e-mail', 'Prochaine étape : acheter son modèle', 'Prochaine étape : ton crédit, le', 'Crédit ajouté : 10 000 F', '28 jours restants', '24 jours restants']) assert.ok(main.includes(t), t);
+  for (const t of ['Prochaine étape : confirmer son e-mail', 'Prochaine étape : acheter son modèle', 'Prochaine étape : ton gain, le', 'Gagné : 10 000 F', '28 jours restants', '24 jours restants', '3 en cours']) assert.ok(main.includes(t), t);
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}p10-parrainage-ordinateur.png` });
   // « Partager mon lien »: the phone's own share; « Copier »: the link in the clipboard
   await page.getByRole('button', { name: 'Partager mon lien' }).click();
-  assert.equal((await page.evaluate(() => window.__shared)).url, 'https://jehre.com/compte/?ami=boutique-test');
+  assert.equal((await page.evaluate(() => window.__shared)).url, 'https://jehre.com/compte/?parrain=boutique-test');
   await page.getByRole('button', { name: 'Copier', exact: true }).click();
   await page.getByText('Lien copié.').waitFor();
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://jehre.com/compte/?ami=boutique-test');
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'https://jehre.com/compte/?parrain=boutique-test');
   // a friend's sheet: her five steps, dated; « Relancer » writes to her on WhatsApp with the link
   await cards.nth(0).click();
   const sheet = page.getByRole('dialog', { name: 'Mariam' });
@@ -4132,21 +4155,21 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   assert.equal(steps.length, 5); assert.match(steps[0], /^Inscrite le /); assert.equal(steps[1], 'E-mail à confirmer'); assert.equal(steps[2], 'Boutique à créer'); assert.match(steps[3], /^Modèle à acheter avant le /);
   const wa = await sheet.getByRole('link', { name: 'Relancer' }).getAttribute('href');
   assert.ok(wa.startsWith('https://wa.me/?text='));
-  assert.equal(decodeURIComponent(wa.slice('https://wa.me/?text='.length)), 'Coucou Mariam ! Confirme ton e-mail sur Jehre, tes 10 % t’attendent : https://jehre.com/compte/?ami=boutique-test');
+  assert.equal(decodeURIComponent(wa.slice('https://wa.me/?text='.length)), 'Coucou Mariam ! Confirme ton e-mail sur Jehre, tes 10 % t’attendent : https://jehre.com/compte/?parrain=boutique-test');
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}p11-parrainage-fiche.png` });
   await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' });
   await cards.nth(1).click();
-  assert.match(decodeURIComponent(await page.getByRole('dialog', { name: 'Fatou' }).getByRole('link', { name: 'Relancer' }).getAttribute('href')), /Plus que 24 jours pour tes 10 % sur ton modèle Jehre : https:\/\/jehre\.com\/compte\/\?ami=boutique-test$/);
+  assert.match(decodeURIComponent(await page.getByRole('dialog', { name: 'Fatou' }).getByRole('link', { name: 'Relancer' }).getAttribute('href')), /Plus que 24 jours pour tes 10 % sur ton modèle Jehre : https:\/\/jehre\.com\/compte\/\?parrain=boutique-test$/);
   await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
   await cards.nth(2).click();
   const g = page.getByRole('dialog', { name: 'Grâce' });
   assert.match(await g.locator('ol li').nth(3).innerText(), /^Modèle SÈVE acheté le /);
-  assert.match((await g.locator('ol li').nth(4).innerText()).replace(/\s/g, ' '), /^Crédit prévu le .* · 5 000 F$/);
+  assert.match((await g.locator('ol li').nth(4).innerText()).replace(/\s/g, ' '), /^Gain prévu le .* · 5 000 F$/);
   assert.equal(await g.getByRole('link', { name: 'Relancer' }).count(), 0, 'nothing to remind once she bought');
   await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
   await cards.nth(3).click();
-  assert.match((await page.getByRole('dialog', { name: 'Aïcha' }).locator('ol li').nth(4).innerText()).replace(/\s/g, ' '), /^Crédit ajouté le .* · 10 000 F$/);
+  assert.match((await page.getByRole('dialog', { name: 'Aïcha' }).locator('ol li').nth(4).innerText()).replace(/\s/g, ' '), /^Gain disponible le .* · 10 000 F$/);
   await page.keyboard.press('Escape');
   const writes = w.calls.filter((c) => c.method !== 'GET' && c.method !== 'HEAD' && c.path.startsWith('/rest/v1/') && !/^\/rest\/v1\/rpc\//.test(c.path)); assert.deepEqual(writes.map((c) => c.method + ' ' + c.path), [], 'nothing written');
   assert.deepEqual(errors, []); await ctx.close();
@@ -4205,6 +4228,49 @@ await test('accueil: no friend yet, no card', async () => {
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('ambassadrices: her money to withdraw (10 % of a model, 15 % of a custom site), her history; « Retirer » sends all that is available by PayPal', async () => {
+  const w = world({ referrals: friends(), earnings: {
+    balances: [{ currency: 'xof', pending: 5000, available: 55000, requested: 0, paid: 10000 }],
+    earnings: [
+      { id: 'e1', kind: 'modele', client: 'Grâce', label: 'SÈVE', amount: 5000, currency: 'xof', status: 'en_attente', availableAt: inDays(11), createdAt: ago(72) },
+      { id: 'e2', kind: 'site', client: 'Princess Room', label: 'Site sur mesure', amount: 45000, currency: 'xof', status: 'disponible', availableAt: ago(24), createdAt: ago(24 * 15) },
+      { id: 'e3', kind: 'modele', client: 'Aïcha', label: 'MICHOU', amount: 10000, currency: 'xof', status: 'disponible', availableAt: ago(48), createdAt: ago(24 * 16) },
+      { id: 'e4', kind: 'modele', client: 'Awa', label: 'SOYEUSE', amount: 10000, currency: 'xof', status: 'disponible', availableAt: ago(24 * 20), createdAt: ago(24 * 34) },
+    ],
+    payouts: [{ id: 'q0', amount: 10000, currency: 'xof', method: 'orange', status: 'paye', requestedAt: ago(24 * 10), paidAt: ago(24 * 9) }],
+  } });
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/parrainage/`); await h1(page, 'Parrainage');
+  const kpi = async (t) => (await page.locator('dl > div', { hasText: t }).locator('dd').innerText()).replace(/\s/g, ' ');
+  assert.equal(await kpi('À retirer'), '55 000 F');
+  assert.equal(await kpi('Déjà reçu'), '10 000 F');
+  await page.getByText('5 000 F en attente').waitFor();
+  const hist = (await page.getByRole('heading', { name: 'Mes gains' }).locator('xpath=following-sibling::ul[1]').innerText()).replace(/\s/g, ' ');
+  for (const t of ['Site sur mesure · Princess Room', '+45 000 F', 'SÈVE · Grâce', 'Retrait · Orange Money', '−10 000 F']) assert.ok(hist.includes(t), t);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}p20-ambassadrice-gains.png` });
+  await page.getByRole('button', { name: 'Retirer 55 000 F' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Retirer 55 000 F' });
+  await sheet.waitFor(); await page.waitForTimeout(400);
+  // PayPal only, for now
+  assert.equal(await sheet.getByLabel('Recevoir par').count(), 0, 'one way to withdraw: no choice to make');
+  await sheet.getByLabel('Ton e-mail PayPal').fill('kady@');
+  await sheet.getByRole('button', { name: 'Retirer 55 000 F' }).click();
+  await sheet.getByText('Vérifie ton adresse e-mail PayPal.').waitFor();
+  await sheet.getByLabel('Ton e-mail PayPal').fill('kady@exemple.com');
+  await page.screenshot({ path: `${SHOTS}p21-ambassadrice-retirer.png` });
+  await sheet.getByRole('button', { name: 'Retirer 55 000 F' }).click();
+  await page.getByText('Retrait de 55 000 F demandé.').waitFor();
+  assert.deepEqual(w.payoutCalls.at(-1), { p_currency: 'xof', p_method: 'paypal', p_account: 'kady@exemple.com' });
+  await page.getByText('Retrait de 55 000 F en cours').waitFor();
+  assert.equal(await page.getByRole('button', { name: /^Retirer/ }).count(), 0, 'one request at a time');
+  // on a phone: nothing overflows
+  await page.setViewportSize(PHONE); await page.waitForTimeout(300);
+  await noOverflow(page);
+  await page.screenshot({ path: `${SHOTS}p22-ambassadrice-telephone.png`, fullPage: true });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('parrainage: without a friend yet, a short empty state', async () => {
   const { page, ctx, errors } = await open(browser, PHONE, world());
   await page.goto(`${BASE}/admin/parrainage/`); await h1(page, 'Parrainage');
@@ -4247,6 +4313,47 @@ const refWorld = (role) => { const w = atlasWorld(role); w.atlas.referrals = [
   { id: 'r3', referrer: { id: 'u4', email: 'nadia@exemple.ca', name: 'Nadia Hair' }, friend: { id: 'u5', email: 'aicha@exemple.ca', firstName: 'Aïcha' }, source: 'lien', createdAt: ago(24 * 25), expiresAt: inDays(5), status: 'credite', model: 'michou', currency: 'cad', paid: 21599, boughtAt: ago(24 * 16), creditDueAt: ago(48), creditAmount: 2400, creditCurrency: 'cad', creditedAt: ago(47) },
 ]; return w; };
 
+await test('ambassadrices in Atlas: a withdrawal to pay (« Payé » with its reference), a custom site gives 15 %, a gain is cancelled with a reason', async () => {
+  const w = refWorld('admin');
+  w.atlas.earnings = [{ id: 'g1', referrer: { id: 'u1', email: 'awa@exemple.com', name: 'Awa Beauté' }, kind: 'modele', client: 'Grâce', label: 'SÈVE', baseAmount: 50000, rate: 0.1, amount: 5000, currency: 'xof', status: 'en_attente', availableAt: inDays(11), createdAt: ago(72) }];
+  w.atlas.payouts = [{ id: 'p1', referrer: { id: 'u4', email: 'nadia@exemple.ca', name: 'Nadia Hair' }, amount: 55000, currency: 'xof', method: 'wave', account: '+225 07 07 12 34 56', status: 'demande', requestedAt: ago(5) }];
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/atlas/`);
+  await page.getByRole('button', { name: 'Parrainages', exact: true }).click();
+  const pay = page.getByRole('region', { name: 'Retraits à payer' });
+  await pay.getByText('Nadia Hair · 55 000 F').waitFor();
+  assert.ok((await pay.innerText()).includes('Wave · +225 07 07 12 34 56'));
+  await page.screenshot({ path: `${SHOTS}p23-atlas-retraits.png` });
+  await pay.getByRole('button', { name: 'Traiter' }).click();
+  await pay.getByLabel(/Référence du virement/).fill('Wave 13 déc.');
+  await pay.getByRole('button', { name: 'Payé', exact: true }).click();
+  await page.getByText('Retrait de 55 000 F marqué payé.').waitFor();
+  assert.deepEqual(w.atlas.refCalls.at(-1), { action: 'payout_paid', id: 'p1', reference: 'Wave 13 déc.' });
+  await pay.getByText('Aucun retrait à payer.').waitFor();
+  // a custom site: 15 % shown before adding
+  const site = page.getByRole('region', { name: 'Site sur mesure vendu par une ambassadrice' });
+  await site.getByLabel('E-mail de l’ambassadrice').fill('awa@exemple.com');
+  await site.getByLabel('Cliente', { exact: true }).fill('Princess Room');
+  await site.getByLabel('Payé par la cliente').fill('300000');
+  await site.getByText('Son gain : 45 000 F').waitFor();
+  await site.getByRole('button', { name: 'Ajouter le gain' }).click();
+  await page.getByText('Gain ajouté : 45 000 F, disponible dans 14 jours.').waitFor();
+  assert.deepEqual(w.atlas.refCalls.at(-1), { action: 'gain_site', referrerEmail: 'awa@exemple.com', client: 'Princess Room', paid: 300000, currency: 'xof' });
+  const gains = page.getByRole('region', { name: 'Gains des ambassadrices' });
+  await gains.getByText('Site sur mesure · Princess Room · 15 % de 300 000 F', { exact: false }).waitFor();
+  await page.screenshot({ path: `${SHOTS}p24-atlas-gains.png` });
+  // a gain cancelled: a reason first
+  await gains.locator('li', { hasText: 'SÈVE' }).getByRole('button', { name: 'Annuler' }).click();
+  await gains.getByRole('button', { name: 'Annuler le gain' }).click();
+  await gains.getByText('Indiquez la raison.').waitFor();
+  await gains.getByLabel('Raison').fill('Cliente remboursée');
+  await gains.getByRole('button', { name: 'Annuler le gain' }).click();
+  await page.getByText('Gain annulé.').waitFor();
+  assert.deepEqual(w.atlas.refCalls.at(-1), { action: 'gain_cancel', id: 'g1', reason: 'Cliente remboursée' });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+
 await test('atlas: « Parrainages » lists sponsor → friend, status, dates, model and credit; an admin adds one by hand, notes a model paid outside the card, writes a note and cancels', async () => {
   const w = refWorld('admin');
   const { page, ctx, errors } = await open(browser, DESK, w);
@@ -4255,7 +4362,7 @@ await test('atlas: « Parrainages » lists sponsor → friend, status, dates, mo
   const list = page.getByRole('region', { name: 'Liste des parrainages' });
   await list.getByText('Awa Beauté → Fanta').waitFor();
   const txt = (await list.innerText()).replace(/\s/g, ' ');
-  for (const t of ['Nadia Hair → Aïcha', 'Créditée', 'Modèle acheté', 'Inscrite', 'SÈVE', '5 000 F', '24,00 $ CA', 'par le code']) assert.ok(txt.includes(t), t);
+  for (const t of ['Nadia Hair → Aïcha', 'Gain disponible', 'Modèle acheté', 'Inscrite', 'SÈVE', '5 000 F', '24,00 $ CA', 'par le code']) assert.ok(txt.includes(t), t);
   await page.screenshot({ path: `${SHOTS}p16-atlas-parrainages.png` });
   // by hand
   await page.getByLabel('E-mail de la marraine').fill('awa@exemple.com');

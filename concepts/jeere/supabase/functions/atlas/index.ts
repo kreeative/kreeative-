@@ -18,6 +18,12 @@
 //   { action: 'referral_add', referrerEmail, friendEmail } → admin+ · a referral by hand (her 30 days from her account)
 //   { action: 'referral_bought', id, model, currency } → admin+ · her model paid outside the card: the credit in 14 days
 //   { action: 'referral_note', id, note } / { action: 'referral_cancel', id, reason } → admin+
+//   (« Ambassadrices », migration jeere_ambassadrices) the referrals answer also carries the gains and the withdrawals;
+//   { action: 'gain_site', referrerEmail, client, paid, currency } → admin+ · a custom site she brought: 15 % of what
+//                                                     the client paid, available 14 days later
+//   { action: 'gain_cancel', id, reason }           → admin+ · a gain not yet withdrawn
+//   { action: 'payout_paid', id, reference } / { action: 'payout_cancel', id, reason } → admin+ · a withdrawal paid by
+//                                                     hand (Wave, Orange Money, MTN, Moov, PayPal, Interac), or refused
 //   { action: 'reset', email }                      → support+ · the « choose a new password » e-mail
 //   { action: 'mirror', userId }                    → support+ · a one-time sign-in to see her dashboard as she does
 //                                                     (canEdit: admin+, still off until switched on in the mirror tab)
@@ -46,6 +52,8 @@ const SENDERS: Record<string, string> = { bonjour: 'Jehre <bonjour@jehre.com>', 
 const MAIL_RE = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
 // an address safe to put in a filter of the REST API (no quote, comma or bracket: a sender's address is written by her)
 const ADDR = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+// a custom site brought by an ambassadrice: her share of what the client paid
+const SITE_RATE = 0.15;
 const MODELS = ['seve', 'soyeuse', 'michou', 'anse', 'regard', 'vernie', 'minuit', 'option-produits'];
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -469,7 +477,17 @@ Deno.serve(async (req) => {
     const shop = new Map<string, string>();
     stores.forEach((s2) => { if (!shop.has(s2.owner)) shop.set(s2.owner, s2.name || s2.slug); });
     const now = Date.now();
-    return json({ ok: true, referrals: refs.map((r) => ({
+    const [gains, pays] = await Promise.all([
+      rows('referral_earnings?select=*&order=created_at.desc&limit=2000'),
+      rows('referral_payouts?select=*&order=requested_at.desc&limit=1000'),
+    ]);
+    const who = (id: unknown) => ({ id, email: mail.get(String(id)) ?? '', name: shop.get(String(id)) || first.get(String(id)) || '' });
+    return json({ ok: true,
+      earnings: gains.map((g) => ({ id: g.id, referrer: who(g.referrer), kind: g.kind, client: g.client, label: g.label, baseAmount: g.base_amount, rate: g.rate, amount: g.amount,
+        currency: g.currency, status: g.status, availableAt: g.available_at, createdAt: g.created_at, cancelReason: g.cancel_reason, note: g.note, createdBy: g.created_by })),
+      payouts: pays.map((p) => ({ id: p.id, referrer: who(p.referrer), amount: p.amount, currency: p.currency, method: p.method, account: p.account, status: p.status,
+        requestedAt: p.requested_at, paidAt: p.paid_at, paidBy: p.paid_by, reference: p.reference, cancelReason: p.cancel_reason })),
+      referrals: refs.map((r) => ({
       id: r.id, source: r.source, createdAt: r.created_at, expiresAt: r.expires_at,
       status: r.status === 'inscrite' && Date.parse(String(r.expires_at)) <= now ? 'expiree' : r.status,
       referrer: { id: r.referrer, email: mail.get(String(r.referrer)) ?? '', name: shop.get(String(r.referrer)) || first.get(String(r.referrer)) || '' },
@@ -514,12 +532,66 @@ Deno.serve(async (req) => {
     } else if (action === 'referral_note') {
       patch = { credit_note: str(b.note, 300) || null };
     } else {
-      if (r0.status === 'credite') return json({ ok: false, message: 'Le crédit est déjà ajouté : il ne s’annule pas ici.' }, 400);
+      if (r0.status === 'credite') return json({ ok: false, message: 'Le gain est déjà disponible : annulez-le dans « Gains » s’il n’est pas retiré.' }, 400);
       patch = { status: 'annulee', cancel_reason: str(b.reason, 300) || 'Annulé dans Atlas' };
     }
     const r = await svc('/rest/v1/referrals?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
     if (!r.ok) return json({ ok: false, message: 'La modification n’a pas pu être enregistrée.' }, 500);
+    // cancelled before it was available: her gain goes too
+    if (action === 'referral_cancel') await svc('/rest/v1/referral_earnings?referral_id=eq.' + id + '&status=eq.en_attente', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'annule', cancel_reason: patch.cancel_reason }) });
     await log(email, action === 'referral_bought' ? 'parrainage : modèle payé hors carte' : action === 'referral_note' ? 'parrainage : note' : 'parrainage annulé', id, patch);
+    return json({ ok: true });
+  }
+
+  /* ---------------------------------------------------------------- « Ambassadrices »: gains and withdrawals */
+  if (action === 'gain_site') {
+    if (!need('admin')) return no();
+    const a = str(b.referrerEmail, 160).toLowerCase(), client = str(b.client, 80), currency = b.currency === 'cad' ? 'cad' : 'xof';
+    // what the client paid: francs, or dollars with cents
+    const paid = currency === 'cad' ? Math.round(Number(b.paid) * 100) : Math.round(Number(b.paid));
+    if (!MAIL_RE.test(a)) return json({ ok: false, message: 'L’adresse e-mail de l’ambassadrice.' }, 400);
+    if (!client) return json({ ok: false, message: 'Le nom de la cliente ou de sa marque.' }, 400);
+    if (!(paid > 0 && paid <= (currency === 'cad' ? 10000000 : 50000000))) return json({ ok: false, message: currency === 'cad' ? 'Ce que la cliente a payé, en dollars canadiens.' : 'Ce que la cliente a payé, en francs CFA.' }, 400);
+    const ra = (await users()).find((u) => String(u.email ?? '').toLowerCase() === a);
+    if (!ra) return json({ ok: false, message: 'Aucun compte Jehre à cette adresse : elle crée d’abord son compte.' }, 404);
+    const amount = Math.round(paid * SITE_RATE);
+    const r = await svc('/rest/v1/referral_earnings', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
+      referrer: ra.id, kind: 'site', client, label: 'Site sur mesure', base_amount: paid, rate: SITE_RATE, amount, currency,
+      source_ref: 'atlas:' + crypto.randomUUID(), available_at: new Date(Date.now() + 14 * 864e5).toISOString(), note: str(b.note, 300) || null, created_by: email,
+    }) });
+    if (!r.ok) return json({ ok: false, message: 'Le gain n’a pas pu être ajouté.' }, 500);
+    await log(email, 'ambassadrice : site sur mesure', a, { cliente: client, payé: paid, monnaie: currency, gain: amount });
+    return json({ ok: true, amount, currency });
+  }
+
+  if (action === 'gain_cancel' || action === 'payout_paid' || action === 'payout_cancel') {
+    if (!need('admin')) return no();
+    const id = str(b.id, 40);
+    if (!UUID.test(id)) return json({ ok: false, message: 'Introuvable.' }, 400);
+    if (action === 'gain_cancel') {
+      const g = (await rows('referral_earnings?select=*&id=eq.' + id))[0];
+      if (!g) return json({ ok: false, message: 'Gain introuvable.' }, 404);
+      if (g.status === 'annule') return json({ ok: false, message: 'Ce gain est déjà annulé.' }, 400);
+      // a gain already withdrawn stays: the money is paid
+      if (g.status === 'disponible') {
+        const left = await svc('/rest/v1/rpc/referral_left', { method: 'POST', body: JSON.stringify({ uid: g.referrer, cur: g.currency }) });
+        const n = left.ok ? Number(await left.json()) : 0;
+        if (n < Number(g.amount)) return json({ ok: false, message: 'Ce gain a déjà été retiré : il ne s’annule plus.' }, 400);
+      }
+      const r = await svc('/rest/v1/referral_earnings?id=eq.' + id + '&status=neq.annule', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'annule', cancel_reason: str(b.reason, 300) || 'Annulé dans Atlas' }) });
+      if (!r.ok) return json({ ok: false, message: 'Le gain n’a pas pu être annulé.' }, 500);
+      await log(email, 'ambassadrice : gain annulé', id, { raison: str(b.reason, 300) });
+      return json({ ok: true });
+    }
+    const p = (await rows('referral_payouts?select=*&id=eq.' + id))[0];
+    if (!p) return json({ ok: false, message: 'Retrait introuvable.' }, 404);
+    if (p.status !== 'demande') return json({ ok: false, message: 'Ce retrait est déjà traité.' }, 400);
+    const patch = action === 'payout_paid'
+      ? { status: 'paye', paid_at: new Date().toISOString(), paid_by: email, reference: str(b.reference, 120) || null }
+      : { status: 'annule', cancel_reason: str(b.reason, 300) || 'Refusé dans Atlas' };
+    const r = await svc('/rest/v1/referral_payouts?id=eq.' + id + '&status=eq.demande', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
+    if (!r.ok) return json({ ok: false, message: 'Le retrait n’a pas pu être noté.' }, 500);
+    await log(email, action === 'payout_paid' ? 'ambassadrice : retrait payé' : 'ambassadrice : retrait refusé', id, patch);
     return json({ ok: true });
   }
 

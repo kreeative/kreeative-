@@ -276,9 +276,9 @@ const signUp = async (page) => {
 const claims = (w) => w.calls.filter((c) => c.path === '/rest/v1/rpc/referral_claim');
 const waitFor = async (page, fn) => { for (let i = 0; i < 60 && !fn(); i++) await page.waitForTimeout(50); };
 
-await test('referral: a friend’s link (?ami=) shows « <Nom> t’offre 10 % sur ton modèle »; once her account exists it is claimed once, then forgotten', async () => {
+await test('referral: a sponsor’s link (?parrain=, or ?ami= shared before) shows « <Nom> t’offre 10 % sur ton modèle »; once her account exists it is claimed once, then forgotten', async () => {
   const w = newWorld({ noPassword: true, codes: { 'awa-beaute': 'Awa Beauté' } }); const { page, ctx, errors } = await open(browser, PHONE, w);
-  await page.goto(`${BASE}/compte/?ami=awa-beaute`); await page.waitForSelector('h1');
+  await page.goto(`${BASE}/compte/?parrain=awa-beaute`); await page.waitForSelector('h1');
   await page.getByText('Awa Beauté t’offre 10 % sur ton modèle').waitFor();
   assert.equal(w.calls.find((c) => c.path === '/rest/v1/rpc/referral_lookup').body.p_code, 'awa-beaute');
   assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('jeere-ami'))).code, 'awa-beaute');

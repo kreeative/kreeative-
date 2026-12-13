@@ -93,7 +93,8 @@ const SHOP_OPTION = 'option-produits';
 // the option already paid for this store: written for it, or bought with her model before her store existed (her first
 // purchase comes a few seconds before her store is made: the row has no store, it is hers). The same rule in `orders`.
 const hasShopOption = async (storeId: string, owner: string) => UUID.test(storeId) && (await rows('model_purchases?select=id&model=eq.' + SHOP_OPTION + '&or=(store_id.eq.' + storeId + (UUID.test(owner) ? ',and(store_id.is.null,user_id.eq.' + owner + ')' : '') + ')&limit=1')).length > 0;
-// Parrainage (decided 4 Dec 2026): the friend 10 % off her model, the sponsor 10 % of its price as credit, 14 days later
+// Parrainage (decided 4 Dec 2026; « Ambassadrices », 13 Dec 2026): the friend 10 % off her model, the sponsor 10 % of
+// its price in money, available 14 days later
 const REFERRAL_RATE = 0.10, REFERRAL_WAIT_DAYS = 14;
 
 const CORS = {
@@ -339,12 +340,25 @@ async function recordModel(session: Obj) {
     session_id: str(session.id, 120), user_id: UUID.test(userId) ? userId : null, store_id: UUID.test(storeId) ? storeId : null, model: slug,
     amount: paid, currency: cur, email: str(cd.email, 120), phone: str(cd.phone, 30), shop_name: str(md.shop_name, 60), sells: str(md.sells, 120), install: md.install === '1'
   }) });
-  // parrainage: her sponsor's credit comes 14 days later (the time for a refund), 10 % of the model's listed price
+  // parrainage (« Ambassadrices »): her sponsor earns 10 % of the model's listed price, available 14 days later (the
+  // time for a refund), then withdrawn in money (public.referral_earnings, migration jeere_ambassadrices)
   const rid0 = str(md.referral, 40);
-  if (UUID.test(rid0) && m && slug !== SHOP_OPTION) await admin('referrals?id=eq.' + rid0 + '&status=eq.inscrite', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
-    status: 'achete', model: slug, currency: cur, model_price: modelPrice(slug, cur), paid: Math.round(modelPrice(slug, cur) * (1 - REFERRAL_RATE)), session_id: str(session.id, 120),
-    bought_at: new Date().toISOString(), credit_due_at: new Date(Date.now() + REFERRAL_WAIT_DAYS * DAY).toISOString()
-  }) });
+  if (UUID.test(rid0) && m && slug !== SHOP_OPTION) {
+    const due = new Date(Date.now() + REFERRAL_WAIT_DAYS * DAY).toISOString();
+    const up = await admin('referrals?id=eq.' + rid0 + '&status=eq.inscrite', { method: 'PATCH', body: JSON.stringify({
+      status: 'achete', model: slug, currency: cur, model_price: modelPrice(slug, cur), paid: Math.round(modelPrice(slug, cur) * (1 - REFERRAL_RATE)), session_id: str(session.id, 120),
+      bought_at: new Date().toISOString(), credit_due_at: due
+    }) });
+    const ref = up.ok ? ((await up.json()) as Obj[])[0] : null;
+    const base = modelPrice(slug, cur), gain = Math.round(base * REFERRAL_RATE);
+    if (ref && gain > 0) {
+      const fp = await profile(String(ref.friend));
+      await admin('referral_earnings', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({
+        referrer: ref.referrer, referral_id: ref.id, kind: 'modele', client: str(fp?.first_name, 40) || 'Votre amie', label: m.name,
+        base_amount: base, rate: REFERRAL_RATE, amount: gain, currency: cur, source_ref: str(session.id, 120), available_at: due
+      }) });
+    }
+  }
   // the option alone: recorded above; a short word to the team, nothing else to do (the products open by themselves)
   if (slug === SHOP_OPTION) { await teamMail('Option vente de produits payée', 'Boutique : ' + (str(md.shop_name, 60) || '?') + ' (' + storeId + ')\nPayé : ' + shown(paid, cur) + ' (Stripe ' + str(session.id, 80) + ')'); return; }
   if (md.shop === '1' && RDV.includes(slug)) await admin('model_purchases', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({
@@ -380,10 +394,11 @@ async function recordModel(session: Obj) {
   }).catch(() => null);
 }
 
-/* ------------------------------------------------------------------ parrainage: the sponsor's credit, 14 days later
- * Every hour (cron « jehre-parrainages »): each friend's purchase older than 14 days gives her sponsor 10 % of the model's
- * price as credit on her Stripe customer (Stripe takes it off her next Jehre invoices by itself). Not when the payment
- * was refunded, nor when the sponsor's own card paid it. In her currency: 10 % of the model's price in F CFA or in $ CA. */
+/* ------------------------------------------------------------------ parrainage (« Ambassadrices »): her gains, 14 days later
+ * Every hour (cron « jehre-parrainages »): each friend's purchase older than 14 days makes her sponsor's gain (10 % of
+ * the model's price) « disponible », to withdraw in money from /admin/parrainage/. Not when the payment was refunded,
+ * nor when the sponsor's own card paid it. A custom site's gain (15 %, written by the team in Atlas) becomes available
+ * the same way. The team is told of every new withdrawal request (it pays by hand, then marks it paid in Atlas). */
 const REFERRAL_MAIL = false;   // the e-mail to the sponsor: switched on once Kelly has seen its preview
 async function authUser(id: string): Promise<{ id: string; email: string } | null> {
   const r = await fetch(SUPABASE_URL + '/auth/v1/admin/users/' + id, { headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET } });
@@ -399,71 +414,89 @@ function referralMailHtml(name: string, friend: string, amount: string): string 
     '<tr><td style="padding:12px 20px 0;font-size:15px;line-height:1.6;color:#333333">' +
     '<p style="margin:0 0 14px">Bonjour ' + e(name || '') + ',</p>' +
     '<p style="margin:0 0 14px"><b style="font-weight:600;color:#141414">' + e(friend) + '</b> a acheté son site avec votre lien. Merci !</p>' +
-    '<p style="margin:0 0 14px">Vos <b style="font-weight:600;color:#141414">' + e(amount) + ' de crédit</b> sont ajoutés : ils se retirent tout seuls de votre prochaine facture Jehre.</p>' +
-    '<p style="margin:0 0 18px"><a href="https://jehre.com/admin/parrainage/" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#141414;color:#FFFFFF;text-decoration:none;font-weight:600">Voir mon parrainage</a></p>' +
+    '<p style="margin:0 0 14px">Vos <b style="font-weight:600;color:#141414">' + e(amount) + '</b> sont disponibles : retirez-les par PayPal.</p>' +
+    '<p style="margin:0 0 18px"><a href="https://jehre.com/admin/parrainage/" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#141414;color:#FFFFFF;text-decoration:none;font-weight:600">Voir mes gains</a></p>' +
     '<p style="margin:18px 0 0">Kelly<br><span style="font-size:13px;color:#8A8A8A">Fondatrice de Jehre · jehre.com</span></p>' +
     '</td></tr></table></td></tr></table></body></html>';
 }
-async function creditReferrals(): Promise<{ credited: number; cancelled: number }> {
-  const out = { credited: 0, cancelled: 0 };
-  const due = await rows('referrals?select=*&status=eq.achete&credit_due_at=lte.' + encodeURIComponent(new Date().toISOString()) + '&order=credit_due_at.asc&limit=40');
+// her Stripe customer, only when she already has one (never made here)
+async function existingCustomer(userId: string): Promise<string | null> {
+  const found = await stripe('GET', 'customers/search', { query: "metadata['user_id']:'" + userId + "'", limit: 1 });
+  const list = found.ok && Array.isArray(found.data.data) ? found.data.data as Obj[] : [];
+  return list[0] && typeof list[0].id === 'string' ? list[0].id : null;
+}
+const METHOD_NAME: Record<string, string> = { wave: 'Wave', orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money', paypal: 'PayPal', interac: 'Interac' };
+async function creditReferrals(): Promise<{ credited: number; cancelled: number; sites: number; payouts: number }> {
+  const out = { credited: 0, cancelled: 0, sites: 0, payouts: 0 };
+  const now = new Date().toISOString();
+  const due = await rows('referrals?select=*&status=eq.achete&credit_due_at=lte.' + encodeURIComponent(now) + '&order=credit_due_at.asc&limit=40');
   for (const r of due) {
     const id = String(r.id), model = str(r.model, 20);
     const sponsor = await authUser(String(r.referrer));
     if (!sponsor || !MODELS[model]) continue;
-    const sponsorProfile = await profile(sponsor.id);
-    const customer = await customerFor(sponsor, str(sponsorProfile?.first_name, 40));
-    if (!customer) continue;
-    // a refund, or the sponsor's own card: no credit
+    // a refund, or the sponsor's own card: no gain
     let cancel = '';
     const sid = str(r.session_id, 120);
     if (sid.startsWith('cs_')) {
       const ses = await stripe('GET', 'checkout/sessions/' + sid, { expand: ['payment_intent.latest_charge'] });
-      const pi = ses.ok && isObj(ses.data.payment_intent) ? ses.data.payment_intent as Obj : null;
+      if (!ses.ok) continue;      // Stripe unreachable: the next run tries again
+      const pi = isObj(ses.data.payment_intent) ? ses.data.payment_intent as Obj : null;
       const ch = pi && isObj(pi.latest_charge) ? pi.latest_charge as Obj : null;
       if (ch && (ch.refunded === true || Number(ch.amount_refunded) > 0)) cancel = 'Paiement remboursé';
       const pmd = ch && isObj(ch.payment_method_details) ? ch.payment_method_details as Obj : null;
       const fp = pmd && isObj(pmd.card) ? str((pmd.card as Obj).fingerprint, 60) : '';
-      if (!cancel && fp) {
+      const customer = !cancel && fp ? await existingCustomer(sponsor.id) : null;
+      if (customer) {
         const pms = await stripe('GET', 'customers/' + customer + '/payment_methods', { type: 'card', limit: 30 });
         const cards = pms.ok && Array.isArray(pms.data.data) ? pms.data.data as Obj[] : [];
         if (cards.some((c) => isObj(c.card) && (c.card as Obj).fingerprint === fp)) cancel = 'Même carte que la marraine';
       }
     }
+    const earn = (await rows('referral_earnings?select=*&kind=eq.modele&referral_id=eq.' + id + '&limit=1'))[0];
     if (cancel) {
       await admin('referrals?id=eq.' + id + '&status=eq.achete', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'annulee', cancel_reason: cancel }) });
+      if (earn) await admin('referral_earnings?id=eq.' + earn.id + '&status=eq.en_attente', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'annule', cancel_reason: cancel }) });
       out.cancelled++;
       continue;
     }
-    // her currency: her Stripe customer's, else that of her last model, else F CFA
-    const cu = await stripe('GET', 'customers/' + customer);
-    let cur: Cur = cu.ok && cu.data.currency === 'cad' ? 'cad' : 'xof';
-    if (!(cu.ok && cu.data.currency)) {
-      const last = (await rows('model_purchases?select=currency&user_id=eq.' + sponsor.id + '&amount=gt.0&order=created_at.desc&limit=1'))[0];
-      cur = curOf(String(last?.currency ?? '').toLowerCase());
-    }
-    const amount = Math.round((modelPrice(model, cur) || 0) * REFERRAL_RATE);
+    // her gain, in the currency the friend paid in: 10 % of the model's listed price
+    const cur: Cur = curOf(str(r.currency, 3).toLowerCase());
+    const amount = earn ? Number(earn.amount) : Math.round((modelPrice(model, cur) || 0) * REFERRAL_RATE);
     if (!(amount > 0)) continue;
-    // taken first (one hourly run cannot credit twice), given back if Stripe refuses
-    const take = await admin('referrals?id=eq.' + id + '&status=eq.achete', { method: 'PATCH', body: JSON.stringify({ status: 'credite', credited_at: new Date().toISOString(), credit_amount: amount, credit_currency: cur }) });
+    // taken first (one hourly run cannot count it twice)
+    const take = await admin('referrals?id=eq.' + id + '&status=eq.achete', { method: 'PATCH', body: JSON.stringify({ status: 'credite', credited_at: now, credit_amount: amount, credit_currency: cur, credit_note: 'gain en argent' }) });
     const taken = take.ok ? await take.json() as Obj[] : [];
     if (!taken.length) continue;
     const friendProfile = await profile(String(r.friend));
     const friend = str(friendProfile?.first_name, 40) || 'Votre amie';
-    const bt = await stripe('POST', 'customers/' + customer + '/balance_transactions', { amount: -amount, currency: cur, description: 'Parrainage : ' + friend + ' a acheté ' + MODELS[model].name, metadata: { referral_id: id } });
-    if (!bt.ok) {
-      await admin('referrals?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'achete', credited_at: null, credit_amount: null, credit_currency: null }) });
-      await teamMail('À vérifier — crédit de parrainage pas ajouté', 'Parrainage ' + id + '\nMarraine : ' + sponsor.email + '\nStripe : ' + stripeError(bt.data));
-      continue;
-    }
-    await admin('referrals?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ credit_ref: str(bt.data.id, 80) }) });
+    if (earn) await admin('referral_earnings?id=eq.' + earn.id + '&status=eq.en_attente', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'disponible' }) });
+    else await admin('referral_earnings', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({
+      referrer: r.referrer, referral_id: id, kind: 'modele', client: friend, label: MODELS[model].name, base_amount: modelPrice(model, cur), rate: REFERRAL_RATE,
+      amount, currency: cur, source_ref: sid || ('referral:' + id), status: 'disponible', available_at: now }) });
     out.credited++;
-    await teamMail('Parrainage : crédit ajouté', 'Marraine : ' + sponsor.email + '\nAmie : ' + friend + ' (' + MODELS[model].name + ')\nCrédit : ' + shown(amount, cur));
-    if (REFERRAL_MAIL && RESEND_KEY && sponsor.email) await fetch('https://api.resend.com/emails', {
-      method: 'POST', headers: { Authorization: 'Bearer ' + RESEND_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: 'Kelly de Jehre <bonjour@jehre.com>', to: [sponsor.email], reply_to: 'contact@jehre.com', subject: 'Ton amie a acheté son site : ton crédit est ajouté 🎁',
-        html: referralMailHtml(str(sponsorProfile?.first_name, 40), friend, shown(amount, cur).replace(' FCFA', ' F')) })
-    }).catch(() => null);
+    await teamMail('Parrainage : gain disponible', 'Marraine : ' + sponsor.email + '\nAmie : ' + friend + ' (' + MODELS[model].name + ')\nGain : ' + shown(amount, cur));
+    if (REFERRAL_MAIL && RESEND_KEY && sponsor.email) {
+      const sp = await profile(sponsor.id);
+      await fetch('https://api.resend.com/emails', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + RESEND_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: 'Kelly de Jehre <bonjour@jehre.com>', to: [sponsor.email], reply_to: 'contact@jehre.com', subject: 'Ton amie a acheté son site : tes gains sont disponibles 🎁',
+          html: referralMailHtml(str(sp?.first_name, 40), friend, shown(amount, cur).replace(' FCFA', ' F')) })
+      }).catch(() => null);
+    }
+  }
+  // a custom site's gain (written in Atlas): available on its date
+  const sites = await admin('referral_earnings?kind=eq.site&status=eq.en_attente&available_at=lte.' + encodeURIComponent(now), { method: 'PATCH', body: JSON.stringify({ status: 'disponible' }) });
+  out.sites = sites.ok ? ((await sites.json()) as Obj[]).length : 0;
+  // the new withdrawal requests: the team is told (once)
+  const asked = await rows('referral_payouts?select=*&status=eq.demande&notified_at=is.null&order=requested_at.asc&limit=40');
+  for (const p of asked) {
+    const who = await authUser(String(p.referrer));
+    const mark = await admin('referral_payouts?id=eq.' + p.id + '&notified_at=is.null', { method: 'PATCH', body: JSON.stringify({ notified_at: now }) });
+    if (!(mark.ok && ((await mark.json()) as Obj[]).length)) continue;
+    await teamMail('À PAYER — retrait d’une ambassadrice : ' + shown(Number(p.amount), curOf(str(p.currency, 3))),
+      'Ambassadrice : ' + (who?.email ?? String(p.referrer)) + '\nMontant : ' + shown(Number(p.amount), curOf(str(p.currency, 3))) + '\nPar : ' + (METHOD_NAME[str(p.method, 10)] ?? str(p.method, 10)) + ' · ' + str(p.account, 120) +
+      '\n\nFaites le virement, puis marquez-le « Payé » dans Atlas › Parrainage.');
+    out.payouts++;
   }
   return out;
 }
@@ -512,7 +545,7 @@ Deno.serve(async (req: Request) => {
   // the public pages of jehre.com read their prices here (zone.js): a price changed above shows there by itself
   if (action === 'prices') return json({ ok: true, configured: !!STRIPE_KEY, studio: STUDIO, boutique: BOUTIQUE, cad: { boutique: CAD_PLAN, models: CAD_MODEL, install: CAD_INSTALL, installExtra: CAD_INSTALL_EXTRA, shopOptionLater: CAD_SHOP_OPTION_LATER }, xof: { models: Object.fromEntries(Object.entries(MODELS).map(([k, m]) => [k, m.price])), install: { base: INSTALL_BASE, products: INSTALL_PRODUCTS, extra: INSTALL_EXTRA }, shopOptionLater: SHOP_OPTION_LATER }, domains: { fx: FX, margin: MARGIN, fixed: FIXED } });
   if (!STRIPE_KEY) return fail(503, 'not_configured', NOT_CONFIGURED);
-  // the hourly run (cron « jehre-parrainages »): the sponsors' credits that are due
+  // the hourly run (cron « jehre-parrainages »): the sponsors' gains that are due, and the new withdrawals
   if (action === 'referrals') {
     const cfg = (await rows('jeere_cron?select=secret&id=eq.1'))[0];
     const want = cfg && typeof cfg.secret === 'string' ? cfg.secret : '';

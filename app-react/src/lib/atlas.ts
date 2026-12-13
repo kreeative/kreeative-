@@ -38,4 +38,14 @@ export interface AtlasReferral {
   model?: string | null; currency?: string | null; paid?: number | null; boughtAt?: string | null; creditDueAt?: string | null;
   creditAmount?: number | null; creditCurrency?: string | null; creditedAt?: string | null; creditNote?: string | null; cancelReason?: string | null;
 }
+/** « Ambassadrices »: a gain (10 % of a model, 15 % of a custom site) and a withdrawal, as Atlas sees them. */
+export interface AtlasPerson { id: string; email: string; name: string }
+export interface AtlasEarning {
+  id: string; referrer: AtlasPerson; kind: 'modele' | 'site'; client: string; label: string; baseAmount: number; rate: number; amount: number;
+  currency: string; status: 'en_attente' | 'disponible' | 'annule'; availableAt: string; createdAt: string; cancelReason?: string | null; note?: string | null; createdBy?: string;
+}
+export interface AtlasPayout {
+  id: string; referrer: AtlasPerson; amount: number; currency: string; method: string; account: string; status: 'demande' | 'paye' | 'annule';
+  requestedAt: string; paidAt?: string | null; paidBy?: string | null; reference?: string | null; cancelReason?: string | null;
+}
 export interface AtlasLive { now: number; today: number; week: number; countries?: { country: string; n: number }[]; points: { lat?: number | null; lon?: number | null; city?: string | null; country?: string | null; at: string; path?: string | null; live?: boolean }[] }

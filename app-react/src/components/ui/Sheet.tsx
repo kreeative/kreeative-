@@ -24,7 +24,7 @@ interface SheetProps {
   children: ReactNode;
 }
 
-/** A panel over the page. On a computer it slides in from the right (and can open full page, like a Notion
+/** A window over the page. On a computer it opens in the middle of the screen (and can open full page, like a Notion
  *  page); on a phone it is a bottom sheet: full width, rounded top, a handle, the page dimmed behind. Pulled up by
  *  its handle it takes the whole height; pulled down it comes back, then closes.
  *  Échap or a tap outside closes it. */

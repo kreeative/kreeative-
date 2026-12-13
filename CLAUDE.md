@@ -52,7 +52,7 @@ Ces règles valent pour chaque session. Elles passent avant toute habitude par d
 - Composants dans `src/components/ui/` (Button, Field, CodeInput, Notice, Icon). Une page se compose avec eux ; pas de champ ni de bouton dessiné dans une page.
 - Icônes : `Icon` (Iconly), reprises du site actuel dans `icons.ts`.
 - **L'éditeur repose uniquement sur les 7 modèles de designer** (SÈVE, SOYEUSE, MICHOU, ANSE, REGARD, VERNIE, MINUIT ; `src/lib/models.ts`). Il affiche le vrai site du modèle et dialogue avec lui (`connect/jeere-connect.js`) : textes, photos, sections masquées (`store.site`), produit de chaque case (`store.slots`). Jamais l'ancien moteur (`creer/data.js`, `render.js`), ses palettes (Sable, Menthe…), ses mises en page (Plateau, Cocody, Treichville) ni une boutique d'exemple. Sans modèle, l'éditeur renvoie vers la page Modèles.
-- Panneaux : `Sheet` (à droite sur ordinateur avec « Ouvrir en grand », tiroir du bas sur téléphone).
+- Panneaux : `Sheet` (fenêtre au centre de l’écran sur ordinateur, jamais sur le côté, avec « Ouvrir en grand » ; tiroir du bas sur téléphone).
 - Avant chaque envoi : `npm run typecheck`, `npm run build`, puis `npm test` (navigateur réel, Supabase simulé : aucun courriel envoyé, aucun compte créé).
 
 ## Design : le Studio (éditeurs)
