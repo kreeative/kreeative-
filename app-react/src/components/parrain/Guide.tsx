@@ -4,7 +4,8 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Toast } from '@/components/ui/Toast';
 import { referralLink } from '@/lib/referral';
-import { ABOUT, AFTER, CONTACT_EMAIL, GAINS, MODEL_LIST, OPTIONS, QUESTIONS, STEPS, UNSURE, WHERE, agentEnabled, askAgent, pitch, type AgentTurn, type ModelCard } from '@/lib/ambassadorGuide';
+import { CONTACT_EMAIL, GAINS, STEPS, UNSURE, WHERE, agentEnabled, askAgent, guideTexts, pitch, type AgentTurn, type ModelCard } from '@/lib/ambassadorGuide';
+import { approxNote, useZone, type Zone } from '@/lib/zone';
 import styles from './guide.module.css';
 
 /* L'onglet « Guide » de l'espace ambassadeur : tout pour présenter Jehre et répondre aux commerçants. À gauche, ce
@@ -41,6 +42,10 @@ export function Guide({ code }: { code: string }) {
   };
   const [open, setOpen] = useState<number | null>(null);
   const [models, setModels] = useState(false);
+  // the prices in the money of his country
+  const z = useZone();
+  const { ABOUT, OPTIONS, AFTER, MODEL_LIST, QUESTIONS } = guideTexts(z);
+  const approx = approxNote(z);
 
   return (
     <div className={styles.guide}>
@@ -66,6 +71,7 @@ export function Guide({ code }: { code: string }) {
             ))}
           </div>
           <p className={styles.after}><Rich text={AFTER} /></p>
+          {approx ? <p className={styles.approx}>{approx}</p> : null}
           <button type="button" className={styles.more} aria-expanded={models} onClick={() => setModels((v) => !v)}>
             Voir les modèles et leurs prix <Icon name="down" size={16} />
           </button>
@@ -115,7 +121,7 @@ export function Guide({ code }: { code: string }) {
       </div>
 
       <aside className={styles.side}>
-        <Ask onCopy={(t, d) => void copy(t, d)} />
+        <Ask z={z} onCopy={(t, d) => void copy(t, d)} />
       </aside>
       {toast ? <Toast onDone={() => setToast('')}>{toast}</Toast> : null}
     </div>
@@ -123,7 +129,7 @@ export function Guide({ code }: { code: string }) {
 }
 
 /** « Pose la question de ton client » : the agent Jehre (and the models it recommends), and the address to write to. */
-function Ask({ onCopy }: { onCopy: (text: string, done: string) => void }) {
+function Ask({ z, onCopy }: { z: Zone; onCopy: (text: string, done: string) => void }) {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => { void agentEnabled().then(setEnabled); }, []);
   const [turns, setTurns] = useState<(AgentTurn & { sure?: boolean; models?: ModelCard[] })[]>([]);
@@ -140,7 +146,7 @@ function Ask({ onCopy }: { onCopy: (text: string, done: string) => void }) {
     setError(''); setBusy(true);
     const history = turns.map(({ role, text }) => ({ role, text }));
     setTurns((t) => [...t, { role: 'user', text: question }]); setQ('');
-    const r = await askAgent(question, history);
+    const r = await askAgent(question, history, z);
     setBusy(false);
     if (r.ok) { setTurns((t) => [...t, { role: 'assistant', text: r.answer, sure: r.sure, models: r.models }]); setLeft(r.left); return; }
     setTurns((t) => t.slice(0, -1)); setQ(question);

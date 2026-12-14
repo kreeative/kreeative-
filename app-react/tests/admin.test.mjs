@@ -4518,7 +4518,9 @@ await test('ambassadeur: « Guide » explains Jehre, the 3 options, what the mer
     await page.getByRole('heading', { name: t }).waitFor();
   // the three options, with the prices of the models and of the installation
   const opts = await page.locator('article').evaluateAll((a) => a.map((x) => x.querySelector('h3').textContent + ' · ' + x.querySelector('p').textContent.replace(/\s/g, ' ')));
-  assert.deepEqual(opts, ['Le modèle prêt à remplir · dès 50 000 F', 'Installé par l’équipe · modèle + 100 000 F', 'Le site sur mesure · dès 300 000 F']);
+  assert.deepEqual(opts, ['Le modèle prêt à remplir · dès 50 000 FCFA', 'Installé par l’équipe · modèle + 100 000 FCFA', 'Le site sur mesure · dès 300 000 FCFA']);
+  // Jehre explained like Shopify
+  await page.getByText('comme Shopify', { exact: false }).first().waitFor();
   await page.getByText('Ensuite, l’abonnement commence à').waitFor();
   await page.getByRole('button', { name: 'Voir les modèles et leurs prix' }).click();
   // the models as cards: the picture, the name, the price, the demo
@@ -4559,14 +4561,19 @@ await test('ambassadeur: « Guide » explains Jehre, the 3 options, what the mer
   await page.getByText('17 questions encore aujourd’hui').waitFor();
   assert.equal(w.asked.length, 3);
   assert.equal(w.asked[1].question, 'Combien de temps pour un site sur mesure ?');
+  assert.equal(w.asked[1].money, 'XOF', 'the agent gives the prices in his money');
   assert.deepEqual(w.asked[1].history.map((t) => t.role), ['user', 'assistant'], 'the conversation goes with the question');
   await noOverflow(page);
   await page.locator('aside').evaluate((el) => el.scrollIntoView({ block: 'end' })); await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}p25b-guide-agent.png` });
   assert.deepEqual(errors, []); await ctx.close();
   // on a computer: the guide on the left, the agent on the right; switched off, only the address
-  const d = await open(browser, DESK, world({ referrals: friends(), agentOff: true }));
+  // in France: the prices in euros, about right, with the note
+  const d = await open(browser, DESK, world({ referrals: friends(), agentOff: true, zone: { pay: 'cad', show: 'EUR', rate: 0.68 } }));
   await d.page.goto(`${BASE}/parrain/#guide`); await h1(d.page, 'Le guide');
+  await d.page.getByText('dès ≈ 82 €', { exact: true }).waitFor();
+  await d.page.getByText('Montants approximatifs', { exact: false }).waitFor();
+  assert.equal(await d.page.getByText('FCFA', { exact: false }).count(), 0, 'no franc CFA in France');
   await d.page.getByText('L’agent n’est pas encore activé.', { exact: false }).waitFor();
   assert.equal(await d.page.getByRole('textbox', { name: 'La question de ton client' }).count(), 0);
   await d.page.getByText('contact@jehre.com', { exact: true }).waitFor();

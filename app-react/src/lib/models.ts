@@ -50,6 +50,8 @@ export function installTerms(m: Model, n: number, z: Zone = XOF_ZONE, shop = fal
   ].join('\n');
 }
 export const CUSTOM_FROM = 300000;
+/** the custom site « à partir de », outside the franc CFA zones (Canadian dollar cents, as GUILLEMOT) */
+export const CUSTOM_FROM_CAD = 72999;
 
 export const MODELS: Model[] = [
   { slug: 'seve', name: 'SÈVE', kind: 'Soins et cosmétiques', desc: 'Flacons sur fond crème, titres serif, filtres par catégorie.', price: 50000, cad: 11999 },

@@ -29,6 +29,7 @@
 .option p { margin: 0; font-size: var(--fs-sm); line-height: 1.5; }
 .option .who { margin-bottom: 6px; font-weight: 500; }
 .after { margin: 14px 0 0; font-size: var(--fs-sm); line-height: 1.5; }
+.approx { margin: 6px 0 0; color: #6b6b6b; font-size: 12px; line-height: 1.45; }
 .more { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 0; border: 0; background: none; color: var(--ink); font: 500 var(--fs-sm)/1.4 var(--font); cursor: pointer; }
 .more svg { transition: transform var(--dur) var(--ease); }
 .more[aria-expanded="true"] svg { transform: rotate(180deg); }

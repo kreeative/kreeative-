@@ -7,7 +7,9 @@
 //   POST https://aezchxfvzfoqlvzchqyk.supabase.co/functions/v1/parrain-agent
 //   headers: apikey: <clé publique>, Authorization: Bearer <sa session>
 //   body: { action: 'ping' }                         → { ok: true, enabled }   (sans session : l'agent est-il activé ?)
-//         { action: 'ask', question, history? }      → { ok: true, answer, sure, models, left }
+//         { action: 'ask', question, history?, money? } → { ok: true, answer, sure, models, left }
+//   money : la monnaie de l'ambassadeur ('XOF', 'CAD', 'USD', 'EUR' ou 'MAD', par son pays) : l'agent donne les prix
+//   en FCFA dans les pays du franc CFA, sinon en dollars canadiens (ce que la carte paie).
 //   erreurs : { ok: false, code: 'disabled' | 'login' | 'rate' | 'error' }
 //
 // Il a besoin du secret ANTHROPIC_API_KEY, ajouté par la propriétaire dans les réglages du projet (jamais écrit ici,
@@ -41,7 +43,7 @@ Ta façon d'écrire :
 - Le nom s'écrit toujours Jehre. Tu ne cites jamais le nom d'une personne de l'équipe : tu dis « l'équipe Jehre ».
 - Tu n'inventes jamais un prix, une fonction, un délai ou une promotion. Tu t'en tiens strictement à ce qui est écrit ici.
 
-Jehre (jehre.com) permet aux commerçants d'Afrique de l'Ouest francophone d'avoir leur boutique en ligne ou leur site de réservation, fait et géré depuis leur téléphone, sans coder.
+Jehre (jehre.com), c'est comme Shopify : le commerçant a sa propre boutique en ligne (ou son site de réservation), à son nom, faite et gérée depuis son téléphone, sans coder, avec le paiement par mobile money. Pour expliquer Jehre simplement, compare avec Shopify. Jehre est né en Afrique de l'Ouest francophone, mais les commerçants de partout peuvent l'avoir.
 
 Les modèles (sites déjà dessinés, prix payé une seule fois), avec leur code entre crochets :
 - SÈVE [seve] : soins, cosmétiques, beauté. 50 000 F.
@@ -71,7 +73,7 @@ Ce que le site fait :
 - Paiement par Wave, Orange Money, MTN MoMo, Moov et carte bancaire. L'argent arrive directement sur le numéro du commerçant ; Jehre ne garde pas l'argent.
 - Livraison : c'est le commerçant ou son livreur qui livre. Il ajoute ses communes d'Abidjan et les autres villes, chacune avec ses frais. Le retrait en boutique est aussi possible.
 - Tout marche depuis n'importe quelle ville (pas seulement Abidjan) : Wave, Orange Money et MTN marchent partout en Côte d'Ivoire, et tout se fait en ligne. L'installation par l'équipe se fait à distance, payée par mobile money.
-- Hors de l'Afrique de l'Ouest et du Centre, les prix sont en dollars canadiens (par exemple 119,99 $ CA pour un modèle à 50 000 F).
+- Les prix s'affichent dans la monnaie du pays de chacun. Dans les pays du franc CFA : en FCFA (les prix ci-dessus), payés par mobile money ou carte. Ailleurs : en dollars canadiens, payés par carte (la carte convertit dans sa monnaie). Les prix en dollars canadiens : SÈVE, SOYEUSE, REGARD, VERNIE et MINUIT 119,99 $ CA ; MICHOU 239,99 $ CA ; ANSE 729,99 $ CA ; installation par l'équipe 249,99 $ CA (jusqu'à 10 produits, puis 11,99 $ CA par produit) ; site sur mesure à partir de 729,99 $ CA ; vente de produits pour un salon 59,99 $ CA (83,99 $ CA ajoutée plus tard) ; abonnement Essentiel 9 $ CA par mois, Croissance 19, Pro 39, Business 75, Entreprise 149.
 - Bouton WhatsApp pour que ses clients lui écrivent directement.
 - Tout se gère depuis le téléphone : produits, prix, collections, commandes. Les couleurs et les polices du modèle se changent.
 
@@ -141,6 +143,12 @@ Deno.serve(async (req) => {
   for (const t of history) { const last = merged[merged.length - 1]; if (last && last.role === t.role) last.content += '\n' + t.content; else merged.push({ ...t }); }
   if (merged.length && merged[merged.length - 1]!.role === 'user') merged.pop();
 
+  // his money (his country): the prices in FCFA, or in Canadian dollars outside the franc CFA countries
+  const money = typeof b.money === 'string' && ['XOF', 'CAD', 'USD', 'EUR', 'MAD'].includes(b.money) ? b.money : 'XOF';
+  const moneyNote = money === 'XOF'
+    ? "L'ambassadeur est dans un pays du franc CFA : donne les prix en FCFA."
+    : "L'ambassadeur n'est pas dans un pays du franc CFA : donne les prix en dollars canadiens ($ CA), et dis que la carte les convertit dans sa monnaie.";
+
   const client = new Anthropic({ apiKey: KEY });
   try {
     const res = await client.beta.messages.create({
@@ -149,7 +157,7 @@ Deno.serve(async (req) => {
       output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      system: [{ type: 'text', text: KNOWLEDGE, cache_control: { type: 'ephemeral' } }],
+      system: [{ type: 'text', text: KNOWLEDGE, cache_control: { type: 'ephemeral' } }, { type: 'text', text: moneyNote }],
       messages: [...merged, { role: 'user', content: question }],
     } as Parameters<typeof client.beta.messages.create>[0]) as unknown as { stop_reason: string; content: { type: string; text?: string }[] };
     let answer = '', sure = false, models: string[] = [];
