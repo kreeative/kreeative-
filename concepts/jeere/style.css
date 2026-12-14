@@ -79,12 +79,11 @@ ul, ol { padding: 0; list-style: none; }
 
 /* ---------- Type ---------- */
 .eyebrow {
-  display: block; padding-left: 34px; position: relative;
+  display: block; position: relative;
   font: 500 12.5px/1.45 var(--f-text); letter-spacing: .12em; text-transform: uppercase; color: var(--accent);
   margin-bottom: 18px;
 }
-/* A short bar before every label */
-.eyebrow::before { content: ''; position: absolute; left: 0; top: .5em; width: 22px; height: 4px; background: currentColor; }
+/* No bar before the labels (Kelly: no dash anywhere on the site) */
 .eyebrow--light { color: var(--accent-light); }
 
 .h2 {
