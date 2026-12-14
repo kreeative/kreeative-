@@ -34,7 +34,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&text=%C9%9B%C9%94%C6%90%C6%86%C5%8B%C5%8A&display=swap" rel="stylesheet">
   <!-- « Chez Awa », the online store in the hero: just its name, in Fraunces italic (no logo beside it) -->
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,600&text=Chez%20Awa&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261214b">
+  <link rel="stylesheet" href="style.css?v=20261214c">
   <link rel="stylesheet" href="rainbow.css">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -187,8 +187,23 @@
     </div>
   </section>
 
-  <!-- 1. The ways to get paid (the sign-up card with a phone number is gone: the top of the page has « Rejoindre ») -->
+  <!-- 1. « Créez votre boutique en ligne »: the text on the left, three stores on phones on the right, then the ways to get paid -->
   <section class="hero" id="creer">
+    <div class="wrap hero__grid">
+      <div class="hero__copy">
+        <h2 class="hero__title" data-i18n="hero.title">Créez votre boutique en ligne</h2>
+        <p class="hero__lead" data-i18n="hero.lead">Jehre est la plateforme tout-en-un pour créer, gérer et développer votre commerce, en ligne et en boutique. Paiements intégrés, prix dans votre monnaie.</p>
+        <a class="hero__try" href="#modeles"><span data-i18n="hero.try">Voir les modèles</span><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+      </div>
+
+      <!-- The hero's picture: three stores on phones (the models MICHOU, SOYEUSE and REGARD). -->
+      <div class="hero__visual hero__visual--phones">
+        <img class="hero__phone hero__phone--l" src="img/hero-boutiques-1040.webp" srcset="img/hero-boutiques-1040.webp 1040w, img/hero-boutiques.webp 2080w" sizes="(min-width: 1000px) 45vw, 92vw" width="1040" height="900" alt="Trois boutiques Jehre sur téléphone" decoding="async" fetchpriority="high">
+        <img class="hero__phone hero__phone--r" src="img/hero-boutiques-1040.webp" srcset="img/hero-boutiques-1040.webp 1040w, img/hero-boutiques.webp 2080w" sizes="(min-width: 1000px) 45vw, 92vw" width="1040" height="900" alt="" aria-hidden="true" decoding="async">
+        <img class="hero__phone hero__phone--c" src="img/hero-boutiques-1040.webp" srcset="img/hero-boutiques-1040.webp 1040w, img/hero-boutiques.webp 2080w" sizes="(min-width: 1000px) 45vw, 92vw" width="1040" height="900" alt="" aria-hidden="true" decoding="async">
+      </div>
+    </div>
+
     <div class="wrap">
       <div class="paystrip">
         <p class="paystrip__label" data-i18n="pay.label">Encaissez comme vos clients paient</p>
