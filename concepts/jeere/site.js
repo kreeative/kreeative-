@@ -407,3 +407,14 @@
     setInterval(function () { if (!document.hidden) { try { ping(); } catch (e) { /* next minute */ } } }, 60000);
   } catch (e) { /* a visit that is not counted never breaks the page */ }
 })();
+
+/* Phones and tablets: the menu button opens the links under the header; a link, a tap outside or Échap closes it */
+(function () {
+  var btn = document.querySelector('[data-menu]'), sheet = document.getElementById('head-sheet');
+  if (!btn || !sheet) return;
+  function set(open) { sheet.hidden = !open; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  btn.addEventListener('click', function (e) { e.stopPropagation(); set(sheet.hidden); });
+  sheet.addEventListener('click', function (e) { if (e.target.closest('a')) set(false); });
+  document.addEventListener('click', function (e) { if (!sheet.hidden && !sheet.contains(e.target)) set(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !sheet.hidden) { set(false); btn.focus(); } });
+})();

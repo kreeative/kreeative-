@@ -136,6 +136,17 @@ ul, ol { padding: 0; list-style: none; }
 .only-wide { display: none; }
 @media (min-width: 560px) { .only-wide { display: inline; } .only-narrow { display: none; } .head__logo .logo__cloud { height: 36px; } }
 @media (min-width: 1000px) { .head__nav { display: flex; } .head__logo { margin-right: 20px; flex: none; } .head__nav { margin-right: auto; } }
+/* Phones and tablets: a menu button, the links open in a white card under the header */
+.head__menu { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--white); color: var(--ink); cursor: pointer; }
+.head__menu svg { width: 22px; height: 22px; }
+.head__sheet { position: absolute; top: calc(100% + 8px); left: 12px; right: 12px; display: grid; gap: 2px; padding: 8px; border-radius: 22px; background: var(--white); border: 1px solid var(--line); box-shadow: 0 24px 48px -20px rgba(0, 0, 0, .35); }
+.head__sheet[hidden] { display: none; }
+.head__sheet > a, .head__sheet > a:not([class]) { padding: 14px 16px; border-radius: 14px; font-size: 17px; font-weight: 400; color: var(--ink); text-decoration: none; }
+.head__sheet > a:hover, .head__sheet > a:focus-visible { background: #F4F4F2; }
+.head__sheetLang { justify-self: start; margin: 8px 8px 6px; }
+@media (max-width: 599px) { .head__end > .lang { display: none; } }
+@media (min-width: 600px) { .head__sheetLang { display: none; } }
+@media (min-width: 1000px) { .head__menu, .head__sheet { display: none !important; } }
 /* Small laptops: keep the menu on one line. « Questions » stays in the footer and the FAQ. */
 @media (min-width: 1000px) and (max-width: 1199px) {
   .head__in, .head__nav { gap: 18px; }

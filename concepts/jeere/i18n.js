@@ -10,6 +10,7 @@ window.JEERE_EN = {
   'nav.templates': 'Templates',
   'nav.pricing': 'Pricing',
   'nav.faq': 'Questions',
+  'nav.menu': 'Menu',
   'nav.amb': 'Become an ambassador',
   'nav.try': 'Try the editor',
   'nav.login': 'Log in',
