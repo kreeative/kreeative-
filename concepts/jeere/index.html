@@ -120,6 +120,7 @@
       <a href="#modeles" data-i18n="nav.templates">Modèles</a>
       <a href="#tarifs" data-i18n="nav.pricing">Tarifs</a>
       <a href="#faq" data-i18n="nav.faq">Questions</a>
+      <a href="parrain/" data-i18n="nav.amb">Devenir ambassadeur</a>
       <a href="compte/#connexion" data-i18n="nav.login">Se connecter</a>
     </nav>
     <div class="head__end">
@@ -187,54 +188,8 @@
     </div>
   </section>
 
-  <!-- 1. « Créez votre boutique en ligne »: the sign-up card on the left, the editor canvas on the right -->
+  <!-- 1. The ways to get paid (the sign-up card with a phone number is gone: the top of the page has « Rejoindre ») -->
   <section class="hero" id="creer">
-    <div class="wrap hero__grid">
-      <div class="hero__copy">
-        <h2 class="hero__title" data-i18n="hero.title">Créez votre boutique en ligne</h2>
-        <p class="hero__lead" data-i18n="hero.lead">Jehre est la plateforme tout-en-un pour créer, gérer et développer votre commerce, en ligne et en boutique. Paiement par Wave, Orange Money, MTN MoMo ou à la livraison, prix en FCFA.</p>
-
-        <!-- The card sends nothing: site.js copies the number into the waitlist form (#liste).
-             Without JavaScript the arrow simply leads there; the fields have no name, so the number
-             never ends up in the address bar. -->
-        <form class="hero__card" id="hero-signup" action="#liste" novalidate>
-          <p class="hero__cardSub" data-i18n="hero.cardSub">1er mois offert avec un modèle.</p>
-          <p class="hero__consent" id="hero-consent" data-i18n="hero.consent">En continuant, vous acceptez de recevoir des messages WhatsApp de Jehre.</p>
-          <div class="hero__pill">
-            <label class="vh" for="hero-cc" data-i18n="form.cc">Indicatif du pays</label>
-            <select class="hero__cc" id="hero-cc">
-              <option value="225" selected>🇨🇮 +225</option>
-              <option value="221">🇸🇳 +221</option>
-              <option value="223">🇲🇱 +223</option>
-              <option value="226">🇧🇫 +226</option>
-              <option value="228">🇹🇬 +228</option>
-              <option value="229">🇧🇯 +229</option>
-              <option value="227">🇳🇪 +227</option>
-              <option value="224">🇬🇳 +224</option>
-              <option value="237">🇨🇲 +237</option>
-              <option value="1">🇨🇦 +1</option>
-              <option value="33">🇫🇷 +33</option>
-              <option value="32">🇧🇪 +32</option>
-              <option value="41">🇨🇭 +41</option>
-              <option value="44">🇬🇧 +44</option>
-            </select>
-            <label class="vh" for="hero-phone" data-i18n="form.phone">Numéro WhatsApp</label>
-            <input class="hero__tel" id="hero-phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="Votre numéro WhatsApp" data-i18n-attr="placeholder:hero.phonePh" aria-describedby="hero-consent">
-            <button class="hero__go" type="submit" aria-label="Continuer" data-i18n-attr="aria-label:hero.go"><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-          </div>
-          <div aria-live="polite"><p class="hero__err" id="hero-err" data-i18n="hero.err" hidden>Entrez votre numéro WhatsApp complet.</p></div>
-        </form>
-        <a class="hero__try" href="#modeles"><span data-i18n="hero.try">ou voir les modèles</span><svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
-      </div>
-
-      <!-- The hero's picture: three stores on phones (the models MICHOU, SOYEUSE and REGARD). -->
-      <div class="hero__visual hero__visual--phones">
-        <img class="hero__phone hero__phone--l" src="img/hero-boutiques-1040.webp" srcset="img/hero-boutiques-1040.webp 1040w, img/hero-boutiques.webp 2080w" sizes="(min-width: 1000px) 45vw, 92vw" width="1040" height="900" alt="Trois boutiques Jehre sur téléphone" decoding="async" fetchpriority="high">
-        <img class="hero__phone hero__phone--r" src="img/hero-boutiques-1040.webp" srcset="img/hero-boutiques-1040.webp 1040w, img/hero-boutiques.webp 2080w" sizes="(min-width: 1000px) 45vw, 92vw" width="1040" height="900" alt="" aria-hidden="true" decoding="async">
-        <img class="hero__phone hero__phone--c" src="img/hero-boutiques-1040.webp" srcset="img/hero-boutiques-1040.webp 1040w, img/hero-boutiques.webp 2080w" sizes="(min-width: 1000px) 45vw, 92vw" width="1040" height="900" alt="" aria-hidden="true" decoding="async">
-      </div>
-    </div>
-
     <div class="wrap">
       <div class="paystrip">
         <p class="paystrip__label" data-i18n="pay.label">Encaissez comme vos clients paient</p>
@@ -695,6 +650,18 @@
   </dialog>
 
   <!-- 9. FAQ -->
+  <!-- Ambassadeurs: earn money by sharing your Jehre link (the page jehre.com/parrain/) -->
+  <section class="section" id="ambassadeurs" aria-labelledby="amb-title">
+    <div class="wrap">
+      <div class="sm">
+        <p class="eyebrow" data-i18n="amb.eyebrow">Programme ambassadeur</p>
+        <h2 class="h2" id="amb-title" data-i18n="amb.title">Gagnez de l’argent avec Jehre.</h2>
+        <p class="lead" data-i18n="amb.lead">Partagez votre lien aux commerces autour de vous&nbsp;: 10&nbsp;% pour vous sur chaque modèle, 15&nbsp;% sur un site sur mesure. Partout dans le monde.</p>
+        <a class="btn btn--primary sm__btn" href="parrain/" data-i18n="amb.cta">Devenir ambassadeur</a>
+      </div>
+    </div>
+  </section>
+
   <section class="section section--paper" id="faq" aria-labelledby="faq-title">
     <div class="wrap faq">
       <header class="section__head">
@@ -933,6 +900,7 @@
         <a href="#comment" data-i18n="nav.how">Comment ça marche</a>
         <a href="#tarifs" data-i18n="nav.pricing">Tarifs</a>
         <a href="#faq" data-i18n="nav.faq">Questions</a>
+        <a href="parrain/" data-i18n="nav.amb">Devenir ambassadeur</a>
         <a href="#modeles" data-i18n="nav.templates">Modèles</a>
         <a href="compte/#inscription" data-i18n="nav.cta">Créer mon compte</a>
         <a href="compte/#connexion" data-i18n="nav.login">Se connecter</a>

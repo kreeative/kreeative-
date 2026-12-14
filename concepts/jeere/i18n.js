@@ -10,6 +10,7 @@ window.JEERE_EN = {
   'nav.templates': 'Templates',
   'nav.pricing': 'Pricing',
   'nav.faq': 'Questions',
+  'nav.amb': 'Become an ambassador',
   'nav.try': 'Try the editor',
   'nav.login': 'Log in',
   'nav.contact': 'Contact',
@@ -151,6 +152,11 @@ window.JEERE_EN = {
   'how.p3': 'They pick their products and pay online, by mobile money or card. You get the order right away.',
   'how.t4': 'You deliver, the money comes in',
   'how.p4': 'You follow each order until it says “delivered”. The payment goes straight to you through a licensed payment partner.',
+
+  'amb.eyebrow': 'Ambassador program',
+  'amb.title': 'Earn money with Jehre.',
+  'amb.lead': 'Share your link with businesses around you: 10% for you on every template, 15% on a custom site. Anywhere in the world.',
+  'amb.cta': 'Become an ambassador',
 
   'ship.eyebrow': 'Delivery by commune',
   'ship.title': 'The customer sees the total before ordering.',

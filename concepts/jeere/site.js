@@ -104,7 +104,7 @@
     updateReceipt(false);
     if (typeof updateHero === "function") updateHero();
     if (typeof syncPause === "function") syncPause();
-    heroPlaceholder();
+    if (typeof heroPlaceholder === "function") heroPlaceholder();
     setRole(currentRole());
     if (lastDone) showDone(lastDone.dup, lastDone.name, true);
     document.dispatchEvent(new CustomEvent('jehre-lang'));
@@ -253,6 +253,8 @@
   var heroErr = $('#hero-err');
   var nextNote = $('[data-form-next]');
 
+  var heroPlaceholder = null;
+  if (heroForm) (function () {
   function heroBad(bad) {
     heroErr.hidden = !bad;
     heroForm.classList.toggle('is-bad', bad);
@@ -287,11 +289,12 @@
   // Below 460 px the long placeholder does not fit next to the country code: use the short label
   var narrow = window.matchMedia('(max-width: 459px)');
   var phLong = heroTel.getAttribute('placeholder');
-  function heroPlaceholder() {
+  heroPlaceholder = function () {
     heroTel.placeholder = narrow.matches ? $('label[for="hero-phone"]').textContent : (lang === 'en' ? EN['hero.phonePh'] : phLong);
   }
   if (narrow.addEventListener) narrow.addEventListener('change', heroPlaceholder); else narrow.addListener(heroPlaceholder);
   heroTel.addEventListener('input', function () { if (!heroErr.hidden && heroTel.value.replace(/\D/g, '').length >= 8) heroBad(false); });
+  })();
 
   /* ---------- Hero canvas: palette swatches, quantity, auto-demo ---------- */
   (function () {
