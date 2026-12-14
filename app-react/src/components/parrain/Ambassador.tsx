@@ -11,7 +11,7 @@ import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
 import { Toast } from '@/components/ui/Toast';
 import { modelBySlug } from '@/lib/models';
-import { METHODS, PAYOUT_METHODS, creditMoney, daysLeft, methodName, myEarnings, myReferralCode, myReferrals, payoutMin, referralLink, requestPayout, shortDate, type Balance, type Earnings, type PayoutMethod, type Referral, type ReferralStatus } from '@/lib/referral';
+import { METHODS, PAYOUT_METHODS, creditMoney, daysLeft, methodName, myEarnings, myAmbassador, myReferralCode, myReferrals, saveAmbassador, payoutMin, referralLink, requestPayout, shortDate, type Balance, type Earnings, type PayoutMethod, type Referral, type ReferralStatus } from '@/lib/referral';
 import styles from './ambassador.module.css';
 
 /* The ambassador's space, like a money app: her balance (big, hidden with the eye), her cards (her link, 10 % of a
@@ -195,8 +195,6 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
           <small>Encore {creditMoney(low - main.available, main.currency)} pour retirer</small>
         </div>
       ) : null}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <span className={styles.coin} aria-hidden="true"><img src={sac.src} alt="" width={40} height={54} /></span>
       <div className={styles.moneyFoot}>
         {asked
           ? <span className={styles.retirer} aria-label="Retrait en cours" data-off><Icon name="wallet" size={16} />En cours</span>
@@ -353,6 +351,9 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
   const [pressed, setPressed] = useState('');
   const [method] = useState<PayoutMethod>(PAYOUT_METHODS[0]!);
   const [account, setAccount] = useState('');
+  // his PayPal from « Mon profil », kept after his first withdrawal
+  const [saved, setSaved] = useState<string | null>(null);
+  useEffect(() => { void myAmbassador().then((p) => { setSaved(p?.paypal ?? ''); if (p?.paypal) setAccount((a) => a || p.paypal); }); }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const m = METHODS.find((x) => x.id === method)!;
@@ -383,6 +384,7 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
     const r = await requestPayout(b.currency, method, account, amount);
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
+    if (saved === '') void saveAmbassador({ paypal: account.trim() });
     setSent({ amount: r.amount, currency: r.currency }); chime(); try { navigator.vibrate?.([12, 40, 18]); } catch { /* ignore */ }
   }
   if (sent) return (

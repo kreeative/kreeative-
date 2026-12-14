@@ -162,3 +162,42 @@ export async function requestPayout(currency: string, method: PayoutMethod, acco
     return { ok: false, message: PAYOUT_REFUSED[String(d.reason)] ?? 'Le retrait n’a pas pu être demandé.' };
   } catch { return { ok: false, message: 'Vérifiez votre connexion, puis réessayez.' }; }
 }
+
+/* ---------------------------------------------------------------- his profile (nom, photo, PayPal) and his link */
+export interface AmbassadorProfile { name: string; photo: string; paypal: string; welcomed: boolean; code: string; codeFree: boolean }
+/** His profile; the welcome shows while `welcomed` is false. Null when the server cannot answer. */
+export async function myAmbassador(): Promise<AmbassadorProfile | null> {
+  try {
+    const { data, error } = await supabase().rpc('my_ambassador');
+    if (error || !data || typeof data !== 'object') return null;
+    const d = data as Record<string, unknown>;
+    return { name: String(d.name ?? ''), photo: String(d.photo ?? ''), paypal: String(d.paypal ?? ''), welcomed: d.welcomed === true, code: String(d.code ?? ''), codeFree: d.codeFree === true };
+  } catch { return null; }
+}
+const SAVE_ERROR: Record<string, string> = {
+  name: 'Ton nom, 40 caractères au plus.', photo: 'Cette photo n’a pas pu être gardée.', paypal: 'Cette adresse PayPal n’est pas valide.', login: 'Reconnecte-toi.',
+};
+/** Saves what is given (left out: unchanged). */
+export async function saveAmbassador(p: { name?: string; photo?: string; paypal?: string; welcomed?: boolean }): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    const { data, error } = await supabase().rpc('save_ambassador', { p_name: p.name ?? null, p_photo: p.photo ?? null, p_paypal: p.paypal ?? null, p_welcomed: p.welcomed === true });
+    const d = (data ?? {}) as { ok?: boolean; reason?: string };
+    if (error || !d.ok) return { ok: false, message: SAVE_ERROR[d.reason ?? ''] ?? 'Ce n’est pas enregistré. Réessaie.' };
+    return { ok: true };
+  } catch { return { ok: false, message: 'Ce n’est pas enregistré. Vérifie ta connexion.' }; }
+}
+const CODE_ERROR: Record<string, string> = {
+  format: 'De 3 à 34 lettres ou chiffres, sans espace ni accent (tirets permis).',
+  taken: 'Ce lien est déjà pris. Essaie une autre fin.',
+  used: 'Ton lien a déjà servi : il ne change plus.',
+  login: 'Reconnecte-toi.',
+};
+/** A link of his choice, while no friend has signed up with the current one. */
+export async function setMyCode(code: string): Promise<{ ok: true; code: string } | { ok: false; message: string }> {
+  try {
+    const { data, error } = await supabase().rpc('set_my_referral_code', { p_code: code });
+    const d = (data ?? {}) as { ok?: boolean; reason?: string; code?: string };
+    if (error || !d.ok || !d.code) return { ok: false, message: CODE_ERROR[d.reason ?? ''] ?? 'Ce lien n’a pas pu changer. Réessaie.' };
+    return { ok: true, code: d.code };
+  } catch { return { ok: false, message: 'Ce lien n’a pas pu changer. Vérifie ta connexion.' }; }
+}

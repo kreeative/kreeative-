@@ -6,7 +6,8 @@ import { Icon, Logo, type IconName } from '@/components/ui/Icon';
 import { Ambassador, SacLoader, type AmbassadorView } from '@/components/parrain/Ambassador';
 import { completeLogin, readAccount, signOut, type Account } from '@/lib/account';
 import { currentUser, emailVerified, hasPassword } from '@/lib/auth';
-import { claimReferral } from '@/lib/referral';
+import { claimReferral, myAmbassador, type AmbassadorProfile } from '@/lib/referral';
+import { Avatar, ProfileSheet } from '@/components/parrain/Profile';
 import styles from './parrain.module.css';
 import { Landing } from './Landing';
 
@@ -49,6 +50,10 @@ export default function ParrainPage() {
 function Space({ account }: { account: Account | null }) {
   const [view, setView] = useState<Exclude<AmbassadorView, 'all'>>('home');
   const [menu, setMenu] = useState(false);
+  // his profile: the welcome the first time, « Mon profil » from the menu
+  const [profile, setProfile] = useState<AmbassadorProfile | null>(null);
+  const [sheet, setSheet] = useState<'welcome' | 'edit' | null>(null);
+  useEffect(() => { void myAmbassador().then((p) => { setProfile(p); if (p && !p.welcomed) setSheet('welcome'); }); }, []);
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const read = () => setView(HASH[window.location.hash] ?? 'home');
@@ -66,7 +71,7 @@ function Space({ account }: { account: Account | null }) {
     document.addEventListener('mousedown', close); document.addEventListener('keydown', close);
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
   }, [menu]);
-  const name = account?.firstName || '';
+  const name = profile?.name || account?.firstName || '';
   const now = useNow();
   const h = now.getHours();
   const hello = `${h >= 18 || h < 5 ? 'Bonsoir' : h >= 12 ? 'Bon après-midi' : 'Bonjour'}${name ? `, ${name}` : ''}`;
@@ -101,12 +106,13 @@ function Space({ account }: { account: Account | null }) {
         </nav>
         <div className={styles.me} ref={menuRef}>
           <button type="button" className={styles.meBtn} aria-label="Mon compte" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-            <span className={styles.avatar} aria-hidden="true">{(name || 'J').slice(0, 1).toUpperCase()}</span>
+            <Avatar className={styles.avatar} name={name} photo={profile?.photo ?? ''} />
             <span className={styles.who}><b>{name || 'Mon compte'}</b><small>Parrainage</small></span>
             <Icon name="down" size={16} />
           </button>
           {menu ? (
             <div className={styles.menu} role="menu" aria-label="Mon compte">
+              {profile ? <button type="button" role="menuitem" onClick={() => { setMenu(false); setSheet('edit'); }}><Icon name="user" size={18} />Mon profil</button> : null}
               {account?.storeName ? <a role="menuitem" href="/admin/"><Icon name="dashboard" size={18} />Ma boutique</a> : null}
               <button type="button" role="menuitem" onClick={() => void logout()}><Icon name="logout" size={18} />Se déconnecter</button>
             </div>
@@ -118,8 +124,9 @@ function Space({ account }: { account: Account | null }) {
           <h1>{title}</h1>
           <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton filleul.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : 'Tous ceux qui se sont inscrits avec ton lien.'}</p>
         </div>
-        <div key={view} className={styles.view}><Ambassador view={view} /></div>
+        <div key={view} className={styles.view}><Ambassador key={profile?.code ?? ''} view={view} /></div>
       </main>
+      {sheet && profile ? <ProfileSheet mode={sheet} profile={profile} onClose={() => setSheet(null)} onSaved={(p) => { setProfile(p); setSheet(null); }} /> : null}
     </div>
   );
 }

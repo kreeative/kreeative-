@@ -24,19 +24,19 @@
 .corner[data-s="achete"] { background: var(--sun); }
 
 /* her money: the tilted lilac card */
-.money { position: relative; z-index: 1; padding: 22px 22px 18px; border-radius: 26px; background: var(--lilac); transform: rotate(-2.2deg); box-shadow: 0 26px 40px -24px rgba(90, 40, 110, .45); transition: transform .5s cubic-bezier(.2, 1.4, .4, 1); min-width: 0; }
+.money { position: relative; z-index: 1; padding: 22px 22px 18px; border-radius: 26px; background: var(--mint); transform: rotate(-2.2deg); box-shadow: 0 26px 40px -24px rgba(30, 100, 50, .4); transition: transform .5s cubic-bezier(.2, 1.4, .4, 1); min-width: 0; }
 @media (hover: hover) { .money:hover { transform: rotate(0deg) translateY(-2px); } }
-.moneyHead { display: flex; align-items: center; gap: 8px; color: #5c4766; font: 500 var(--fs-sm)/1 var(--font); }
+.moneyHead { display: flex; align-items: center; gap: 8px; color: #3f5f47; font: 500 var(--fs-sm)/1 var(--font); }
 .eye { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .55); color: var(--ink); cursor: pointer; }
 .big { margin: 8px 0 4px; padding-right: 96px; font: 600 clamp(32px, 4.4vw, 42px)/1.05 var(--font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.moneySub { margin: 0; padding-right: 96px; color: #5c4766; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.moneySub { margin: 0; color: #3f5f47; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .live { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 500; }
 .live i { width: 8px; height: 8px; border-radius: 50%; background: #22C97E; box-shadow: 0 0 0 0 rgba(34, 201, 126, .6); animation: pulse 1.6s infinite; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(34, 201, 126, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 201, 126, 0); } }
 .goal { display: grid; gap: 6px; margin-top: 12px; }
 .goalBar { height: 8px; border-radius: 8px; background: rgba(255, 255, 255, .6); overflow: hidden; }
 .goalBar i { display: block; height: 100%; border-radius: 8px; background: linear-gradient(90deg, #E8467C, #F08A3C, #F0C414, #22C97E, #1E9BE0, #6A4CFF, #C13CE0); }
-.goal small { color: #5c4766; font-size: var(--fs-xs, 12px); }
+.goal small { color: #3f5f47; font-size: var(--fs-xs, 12px); }
 .qrRound { position: absolute; right: 20px; top: 20px; display: grid; place-items: center; width: 84px; height: 84px; border: 0; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 8px rgba(255, 255, 255, .45); cursor: pointer; transition: transform .3s cubic-bezier(.2, 1.4, .4, 1); }
 .qrRound:hover { transform: scale(1.06) rotate(4deg); }
 .qrRound img { width: 52px; height: 52px; }
@@ -181,7 +181,7 @@
 .coin { position: absolute; right: 22px; top: 22px; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 8px rgba(255, 255, 255, .45); animation: float 3.2s ease-in-out infinite; }
 @keyframes float { 50% { transform: translateY(-5px) rotate(-6deg); } }
 .big, .moneySub { padding-right: 84px; }
-.moneyFoot small { color: #5c4766; font-size: 12px; }
+.moneyFoot small { color: #3f5f47; font-size: 12px; }
 
 .friendsStat { display: grid; align-content: center; gap: 14px; padding: 20px; border-radius: 24px; background: var(--white); min-width: 0; }
 .friendsStat .stack { padding-left: 8px; }
@@ -250,7 +250,7 @@
 
 /* Kelly's money bag: a soft pattern drifting behind the money, the bag swinging in its white circle, and while the space opens */
 .money { overflow: hidden; }
-.money::before { content: ''; position: absolute; inset: -60px; z-index: -1; background: url('./sac.png') 0 0 / 46px auto repeat; opacity: .09; transform: rotate(-8deg); animation: drift 22s linear infinite; pointer-events: none; }
+.money::before { content: ''; position: absolute; inset: -60px; z-index: -1; background: url('./sac.png') 0 0 / 46px auto repeat; opacity: .09; transform: rotate(-8deg); pointer-events: none; }
 @keyframes drift { to { background-position: 184px 248px; } }
 .coin { overflow: hidden; }
 .coin img { width: 36px; height: auto; transform-origin: 60% 10%; animation: swing 2.6s ease-in-out infinite; }

@@ -160,7 +160,20 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       return json(route, 400, { ok: false, message: 'Action inconnue.' });
     }
     // the referral (my_referral_code, my_referrals, my_referral_offer): read only, answered here
-    if (p === '/rest/v1/rpc/my_referral_code') return json(route, 200, 'boutique-test');
+    if (p === '/rest/v1/rpc/my_referral_code') return json(route, 200, world.amb?.code ?? 'boutique-test');
+    // his profile (nom, photo, PayPal), the welcome seen or not, his link
+    if (p === '/rest/v1/rpc/my_ambassador') return json(route, 200, world.amb ?? { name: '', photo: '', paypal: '', welcomed: true, code: 'boutique-test', codeFree: false });
+    if (p === '/rest/v1/rpc/save_ambassador') {
+      (world.ambSaves ??= []).push(body);
+      const a = (world.amb ??= { name: '', photo: '', paypal: '', welcomed: true, code: 'boutique-test', codeFree: false });
+      if (body.p_name !== null) a.name = body.p_name; if (body.p_paypal !== null) a.paypal = body.p_paypal; if (body.p_photo !== null) a.photo = body.p_photo; if (body.p_welcomed) a.welcomed = true;
+      return json(route, 200, { ok: true });
+    }
+    if (p === '/rest/v1/rpc/set_my_referral_code') {
+      const a = world.amb; if (!a?.codeFree) return json(route, 200, { ok: false, reason: 'used' });
+      if (body.p_code === 'pris') return json(route, 200, { ok: false, reason: 'taken' });
+      a.code = body.p_code; return json(route, 200, { ok: true, code: body.p_code });
+    }
     if (p === '/rest/v1/rpc/my_referrals') return json(route, 200, world.referrals ?? []);
     // her gains in money (« Ambassadrices »): read, and one withdrawal of all that is available
     if (p === '/rest/v1/rpc/my_earnings') return json(route, 200, world.earnings ?? { balances: [], earnings: [], payouts: [] });
@@ -4299,6 +4312,54 @@ await test('ambassadrices: her money to withdraw (10 % of a model, 15 % of a cus
   await page.setViewportSize(PHONE); await page.waitForTimeout(300);
   await noOverflow(page);
   await page.screenshot({ path: `${SHOTS}p22-ambassadrice-telephone.png`, fullPage: true });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('ambassadeur: the welcome the first time (photo and name, PayPal, his link to his name), then « Mon profil » from the menu', async () => {
+  const w = world({ amb: { name: 'Kady', photo: '', paypal: '', welcomed: false, code: 'rhorho', codeFree: true } });
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/parrain/`);
+  const dlg = page.getByRole('dialog', { name: 'Bienvenue' }); await dlg.waitFor();
+  // 1. photo and name
+  await dlg.getByLabel('Ton nom').fill('');
+  await dlg.getByRole('button', { name: 'Continuer' }).click();
+  await dlg.getByRole('alert').filter({ hasText: 'Ton nom.' }).waitFor();
+  await dlg.getByLabel('Ton nom').fill('Ehiz');
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23c-bienvenue-1.png` });
+  await dlg.getByRole('button', { name: 'Continuer' }).click();
+  // 2. PayPal
+  const d2 = page.getByRole('dialog', { name: 'Ton argent' }); await d2.waitFor();
+  await d2.getByLabel('Ton e-mail PayPal').fill('pas-un-mail');
+  await d2.getByRole('button', { name: 'Continuer' }).click();
+  await d2.getByRole('alert').filter({ hasText: 'PayPal' }).waitFor();
+  await d2.getByLabel('Ton e-mail PayPal').fill('ehiz@exemple.com');
+  await d2.getByRole('button', { name: 'Continuer' }).click();
+  // 3. the link, changed to his name, copied, shared
+  const d3 = page.getByRole('dialog', { name: 'Ton lien est prêt' }); await d3.waitFor();
+  await d3.getByRole('button', { name: 'Modifier' }).click();
+  await d3.getByLabel('Ton lien').fill('pris');
+  await d3.getByRole('button', { name: 'C’est parti' }).click();
+  await d3.getByRole('alert').filter({ hasText: 'déjà pris' }).waitFor();
+  await d3.getByLabel('Ton lien').fill('ehiz');
+  assert.match(await d3.getByRole('link', { name: 'WhatsApp' }).getAttribute('href'), /parrain%3Dehiz/);
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23d-bienvenue-3.png` });
+  await d3.getByRole('button', { name: 'C’est parti' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(w.amb.name, 'Ehiz'); assert.equal(w.amb.paypal, 'ehiz@exemple.com'); assert.equal(w.amb.code, 'ehiz'); assert.equal(w.amb.welcomed, true);
+  await page.waitForFunction(() => /Ehiz$/.test(document.querySelector('h1')?.textContent ?? ''));
+  await page.getByText('parrain=ehiz').first().waitFor();
+  // « Mon profil »: the same, on one sheet; the link no longer changes once used
+  w.amb.codeFree = false;
+  await page.getByRole('button', { name: 'Mon compte' }).click();
+  await page.getByRole('menuitem', { name: 'Mon profil' }).click();
+  const pr = page.getByRole('dialog', { name: 'Mon profil' }); await pr.waitFor();
+  assert.equal(await pr.getByLabel('Ton e-mail PayPal').inputValue(), 'ehiz@exemple.com');
+  await pr.getByLabel('Ton nom').fill('Ehiz K.');
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23e-mon-profil.png` });
+  await pr.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await page.waitForFunction(() => /Ehiz K\.$/.test(document.querySelector('h1')?.textContent ?? ''));
+  await noOverflow(page);
   assert.deepEqual(errors, []); await ctx.close();
 });
 
