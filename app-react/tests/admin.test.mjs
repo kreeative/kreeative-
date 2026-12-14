@@ -230,6 +230,14 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       return json(route, 400, { ok: false });
     }
     if (p === '/functions/v1/appel') return json(route, 200, { ok: true });
+    // the agent of the ambassadors' guide (parrain-agent): switched on unless world.agentOff
+    if (p === '/functions/v1/parrain-agent') {
+      if (body.action === 'ping') return json(route, 200, { ok: true, enabled: !world.agentOff });
+      if (world.agentOff) return json(route, 200, { ok: false, code: 'disabled' });
+      (world.asked ??= []).push(body);
+      const a = (world.agentAnswers ?? [])[world.asked.length - 1] ?? { answer: 'Je ne sais pas.', sure: false };
+      return json(route, 200, { ok: true, ...a, left: 20 - world.asked.length });
+    }
     // notifications (the push function): the key, this device subscribed, a test
     if (p === '/functions/v1/push') {
       (world.push ??= []).push(body.action);
@@ -4447,7 +4455,7 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   for (const t of ['Commandes', 'Produits', 'Modèles']) assert.equal(await page.getByRole('link', { name: t }).count(), 0, t);
   await page.waitForFunction(() => document.querySelector('[data-testid=balance]')?.textContent.replace(/\s/g, ' ') === '55 000 F');
   const tabs = page.getByRole('navigation', { name: 'Mon espace' });
-  assert.deepEqual(await tabs.getByRole('button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Menu', 'Filleuls', 'Argent']);
+  assert.deepEqual(await tabs.getByRole('button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Menu', 'Filleuls', 'Argent', 'Guide']);
   // the menu: her money, her link with its QR code, her friends' feed (no gains here)
   // the feed comes with the list of friends, a moment after the balance: wait for it, and see that it stays
   const friendsCard = page.getByRole('region', { name: 'Mes filleuls' }).locator('li');
@@ -4460,13 +4468,18 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   // « Argent »: the money, what came in, what waits, all her gains
   await tabs.getByRole('button', { name: 'Argent' }).click();
   await h1(page, 'Mon argent');
-  assert.equal(await page.getByRole('region', { name: 'Mes gains' }).locator('li').count(), 4);
+  // the tab loads her gains again: wait for them
+  const gainsList = page.getByRole('region', { name: 'Mes gains' }).locator('li');
+  for (let i = 0; i < 60 && (await gainsList.count()) !== 4; i++) await page.waitForTimeout(250);
+  assert.equal(await gainsList.count(), 4, 'gains');
   await page.getByTestId('balance').waitFor();
   assert.ok(page.url().endsWith('/parrain/#gains'));
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${SHOTS}p25b-ambassadrice-argent.png`, fullPage: true });
   await tabs.getByRole('button', { name: 'Filleuls' }).click();
   await h1(page, 'Tous mes filleuls');
+  // the tab loads its list again: wait for it
+  for (let i = 0; i < 60 && (await page.locator('main ul > li > button').count()) !== 4; i++) await page.waitForTimeout(250);
   assert.equal(await page.locator('main ul > li > button').count(), 4);
   await page.screenshot({ path: `${SHOTS}p25-ambassadrice-amies.png` });
   await tabs.getByRole('button', { name: 'Menu' }).click(); await page.waitForFunction(() => /^(Bonjour|Bon après-midi|Bonsoir), Kady$/.test(document.querySelector('h1')?.textContent ?? ''));
@@ -4484,6 +4497,57 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   await d.page.goto(`${BASE}/parrain/`); await d.page.waitForFunction(() => /^(Bonjour|Bon après-midi|Bonsoir), Kady$/.test(document.querySelector('h1')?.textContent ?? ''));
   await d.page.waitForTimeout(1200);
   await d.page.screenshot({ path: `${SHOTS}p27-ambassadrice-ordinateur.png` });
+  assert.deepEqual(d.errors, []); await d.ctx.close();
+});
+
+await test('ambassadeur: « Guide » explains Jehre, the 3 options, what she gains, where to find clients, their questions, and the agent answers his client’s question (or sends her to contact@jehre.com)', async () => {
+  const w = world({ referrals: friends(), agentAnswers: [
+    { answer: 'Propose-lui SÈVE ou SOYEUSE : les couleurs se changent. Dis-lui : « Avec mon lien, vous avez −10 % sur votre modèle. »', sure: true },
+    { answer: 'Je ne connais pas les délais pour un site sur mesure : c’est Kelly qui répond.', sure: false },
+  ] });
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/parrain/`); await page.getByRole('navigation', { name: 'Mon espace' }).waitFor();
+  await page.getByRole('navigation', { name: 'Mon espace' }).getByRole('button', { name: 'Guide' }).click();
+  await h1(page, 'Le guide');
+  assert.match(page.url(), /#guide$/);
+  for (const t of ['C’est quoi Jehre ?', 'Les 3 options', 'Ce que la commerçante gagne', 'Trouver des clientes', 'Les questions des clientes', 'Pose la question de ta cliente'])
+    await page.getByRole('heading', { name: t }).waitFor();
+  // the three options, with the prices of the models and of the installation
+  const opts = await page.locator('article').evaluateAll((a) => a.map((x) => x.querySelector('h3').textContent + ' · ' + x.querySelector('p').textContent.replace(/\s/g, ' ')));
+  assert.deepEqual(opts, ['Le modèle prêt à remplir · dès 50 000 F', 'Installé par l’équipe · modèle + 100 000 F', 'Le site sur mesure · dès 300 000 F']);
+  await page.getByText('Ensuite, l’abonnement commence à').waitFor();
+  await page.getByRole('button', { name: 'Voir les modèles et leurs prix' }).click();
+  assert.equal(await page.getByRole('link', { name: /SÈVE/ }).getAttribute('href'), 'https://jehre.com/modeles/seve/');
+  // the message to send carries his own link
+  assert.ok(await page.getByText(/−10 % avec mon lien : https:\/\/jehre\.com\/compte\/\?parrain=boutique-test/).count());
+  // a question of the clients opens its answer
+  await page.getByRole('button', { name: 'J’ai vu 25 000 F, c’est encore possible ?' }).click();
+  await page.getByText('C’était une offre de lancement, elle est terminée.', { exact: false }).waitFor();
+  await page.waitForTimeout(300); await noOverflow(page);
+  await page.screenshot({ path: `${SHOTS}p25-guide.png`, fullPage: true });
+  // the agent: a sure answer, then an unsure one that sends the client to contact@jehre.com
+  const box = page.getByRole('textbox', { name: 'La question de ta cliente' });
+  await box.fill('Elle vend des bijoux, quel modèle ?'); await page.getByRole('button', { name: 'Envoyer la question' }).click();
+  await page.getByText('Propose-lui SÈVE ou SOYEUSE', { exact: false }).waitFor();
+  assert.equal(await page.getByText('Je ne suis pas sûr.', { exact: false }).count(), 0);
+  await box.fill('Combien de temps pour un site sur mesure ?'); await box.press('Enter');
+  await page.getByText('Je ne suis pas sûr. Le mieux : ta cliente écrit à contact@jehre.com.').waitFor();
+  await page.getByText('18 questions encore aujourd’hui').waitFor();
+  assert.equal(w.asked.length, 2);
+  assert.equal(w.asked[1].question, 'Combien de temps pour un site sur mesure ?');
+  assert.deepEqual(w.asked[1].history.map((t) => t.role), ['user', 'assistant'], 'the conversation goes with the question');
+  await noOverflow(page);
+  await page.locator('aside').evaluate((el) => el.scrollIntoView({ block: 'end' })); await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}p25b-guide-agent.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+  // on a computer: the guide on the left, the agent on the right; switched off, only the address
+  const d = await open(browser, DESK, world({ referrals: friends(), agentOff: true }));
+  await d.page.goto(`${BASE}/parrain/#guide`); await h1(d.page, 'Le guide');
+  await d.page.getByText('L’agent n’est pas encore activé.', { exact: false }).waitFor();
+  assert.equal(await d.page.getByRole('textbox', { name: 'La question de ta cliente' }).count(), 0);
+  await d.page.getByText('contact@jehre.com', { exact: true }).waitFor();
+  await d.page.waitForTimeout(300); await noOverflow(d.page);
+  await d.page.screenshot({ path: `${SHOTS}p25c-guide-ordinateur.png` });
   assert.deepEqual(d.errors, []); await d.ctx.close();
 });
 

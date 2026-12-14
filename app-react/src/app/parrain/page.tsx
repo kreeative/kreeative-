@@ -9,6 +9,7 @@ import { currentUser, emailVerified, hasPassword } from '@/lib/auth';
 import { claimReferral, myAmbassador, type AmbassadorProfile } from '@/lib/referral';
 import { AccountView, Avatar, WelcomeSheet } from '@/components/parrain/Profile';
 import { QuizSheet } from '@/components/parrain/Quiz';
+import { Guide } from '@/components/parrain/Guide';
 import { quizDone } from '@/lib/ambassadorQuiz';
 import styles from './parrain.module.css';
 import { Landing } from './Landing';
@@ -16,9 +17,9 @@ import { Landing } from './Landing';
 /* /parrain/ : l'espace d'un ambassadeur, à part comme Atlas. Pas de boutique, pas de produits : son argent, son lien,
    ses amies. Sans compte : « Rejoindre le parrainage » (l'inscription la ramène ici, sans lui demander de boutique). */
 const BACK = '/parrain/';
-const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Menu', 'home'], ['amies', 'Filleuls', 'users'], ['gains', 'Argent', 'wallet']];
-type View = Exclude<AmbassadorView, 'all'> | 'compte';
-const HASH: Record<string, View> = { '': 'home', '#gains': 'gains', '#amies': 'amies', '#compte': 'compte' };
+type View = Exclude<AmbassadorView, 'all'> | 'guide' | 'compte';
+const TABS: [Exclude<View, 'compte'>, string, IconName][] = [['home', 'Menu', 'home'], ['amies', 'Filleuls', 'users'], ['gains', 'Argent', 'wallet'], ['guide', 'Guide', 'book']];
+const HASH: Record<string, View> = { '': 'home', '#gains': 'gains', '#amies': 'amies', '#guide': 'guide', '#compte': 'compte' };
 
 /** The time now, refreshed every 30 seconds (the greeting and the clock under it). */
 function useNow(): Date {
@@ -84,7 +85,7 @@ function Space({ account }: { account: Account | null }) {
   const now = useNow();
   const h = now.getHours();
   const hello = `${h >= 18 || h < 5 ? 'Bonsoir' : h >= 12 ? 'Bon après-midi' : 'Bonjour'}${name ? `, ${name}` : ''}`;
-  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Tous mes filleuls' : view === 'compte' ? 'Mon compte' : hello;
+  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Tous mes filleuls' : view === 'guide' ? 'Le guide' : view === 'compte' ? 'Mon compte' : hello;
   const day = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const when = day.charAt(0).toUpperCase() + day.slice(1) + ' · ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   // the bump under the tab she is on glides to the next one
@@ -123,11 +124,12 @@ function Space({ account }: { account: Account | null }) {
       <main className={styles.panel}>
         <div className={styles.head}>
           <h1>{title}</h1>
-          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton filleul.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : view === 'compte' ? 'Ta photo, ton nom, ton PayPal et ton lien.' : 'Tous ceux qui se sont inscrits avec ton lien.'}</p>
+          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton filleul.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : view === 'guide' ? 'Tout pour présenter Jehre et répondre aux commerçantes.' : view === 'compte' ? 'Ta photo, ton nom, ton PayPal et ton lien.' : 'Tous ceux qui se sont inscrits avec ton lien.'}</p>
         </div>
         <div key={view} className={styles.view}>
           {view === 'compte'
             ? (profile ? <AccountView profile={profile} storeName={account?.storeName} onSaved={saved} onLogout={() => void logout()} /> : <SacLoader />)
+            : view === 'guide' ? <Guide code={profile?.code ?? ''} />
             : <Ambassador key={linkRev} view={view} />}
         </div>
       </main>

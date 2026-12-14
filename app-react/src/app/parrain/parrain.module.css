@@ -21,7 +21,7 @@
 @media (prefers-reduced-motion: reduce) { .bump, .tab svg { transition: none; } .view, .tab span { animation: none; } }
 .tab { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 9px; padding: 0 14px; border: 0; background: none; color: rgba(255, 255, 255, .75); font: 500 13px/1 var(--font); cursor: pointer; transition: color var(--dur) var(--ease); }
 .tab span { display: none; }
-.tab[aria-current="page"] { z-index: 1; color: var(--ink); }
+.tab[aria-current="page"] { z-index: 1; color: var(--ink); --ic-b: 1; }
 .tab[aria-current="page"] span { display: inline; }
 .tab:focus-visible { outline: 2px solid var(--white); outline-offset: -8px; border-radius: 12px; }
 .me { position: relative; align-self: center; justify-self: end; }
