@@ -53,6 +53,9 @@ function Space({ account }: { account: Account | null }) {
   // his profile: the welcome the first time, « Mon compte » behind the round icon
   const [profile, setProfile] = useState<AmbassadorProfile | null>(null);
   const [welcome, setWelcome] = useState(false);
+  // the space reloads its link only when he changes it (not when his profile first arrives)
+  const [linkRev, setLinkRev] = useState(0);
+  const saved = (p: AmbassadorProfile) => { if (profile && p.code !== profile.code) setLinkRev((n) => n + 1); setProfile(p); };
   useEffect(() => { void myAmbassador().then((p) => { setProfile(p); if (p && !p.welcomed) setWelcome(true); }); }, []);
   useEffect(() => {
     const read = () => setView(HASH[window.location.hash] ?? 'home');
@@ -111,11 +114,11 @@ function Space({ account }: { account: Account | null }) {
         </div>
         <div key={view} className={styles.view}>
           {view === 'compte'
-            ? (profile ? <AccountView profile={profile} storeName={account?.storeName} onSaved={setProfile} onLogout={() => void logout()} /> : <SacLoader />)
-            : <Ambassador key={profile?.code ?? ''} view={view} />}
+            ? (profile ? <AccountView profile={profile} storeName={account?.storeName} onSaved={saved} onLogout={() => void logout()} /> : <SacLoader />)
+            : <Ambassador key={linkRev} view={view} />}
         </div>
       </main>
-      {welcome && profile ? <WelcomeSheet profile={profile} onClose={() => setWelcome(false)} onSaved={(p) => { setProfile(p); setWelcome(false); }} /> : null}
+      {welcome && profile ? <WelcomeSheet profile={profile} onClose={() => setWelcome(false)} onSaved={(p) => { saved(p); setWelcome(false); }} /> : null}
     </div>
   );
 }
