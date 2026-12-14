@@ -8,6 +8,8 @@ import { completeLogin, readAccount, signOut, type Account } from '@/lib/account
 import { currentUser, emailVerified, hasPassword } from '@/lib/auth';
 import { claimReferral, myAmbassador, type AmbassadorProfile } from '@/lib/referral';
 import { AccountView, Avatar, WelcomeSheet } from '@/components/parrain/Profile';
+import { QuizSheet } from '@/components/parrain/Quiz';
+import { quizDone } from '@/lib/ambassadorQuiz';
 import styles from './parrain.module.css';
 import { Landing } from './Landing';
 
@@ -56,7 +58,18 @@ function Space({ account }: { account: Account | null }) {
   // the space reloads its link only when he changes it (not when his profile first arrives)
   const [linkRev, setLinkRev] = useState(0);
   const saved = (p: AmbassadorProfile) => { if (profile && p.code !== profile.code) setLinkRev((n) => n + 1); setProfile(p); };
-  useEffect(() => { void myAmbassador().then((p) => { setProfile(p); if (p && !p.welcomed) setWelcome(true); }); }, []);
+  // the quiz (step 2 of the welcome); welcomed before it existed: shown alone, once a visit, until he answers
+  const [quiz, setQuiz] = useState<boolean | null>(null);
+  const [askQuiz, setAskQuiz] = useState(false);
+  useEffect(() => {
+    const mine = myAmbassador();
+    void mine.then((p) => { setProfile(p); if (p && !p.welcomed) setWelcome(true); });
+    void Promise.all([mine, quizDone()]).then(([p, q]) => {
+      setQuiz(q);
+      if (p && p.welcomed && q === false) { try { if (!sessionStorage.getItem('jehre-quiz-vu')) setAskQuiz(true); } catch { setAskQuiz(true); } }
+    });
+  }, []);
+  const closeQuiz = () => { setAskQuiz(false); try { sessionStorage.setItem('jehre-quiz-vu', '1'); } catch { /* shown again next time */ } };
   useEffect(() => {
     const read = () => setView(HASH[window.location.hash] ?? 'home');
     read(); window.addEventListener('hashchange', read);
@@ -118,7 +131,8 @@ function Space({ account }: { account: Account | null }) {
             : <Ambassador key={linkRev} view={view} />}
         </div>
       </main>
-      {welcome && profile ? <WelcomeSheet profile={profile} onClose={() => setWelcome(false)} onSaved={(p) => { saved(p); setWelcome(false); }} /> : null}
+      {welcome && profile ? <WelcomeSheet profile={profile} quizDone={quiz === true} onClose={() => setWelcome(false)} onSaved={(p) => { saved(p); setWelcome(false); }} /> : null}
+      {askQuiz && !welcome ? <QuizSheet onClose={closeQuiz} onDone={() => { setQuiz(true); setAskQuiz(false); }} /> : null}
     </div>
   );
 }

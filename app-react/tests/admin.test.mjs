@@ -134,7 +134,7 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       if (body.action === 'mail_move') { const m = A.mail.find((x) => x.id === body.id); m.box = body.box; (A.moved ??= []).push(body); return json(route, 200, { ok: true }); }
       if (body.action === 'mail_send') { (A.sent ??= []).push(body); (A.mail ??= mailbox()).push({ id: 'sent' + A.sent.length, dir: 'out', box: 'envoyes', at: new Date().toISOString(), from: 'Jehre', fromAddr: body.from + '@jehre.com', to: [body.to], subject: body.subject, peer: body.to, read: true, body: body.text, html: body.html }); return json(route, 200, { ok: true }); }
       if (body.action === 'interac') { (A.interac ??= []).push(body); A.accounts.find((x) => x.id === body.userId).purchases.push({ model: body.model, amount: Math.round(body.amount * 100), currency: 'cad', method: 'interac', at: new Date().toISOString(), install: false }); return json(route, 200, { ok: true }); }
-      if (body.action === 'referrals') return json(route, 200, { ok: true, referrals: A.referrals ?? [], earnings: A.earnings ?? [], payouts: A.payouts ?? [], ambassadors: A.ambassadors ?? { total: 12, active: 5, week: 3 } });
+      if (body.action === 'referrals') return json(route, 200, { ok: true, referrals: A.referrals ?? [], earnings: A.earnings ?? [], payouts: A.payouts ?? [], ambassadors: A.ambassadors ?? { total: 12, active: 5, week: 3 }, quiz: A.quiz ?? [] });
       // « Ambassadrices »: a custom site's gain, a gain cancelled, a withdrawal paid or refused
       if (['gain_site', 'gain_cancel', 'payout_paid', 'payout_cancel'].includes(body.action)) {
         (A.refCalls ??= []).push(body);
@@ -168,6 +168,13 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       const a = (world.amb ??= { name: '', photo: '', paypal: '', welcomed: true, code: 'boutique-test', codeFree: false });
       if (body.p_name !== null) a.name = body.p_name; if (body.p_paypal !== null) a.paypal = body.p_paypal; if (body.p_photo !== null) a.photo = body.p_photo; if (body.p_welcomed) a.welcomed = true;
       return json(route, 200, { ok: true });
+    }
+    // the welcome's quiz: answered or not (by default yes, so it stays out of the other tests), and the answers
+    if (p === '/rest/v1/rpc/my_ambassador_quiz') return json(route, 200, world.quizDone ?? true);
+    if (p === '/rest/v1/rpc/save_ambassador_quiz') {
+      (world.quizSaves ??= []).push(body);
+      if (!(body.p_age >= 10 && body.p_age <= 99)) return json(route, 200, { ok: false, reason: 'age' });
+      world.quizDone = true; return json(route, 200, { ok: true });
     }
     if (p === '/rest/v1/rpc/set_my_referral_code') {
       const a = world.amb; if (!a?.codeFree) return json(route, 200, { ok: false, reason: 'wait', next: new Date(Date.now() + 20 * 864e5).toISOString() });
@@ -4315,8 +4322,8 @@ await test('ambassadrices: her money to withdraw (10 % of a model, 15 % of a cus
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('ambassadeur: the welcome the first time (photo, name and his link, PayPal, share), then « Mon compte » behind the round icon', async () => {
-  const w = world({ amb: { name: 'Kady', photo: '', paypal: '', welcomed: false, code: 'rhorho', codeFree: true } });
+await test('ambassadeur: the welcome the first time (photo, name and his link, the quiz, PayPal, share), then « Mon compte » behind the round icon', async () => {
+  const w = world({ amb: { name: 'Kady', photo: '', paypal: '', welcomed: false, code: 'rhorho', codeFree: true }, quizDone: false });
   const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/parrain/`);
   const dlg = page.getByRole('dialog', { name: 'Bienvenue' }); await dlg.waitFor();
@@ -4331,19 +4338,47 @@ await test('ambassadeur: the welcome the first time (photo, name and his link, P
   assert.equal(await dlg.getByLabel('Ton lien de parrainage').inputValue(), 'ehiz');
   await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23c-bienvenue-1.png` });
   await dlg.getByRole('button', { name: 'Continuer' }).click();
-  // 2. PayPal
+  // 2. the quiz: one question a screen, a touch goes on
+  const dq = page.getByRole('dialog', { name: 'Fais-toi connaître' }); await dq.waitFor();
+  await dq.getByText('Étape 2 sur 4').waitFor();
+  await dq.getByRole('heading', { name: 'Tu fais quoi dans la vie ?' }).waitFor();
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23q1-quiz-occupation.png` });
+  await dq.getByRole('button', { name: 'Étudiant', exact: true }).click();
+  await dq.getByRole('heading', { name: 'Tu as quel âge ?' }).waitFor();
+  await dq.getByRole('button', { name: 'Continuer' }).click();
+  await dq.getByRole('alert').filter({ hasText: 'Ton âge' }).waitFor();
+  await dq.getByLabel('Ton âge').fill('16');
+  await dq.getByText('tu auras besoin du PayPal d’un parent').waitFor();
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23q2-quiz-age.png` });
+  await dq.getByLabel('Ton âge').fill('19');
+  assert.equal(await dq.getByText('PayPal d’un parent').count(), 0, 'only under 18');
+  await dq.getByRole('button', { name: 'Continuer' }).click();
+  await dq.getByRole('heading', { name: 'Tu vis où ?' }).waitFor();
+  await dq.getByLabel('Ton pays').fill('gab');
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23q3-quiz-pays.png` });
+  await dq.getByRole('button', { name: 'Gabon' }).click();
+  await dq.getByRole('heading', { name: 'Comment tu as connu Jehre ?' }).waitFor();
+  // back one question, then on again
+  await dq.getByRole('button', { name: 'Question précédente' }).click();
+  await dq.getByRole('heading', { name: 'Tu vis où ?' }).waitFor();
+  // typed his way, written the list's way
+  await dq.getByLabel('Ton pays').fill('cote d ivoire'); await dq.getByRole('button', { name: 'Continuer' }).click();
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23q4-quiz-connu.png` });
+  await dq.getByRole('button', { name: 'TikTok' }).click();
+  // 3. PayPal
   const d2 = page.getByRole('dialog', { name: 'Ton argent' }); await d2.waitFor();
   await d2.getByLabel('Ton e-mail PayPal').fill('pas-un-mail');
   await d2.getByRole('button', { name: 'Continuer' }).click();
   await d2.getByRole('alert').filter({ hasText: 'PayPal' }).waitFor();
   await d2.getByLabel('Ton e-mail PayPal').fill('ehiz@exemple.com');
   await d2.getByRole('button', { name: 'Continuer' }).click();
-  // 3. his link, ready to share
+  // 4. his link, ready to share
   const d3 = page.getByRole('dialog', { name: 'Ton lien est prêt' }); await d3.waitFor();
   assert.match(await d3.getByRole('link', { name: 'WhatsApp' }).getAttribute('href'), /parrain%3Dehiz/);
   await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23d-bienvenue-3.png` });
   await d3.getByRole('button', { name: 'C’est parti' }).click();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.deepEqual(w.quizSaves, [{ p_occupation: 'etudiant', p_occupation_other: '', p_age: 19, p_country: 'Côte d’Ivoire', p_heard: 'tiktok', p_heard_other: '' }]);
   assert.equal(w.amb.name, 'Ehiz Koné'); assert.equal(w.amb.paypal, 'ehiz@exemple.com'); assert.equal(w.amb.code, 'ehiz'); assert.equal(w.amb.welcomed, true);
   await page.waitForFunction(() => /Ehiz Koné$/.test(document.querySelector('h1')?.textContent ?? ''));
   // « Mon compte »: the round icon (no letter), « Enregistrer » grey until something changes, the link waits 30 days
@@ -4543,6 +4578,41 @@ await test('ambassadrices in Atlas: a withdrawal to pay (« Payé » with its re
 });
 
 
+await test('ambassadeur: welcomed before the quiz existed, he sees it alone once a visit until he answers (« Autre » asks to write)', async () => {
+  const w = world({ amb: { name: 'Kady', photo: '', paypal: '', welcomed: true, code: 'kady', codeFree: false }, quizDone: false });
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/parrain/`);
+  const dq = page.getByRole('dialog', { name: 'Fais-toi connaître' }); await dq.waitFor();
+  await dq.getByText('4 questions, 10 secondes').waitFor();
+  // closed: not again during this visit
+  await dq.getByRole('button', { name: 'Fermer' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await page.reload(); await page.waitForFunction(() => /Kady$/.test(document.querySelector('h1')?.textContent ?? ''));
+  await page.waitForTimeout(800);
+  assert.equal(await page.getByRole('dialog').count(), 0, 'once a visit');
+  // a new visit: back
+  await page.evaluate(() => sessionStorage.clear()); await page.reload();
+  await dq.waitFor();
+  await dq.getByRole('button', { name: 'Autre', exact: true }).click();
+  await dq.getByRole('button', { name: 'Continuer' }).click();
+  await dq.getByRole('alert').filter({ hasText: 'Écris ce que tu fais' }).waitFor();
+  await dq.getByLabel('Ce que tu fais').fill('Coiffeuse');
+  await dq.getByRole('button', { name: 'Continuer' }).click();
+  await dq.getByLabel('Ton âge').fill('27'); await dq.getByLabel('Ton âge').press('Enter');
+  await dq.getByLabel('Ton pays').fill('Sénégal'); await dq.getByLabel('Ton pays').press('Enter');
+  await dq.getByRole('button', { name: 'Autre', exact: true }).click();
+  await dq.getByLabel('Comment ?').fill('Une affiche');
+  await noOverflow(page);
+  await page.screenshot({ path: `${SHOTS}p23q5-quiz-autre.png` });
+  await dq.getByRole('button', { name: 'Terminer' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.deepEqual(w.quizSaves, [{ p_occupation: 'autre', p_occupation_other: 'Coiffeuse', p_age: 27, p_country: 'Sénégal', p_heard: 'autre', p_heard_other: 'Une affiche' }]);
+  await page.evaluate(() => sessionStorage.clear()); await page.reload();
+  await page.waitForFunction(() => /Kady$/.test(document.querySelector('h1')?.textContent ?? '')); await page.waitForTimeout(800);
+  assert.equal(await page.getByRole('dialog').count(), 0, 'answered: never again');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('atlas: « Parrainages » lists sponsor → friend, status, dates, model and credit; an admin adds one by hand, notes a model paid outside the card, writes a note and cancels', async () => {
   const w = refWorld('admin');
   const { page, ctx, errors } = await open(browser, DESK, w);
@@ -4589,6 +4659,26 @@ await test('atlas: « Parrainages » lists sponsor → friend, status, dates, mo
   await page.getByRole('button', { name: 'Annuler le parrainage' }).click();
   await page.getByText('Parrainage annulé.').waitFor();
   assert.deepEqual(w.atlas.refCalls.at(-1), { action: 'referral_cancel', id: 'r2', reason: 'Même personne' });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('atlas: « Parrainages » shows the ambassadors’ quiz: a bar per answer with its share, the median age, then each answer', async () => {
+  const w = refWorld('admin');
+  const q = (name, occupation, age, country, heard, extra = {}) => ({ id: name, email: `${name.toLowerCase()}@exemple.com`, name, occupation, age, country, heard, at: '2026-12-14T10:00:00Z', ...extra });
+  w.atlas.quiz = [q('Awa', 'etudiant', 19, 'Côte d’Ivoire', 'tiktok'), q('Fanta', 'etudiant', 22, 'Côte d’Ivoire', 'tiktok'), q('Moussa', 'salarie', 31, 'senegal', 'instagram'), q('Ali', 'salarie', 33, 'Sénégal', 'tiktok'), q('Ibou', 'etudiant', 20, 'Sénégal', 'tiktok'),
+    q('Kady', 'autre', 16, 'Gabon', 'autre', { occupationOther: 'Coiffeuse', heardOther: 'Une affiche' })];
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/atlas/`);
+  await page.getByRole('button', { name: 'Parrainages', exact: true }).click();
+  const card = page.getByRole('region', { name: 'Le quiz des ambassadeurs' }); await card.waitFor();
+  const txt = (await card.innerText()).replace(/\s+/g, ' ');
+  for (const t of ['6 réponses', 'Étudiant 50 % 3', 'âge médian : 20 ans', 'Moins de 18 ans 17 % 1', '18 à 24 ans 50 % 3', 'Sénégal 50 % 3', 'Côte d’Ivoire 33 % 2', 'TikTok 67 % 4', 'Autre 17 % 1']) assert.ok(txt.includes(t), t);
+  await card.scrollIntoViewIfNeeded();
+  await card.screenshot({ path: `${SHOTS}p24-atlas-quiz.png` });
+  await card.getByRole('button', { name: 'Voir chaque réponse' }).click();
+  await card.getByText('Autre : Coiffeuse · 16 ans · Gabon · Autre : Une affiche').waitFor();
+  await card.screenshot({ path: `${SHOTS}p24b-atlas-quiz-reponses.png` });
+  await page.setViewportSize(PHONE); await page.waitForTimeout(300); await noOverflow(page);
   assert.deepEqual(errors, []); await ctx.close();
 });
 

@@ -10,6 +10,7 @@ import { atlas, can, type AtlasEarning, type AtlasPayout, type AtlasReferral, ty
 import { MODELS } from '@/lib/models';
 import { SITE_RATE, creditMoney, creditSum, methodName } from '@/lib/referral';
 import styles from './atlas.module.css';
+import { QuizStats, type AtlasQuiz } from './QuizStats';
 
 /* Atlas › Parrainages (« Ambassadrices »): the withdrawals to pay first, then every gain (10 % of a model, 15 % of a
    custom site written here), then every sponsor and her friends, with their dates, the model and the gain. Admins add one by hand, note a model paid outside the card (Wave, Interac…: the credit comes
@@ -27,12 +28,13 @@ export function Referrals({ role, onToast }: { role: AtlasRole; onToast: (m: str
   const [gains, setGains] = useState<AtlasEarning[]>([]);
   const [payouts, setPayouts] = useState<AtlasPayout[]>([]);
   const [amb, setAmb] = useState<{ total: number; active: number; week: number } | null>(null);
+  const [quiz, setQuiz] = useState<AtlasQuiz[]>([]);
   const [error, setError] = useState('');
   const load = useCallback(() => {
     setError('');
-    void atlas<{ referrals: AtlasReferral[]; earnings?: AtlasEarning[]; payouts?: AtlasPayout[]; ambassadors?: { total: number; active: number; week: number } }>('referrals').then((r) => {
+    void atlas<{ referrals: AtlasReferral[]; earnings?: AtlasEarning[]; payouts?: AtlasPayout[]; ambassadors?: { total: number; active: number; week: number }; quiz?: AtlasQuiz[] }>('referrals').then((r) => {
       if (!r.ok) { setError(r.message); return; }
-      setData(r.referrals ?? []); setGains(r.earnings ?? []); setPayouts(r.payouts ?? []); setAmb(r.ambassadors ?? null);
+      setData(r.referrals ?? []); setGains(r.earnings ?? []); setPayouts(r.payouts ?? []); setAmb(r.ambassadors ?? null); setQuiz(r.quiz ?? []);
     });
   }, []);
   useEffect(load, [load]);
@@ -63,6 +65,7 @@ export function Referrals({ role, onToast }: { role: AtlasRole; onToast: (m: str
       {admin ? <SiteForm onToast={onToast} onDone={load} /> : null}
       <Gains list={gains} admin={admin} onToast={onToast} onDone={load} />
       {admin ? <AddForm onToast={onToast} onDone={load} /> : null}
+      <QuizStats list={quiz} />
       <div className={styles.tools}>
         <input className={styles.search} type="search" placeholder="Un e-mail, un prénom" aria-label="Rechercher un parrainage" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>

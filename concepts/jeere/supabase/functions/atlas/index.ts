@@ -18,7 +18,8 @@
 //   { action: 'referral_add', referrerEmail, friendEmail } → admin+ · a referral by hand (her 30 days from her account)
 //   { action: 'referral_bought', id, model, currency } → admin+ · her model paid outside the card: the credit in 14 days
 //   { action: 'referral_note', id, note } / { action: 'referral_cancel', id, reason } → admin+
-//   (« Ambassadrices », migration jeere_ambassadrices) the referrals answer also carries the gains and the withdrawals;
+//   (« Ambassadrices », migration jeere_ambassadrices) the referrals answer also carries the gains and the withdrawals,
+//   and (migration jeere_ambassadeur_quiz) each ambassador's answers to the welcome's quiz;
 //   { action: 'gain_site', referrerEmail, client, paid, currency } → admin+ · a custom site she brought: 15 % of what
 //                                                     the client paid, available 14 days later
 //   { action: 'gain_cancel', id, reason }           → admin+ · a gain not yet withdrawn
@@ -478,16 +479,20 @@ Deno.serve(async (req) => {
     const shop = new Map<string, string>();
     stores.forEach((s2) => { if (!shop.has(s2.owner)) shop.set(s2.owner, s2.name || s2.slug); });
     const now = Date.now();
-    const [gains, pays, codes] = await Promise.all([
+    const [gains, pays, codes, quiz] = await Promise.all([
       rows('referral_earnings?select=*&order=created_at.desc&limit=2000'),
       rows('referral_payouts?select=*&order=requested_at.desc&limit=1000'),
       rows<{ user_id: string; created_at: string }>('referral_codes?select=user_id,created_at&limit=20000'),
+      // the welcome's quiz (migration jeere_ambassadeur_quiz): what they do, their age, their country, how they heard of Jehre
+      rows<Record<string, unknown>>('ambassador_profiles?select=user_id,name,occupation,occupation_other,age,country,heard,heard_other,quiz_at&quiz_at=not.is.null&order=quiz_at.desc&limit=20000').catch(() => []),
     ]);
     // the ambassadors: everyone who has a link (made the first time their space opens); active = at least one friend
     const active = new Set(refs.map((r) => String(r.referrer)));
     const weekAgo = now - 7 * 864e5;
     const who = (id: unknown) => ({ id, email: mail.get(String(id)) ?? '', name: shop.get(String(id)) || first.get(String(id)) || '' });
     return json({ ok: true,
+      quiz: quiz.map((a) => ({ id: a.user_id, email: mail.get(String(a.user_id)) ?? '', name: String(a.name ?? '') || first.get(String(a.user_id)) || '',
+        occupation: a.occupation, occupationOther: a.occupation_other, age: a.age, country: a.country, heard: a.heard, heardOther: a.heard_other, at: a.quiz_at })),
       ambassadors: { total: codes.length, active: codes.filter((c) => active.has(String(c.user_id))).length, week: codes.filter((c) => Date.parse(String(c.created_at)) >= weekAgo).length },
       earnings: gains.map((g) => ({ id: g.id, referrer: who(g.referrer), kind: g.kind, client: g.client, label: g.label, baseAmount: g.base_amount, rate: g.rate, amount: g.amount,
         currency: g.currency, status: g.status, availableAt: g.available_at, createdAt: g.created_at, cancelReason: g.cancel_reason, note: g.note, createdBy: g.created_by })),

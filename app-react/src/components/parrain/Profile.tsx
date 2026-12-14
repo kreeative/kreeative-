@@ -7,11 +7,12 @@ import { Icon } from '@/components/ui/Icon';
 import { Sheet } from '@/components/ui/Sheet';
 import { currentUser } from '@/lib/auth';
 import { UPLOAD_ERROR, uploadPhoto } from '@/lib/media';
+import { Quiz } from './Quiz';
 import { REFERRAL_LINK, referralLink, saveAmbassador, setMyCode, type AmbassadorProfile } from '@/lib/referral';
 import styles from './profile.module.css';
 
 /* The ambassador's profile: his photo, his name, where his money goes (PayPal) and his link.
-   WelcomeSheet: the first time his space opens, in three short steps (photo, name and link · PayPal · share).
+   WelcomeSheet: the first time his space opens, in four short steps (photo, name and link · the quiz · PayPal · share).
    AccountView: « Mon compte », the page behind the round icon at the top right.
    His link works like a username: chosen at the welcome, then changed at most once every 30 days; a former link
    keeps working (the server keeps it). */
@@ -51,8 +52,8 @@ function usePhoto(initial: string) {
   return { photo, uploading, photoError, block };
 }
 
-/* ------------------------------------------------------------------ the welcome, in three steps */
-export function WelcomeSheet({ profile, onClose, onSaved }: { profile: AmbassadorProfile; onClose: () => void; onSaved: (p: AmbassadorProfile) => void }) {
+/* ------------------------------------------------------------------ the welcome, in four steps */
+export function WelcomeSheet({ profile, quizDone, onClose, onSaved }: { profile: AmbassadorProfile; /** already answered: step 2 is passed */ quizDone?: boolean; onClose: () => void; onSaved: (p: AmbassadorProfile) => void }) {
   const [step, setStep] = useState(1);
   const [name, setName] = useState(profile.name);
   // his link follows his name until he writes it himself
@@ -79,7 +80,7 @@ export function WelcomeSheet({ profile, onClose, onSaved }: { profile: Ambassado
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
     cur.current = { ...next, name: name.trim(), photo: ph.photo };
-    setStep(2);
+    setStep(quizDone ? 3 : 2);
   }
   async function next2(skip?: boolean) {
     const v = paypal.trim();
@@ -89,7 +90,7 @@ export function WelcomeSheet({ profile, onClose, onSaved }: { profile: Ambassado
       if (!r.ok) { setError(r.message); return; }
       cur.current = { ...cur.current, paypal: v };
     }
-    setError(''); setStep(3);
+    setError(''); setStep(4);
   }
   async function finish() {
     setBusy(true); const r = await saveAmbassador({ welcomed: true }); setBusy(false);
@@ -102,9 +103,9 @@ export function WelcomeSheet({ profile, onClose, onSaved }: { profile: Ambassado
     try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { /* the link stays on screen */ }
   }
   return (
-    <Sheet title={step === 1 ? 'Bienvenue' : step === 2 ? 'Ton argent' : 'Ton lien est prêt'} sub={`Étape ${step} sur 3`} onClose={() => void (step === 3 ? finish() : onClose())}>
+    <Sheet title={step === 1 ? 'Bienvenue' : step === 2 ? 'Fais-toi connaître' : step === 3 ? 'Ton argent' : 'Ton lien est prêt'} sub={`Étape ${step} sur 4`} onClose={() => void (step === 4 ? finish() : onClose())}>
       <div className={styles.form} key={step}>
-        <div className={styles.dots} aria-hidden="true">{[1, 2, 3].map((n) => <i key={n} data-on={n <= step || undefined} />)}</div>
+        <div className={styles.dots} aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} data-on={n <= step || undefined} />)}</div>
         {step === 1 ? (
           <>
             <p className={styles.lead}>Gagne <b>10 %</b> sur chaque modèle et <b>15 %</b> sur chaque site sur mesure vendu avec ton lien.</p>
@@ -118,6 +119,8 @@ export function WelcomeSheet({ profile, onClose, onSaved }: { profile: Ambassado
             <Button variant="ink" block busy={busy} disabled={ph.uploading} iconEnd="arrow" onClick={() => void next1()}>Continuer</Button>
           </>
         ) : step === 2 ? (
+          <Quiz onDone={() => { setError(''); setStep(3); }} />
+        ) : step === 3 ? (
           <>
             <p className={styles.lead}>Tes gains sont envoyés sur ton <b>PayPal</b>.</p>
             <Field label="Ton e-mail PayPal" type="email" inputMode="email" autoComplete="email" placeholder="toi@exemple.com" maxLength={120}

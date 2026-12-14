@@ -1,0 +1,17 @@
+/* The ambassadors' quiz: one question a screen, big black-and-white choices, Poppins, no underline. */
+.quiz { display: grid; gap: 14px; animation: in var(--dur, .2s) var(--ease, ease) both; }
+@keyframes in { from { opacity: 0; transform: translateX(10px); } }
+.head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.back { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(17, 17, 17, .12); background: var(--white); color: var(--ink); cursor: pointer; padding: 0; }
+.count { color: var(--muted); font: 500 12px/1 var(--font); }
+.title { margin: 0; font: 600 20px/1.25 var(--font); color: var(--ink); }
+.chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.chip { min-height: 48px; padding: 10px 14px; border-radius: 14px; border: 1px solid rgba(17, 17, 17, .12); background: var(--white); color: var(--ink);
+  font: 500 var(--fs-sm)/1.25 var(--font); text-align: left; cursor: pointer; transition: background .15s, color .15s, border-color .15s, transform .1s; }
+.chip:hover { border-color: rgba(17, 17, 17, .35); }
+.chip:active { transform: scale(.98); }
+.chip[data-on] { background: var(--ink); border-color: var(--ink); color: var(--white); }
+.chip:disabled { cursor: default; }
+.note { padding: 12px 14px; border-radius: 14px; background: #F4F4F2; color: var(--muted); font: 400 var(--fs-sm)/1.45 var(--font); }
+.error { color: #B42318; font: 500 var(--fs-sm)/1.4 var(--font); }
+@media (max-width: 340px) { .chips { grid-template-columns: 1fr; } }
