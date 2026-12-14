@@ -355,11 +355,9 @@ export function AuthFlow() {
 
           {step === 'login' && (
             <form className={styles.form} onSubmit={byPass ? enterPassword : askCode} noValidate>
-              {byPass ? null : <Progress label={t('Connexion')} at={1} of={2} lang={lang} />}
               <div className={styles.head}>
                 <h1 ref={title} tabIndex={-1}>{t('Connectez-vous')}</h1>
                 {wanted ? <p><b>{t('Connectez-vous pour choisir le modèle')} {wanted.name}.</b></p> : null}
-                {byPass ? null : <p>{t('Recevez un code par e-mail pour entrer.')}</p>}
               </div>
               <Field label={t('Adresse e-mail')} name="email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} placeholder={t('vous@exemple.com')} value={email} onChange={(e) => { setEmail(e.target.value); clearError('email'); }} error={te(errors.email)} />
               {byPass ? <Field label={t('Mot de passe')} name="password" type="password" autoComplete="current-password" value={password} onChange={(e) => { setPass(e.target.value); clearError('password'); }} error={te(errors.password)}
@@ -375,7 +373,7 @@ export function AuthFlow() {
 
           {step === 'code' && (
             <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void checkCode(); }} noValidate>
-              <Progress label={t(mode === 'signup' ? 'Créer un compte' : 'Connexion')} at={2} of={mode === 'signup' ? 3 : 2} lang={lang} />
+              {mode === 'signup' ? <Progress label={t('Créer un compte')} at={2} of={3} lang={lang} /> : null}
               <button type="button" className={styles.backBtn} onClick={() => { setSecond(false); go(mode); }}><Icon name="back" size={16} />{t(second ? 'Retour' : 'Changer d’adresse')}</button>
               <div className={styles.head}>
                 <h1 ref={title} tabIndex={-1}>{t(second ? 'Double vérification' : mode === 'signup' ? 'Confirmez votre e-mail' : 'Entrez le code')}</h1>

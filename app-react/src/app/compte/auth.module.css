@@ -8,7 +8,7 @@
 .card { min-height: 260px; }
 .form { display: grid; gap: var(--sp-5); }
 .head { display: grid; gap: var(--sp-2); }
-.head h1 { font: 600 var(--fs-h1)/1.15 var(--font); letter-spacing: -.02em; outline: 0; }
+.head h1 { font: 500 var(--fs-h1)/1.15 var(--font); letter-spacing: -.02em; outline: 0; }
 .head p { color: var(--muted); }
 .head b { color: var(--ink); font-weight: 600; }
 
