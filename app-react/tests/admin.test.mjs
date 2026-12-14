@@ -134,7 +134,7 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       if (body.action === 'mail_move') { const m = A.mail.find((x) => x.id === body.id); m.box = body.box; (A.moved ??= []).push(body); return json(route, 200, { ok: true }); }
       if (body.action === 'mail_send') { (A.sent ??= []).push(body); (A.mail ??= mailbox()).push({ id: 'sent' + A.sent.length, dir: 'out', box: 'envoyes', at: new Date().toISOString(), from: 'Jehre', fromAddr: body.from + '@jehre.com', to: [body.to], subject: body.subject, peer: body.to, read: true, body: body.text, html: body.html }); return json(route, 200, { ok: true }); }
       if (body.action === 'interac') { (A.interac ??= []).push(body); A.accounts.find((x) => x.id === body.userId).purchases.push({ model: body.model, amount: Math.round(body.amount * 100), currency: 'cad', method: 'interac', at: new Date().toISOString(), install: false }); return json(route, 200, { ok: true }); }
-      if (body.action === 'referrals') return json(route, 200, { ok: true, referrals: A.referrals ?? [], earnings: A.earnings ?? [], payouts: A.payouts ?? [] });
+      if (body.action === 'referrals') return json(route, 200, { ok: true, referrals: A.referrals ?? [], earnings: A.earnings ?? [], payouts: A.payouts ?? [], ambassadors: A.ambassadors ?? { total: 12, active: 5, week: 3 } });
       // « Ambassadrices »: a custom site's gain, a gain cancelled, a withdrawal paid or refused
       if (['gain_site', 'gain_cancel', 'payout_paid', 'payout_cancel'].includes(body.action)) {
         (A.refCalls ??= []).push(body);
@@ -4479,6 +4479,9 @@ await test('atlas: « Parrainages » lists sponsor → friend, status, dates, mo
   await page.goto(`${BASE}/atlas/`);
   await page.getByRole('button', { name: 'Parrainages', exact: true }).click();
   const list = page.getByRole('region', { name: 'Liste des parrainages' });
+  // how many ambassadors Jehre has: all of them, the active ones, the new ones this week
+  await page.getByText('Ambassadeurs', { exact: true }).waitFor();
+  assert.match((await page.getByText('Ambassadeurs', { exact: true }).locator('..').innerText()).replace(/\s+/g, ' '), /Ambassadeurs 12 5 actifs · \+3 cette semaine/);
   await list.getByText('Awa Beauté → Fanta').waitFor();
   const txt = (await list.innerText()).replace(/\s/g, ' ');
   for (const t of ['Nadia Hair → Aïcha', 'Gain disponible', 'Modèle acheté', 'Inscrite', 'SÈVE', '5 000 F', '24,00 $ CA', 'par le code']) assert.ok(txt.includes(t), t);

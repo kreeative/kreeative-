@@ -477,12 +477,17 @@ Deno.serve(async (req) => {
     const shop = new Map<string, string>();
     stores.forEach((s2) => { if (!shop.has(s2.owner)) shop.set(s2.owner, s2.name || s2.slug); });
     const now = Date.now();
-    const [gains, pays] = await Promise.all([
+    const [gains, pays, codes] = await Promise.all([
       rows('referral_earnings?select=*&order=created_at.desc&limit=2000'),
       rows('referral_payouts?select=*&order=requested_at.desc&limit=1000'),
+      rows<{ user_id: string; created_at: string }>('referral_codes?select=user_id,created_at&limit=20000'),
     ]);
+    // the ambassadors: everyone who has a link (made the first time their space opens); active = at least one friend
+    const active = new Set(refs.map((r) => String(r.referrer)));
+    const weekAgo = now - 7 * 864e5;
     const who = (id: unknown) => ({ id, email: mail.get(String(id)) ?? '', name: shop.get(String(id)) || first.get(String(id)) || '' });
     return json({ ok: true,
+      ambassadors: { total: codes.length, active: codes.filter((c) => active.has(String(c.user_id))).length, week: codes.filter((c) => Date.parse(String(c.created_at)) >= weekAgo).length },
       earnings: gains.map((g) => ({ id: g.id, referrer: who(g.referrer), kind: g.kind, client: g.client, label: g.label, baseAmount: g.base_amount, rate: g.rate, amount: g.amount,
         currency: g.currency, status: g.status, availableAt: g.available_at, createdAt: g.created_at, cancelReason: g.cancel_reason, note: g.note, createdBy: g.created_by })),
       payouts: pays.map((p) => ({ id: p.id, referrer: who(p.referrer), amount: p.amount, currency: p.currency, method: p.method, account: p.account, status: p.status,

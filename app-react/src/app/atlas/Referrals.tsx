@@ -26,12 +26,13 @@ export function Referrals({ role, onToast }: { role: AtlasRole; onToast: (m: str
   const [data, setData] = useState<AtlasReferral[] | null>(null);
   const [gains, setGains] = useState<AtlasEarning[]>([]);
   const [payouts, setPayouts] = useState<AtlasPayout[]>([]);
+  const [amb, setAmb] = useState<{ total: number; active: number; week: number } | null>(null);
   const [error, setError] = useState('');
   const load = useCallback(() => {
     setError('');
-    void atlas<{ referrals: AtlasReferral[]; earnings?: AtlasEarning[]; payouts?: AtlasPayout[] }>('referrals').then((r) => {
+    void atlas<{ referrals: AtlasReferral[]; earnings?: AtlasEarning[]; payouts?: AtlasPayout[]; ambassadors?: { total: number; active: number; week: number } }>('referrals').then((r) => {
       if (!r.ok) { setError(r.message); return; }
-      setData(r.referrals ?? []); setGains(r.earnings ?? []); setPayouts(r.payouts ?? []);
+      setData(r.referrals ?? []); setGains(r.earnings ?? []); setPayouts(r.payouts ?? []); setAmb(r.ambassadors ?? null);
     });
   }, []);
   useEffect(load, [load]);
@@ -52,9 +53,10 @@ export function Referrals({ role, onToast }: { role: AtlasRole; onToast: (m: str
     <>
       <h1 className={styles.h1}>Parrainages <span className={styles.count}>{data.length}</span></h1>
       <div className={styles.kpis}>
-        <div className={styles.kpi}><span>Amies inscrites</span><b>{data.length}</b><small>{data.filter((r) => r.status === 'inscrite').length} en cours</small></div>
+        <div className={styles.kpi}><span>Ambassadeurs</span><b>{amb ? amb.total : '—'}</b><small>{amb ? `${amb.active} actif${amb.active > 1 ? 's' : ''} · +${amb.week} cette semaine` : ''}</small></div>
+        <div className={styles.kpi}><span>Filleuls inscrits</span><b>{data.length}</b><small>{data.filter((r) => r.status === 'inscrite').length} en cours</small></div>
         <div className={styles.kpi}><span>Modèles achetés</span><b>{bought.length}</b><small>avec −10 %</small></div>
-        <div className={styles.kpi}><span>Gains des ambassadrices</span><b>{creditSum(live.map((g) => ({ amount: g.amount, currency: g.currency })))}</b><small>{live.filter((g) => g.status === 'en_attente').length} en attente</small></div>
+        <div className={styles.kpi}><span>Gains des ambassadeurs</span><b>{creditSum(live.map((g) => ({ amount: g.amount, currency: g.currency })))}</b><small>{live.filter((g) => g.status === 'en_attente').length} en attente</small></div>
         <div className={styles.kpi}><span>Déjà versé</span><b>{creditSum(paid.map((p) => ({ amount: p.amount, currency: p.currency })))}</b><small>{toPay.length} retrait{toPay.length > 1 ? 's' : ''} à payer</small></div>
       </div>
       <Payouts list={toPay} admin={admin} onToast={onToast} onDone={load} />
