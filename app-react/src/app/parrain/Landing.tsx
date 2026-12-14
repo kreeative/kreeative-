@@ -56,8 +56,6 @@ export function Landing() {
               <ButtonLink variant="ink" href={JOIN} iconEnd="arrow">Rejoindre le parrainage</ButtonLink>
             </div>
             <div className={styles.heroCard} aria-label="Exemple de gains">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <span className={styles.coin} aria-hidden="true"><img src={sac.src} alt="" width={34} height={46} /></span>
               <small>Exemple : 100 ventes</small>
               <p className={styles.heroBig}>{hero}</p>
               <small>10 % de chaque modèle vendu avec ton lien</small>

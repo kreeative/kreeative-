@@ -10,10 +10,10 @@
 .kicker { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 18px; padding: 6px 14px; border-radius: 999px; background: var(--white); font: 500 13px/1.3 var(--font); }
 .hero h1 { margin: 0 0 16px; font: 600 clamp(32px, 5vw, 52px)/1.08 var(--font); letter-spacing: -.03em; }
 .lead { margin: 0 0 26px; max-width: 520px; color: #555; font-size: 17px; line-height: 1.55; }
-.heroCard { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: 4px; padding: 26px; border-radius: 30px; background: var(--l-lilac); transform: rotate(-2.5deg); box-shadow: 0 30px 50px -30px rgba(90, 40, 110, .5); }
-.heroCard::before { content: ''; position: absolute; inset: -60px; z-index: -1; background: url('../../components/parrain/sac.png') 0 0 / 46px auto repeat; opacity: .09; transform: rotate(-8deg); animation: drift 22s linear infinite; }
+.heroCard { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: 4px; padding: 26px; border-radius: 30px; background: var(--l-mint); transform: rotate(-2.5deg); box-shadow: 0 30px 50px -30px rgba(30, 100, 50, .45); }
+.heroCard::before { content: ''; position: absolute; inset: -60px; z-index: -1; background: url('../../components/parrain/sac.png') 0 0 / 46px auto repeat; opacity: .09; transform: rotate(-8deg); }
 @keyframes drift { to { background-position: 184px 248px; } }
-.heroCard small { color: #5c4766; font-size: 14px; }
+.heroCard small { color: #3f5f47; font-size: 14px; }
 .heroBig { margin: 6px 0; padding-right: 86px; font: 600 clamp(36px, 5vw, 48px)/1.05 var(--font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .coin { position: absolute; right: 22px; top: 22px; display: grid; place-items: center; width: 70px; height: 70px; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 8px rgba(255, 255, 255, .45); }
 .coin img { width: 34px; height: auto; transform-origin: 60% 10%; animation: swing 2.6s ease-in-out infinite; }
