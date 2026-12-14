@@ -4449,7 +4449,10 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   const tabs = page.getByRole('navigation', { name: 'Mon espace' });
   assert.deepEqual(await tabs.getByRole('button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))), ['Menu', 'Filleuls', 'Argent']);
   // the menu: her money, her link with its QR code, her friends' feed (no gains here)
-  assert.equal(await page.getByRole('region', { name: 'Mes filleuls' }).locator('li').count(), 4);
+  // the feed comes with the list of friends, a moment after the balance: wait for it, and see that it stays
+  const friendsCard = page.getByRole('region', { name: 'Mes filleuls' }).locator('li');
+  const feed = async () => { for (let i = 0; i < 60 && (await friendsCard.count()) !== 4; i++) await page.waitForTimeout(250); assert.equal(await friendsCard.count(), 4); };
+  await feed(); await page.waitForTimeout(600); await feed();
   assert.equal(await page.getByRole('region', { name: 'Mes gains' }).count(), 0);
   await page.waitForTimeout(400);
   await noOverflow(page);
