@@ -164,14 +164,14 @@ export async function requestPayout(currency: string, method: PayoutMethod, acco
 }
 
 /* ---------------------------------------------------------------- his profile (nom, photo, PayPal) and his link */
-export interface AmbassadorProfile { name: string; photo: string; paypal: string; welcomed: boolean; code: string; codeFree: boolean }
+export interface AmbassadorProfile { name: string; photo: string; paypal: string; welcomed: boolean; code: string; codeFree: boolean; nextChange?: string | null }
 /** His profile; the welcome shows while `welcomed` is false. Null when the server cannot answer. */
 export async function myAmbassador(): Promise<AmbassadorProfile | null> {
   try {
     const { data, error } = await supabase().rpc('my_ambassador');
     if (error || !data || typeof data !== 'object') return null;
     const d = data as Record<string, unknown>;
-    return { name: String(d.name ?? ''), photo: String(d.photo ?? ''), paypal: String(d.paypal ?? ''), welcomed: d.welcomed === true, code: String(d.code ?? ''), codeFree: d.codeFree === true };
+    return { name: String(d.name ?? ''), photo: String(d.photo ?? ''), paypal: String(d.paypal ?? ''), welcomed: d.welcomed === true, code: String(d.code ?? ''), codeFree: d.codeFree === true, nextChange: typeof d.nextChange === 'string' ? d.nextChange : null };
   } catch { return null; }
 }
 const SAVE_ERROR: Record<string, string> = {
@@ -189,14 +189,14 @@ export async function saveAmbassador(p: { name?: string; photo?: string; paypal?
 const CODE_ERROR: Record<string, string> = {
   format: 'De 3 à 34 lettres ou chiffres, sans espace ni accent (tirets permis).',
   taken: 'Ce lien est déjà pris. Essaie une autre fin.',
-  used: 'Ton lien a déjà servi : il ne change plus.',
   login: 'Reconnecte-toi.',
 };
 /** A link of his choice, while no friend has signed up with the current one. */
 export async function setMyCode(code: string): Promise<{ ok: true; code: string } | { ok: false; message: string }> {
   try {
     const { data, error } = await supabase().rpc('set_my_referral_code', { p_code: code });
-    const d = (data ?? {}) as { ok?: boolean; reason?: string; code?: string };
+    const d = (data ?? {}) as { ok?: boolean; reason?: string; code?: string; next?: string };
+    if (d.reason === 'wait' && d.next) return { ok: false, message: `Ton lien change une fois tous les 30 jours : prochain changement le ${new Date(d.next).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}.` };
     if (error || !d.ok || !d.code) return { ok: false, message: CODE_ERROR[d.reason ?? ''] ?? 'Ce lien n’a pas pu changer. Réessaie.' };
     return { ok: true, code: d.code };
   } catch { return { ok: false, message: 'Ce lien n’a pas pu changer. Vérifie ta connexion.' }; }

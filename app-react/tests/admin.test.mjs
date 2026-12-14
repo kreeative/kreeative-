@@ -170,7 +170,7 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       return json(route, 200, { ok: true });
     }
     if (p === '/rest/v1/rpc/set_my_referral_code') {
-      const a = world.amb; if (!a?.codeFree) return json(route, 200, { ok: false, reason: 'used' });
+      const a = world.amb; if (!a?.codeFree) return json(route, 200, { ok: false, reason: 'wait', next: new Date(Date.now() + 20 * 864e5).toISOString() });
       if (body.p_code === 'pris') return json(route, 200, { ok: false, reason: 'taken' });
       a.code = body.p_code; return json(route, 200, { ok: true, code: body.p_code });
     }
@@ -4315,16 +4315,20 @@ await test('ambassadrices: her money to withdraw (10 % of a model, 15 % of a cus
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('ambassadeur: the welcome the first time (photo and name, PayPal, his link to his name), then « Mon profil » from the menu', async () => {
+await test('ambassadeur: the welcome the first time (photo, name and his link, PayPal, share), then « Mon compte » behind the round icon', async () => {
   const w = world({ amb: { name: 'Kady', photo: '', paypal: '', welcomed: false, code: 'rhorho', codeFree: true } });
   const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/parrain/`);
   const dlg = page.getByRole('dialog', { name: 'Bienvenue' }); await dlg.waitFor();
-  // 1. photo and name
-  await dlg.getByLabel('Ton nom').fill('');
+  // 1. photo, name, and his link (it follows his name until he writes it)
+  assert.equal(await dlg.getByLabel('Ton lien de parrainage').inputValue(), 'kady');
+  await dlg.getByLabel('Ton nom').fill('Ehiz Koné');
+  assert.equal(await dlg.getByLabel('Ton lien de parrainage').inputValue(), 'ehiz-kone');
+  await dlg.getByLabel('Ton lien de parrainage').fill('pris');
   await dlg.getByRole('button', { name: 'Continuer' }).click();
-  await dlg.getByRole('alert').filter({ hasText: 'Ton nom.' }).waitFor();
-  await dlg.getByLabel('Ton nom').fill('Ehiz');
+  await dlg.getByRole('alert').filter({ hasText: 'déjà pris' }).waitFor();
+  await dlg.getByLabel('Ton lien de parrainage').fill('Ehiz!');
+  assert.equal(await dlg.getByLabel('Ton lien de parrainage').inputValue(), 'ehiz');
   await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23c-bienvenue-1.png` });
   await dlg.getByRole('button', { name: 'Continuer' }).click();
   // 2. PayPal
@@ -4334,31 +4338,34 @@ await test('ambassadeur: the welcome the first time (photo and name, PayPal, his
   await d2.getByRole('alert').filter({ hasText: 'PayPal' }).waitFor();
   await d2.getByLabel('Ton e-mail PayPal').fill('ehiz@exemple.com');
   await d2.getByRole('button', { name: 'Continuer' }).click();
-  // 3. the link, changed to his name, copied, shared
+  // 3. his link, ready to share
   const d3 = page.getByRole('dialog', { name: 'Ton lien est prêt' }); await d3.waitFor();
-  await d3.getByRole('button', { name: 'Modifier' }).click();
-  await d3.getByLabel('Ton lien').fill('pris');
-  await d3.getByRole('button', { name: 'C’est parti' }).click();
-  await d3.getByRole('alert').filter({ hasText: 'déjà pris' }).waitFor();
-  await d3.getByLabel('Ton lien').fill('ehiz');
   assert.match(await d3.getByRole('link', { name: 'WhatsApp' }).getAttribute('href'), /parrain%3Dehiz/);
   await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23d-bienvenue-3.png` });
   await d3.getByRole('button', { name: 'C’est parti' }).click();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
-  assert.equal(w.amb.name, 'Ehiz'); assert.equal(w.amb.paypal, 'ehiz@exemple.com'); assert.equal(w.amb.code, 'ehiz'); assert.equal(w.amb.welcomed, true);
-  await page.waitForFunction(() => /Ehiz$/.test(document.querySelector('h1')?.textContent ?? ''));
-  await page.getByText('parrain=ehiz').first().waitFor();
-  // « Mon profil »: the same, on one sheet; the link no longer changes once used
-  w.amb.codeFree = false;
+  assert.equal(w.amb.name, 'Ehiz Koné'); assert.equal(w.amb.paypal, 'ehiz@exemple.com'); assert.equal(w.amb.code, 'ehiz'); assert.equal(w.amb.welcomed, true);
+  await page.waitForFunction(() => /Ehiz Koné$/.test(document.querySelector('h1')?.textContent ?? ''));
+  // « Mon compte »: the round icon (no letter), « Enregistrer » grey until something changes, the link waits 30 days
+  w.amb.codeFree = false; w.amb.nextChange = new Date(Date.now() + 20 * 864e5).toISOString();
+  await page.reload(); await page.waitForFunction(() => /Ehiz Koné$/.test(document.querySelector('h1')?.textContent ?? ''));
+  assert.equal(await page.getByRole('dialog').count(), 0, 'the welcome only once');
   await page.getByRole('button', { name: 'Mon compte' }).click();
-  await page.getByRole('menuitem', { name: 'Mon profil' }).click();
-  const pr = page.getByRole('dialog', { name: 'Mon profil' }); await pr.waitFor();
-  assert.equal(await pr.getByLabel('Ton e-mail PayPal').inputValue(), 'ehiz@exemple.com');
-  await pr.getByLabel('Ton nom').fill('Ehiz K.');
-  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23e-mon-profil.png` });
-  await pr.getByRole('button', { name: 'Enregistrer' }).click();
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
-  await page.waitForFunction(() => /Ehiz K\.$/.test(document.querySelector('h1')?.textContent ?? ''));
+  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Mon compte');
+  const save = page.getByRole('button', { name: 'Enregistrer' });
+  assert.equal(await save.isDisabled(), true, 'nothing changed yet');
+  assert.equal(await page.getByLabel('Ton e-mail PayPal').inputValue(), 'ehiz@exemple.com');
+  await page.getByText('Tu pourras le changer le').waitFor();
+  await page.getByLabel('Ton nom').fill('Ehiz K.');
+  assert.equal(await save.isDisabled(), false);
+  await page.getByLabel('Ton nom').fill('Ehiz Koné');
+  assert.equal(await save.isDisabled(), true, 'back as it was');
+  await page.getByLabel('Ton nom').fill('Ehiz K.');
+  await page.getByRole('button', { name: 'Se déconnecter' }).waitFor();
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23e-mon-compte.png`, fullPage: true });
+  await save.click();
+  await page.waitForFunction(() => document.querySelector('[aria-label="Mon compte"] b')?.textContent === 'Ehiz K.');
+  assert.equal(await save.isDisabled(), true, 'saved');
   await noOverflow(page);
   assert.deepEqual(errors, []); await ctx.close();
 });
@@ -4430,9 +4437,9 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   await page.getByRole('dialog', { name: 'Retirer' }).waitFor(); await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}p26-ambassadrice-retirer-telephone.png` });
   await page.keyboard.press('Escape');
-  // her menu: « Se déconnecter » (and « Ma boutique » only when she has one)
+  // the round icon opens « Mon compte »: « Se déconnecter » (and « Ma boutique » only when there is one)
   await page.getByRole('button', { name: 'Mon compte' }).click();
-  await page.getByRole('menu', { name: 'Mon compte' }).getByRole('menuitem', { name: 'Se déconnecter' }).waitFor();
+  await page.getByRole('button', { name: 'Se déconnecter' }).waitFor();
   assert.deepEqual(errors, []); await ctx.close();
   // on a computer
   const d = await open(browser, DESK, w);

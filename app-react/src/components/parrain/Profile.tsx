@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Sheet } from '@/components/ui/Sheet';
@@ -11,61 +11,33 @@ import { REFERRAL_LINK, referralLink, saveAmbassador, setMyCode, type Ambassador
 import styles from './profile.module.css';
 
 /* The ambassador's profile: his photo, his name, where his money goes (PayPal) and his link.
-   « welcome »: the first time his space opens, in three short steps, then never again.
-   « edit »: « Mon profil » in the account menu, everything on one sheet. */
+   WelcomeSheet: the first time his space opens, in three short steps (photo, name and link · PayPal · share).
+   AccountView: « Mon compte », the page behind the round icon at the top right.
+   His link works like a username: chosen at the welcome, then changed at most once every 30 days; a former link
+   keeps working (the server keeps it). */
 const SHARE = '10 % offerts sur ton modèle Jehre avec mon lien :';
 const PAYPAL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const HOST = REFERRAL_LINK.replace('https://', '');
+/** « Awa Koné » → « awa-kone »: a link suggested from his name. */
+export const slugOf = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 34);
+const cleanLink = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 34);
+const longDate = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 
-export function ProfileSheet({ mode, profile, onClose, onSaved }: {
-  mode: 'welcome' | 'edit'; profile: AmbassadorProfile; onClose: () => void; onSaved: (p: AmbassadorProfile) => void;
-}) {
-  const [step, setStep] = useState(1);
-  const [name, setName] = useState(profile.name);
-  const [photo, setPhoto] = useState(profile.photo);
-  const [paypal, setPaypal] = useState(profile.paypal);
-  const [code, setCode] = useState(profile.code);
-  const [editCode, setEditCode] = useState(false);
-  const [busy, setBusy] = useState(false);
+/** The photo, its upload and its error: shared by the welcome and the account page. */
+function usePhoto(initial: string) {
+  const [photo, setPhoto] = useState(initial);
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [photoError, setPhotoError] = useState('');
   const file = useRef<HTMLInputElement>(null);
-  // what is saved so far (the welcome saves step by step)
-  const cur = useRef<AmbassadorProfile>(profile);
-  const link = referralLink(profile.code);
-
   async function pick(f: File | undefined) {
     if (!f) return;
-    setUploading(true); setError('');
+    setUploading(true); setPhotoError('');
     const user = await currentUser();
     const r = user ? await uploadPhoto(f, user.id) : { ok: false as const, error: 'upload' as const };
     setUploading(false);
-    if (r.ok) setPhoto(r.url); else setError(UPLOAD_ERROR[r.error]);
+    if (r.ok) setPhoto(r.url); else setPhotoError(UPLOAD_ERROR[r.error]);
   }
-  /** Saves the steps given; false (and the error shown) when the server says no. */
-  async function save(p: { name?: string; photo?: string; paypal?: string; welcomed?: boolean }, newCode?: string): Promise<AmbassadorProfile | null> {
-    setBusy(true); setError('');
-    let next = { ...cur.current };
-    if (newCode !== undefined && newCode !== next.code) {
-      const c = await setMyCode(newCode);
-      if (!c.ok) { setBusy(false); setError(c.message); return null; }
-      next = { ...next, code: c.code };
-    }
-    const r = await saveAmbassador(p);
-    setBusy(false);
-    if (!r.ok) { setError(r.message); return null; }
-    next = { ...next, name: p.name ?? next.name, photo: p.photo ?? next.photo, paypal: p.paypal ?? next.paypal, welcomed: next.welcomed || !!p.welcomed };
-    cur.current = next;
-    return next;
-  }
-  const nameOk = () => { if (!name.trim()) { setError('Ton nom.'); return false; } return true; };
-  const paypalOk = () => { if (paypal.trim() && !PAYPAL.test(paypal.trim())) { setError('Cette adresse PayPal n’est pas valide.'); return false; } return true; };
-
-  async function copy(text: string) {
-    try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { /* the link stays on screen */ }
-  }
-
-  const photoBlock = (
+  const block = (
     <div className={styles.photoRow}>
       <button type="button" className={styles.photo} onClick={() => file.current?.click()} aria-label={photo ? 'Changer ma photo' : 'Ajouter ma photo'} disabled={uploading}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -76,54 +48,59 @@ export function ProfileSheet({ mode, profile, onClose, onSaved }: {
       <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
     </div>
   );
-  const codeBlock = editCode ? (
-    <Field label="Ton lien" value={code} maxLength={34} autoCapitalize="none" spellCheck={false}
-      hint={<>jehre.com/compte/?parrain=<b>{code || '…'}</b></>}
-      onChange={(e) => { setCode(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); setError(''); }} />
-  ) : (
-    <div className={styles.link}>
-      <span className={styles.linkText}>{REFERRAL_LINK.replace('https://', '')}<b>{profile.code}</b></span>
-      {profile.codeFree ? <button type="button" className={styles.linkEdit} onClick={() => setEditCode(true)}><Icon name="edit" size={16} />Modifier</button> : null}
-    </div>
-  );
+  return { photo, uploading, photoError, block };
+}
 
-  /* ---------- « Mon profil » */
-  if (mode === 'edit') {
-    async function submit() {
-      if (!nameOk() || !paypalOk()) return;
-      const next = await save({ name: name.trim(), photo, paypal: paypal.trim() }, editCode ? code : undefined);
-      if (next) onSaved(next);
-    }
-    return (
-      <Sheet title="Mon profil" sub="Ta photo, ton nom, ton PayPal et ton lien." onClose={onClose}>
-        <div className={styles.form}>
-          {photoBlock}
-          <Field label="Ton nom" value={name} maxLength={40} autoComplete="name" onChange={(e) => { setName(e.target.value); setError(''); }} />
-          <Field label="Ton e-mail PayPal" type="email" inputMode="email" autoComplete="email" placeholder="toi@exemple.com" maxLength={120}
-            hint="C’est là que ton argent arrive." value={paypal} onChange={(e) => { setPaypal(e.target.value); setError(''); }} />
-          {codeBlock}
-          {error ? <p className={styles.error} role="alert">{error}</p> : null}
-          <Button variant="ink" block busy={busy} disabled={uploading} onClick={() => void submit()}>Enregistrer</Button>
-        </div>
-      </Sheet>
-    );
-  }
+/* ------------------------------------------------------------------ the welcome, in three steps */
+export function WelcomeSheet({ profile, onClose, onSaved }: { profile: AmbassadorProfile; onClose: () => void; onSaved: (p: AmbassadorProfile) => void }) {
+  const [step, setStep] = useState(1);
+  const [name, setName] = useState(profile.name);
+  // his link follows his name until he writes it himself
+  const [code, setCode] = useState(slugOf(profile.name) || profile.code);
+  const [codeTouched, setCodeTouched] = useState(false);
+  const [paypal, setPaypal] = useState(profile.paypal);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  const cur = useRef<AmbassadorProfile>(profile);
+  const ph = usePhoto(profile.photo);
 
-  /* ---------- the welcome, in three steps */
   async function next1() {
-    if (!nameOk()) return;
-    if (await save({ name: name.trim(), photo })) setStep(2);
+    if (!name.trim()) { setError('Ton nom.'); return; }
+    if (code.length < 3) { setError('Ton lien : 3 lettres ou chiffres au moins.'); return; }
+    setBusy(true); setError('');
+    let next = { ...cur.current };
+    if (code !== next.code) {
+      const c = await setMyCode(code);
+      if (!c.ok) { setBusy(false); setError(c.message); return; }
+      next = { ...next, code: c.code };
+    }
+    const r = await saveAmbassador({ name: name.trim(), photo: ph.photo });
+    setBusy(false);
+    if (!r.ok) { setError(r.message); return; }
+    cur.current = { ...next, name: name.trim(), photo: ph.photo };
+    setStep(2);
   }
   async function next2(skip?: boolean) {
-    if (!skip && !paypalOk()) return;
-    if (skip || await save({ paypal: paypal.trim() })) { setError(''); setStep(3); }
+    const v = paypal.trim();
+    if (!skip && v && !PAYPAL.test(v)) { setError('Cette adresse PayPal n’est pas valide.'); return; }
+    if (!skip && v) {
+      setBusy(true); const r = await saveAmbassador({ paypal: v }); setBusy(false);
+      if (!r.ok) { setError(r.message); return; }
+      cur.current = { ...cur.current, paypal: v };
+    }
+    setError(''); setStep(3);
   }
   async function finish() {
-    const done = await save({ welcomed: true }, editCode ? code : undefined);
-    if (done) onSaved(done);
+    setBusy(true); const r = await saveAmbassador({ welcomed: true }); setBusy(false);
+    if (!r.ok) { setError(r.message); return; }
+    onSaved({ ...cur.current, welcomed: true });
   }
-  const shown = editCode ? referralLink(code || profile.code) : link;
-  const message = `${SHARE} ${shown}`;
+  const link = referralLink(cur.current.code);
+  const message = `${SHARE} ${link}`;
+  async function copy() {
+    try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { /* the link stays on screen */ }
+  }
   return (
     <Sheet title={step === 1 ? 'Bienvenue' : step === 2 ? 'Ton argent' : 'Ton lien est prêt'} sub={`Étape ${step} sur 3`} onClose={() => void (step === 3 ? finish() : onClose())}>
       <div className={styles.form} key={step}>
@@ -131,10 +108,14 @@ export function ProfileSheet({ mode, profile, onClose, onSaved }: {
         {step === 1 ? (
           <>
             <p className={styles.lead}>Gagne <b>10 %</b> sur chaque modèle et <b>15 %</b> sur chaque site sur mesure vendu avec ton lien.</p>
-            {photoBlock}
-            <Field label="Ton nom" value={name} maxLength={40} autoComplete="name" onChange={(e) => { setName(e.target.value); setError(''); }} />
-            {error ? <p className={styles.error} role="alert">{error}</p> : null}
-            <Button variant="ink" block busy={busy} disabled={uploading} iconEnd="arrow" onClick={() => void next1()}>Continuer</Button>
+            {ph.block}
+            <Field label="Ton nom" value={name} maxLength={40} autoComplete="name"
+              onChange={(e) => { setName(e.target.value); if (!codeTouched) setCode(slugOf(e.target.value)); setError(''); }} />
+            <Field label="Ton lien de parrainage" value={code} maxLength={34} autoCapitalize="none" spellCheck={false}
+              hint={<>{HOST}<b>{code || '…'}</b> · modifiable une fois tous les 30 jours.</>}
+              onChange={(e) => { setCode(cleanLink(e.target.value)); setCodeTouched(true); setError(''); }} />
+            {error || ph.photoError ? <p className={styles.error} role="alert">{error || ph.photoError}</p> : null}
+            <Button variant="ink" block busy={busy} disabled={ph.uploading} iconEnd="arrow" onClick={() => void next1()}>Continuer</Button>
           </>
         ) : step === 2 ? (
           <>
@@ -148,9 +129,9 @@ export function ProfileSheet({ mode, profile, onClose, onSaved }: {
         ) : (
           <>
             <p className={styles.lead}>Envoie-le aux commerces autour de toi. Ils ont <b>10 %</b> de réduction.</p>
-            {codeBlock}
+            <div className={styles.link}><span className={styles.linkText}>{HOST}<b>{cur.current.code}</b></span></div>
             <div className={styles.share}>
-              <Button variant="secondary" icon={copied ? 'check' : 'copy'} onClick={() => void copy(shown)}>{copied ? 'Copié' : 'Copier'}</Button>
+              <Button variant="secondary" icon={copied ? 'check' : 'copy'} onClick={() => void copy()}>{copied ? 'Copié' : 'Copier'}</Button>
               <a className={styles.shareBtn} href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener"><Icon name="chat" size={18} />WhatsApp</a>
               <a className={styles.shareBtn} href={`mailto:?subject=${encodeURIComponent('10 % sur Jehre')}&body=${encodeURIComponent(message)}`}><Icon name="mail" size={18} />E-mail</a>
             </div>
@@ -164,12 +145,63 @@ export function ProfileSheet({ mode, profile, onClose, onSaved }: {
   );
 }
 
-/** His round picture: the photo, or his initial. */
-export function Avatar({ name, photo, className }: { name: string; photo: string; className?: string }) {
+/* ------------------------------------------------------------------ « Mon compte » */
+export function AccountView({ profile, storeName, onSaved, onLogout }: {
+  profile: AmbassadorProfile; storeName?: string; onSaved: (p: AmbassadorProfile) => void; onLogout: () => void;
+}) {
+  const [name, setName] = useState(profile.name);
+  const [paypal, setPaypal] = useState(profile.paypal);
+  const [code, setCode] = useState(profile.code);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+  const ph = usePhoto(profile.photo);
+  // « Enregistrer » only when something changed
+  const dirty = name.trim() !== profile.name || paypal.trim() !== profile.paypal || ph.photo !== profile.photo || code !== profile.code;
+
+  async function submit() {
+    if (!name.trim()) { setError('Ton nom.'); return; }
+    if (paypal.trim() && !PAYPAL.test(paypal.trim())) { setError('Cette adresse PayPal n’est pas valide.'); return; }
+    setBusy(true); setError('');
+    let next = { ...profile };
+    if (code !== profile.code) {
+      const c = await setMyCode(code);
+      if (!c.ok) { setBusy(false); setError(c.message); return; }
+      next = { ...next, code: c.code, codeFree: false, nextChange: new Date(Date.now() + 30 * 864e5).toISOString() };
+    }
+    const r = await saveAmbassador({ name: name.trim(), photo: ph.photo, paypal: paypal.trim() });
+    setBusy(false);
+    if (!r.ok) { setError(r.message); return; }
+    setDone(true); window.setTimeout(() => setDone(false), 1800);
+    onSaved({ ...next, name: name.trim(), photo: ph.photo, paypal: paypal.trim() });
+  }
+  return (
+    <div className={styles.account}>
+      <section className={styles.card} aria-label="Mon profil">
+        {ph.block}
+        <Field label="Ton nom" value={name} maxLength={40} autoComplete="name" onChange={(e) => { setName(e.target.value); setError(''); }} />
+        <Field label="Ton e-mail PayPal" type="email" inputMode="email" autoComplete="email" placeholder="toi@exemple.com" maxLength={120}
+          hint="C’est là que ton argent arrive." value={paypal} onChange={(e) => { setPaypal(e.target.value); setError(''); }} />
+        <Field label="Ton lien de parrainage" value={code} maxLength={34} autoCapitalize="none" spellCheck={false} disabled={!profile.codeFree}
+          hint={profile.codeFree ? <>{HOST}<b>{code || '…'}</b> · modifiable une fois tous les 30 jours.</> : <>Tu pourras le changer le {profile.nextChange ? longDate(profile.nextChange) : 'mois prochain'}.</>}
+          onChange={(e) => { setCode(cleanLink(e.target.value)); setError(''); }} />
+        {error || ph.photoError ? <p className={styles.error} role="alert">{error || ph.photoError}</p> : null}
+        <Button variant="ink" block busy={busy} done={done} disabled={!dirty || ph.uploading} onClick={() => void submit()}>Enregistrer</Button>
+      </section>
+      <section className={styles.card} aria-label="Mon compte">
+        {storeName ? <ButtonLink variant="secondary" block icon="dashboard" href="/admin/">Ma boutique</ButtonLink> : null}
+        <Button variant="secondary" block icon="logout" onClick={onLogout}>Se déconnecter</Button>
+      </section>
+    </div>
+  );
+}
+
+/** His round picture at the top right: his photo, or the account icon. */
+export function Avatar({ photo, className }: { photo: string; className?: string }) {
   return (
     <span className={className} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {photo ? <img src={photo} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} /> : (name || 'J').slice(0, 1).toUpperCase()}
+      {photo ? <img src={photo} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} /> : <Icon name="user" size={22} />}
     </span>
   );
 }

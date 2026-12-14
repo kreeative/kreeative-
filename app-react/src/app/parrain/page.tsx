@@ -7,7 +7,7 @@ import { Ambassador, SacLoader, type AmbassadorView } from '@/components/parrain
 import { completeLogin, readAccount, signOut, type Account } from '@/lib/account';
 import { currentUser, emailVerified, hasPassword } from '@/lib/auth';
 import { claimReferral, myAmbassador, type AmbassadorProfile } from '@/lib/referral';
-import { Avatar, ProfileSheet } from '@/components/parrain/Profile';
+import { AccountView, Avatar, WelcomeSheet } from '@/components/parrain/Profile';
 import styles from './parrain.module.css';
 import { Landing } from './Landing';
 
@@ -15,7 +15,8 @@ import { Landing } from './Landing';
    ses amies. Sans compte : « Rejoindre le parrainage » (l'inscription la ramène ici, sans lui demander de boutique). */
 const BACK = '/parrain/';
 const TABS: [Exclude<AmbassadorView, 'all'>, string, IconName][] = [['home', 'Menu', 'home'], ['amies', 'Filleuls', 'users'], ['gains', 'Argent', 'wallet']];
-const HASH: Record<string, Exclude<AmbassadorView, 'all'>> = { '': 'home', '#gains': 'gains', '#amies': 'amies' };
+type View = Exclude<AmbassadorView, 'all'> | 'compte';
+const HASH: Record<string, View> = { '': 'home', '#gains': 'gains', '#amies': 'amies', '#compte': 'compte' };
 
 /** The time now, refreshed every 30 seconds (the greeting and the clock under it). */
 function useNow(): Date {
@@ -48,34 +49,26 @@ export default function ParrainPage() {
 }
 
 function Space({ account }: { account: Account | null }) {
-  const [view, setView] = useState<Exclude<AmbassadorView, 'all'>>('home');
-  const [menu, setMenu] = useState(false);
-  // his profile: the welcome the first time, « Mon profil » from the menu
+  const [view, setView] = useState<View>('home');
+  // his profile: the welcome the first time, « Mon compte » behind the round icon
   const [profile, setProfile] = useState<AmbassadorProfile | null>(null);
-  const [sheet, setSheet] = useState<'welcome' | 'edit' | null>(null);
-  useEffect(() => { void myAmbassador().then((p) => { setProfile(p); if (p && !p.welcomed) setSheet('welcome'); }); }, []);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [welcome, setWelcome] = useState(false);
+  useEffect(() => { void myAmbassador().then((p) => { setProfile(p); if (p && !p.welcomed) setWelcome(true); }); }, []);
   useEffect(() => {
     const read = () => setView(HASH[window.location.hash] ?? 'home');
     read(); window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
   }, []);
-  const go = useCallback((v: Exclude<AmbassadorView, 'all'>) => {
+  const go = useCallback((v: View) => {
     setView(v);
     history.replaceState(null, '', v === 'home' ? BACK : `${BACK}#${v}`);
     window.scrollTo({ top: 0 });
   }, []);
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: MouseEvent | KeyboardEvent) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMenu(false); };
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', close);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
-  }, [menu]);
   const name = profile?.name || account?.firstName || '';
   const now = useNow();
   const h = now.getHours();
   const hello = `${h >= 18 || h < 5 ? 'Bonsoir' : h >= 12 ? 'Bon après-midi' : 'Bonjour'}${name ? `, ${name}` : ''}`;
-  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Tous mes filleuls' : hello;
+  const title = view === 'gains' ? 'Mon argent' : view === 'amies' ? 'Tous mes filleuls' : view === 'compte' ? 'Mon compte' : hello;
   const day = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const when = day.charAt(0).toUpperCase() + day.slice(1) + ' · ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   // the bump under the tab she is on glides to the next one
@@ -84,7 +77,7 @@ function Space({ account }: { account: Account | null }) {
   useLayoutEffect(() => {
     const place = () => {
       const nav = navRef.current, el = nav?.querySelector<HTMLElement>(`[data-tab="${view}"]`);
-      if (!nav || !el) return;
+      if (!nav || !el) { setBump((b) => ({ ...b, on: false })); return; }
       setBump({ x: el.offsetLeft, w: el.offsetWidth, on: true });
     };
     place(); window.addEventListener('resize', place);
@@ -104,29 +97,25 @@ function Space({ account }: { account: Account | null }) {
             </button>
           ))}
         </nav>
-        <div className={styles.me} ref={menuRef}>
-          <button type="button" className={styles.meBtn} aria-label="Mon compte" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-            <Avatar className={styles.avatar} name={name} photo={profile?.photo ?? ''} />
+        <div className={styles.me}>
+          <button type="button" className={styles.meBtn} aria-label="Mon compte" aria-current={view === 'compte' ? 'page' : undefined} onClick={() => go('compte')}>
+            <Avatar className={styles.avatar} photo={profile?.photo ?? ''} />
             <span className={styles.who}><b>{name || 'Mon compte'}</b><small>Parrainage</small></span>
-            <Icon name="down" size={16} />
           </button>
-          {menu ? (
-            <div className={styles.menu} role="menu" aria-label="Mon compte">
-              {profile ? <button type="button" role="menuitem" onClick={() => { setMenu(false); setSheet('edit'); }}><Icon name="user" size={18} />Mon profil</button> : null}
-              {account?.storeName ? <a role="menuitem" href="/admin/"><Icon name="dashboard" size={18} />Ma boutique</a> : null}
-              <button type="button" role="menuitem" onClick={() => void logout()}><Icon name="logout" size={18} />Se déconnecter</button>
-            </div>
-          ) : null}
         </div>
       </header>
       <main className={styles.panel}>
         <div className={styles.head}>
           <h1>{title}</h1>
-          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton filleul.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : 'Tous ceux qui se sont inscrits avec ton lien.'}</p>
+          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton filleul.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : view === 'compte' ? 'Ta photo, ton nom, ton PayPal et ton lien.' : 'Tous ceux qui se sont inscrits avec ton lien.'}</p>
         </div>
-        <div key={view} className={styles.view}><Ambassador key={profile?.code ?? ''} view={view} /></div>
+        <div key={view} className={styles.view}>
+          {view === 'compte'
+            ? (profile ? <AccountView profile={profile} storeName={account?.storeName} onSaved={setProfile} onLogout={() => void logout()} /> : <SacLoader />)
+            : <Ambassador key={profile?.code ?? ''} view={view} />}
+        </div>
       </main>
-      {sheet && profile ? <ProfileSheet mode={sheet} profile={profile} onClose={() => setSheet(null)} onSaved={(p) => { setProfile(p); setSheet(null); }} /> : null}
+      {welcome && profile ? <WelcomeSheet profile={profile} onClose={() => setWelcome(false)} onSaved={(p) => { setProfile(p); setWelcome(false); }} /> : null}
     </div>
   );
 }
