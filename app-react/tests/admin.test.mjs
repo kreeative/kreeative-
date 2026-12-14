@@ -154,6 +154,7 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       }
       if (body.action === 'admins') return json(route, 200, { ok: true, admins: A.admins });
       if (body.action === 'admin_set') { A.admins = A.admins.filter((x) => x.email !== body.email); if (body.role) A.admins.push({ email: body.email, role: body.role, added_by: USER.email, added_at: new Date().toISOString() }); return json(route, 200, { ok: true }); }
+      if (body.action === 'fiches') return json(route, 200, { ok: true, total: 8, week: 5 });
       if (body.action === 'log') return json(route, 200, { ok: true, log: [{ at: new Date().toISOString(), actor: USER.email, action: 'suspendre', target: 'awa@exemple.com', detail: {} }] });
       if (body.action === 'live') return json(route, 200, { ok: true, now: 3, today: 41, week: 260, countries: [{ country: 'SN', n: 2 }, { country: 'CI', n: 1 }], points: [{ lat: 14.7, lon: -17.45, city: 'Dakar', country: 'SN', at: new Date().toISOString(), path: '/', live: true }, { lat: 5.35, lon: -4.0, city: 'Abidjan', country: 'CI', at: new Date(Date.now() - 36e5).toISOString(), path: '/modeles/' }] });
       return json(route, 400, { ok: false, message: 'Action inconnue.' });
@@ -3851,6 +3852,7 @@ await test('atlas: true figures (the team left out, paid after the free month), 
   await page.getByRole('heading', { name: 'Vue d’ensemble' }).waitFor();
   const kpi = async (l) => (await page.locator('main div', { has: page.locator(`span:text-is("${l}")`) }).last().locator('b').first().innerText()).replace(/\s/g, ' ');
   assert.equal(await kpi('Inscrits'), '3');
+  await page.waitForFunction(() => [...document.querySelectorAll('[class*=kpi] span')].some((e) => e.textContent === 'Fiches gratuites' && e.nextElementSibling?.textContent === '8'));
   assert.equal(await kpi('Formules payées'), '1');
   assert.equal(await kpi('En mois offert'), '1');
   assert.equal(await kpi('Modèles vendus'), '1');

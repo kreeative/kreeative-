@@ -29,6 +29,7 @@
 //                                                     (canEdit: admin+, still off until switched on in the mirror tab)
 //   { action: 'admins' } / { action: 'admin_set', email, role | null } → list (all) / change (fondatrice)
 //   { action: 'log' }                               → the last 300 actions
+//   { action: 'fiches' }                            → how many free guides were asked for (total, last 7 days)
 //   { action: 'live' }                              → who is on jehre.com now, today, this week
 //   { action: 'mail_box', box | q, page? }          → support+ · a folder of the mail of @jehre.com (or a search in all),
 //                                                     its counts; each received mail says if a reply went back
@@ -598,6 +599,13 @@ Deno.serve(async (req) => {
     if (!r.ok) return json({ ok: false, message: 'Le retrait n’a pas pu être noté.' }, 500);
     await log(email, action === 'payout_paid' ? 'ambassadrice : retrait payé' : 'ambassadrice : retrait refusé', id, patch);
     return json({ ok: true });
+  }
+
+  // the free guide asked for on jehre.com (the form of fiche.js, table fiche_leads)
+  if (action === 'fiches') {
+    const f = await rows<{ created_at: string }>('fiche_leads?select=created_at&limit=50000');
+    const wk = Date.now() - 7 * 864e5;
+    return json({ ok: true, total: f.length, week: f.filter((x) => Date.parse(x.created_at) >= wk).length });
   }
 
   if (action === 'log') return json({ ok: true, log: await rows('atlas_log?select=at,actor,action,target,detail&order=at.desc&limit=300') });

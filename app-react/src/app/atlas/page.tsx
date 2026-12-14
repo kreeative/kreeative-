@@ -216,6 +216,8 @@ const sums = (list: { amount: number; currency?: string }[]) => {
 
 function Overview({ role, me, onToast }: { role: AtlasRole; me: string; onToast: (m: string) => void }) {
   const { data: everyone, error, reload } = useAtlas<AtlasAccount[]>('accounts', (j) => (j.accounts as AtlasAccount[]) ?? []);
+  // the free guide (« Pourquoi vos ventes… ») asked for on jehre.com
+  const { data: fiches } = useAtlas<{ total: number; week: number }>('fiches', (j) => ({ total: Number(j.total) || 0, week: Number(j.week) || 0 }));
   if (!everyone) return <Loading error={error} retry={reload} />;
   // every figure leaves the team's own accounts out (their tests)
   const all = others(everyone, me);
@@ -242,6 +244,7 @@ function Overview({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
     ['Modèles vendus', num(buys.length), sums(buys)],
     ['Installations à faire', num(todo.length), ''],
     ['Comptes suspendus', num(all.filter((a) => a.suspended).length), ''],
+    ['Fiches gratuites', fiches ? num(fiches.total) : '—', fiches ? `+${fiches.week} en 7${NB}j` : ''],
   ];
   return (
     <>
