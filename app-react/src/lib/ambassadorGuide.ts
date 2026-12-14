@@ -17,9 +17,9 @@ export const ABOUT = [
   'Leurs clients paient par **Wave, Orange Money, MTN, Moov ou carte**. L’argent arrive directement sur leur numéro.',
 ];
 
-export interface GuideOption { n: number; title: string; price: string; who: string; text: string; tone: 'lilac' | 'blue' | 'mint' }
+export interface GuideOption { n: number; title: string; price: string; who: string; text: string; tone: 'grey' | 'blue' | 'mint' }
 export const OPTIONS: GuideOption[] = [
-  { n: 1, tone: 'lilac', title: 'Le modèle prêt à remplir', price: `dès ${F(fromPrice)}`, who: 'Pour commencer vite et pas cher.',
+  { n: 1, tone: 'grey', title: 'Le modèle prêt à remplir', price: `dès ${F(fromPrice)}`, who: 'Pour commencer vite et pas cher.',
     text: 'Le design est déjà fait. Le commerçant ajoute lui-même ses photos, ses produits et ses prix depuis son téléphone.' },
   { n: 2, tone: 'blue', title: 'Installé par l’équipe', price: `modèle + ${F(INSTALL_PRICE)}`, who: 'Pour qui n’a pas le temps.',
     text: `Il envoie ses photos et ses prix, l’équipe Jehre met tout en ligne. Jusqu’à ${INSTALL_PRODUCTS} produits, puis ${F(INSTALL_EXTRA)} par produit en plus.` },
