@@ -1,4 +1,4 @@
-/* Le guide des ambassadeurs (onglet « Guide » de /parrain/) : ce qu'est Jehre (comme Shopify), les 3 options, ce que
+/* Le guide des ambassadeurs (onglet « Guide » de /parrain/) : ce qu'est Jehre, les 3 options, ce que
    le commerçant gagne, comment trouver des clients, leurs questions et l'agent qui répond aux autres.
    Les prix viennent de models.ts et billing.ts et s'affichent dans la monnaie de la personne qui lit (son pays, par
    zone.ts) : FCFA dans les pays du franc CFA, sinon dollars canadiens ou leur équivalent en $ US ou en €.
@@ -28,7 +28,7 @@ export function guideTexts(z: Zone) {
   const month = P(plan.month, plan.cad);
   const cfa = z.show === 'XOF';
   const ABOUT = [
-    'Jehre, c’est **comme Shopify** : le commerçant a sa **boutique en ligne** (ou son **site de réservation**), à son nom, avec ses produits et ses prix.',
+    'Avec Jehre, le commerçant a sa **boutique en ligne** (ou son **site de réservation**), à son nom, avec ses produits et ses prix.',
     'Il le crée et le gère **depuis son téléphone**, sans savoir coder.',
     'Ses clients commandent et paient en ligne, avec **le moyen de paiement intégré de son choix**. L’argent arrive directement chez lui.',
     'Ça marche pour les commerçants **de partout**, pas seulement en Côte d’Ivoire.',
@@ -44,7 +44,7 @@ export function guideTexts(z: Zone) {
   const AFTER = `Ensuite, l’abonnement commence à **${month} par mois**, et le **1er mois est offert** avec un modèle.`;
   const MODEL_LIST = MODELS.map((m) => card(z, m));
   const QUESTIONS: GuideQuestion[] = [
-    { q: 'C’est quoi, en un mot ?', a: 'C’est comme Shopify : sa propre boutique en ligne, avec le moyen de paiement intégré de son choix, et qui se gère depuis le téléphone.' },
+    { q: 'C’est quoi, en un mot ?', a: 'Sa propre boutique en ligne, à son nom, avec le moyen de paiement intégré de son choix, et qui se gère depuis le téléphone.' },
     { q: 'Combien ça coûte ?', a: `Le site se paie une seule fois : à partir de ${from} pour un modèle. Ensuite, l’abonnement commence à ${month} par mois, et le 1er mois est offert.` },
     { q: 'Il y a un abonnement ?', a: `Oui, à partir de ${month} par mois. Le 1er mois est offert avec un modèle. Il peut mettre en pause ou arrêter en un clic.` },
     { q: 'J’ai vu 25 000 F, c’est encore possible ?', a: `C’était une offre de lancement, elle est terminée. Le site est maintenant à partir de ${from}. Avec ton lien, il a −10 %.` },
@@ -87,7 +87,7 @@ export const STEPS = [
   'Relance ceux qui se sont inscrits sans acheter : tu les vois dans **Filleuls**.',
 ];
 export const pitch = (link: string) =>
-  `Bonjour ! J’ai vu votre page, vos produits sont top. Avec Jehre, c’est comme Shopify : vous avez votre boutique en ligne en quelques minutes, depuis votre téléphone, et vos clients paient avec le moyen de paiement intégré de votre choix. Et vous avez −10 % avec mon lien : ${link}`;
+  `Bonjour ! J’ai vu votre page, vos produits sont top. Avec Jehre, vous avez votre boutique en ligne en quelques minutes, depuis votre téléphone, et vos clients paient avec le moyen de paiement intégré de votre choix. Et vous avez −10 % avec mon lien : ${link}`;
 
 /** What to say when you don't know: it's normal, and the team answers. */
 export const UNSURE = `Ça dépend de son projet. Le mieux : il écrit à ${CONTACT_EMAIL}. Tu peux lui dire « je vérifie et je reviens vers vous ».`;

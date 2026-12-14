@@ -4601,8 +4601,9 @@ await test('ambassadeur: « Guide » explains Jehre, the 3 options, what the mer
   // the three options, with the prices of the models and of the installation
   const opts = await page.locator('article').evaluateAll((a) => a.map((x) => x.querySelector('h3').textContent + ' · ' + x.querySelector('p').textContent.replace(/\s/g, ' ')));
   assert.deepEqual(opts, ['Le modèle prêt à remplir · dès 50 000 FCFA', 'Installé par l’équipe · modèle + 100 000 FCFA', 'Le site sur mesure · dès 300 000 FCFA']);
-  // Jehre explained like Shopify
-  await page.getByText('comme Shopify', { exact: false }).first().waitFor();
+  // Jehre explained without naming a competitor
+  await page.getByText('Avec Jehre, le commerçant a sa', { exact: false }).first().waitFor();
+  assert.equal(await page.getByText('Shopify', { exact: false }).count(), 0);
   await page.getByText('Ensuite, l’abonnement commence à').waitFor();
   await page.getByRole('button', { name: 'Voir les modèles et leurs prix' }).click();
   // the models as cards: the picture, the name, the price, the demo
