@@ -252,7 +252,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 }
 
 /** The title of a page, its one-line summary and its main action. */
-export function PageHead({ title, sub, action }: { title: string; sub?: string; action?: ReactNode }) {
+export function PageHead({ title, sub, action }: { title: ReactNode; sub?: string; action?: ReactNode }) {
   return (
     <header className={styles.head}>
       <div><h1>{title}</h1>{sub ? <p>{sub}</p> : null}</div>

@@ -350,7 +350,12 @@ async function pickColor(scope, label, hex) {
   await pk.getByRole('button', { name: 'Appliquer' }).click();
 }
 const noOverflow = async (page) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, 'the page must not scroll sideways');
-const h1 = (page, text) => page.waitForFunction((t) => document.querySelector('h1')?.textContent === t, text);
+// the home greets by the hour (« Bonjour », « Bonsoir », « Encore au travail ? »…): « Bonjour Kady » stands for any of them
+const h1 = (page, text) => page.waitForFunction((t) => {
+  const h = (document.querySelector('h1')?.textContent ?? '').replace(/\u00A0/g, ' ');
+  const m = /^Bonjour (.+)$/.exec(t);
+  return m ? new RegExp(`^(Bonjour|Bonsoir|Bon après-midi,|Debout de bonne heure,|Encore au travail,) ${m[1]}( \\?)?$`).test(h) : h === t;
+}, text);
 
 const PROOF_URL = 'https://aezchxfvzfoqlvzchqyk.supabase.co/storage/v1/object/sign/payment-proofs/s1/commandes/capture.png?token=t';
 let PROOF_PNG = Buffer.alloc(0);
@@ -403,11 +408,57 @@ await test('home: sales, orders to handle, products and the last orders', async 
   await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
   await page.getByText('N° 3 · Mariam K.').waitFor();
   const text = await page.locator('main').innerText();
-  assert.match(text, /Ventes aujourd’hui\s+14\s500\sFCFA/); assert.match(text, /Ventes sur 7 jours\s+20\s000\sFCFA/); assert.match(text, /À traiter\s+1/); assert.match(text, /Produits\s+3/);
+  // one card « Vos ventes »: the total of the last 30 days counts up to 29 000 FCFA, 3 orders, a curve and the periods
+  const sales = page.getByRole('region', { name: /Vos ventes/ });
+  await sales.getByText(/^29\s000\sFCFA$/).waitFor();
+  assert.match(await sales.innerText(), /3\scommandes/);
+  assert.match(text, /1\snouvelle\scommande/);
+  assert.equal(await page.locator('main dl').count(), 0, 'no more four small cards');
+  await sales.getByRole('button', { name: '7 derniers jours' }).click();
+  await sales.getByText(/^20\s000\sFCFA$/).waitFor();
+  await sales.getByRole('button', { name: '30 derniers jours' }).click();
+  await sales.getByText(/^29\s000\sFCFA$/).waitFor();
   await page.screenshot({ path: `${SHOTS}11-accueil-ordinateur.png` });
   await page.setViewportSize(PHONE); await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}12-accueil-telephone.png`, fullPage: true });
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('home: a new order shows a card that opens it and leaves after 9 s; two show « 2 nouvelles commandes » and open the orders', async () => {
+  const w = world(); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await ctx.addInitScript(() => { window.__osc = 0; const o = AudioContext.prototype.createBufferSource; AudioContext.prototype.createBufferSource = function () { window.__osc++; return o.call(this); }; });
+  await page.clock.install(); await page.clock.resume();
+  await page.goto(`${BASE}/admin/`); await page.getByRole('region', { name: /Vos ventes/ }).waitFor();
+  assert.equal(await page.getByRole('status').filter({ hasText: 'Nouvelle commande' }).count(), 0, 'nothing for the orders already there');
+  await page.mouse.click(5, 400);   // her first touch unlocks the sound
+  const add = (n, name, total) => w.orders.unshift({ ...w.orders[0], id: `new${n}`, number: n, status: 'nouvelle', customer: { name, commune: 'Cocody' }, payment: 'Wave', total, created_at: new Date().toISOString() });
+  add(50, 'Nina K.', 25000);
+  await page.clock.fastForward(61000);
+  const card = page.getByRole('status').filter({ hasText: 'Nouvelle commande' });
+  await card.getByText(/^25\s000\sFCFA$/).waitFor();
+  await card.getByText('N° 50').waitFor();
+  await page.waitForFunction(() => window.__osc > 0);   // ka-ching: the sound file, loaded and played
+  assert.equal(await card.getByRole('link', { name: /Nouvelle commande/ }).getAttribute('href'), '/admin/commandes/?c=50');
+  // two arriving together (it has left by itself in the meantime)
+  add(51, 'Nina K.', 25000); add(53, 'Awa D.', 10000);
+  await page.clock.fastForward(61000);
+  const two = page.getByRole('status').filter({ hasText: '2 nouvelles commandes' });
+  await two.getByText(/^35\s000\sFCFA$/).waitFor();
+  await two.getByText('Awa D. et Nina K.').waitFor();
+  assert.match(await page.getByRole('region', { name: 'Aujourd’hui' }).innerText(), /4\snouvelles\scommandes/, 'the home card says « nouvelles commandes »');
+  await page.screenshot({ path: `${SHOTS}13-nouvelles-commandes.png` });
+  assert.equal(await two.getByRole('link', { name: /2 nouvelles commandes/ }).getAttribute('href'), '/admin/commandes/');
+  assert.equal(await page.getByRole('status').getByText(/Voir l/).count(), 0, 'no button on the card: one tap on it opens the orders');
+  await two.getByRole('link', { name: /2 nouvelles commandes/ }).click();
+  await h1(page, 'Commandes');
+  assert.equal(await page.getByRole('status').filter({ hasText: 'nouvelles commandes' }).count(), 0);
+  // the card leaves by itself after 9 s
+  await page.goto(`${BASE}/admin/`); await page.getByRole('region', { name: /Vos ventes/ }).waitFor();
+  add(52, 'Fatou B.', 8000); await page.clock.fastForward(61000);
+  await page.getByRole('status').filter({ hasText: 'Nouvelle commande' }).waitFor();
+  await page.mouse.move(5, 700); await page.clock.fastForward(9500);
+  await page.getByRole('status').filter({ hasText: 'Nouvelle commande' }).waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []); await ctx.close();
 });
 
 await test('orders: a mobile money capture is checked, then « Paiement reçu » confirms the order', async () => {
@@ -783,7 +834,8 @@ await test('no figure ever leaves its card, even a very long amount on a very na
   for (const vp of [{ width: 320, height: 640 }, PHONE, { width: 768, height: 900 }, DESK]) {
     const { page, ctx } = await open(browser, vp, w);
     await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady'); await page.getByText('N° 3 · Mariam K.').waitFor();
-    const out = await page.evaluate(() => [...document.querySelectorAll('main dl > div')].flatMap((card) => {
+    await page.getByRole('region', { name: /Vos ventes/ }).waitFor(); await page.waitForTimeout(1300);
+    const out = await page.evaluate(() => [...document.querySelectorAll('main section[aria-labelledby="h-sales"]')].flatMap((card) => {
       const c = card.getBoundingClientRect();
       return [...card.children].filter((el) => { const r = el.getBoundingClientRect(); return r.right > c.right + 0.5 || r.left < c.left - 0.5; }).map((el) => el.textContent);
     }));
@@ -3571,7 +3623,7 @@ await test('The Ivory Sukundu in the new dashboard: in the switcher for the foun
   // another account does not see it
   const o0 = await open(browser, DESK, world());
   await o0.page.goto(`${BASE}/admin/`);
-  await o0.page.getByRole('heading', { name: /Bonjour/ }).waitFor();
+  await o0.page.getByRole('heading', { name: /^(Bonjour|Bonsoir|Bon après-midi|Debout de bonne heure|Encore au travail)/ }).waitFor();
   assert.equal(await o0.page.locator('#store-pick option', { hasText: 'The Ivory Sukundu' }).count(), 0);
   await o0.ctx.close();
   // the founder: it is in the switcher, and opens with her Jehre account (no e-mail)
@@ -3587,12 +3639,12 @@ await test('The Ivory Sukundu in the new dashboard: in the switcher for the foun
   await page.locator('#store-pick').selectOption('ext:tishe');
   // the same home as every store: « Bonjour », the store's name under it, today's card, the figures, the last orders,
   // its site (online) in the phone on the right
-  await page.getByRole('heading', { name: /^Bonjour/, level: 1 }).waitFor();
+  await page.getByRole('heading', { name: /^(Bonjour|Bonsoir|Bon après-midi|Debout de bonne heure|Encore au travail)/, level: 1 }).waitFor();
   await page.locator('main').getByText('The Ivory Sukundu', { exact: true }).first().waitFor();
   assert.ok(w.tisheCalls.some((c) => c.action === 'jeere' && c.accessToken), 'signed in with her Jehre session');
   const todayCard = page.getByRole('region', { name: 'Aujourd’hui' });
   await todayCard.getByText('1 commande à commander').waitFor();
-  for (const t of ['Ventes aujourd’hui', 'Ventes sur 7 jours', 'À commander', 'En attente du suivi']) await page.locator('dl dt', { hasText: t }).first().waitFor();
+  await page.getByRole('region', { name: /Vos ventes/ }).getByRole('button', { name: '12 derniers mois' }).waitFor();
   await page.getByRole('link', { name: /N° 1007 · Ama K\./ }).waitFor();
   assert.equal(await page.getByRole('link', { name: 'Voir la boutique' }).first().getAttribute('href'), 'https://www.theivorysukundu.com');
   const shop = page.getByRole('region', { name: 'Votre boutique' });
@@ -3644,7 +3696,7 @@ await test('a partner of The Ivory Sukundu without a store of her own opens on i
   ] } });
   const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/admin/`);
-  await page.getByRole('heading', { name: /^Bonjour/, level: 1 }).waitFor();
+  await page.getByRole('heading', { name: /^(Bonjour|Bonsoir|Bon après-midi|Debout de bonne heure|Encore au travail)/, level: 1 }).waitFor();
   await page.getByRole('region', { name: 'Aujourd’hui' }).waitFor();
   await page.screenshot({ path: `${SHOTS}196-partenaire-tishe-direct.png` });
   // nothing wider than the phone: the periods and the sales card stay inside the screen
@@ -3657,17 +3709,13 @@ await test('a partner of The Ivory Sukundu without a store of her own opens on i
   await page.setViewportSize({ width: 390, height: 844 });
   // the top bar shows the store's own icon, not a letter
   assert.match(await page.locator('header img').first().getAttribute('src'), /theivorysukundu\.com\/apple-touch-icon/);
-  // the three figures level on a phone (« Panier moy. »)
-  await page.getByRole('button', { name: '6 derniers mois' }).click();
-  await page.waitForTimeout(300);
-  const labels = await page.locator('main').evaluate((m) => [...m.querySelectorAll('span')].filter((x) => /^Panier/.test(x.textContent || '') && x.offsetParent).map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
-  assert.ok(labels.includes('Panier moy.'), 'Panier moy. on a phone: ' + labels.join(' | '));
-  // the bars in shades of yellow (never blue): the best month the deep gold
-  const colours = await page.getByRole('img', { name: 'Ventes par mois' }).locator('span span').evaluateAll((xs) => xs.filter((x) => x.getBoundingClientRect().height > 0).map((x) => getComputedStyle(x).backgroundColor));
-  assert.ok(colours.length >= 1 && colours.every((c) => { const [r, g, b] = c.match(/\d+/g).map(Number); return r > 200 && g > 140 && b < 130; }), 'yellow bars: ' + colours.join(' '));
-  assert.ok(colours.includes('rgb(208, 148, 6)'), 'the best month in deep gold: ' + colours.join(' '));
-  await page.getByRole('img', { name: 'Ventes par mois' }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `${SHOTS}197-tishe-barres-jaunes.png` });
+  // one sales card: its periods, a smooth curve (no bars), the old Shopify store counted (« $ CA, Shopify compris »)
+  const sales = page.getByRole('region', { name: /Vos ventes/ });
+  await sales.getByRole('button', { name: '6 derniers mois' }).click();
+  await sales.getByText('$ CA, Shopify compris').waitFor();
+  assert.equal(await sales.locator('svg path').count(), 2, 'a curve and its shade');
+  await sales.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${SHOTS}197-tishe-courbe.png` });
   assert.deepEqual(errors, []); await ctx.close();
 });
 

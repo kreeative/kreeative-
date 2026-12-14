@@ -1,14 +1,21 @@
 /* The home of the dashboard: alive, on a light ground. Every block is its own plate of clear glass (Plate.module.css:
    Aujourd'hui, Premiers pas, each figure of « Vos ventes », Dernières commandes, Votre boutique), the first steps
    with the logo's full rainbow, black icons, readable coloured statuses. */
-.date { margin: 0 0 2px; color: var(--muted); font: var(--w-ui) var(--fs-xs)/var(--lh-xs) var(--font); letter-spacing: .08em; text-transform: uppercase; }
 
 .today { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-4); color: var(--ink); }
 .todayMain { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-width: 0; color: inherit; text-decoration: none; }
 .todayMain span { display: grid; gap: 2px; min-width: 0; }
+.todayMain > span:not(:first-child) { flex: 1; }
+/* new orders: the white bag in the rainbow, and a soft rainbow wash that melts into the white of the card */
+.today[data-fresh] { position: relative; isolation: isolate; overflow: hidden; }
+.today[data-fresh]::before { content: ''; position: absolute; z-index: -1; left: -10%; right: -10%; top: -60%; height: 120%; filter: blur(28px); opacity: .22; pointer-events: none;
+  background: linear-gradient(100deg, #E8467C 8%, #F08A3C 22%, #F0C414 36%, #22C97E 50%, #1E9BE0 64%, #6A4CFF 78%, #C13CE0 92%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 100%); mask-image: linear-gradient(to bottom, #000 30%, transparent 100%); }
+.today[data-fresh] .todayMain { justify-content: flex-start; }
+.today[data-fresh] .todayMain > svg { margin-left: auto; }
 .todayMain small { color: var(--muted); font: var(--w-ui) var(--fs-xs)/var(--lh-xs) var(--font); letter-spacing: .1em; text-transform: uppercase; }
 .todayMain b { min-width: 0; font: var(--w-ui) var(--fs-lg)/var(--lh-lg) var(--font); overflow-wrap: anywhere; }
-.todayMain svg { flex: none; color: var(--ink); }
+.todayMain > svg { flex: none; color: var(--ink); }
 .todayBtn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--ctl); padding: 0 var(--ctl-pad); border-radius: var(--r); background: var(--ink); color: var(--white); font: var(--w-ui) var(--fs)/var(--lh) var(--font); text-decoration: none; transition: transform var(--dur) var(--ease); }
 .todayBtn:active { transform: scale(.97); }
 
@@ -100,3 +107,4 @@ section.orders { padding: var(--sp-5) var(--sp-6) var(--sp-3); }
 .previewActs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .shareBtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--ctl); border: 0; border-radius: var(--r); background: var(--white); box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--ink); font: 500 var(--fs)/1 var(--font); cursor: pointer; }
 .shareBtn:hover { background: rgba(17, 17, 17, .04); }
+.todayMain em { color: var(--muted); font: 400 var(--fs-sm)/1.4 var(--font); font-style: normal; }

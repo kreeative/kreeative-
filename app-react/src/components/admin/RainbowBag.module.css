@@ -1,0 +1,6 @@
+/* The white bag in a circle of the logo's full rainbow, in its diagonal, the colours softly melted into each other
+   (blurred inside the circle). Says « new orders » wherever it is. */
+.bag { position: relative; flex: none; display: grid; place-items: center; border-radius: 50%; overflow: hidden; isolation: isolate; color: #fff; }
+.bag::before { content: ''; position: absolute; inset: -20%; z-index: -1; filter: blur(6px);
+  background: linear-gradient(125deg, #E8467C 24%, #F08A3C 33%, #F0C414 41%, #22C97E 50%, #1E9BE0 59%, #6A4CFF 67%, #C13CE0 76%); }
+.bag svg { filter: drop-shadow(0 1px 2px rgba(17, 17, 17, .18)); }

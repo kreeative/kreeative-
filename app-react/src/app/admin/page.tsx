@@ -23,6 +23,9 @@ import { productsOf, statusLabel, storeName, storeUrl, zonesOf } from '@/lib/sto
 import styles from './admin.module.css';
 import iphoneFrame from './iphone-18-pro-silver.webp';
 import home from './home.module.css';
+import { greeting, Reveal, SalesCard } from '@/components/admin/SalesCard';
+import { NewOrderToast, useFreshOrders } from '@/components/admin/NewOrderToast';
+import { RainbowBag } from '@/components/admin/RainbowBag';
 
 const TONE: Record<string, string> = { nouvelle: 'new', confirmee: 'go', preparee: 'go', expediee: 'go', livree: 'ok', annulee: 'off' };
 const STEPS_KEY = 'jehre-steps-hidden';
@@ -40,15 +43,19 @@ function AdminHome() {
   const [stepsOff, setStepsOff] = useState(true);
   const [allSteps, setAllSteps] = useState(false);
   useEffect(() => { try { setStepsOff(window.localStorage.getItem(STEPS_KEY) === '1'); } catch { setStepsOff(false); } }, []);
-  const { orders } = useOrders(store?.id ?? null);
+  const { orders, refresh } = useOrders(store?.id ?? null);
+  // a sale that arrives while the home is open: read again every minute (only while the page is in view)
+  useEffect(() => { const t = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 60e3); return () => window.clearInterval(t); }, [refresh]);
+  // an order that arrives while the home is open: « Nouvelle commande ! » drops in from the top
+  const [fresh, dismiss] = useFreshOrders(orders, (o) => ({ id: o.id, number: String(o.number), who: o.customer.name || 'Cliente', detail: [o.customer.commune, o.payment].filter(Boolean).join(' · '), amount: money(o.total, o.currency), value: o.total, href: `/admin/commandes/?c=${o.number}` }));
   const [card, setCard] = useState<CardState>('loading');
   useEffect(() => { if (!store?.id) return; let on = true; void cardStatus(store.id).then((x) => { if (on) setCard(cardState(x)); }); return () => { on = false; }; }, [store?.id]);
-  const hello = account.firstName ? `Bonjour ${account.firstName}` : 'Bonjour';
+  const hello = greeting(account.firstName);
 
   if (!store) {
     return (
       <>
-        <PageHead title={hello} sub="Votre compte est prêt. Il vous reste à créer votre boutique." />
+        <PageHead title={<Reveal text={hello} />} sub="Votre compte est prêt. Il vous reste à créer votre boutique." />
         <AppBanner />
         <Empty icon="store" title="Pas encore de boutique"
           action={<div className={styles.actions}><ButtonLink href="/admin/#boutique" icon="template">Choisir un modèle</ButtonLink></div>}>
@@ -60,10 +67,6 @@ function AdminHome() {
 
   const list = orders ?? [];
   const live = list.filter((o) => o.status !== 'annulee');
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const week = new Date(today.getTime() - 6 * 864e5);
-  const since = (d: Date) => live.filter((o) => new Date(o.created_at) >= d);
-  const sum = (xs: typeof live) => xs.reduce((n, o) => n + o.total, 0);
   const currency = list[0]?.currency ?? 'XOF';
   const todo = list.filter((o) => o.status === 'nouvelle');
   const products = productsOf(store);
@@ -92,12 +95,11 @@ function AdminHome() {
   ];
   const doneN = steps.filter((x) => x.done).length, next = steps.filter((x) => !x.done).slice(0, 3);
   const shownSteps = allSteps ? steps : next;
-  const day = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   return (
     <>
-      <p className={home.date}>{day}</p>
-      <PageHead title={hello} sub={storeName(store)}
+      <NewOrderToast items={fresh} onClose={dismiss} format={(n) => money(n, currency)} />
+      <PageHead title={<Reveal text={hello} />} sub={storeName(store)}
         action={<ButtonLink href={storeUrl(store, model)} target="_blank" rel="noopener" variant="secondary" icon="eye">Voir la boutique</ButtonLink>} />
 
       <MonthBanner storeId={store.id} plan={store.plan} owner={store.role === 'owner'} />
@@ -108,8 +110,8 @@ function AdminHome() {
       <div className={home.mainCol}>
       <AppBanner />
       <ReferralBanner />
-      <section className={`${plate.plate} ${home.today}`} aria-label="Aujourd’hui">
-        <Link className={home.todayMain} href="/admin/commandes/"><span><small>Aujourd’hui</small><b>{todo.length ? `${plural(todo.length, 'commande', 'commandes')} à préparer` : 'Rien à préparer'}</b></span><Icon name="chevron" size={18} /></Link>
+      <section className={`${plate.plate} ${home.today}`} aria-label="Aujourd’hui" data-fresh={todo.length ? '' : undefined}>
+        <Link className={home.todayMain} href="/admin/commandes/">{todo.length ? <RainbowBag size={46} /> : null}<span><small>Aujourd’hui</small><b>{todo.length ? plural(todo.length, 'nouvelle commande', 'nouvelles commandes') : 'Aucune nouvelle commande'}</b></span><Icon name="chevron" size={18} /></Link>
         {todo.length ? <Link className={home.todayBtn} href="/admin/commandes/"><Icon name="receipt" size={18} />Voir les commandes</Link>
           : <Link className={home.todayBtn} href={booking ? '/admin/rendez-vous/' : '/admin/produits/'}><Icon name="plus" size={18} />{booking ? 'Voir l’agenda' : 'Ajouter un produit'}</Link>}
       </section>
@@ -140,13 +142,7 @@ function AdminHome() {
         </section>
       )}
 
-      <h2 className={home.section}>Vos ventes</h2>
-      <dl className={`${styles.kpis} ${home.figures}`} aria-busy={orders === null || undefined}>
-        <div className={plate.plate}><span className={home.chip} data-tone="green" aria-hidden="true"><Icon name="wallet" size={22} /></span><dt>Ventes aujourd’hui</dt><dd>{money(sum(since(today)), currency)}</dd><small>{plural(since(today).length, 'commande', 'commandes')}</small></div>
-        <div className={plate.plate}><span className={home.chip} data-tone="violet" aria-hidden="true"><Icon name="chart" size={22} /></span><dt>Ventes sur 7 jours</dt><dd>{money(sum(since(week)), currency)}</dd><small>{plural(since(week).length, 'commande', 'commandes')}</small></div>
-        <div className={plate.plate}><span className={home.chip} data-tone="orange" aria-hidden="true"><Icon name="receipt" size={22} /></span><dt>À traiter</dt><dd>{todo.length}</dd><small>{todo.length ? 'nouvelles commandes' : 'tout est à jour'}</small></div>
-        <div className={plate.plate}><span className={home.chip} data-tone="blue" aria-hidden="true"><Icon name="tag" size={22} /></span><dt>Produits</dt><dd>{products.length}</dd><small>dans votre boutique</small></div>
-      </dl>
+      {orders === null ? null : <SalesCard points={live.map((o) => ({ at: new Date(o.created_at), amount: o.total }))} format={(n) => money(Math.round(n), currency)} />}
 
       <section className={`${plate.plate} ${home.orders}`}>
         <div className={styles.cardHead}><h2>Dernières commandes</h2>{list.length ? <Link href="/admin/commandes/">Tout voir</Link> : null}</div>

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { PageHead } from '@/components/admin/AdminShell';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
@@ -9,41 +9,16 @@ import { Icon } from '@/components/ui/Icon';
 import { plural, when } from '@/lib/format';
 import { cents, dollars, TISHE, tisheCall, TISHE_STATUS, type TisheLegacy, type TisheOrderRow } from '@/lib/tishe';
 import { useAdmin } from '@/components/admin/AdminContext';
-import { TisheError, TisheGate, tisheDrop, useLegacy, useOverview } from './useTishe';
+import { TisheError, TisheGate, tisheDrop, tisheSet, useLegacy, useOverview } from './useTishe';
 import styles from './tishe.module.css';
 import admin from '@/app/admin/admin.module.css';
 import home from '@/app/admin/home.module.css';
 import { plate } from '@/components/ui/Plate';
+import { greeting, Reveal, SalesCard } from '@/components/admin/SalesCard';
+import { NewOrderToast, useFreshOrders } from '@/components/admin/NewOrderToast';
+import { RainbowBag } from '@/components/admin/RainbowBag';
 
-const PERIODS: [string, string, number][] = [['mois', 'Ce mois-ci', 0], ['3m', '3 derniers mois', 3], ['6m', '6 derniers mois', 6], ['12m', '12 derniers mois', 12], ['tout', 'Depuis le début', -1]];
-const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-interface Bucket { from: Date; to: Date; label: string; long: string; sum: number; n: number }
 const day = (iso: string) => { try { return new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }); } catch { return ''; } };
-
-/** The days of this month, or the months of the period (the current one included). */
-function buckets(key: string, all: { at: Date }[]): Bucket[] {
-  const now = new Date(), out: Bucket[] = [];
-  if (key === 'mois') {
-    for (let i = 1; i <= now.getDate(); i++) out.push({ from: new Date(now.getFullYear(), now.getMonth(), i), to: new Date(now.getFullYear(), now.getMonth(), i + 1), label: String(i), long: `${i} ${MONTHS[now.getMonth()]}`, sum: 0, n: 0 });
-    return out;
-  }
-  let n = (PERIODS.find((p) => p[0] === key) ?? PERIODS[2]!)[2];
-  if (n < 0) { const first = all.reduce((d, x) => (x.at < d ? x.at : d), now); n = (now.getFullYear() - first.getFullYear()) * 12 + now.getMonth() - first.getMonth() + 1; }
-  for (let i = n - 1; i >= 0; i--) {
-    const a = new Date(now.getFullYear(), now.getMonth() - i, 1), b = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
-    out.push({ from: a, to: b, label: MONTHS[a.getMonth()]!, long: `${MONTHS[a.getMonth()]} ${a.getFullYear()}`, sum: 0, n: 0 });
-  }
-  return out;
-}
-
-/** The sales bars, in shades of yellow: a light yellow for the smallest sales, the logo's yellow in the middle, a deep
- *  gold for the best (in proportion to the period's best). */
-const YELLOWS = [[248, 224, 128], [240, 196, 20], [208, 148, 6]] as const;
-function barGold(sum: number, max: number): string {
-  const x = (max > 0 ? Math.max(0, Math.min(1, sum / max)) : 1) * (YELLOWS.length - 1), i = Math.min(Math.floor(x), YELLOWS.length - 2), f = x - i;
-  const a = YELLOWS[i]!, b = YELLOWS[i + 1]!;
-  return `rgb(${a.map((v, k) => Math.round(v + (b[k]! - v) * f)).join(', ')})`;
-}
 
 export function TishePill({ status }: { status: TisheOrderRow['status'] }) {
   const t = TISHE_STATUS[status] ?? [status, 'muted'];
@@ -75,26 +50,18 @@ function Home({ preview }: { preview?: ReactNode }) {
   const { account } = useAdmin();
   const { data: o, error, reload } = useOverview();
   const legacy = useLegacy();
-  const [key, setKey] = useState('6m');
   const [fixing, setFixing] = useState('');
+  // a sale that arrives while the home is open: read again every minute, without the loader (only while in view)
+  useEffect(() => { const t = window.setInterval(() => { if (document.visibilityState === 'visible') tisheCall('overview', {}, account.userId).then((j) => tisheSet('overview', j), () => undefined); }, 60e3); return () => window.clearInterval(t); }, [account.userId]);
+  const [fresh, dismiss] = useFreshOrders(o?.orders, (x) => ({ id: x.id, number: String(x.number ?? '—'), who: x.name || x.email || 'Cliente', detail: x.shipping ? [x.shipping.city, x.shipping.country].filter(Boolean).join(', ') : (x.country ?? ''), amount: cents(x.total, x.currency), value: (x.total || 0) / 100, href: `/admin/commandes/?tx=${encodeURIComponent(x.id)}` }));
   if (error && !o) return <TisheError title="The Ivory Sukundu" error={error} retry={reload} />;
   if (!o) return <><PageHead title="The Ivory Sukundu" /><CloudLoader /></>;
   const live = o.orders.filter((x) => x.status !== 'cancelled' && !x.refunded).map((x) => ({ at: new Date(x.createdAt), amount: (x.settled || x.total || 0) / 100 }));
   // #1001 was a test at 0 $: it would only pull the average down
   const all = live.concat(legacy.filter((x) => x.total > 0).map((x) => ({ at: new Date(x.createdAt), amount: x.total })));
-  const bk = buckets(key, all);
-  bk.forEach((b) => { const xs = all.filter((x) => x.at >= b.from && x.at < b.to); b.sum = xs.reduce((n, x) => n + x.amount, 0); b.n = xs.length; });
-  const tot = bk.reduce((n, b) => n + b.sum, 0), cnt = bk.reduce((n, b) => n + b.n, 0);
-  const max = bk.reduce((m, b) => Math.max(m, b.sum), 0) || 1, many = bk.length > 14;
-  // the smallest period that sold: the palest colour; the best one: the fullest
   const s = o.setup ?? {};
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const week = new Date(today.getTime() - 6 * 864e5);
-  const since = (d: Date) => all.filter((x) => x.at >= d);
-  const sum = (xs: { amount: number }[]) => xs.reduce((n, x) => n + x.amount, 0);
   const toOrder = o.stats.todo.toOrder, waiting = o.stats.todo.awaitingTracking;
-  const hello = account.firstName ? `Bonjour ${account.firstName}` : 'Bonjour';
-  const date = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const hello = greeting(account.firstName);
   async function setup() {
     setFixing('busy');
     try { const j = await tisheCall<{ webhook?: boolean }>('setup', {}, account.userId); setFixing(j.webhook ? 'Les commandes payées arrivent maintenant toutes seules.' : 'La réparation n’a pas marché.'); tisheDrop('overview'); }
@@ -102,8 +69,8 @@ function Home({ preview }: { preview?: ReactNode }) {
   }
   return (
     <>
-      <p className={home.date}>{date}</p>
-      <PageHead title={hello} sub="The Ivory Sukundu"
+      <NewOrderToast items={fresh} onClose={dismiss} format={dollars} />
+      <PageHead title={<Reveal text={hello} />} sub="The Ivory Sukundu"
         action={<ButtonLink variant="secondary" icon="eye" href={TISHE.site} target="_blank" rel="noopener">Voir la boutique</ButtonLink>} />
       {!s.stripe || s.testMode || (s.stripe && !s.webhook) || !s.resend ? (
         <section className={styles.warn}>
@@ -116,38 +83,12 @@ function Home({ preview }: { preview?: ReactNode }) {
 
       <div className={home.layout}>
       <div className={home.mainCol}>
-      <section className={`${plate.plate} ${home.today}`} aria-label="Aujourd’hui">
-        <Link className={home.todayMain} href="/admin/commandes/?statut=new"><span><small>Aujourd’hui</small><b>{toOrder ? `${plural(toOrder, 'commande', 'commandes')} à commander` : 'Rien à commander'}</b></span><Icon name="chevron" size={18} /></Link>
+      <section className={`${plate.plate} ${home.today}`} aria-label="Aujourd’hui" data-fresh={toOrder ? '' : undefined}>
+        <Link className={home.todayMain} href="/admin/commandes/?statut=new">{toOrder ? <RainbowBag size={46} /> : null}<span><small>Aujourd’hui</small><b>{toOrder ? `${plural(toOrder, 'commande', 'commandes')} à commander` : 'Rien à commander'}</b>{waiting ? <em>{plural(waiting, 'commande', 'commandes')} en attente du suivi</em> : null}</span><Icon name="chevron" size={18} /></Link>
         <Link className={home.todayBtn} href={toOrder ? '/admin/commandes/?statut=new' : '/admin/commandes/'}><Icon name="receipt" size={18} />Voir les commandes</Link>
       </section>
 
-      <h2 className={home.section}>Vos ventes</h2>
-      <dl className={`${admin.kpis} ${styles.four} ${home.figures}`}>
-        <div className={plate.plate}><span className={home.chip} data-tone="green" aria-hidden="true"><Icon name="wallet" size={22} /></span><dt>Ventes aujourd’hui</dt><dd>{dollars(sum(since(today)))}</dd><small>{plural(since(today).length, 'commande', 'commandes')}</small></div>
-        <div className={plate.plate}><span className={home.chip} data-tone="violet" aria-hidden="true"><Icon name="chart" size={22} /></span><dt>Ventes sur 7 jours</dt><dd>{dollars(sum(since(week)))}</dd><small>{plural(since(week).length, 'commande', 'commandes')}</small></div>
-        <div className={plate.plate}><span className={home.chip} data-tone="orange" aria-hidden="true"><Icon name="refresh" size={22} /></span><dt>À commander</dt><dd>{toOrder}</dd><small>chez le fournisseur</small></div>
-        <div className={plate.plate}><span className={home.chip} data-tone="blue" aria-hidden="true"><Icon name="truck" size={22} /></span><dt>En attente du suivi</dt><dd>{waiting}</dd><small>sans numéro de suivi</small></div>
-      </dl>
-
-      <section className={`${plate.plate} ${home.orders} ${styles.history}`}>
-        <div className={admin.cardHead}><h2>Historique</h2><span className={styles.note}>En $ CA, Shopify compris</span></div>
-        <div className={styles.periods} role="group" aria-label="Période">
-          {PERIODS.map(([k, l]) => <button key={k} type="button" aria-pressed={key === k} onClick={() => setKey(k)}>{l}</button>)}
-        </div>
-        <div className={styles.sum}>
-          <div><span className={styles.kLabel}><Icon name="wallet" size={16} />Ventes</span><span className={styles.sumV}>{dollars(tot)}</span></div>
-          <div><span className={styles.kLabel}><Icon name="receipt" size={16} />Commandes</span><span className={styles.sumV}>{cnt}</span></div>
-          <div><span className={styles.kLabel}><Icon name="bag" size={16} />Panier<span className={styles.wide}>moyen</span><span className={styles.narrow}>moy.</span></span><span className={styles.sumV}>{dollars(cnt ? tot / cnt : 0)}</span></div>
-        </div>
-        <div className={styles.chart} role="img" aria-label={`Ventes par ${many ? 'jour' : 'mois'}`}>
-          <div className={styles.plot}>
-            {bk.map((b, i) => { const tip = `${b.long} · ${dollars(b.sum)} · ${plural(b.n, 'commande', 'commandes')}`; return (
-              <span key={i} className={styles.col} tabIndex={0} title={tip} aria-label={tip}><span className={styles.bar} style={{ height: `${b.sum ? Math.max(3, Math.round((b.sum / max) * 100)) : 0}%`, background: barGold(b.sum, max) }} /></span>
-            ); })}
-          </div>
-          <div className={styles.axis}>{bk.map((b, i) => <span key={i}>{!many || i === 0 || (i + 1) % 5 === 0 || i === bk.length - 1 ? b.label : ''}</span>)}</div>
-        </div>
-      </section>
+      <SalesCard points={all} format={dollars} note="$ CA, Shopify compris" />
 
       <section className={`${plate.plate} ${home.orders}`}>
         <div className={admin.cardHead}><h2>Dernières commandes</h2><Link href="/admin/commandes/">Tout voir</Link></div>
