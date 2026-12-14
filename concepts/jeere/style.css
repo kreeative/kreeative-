@@ -909,9 +909,9 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 38px; 
 .bt__p img { display: block; width: 100%; height: auto; aspect-ratio: 1.15; margin: -34% 0 6px; object-fit: contain; object-position: 50% 100%;
   filter: drop-shadow(0 14px 10px rgba(0, 0, 0, .22)); }   /* cut-out objects standing out of their card */
 .bt__p figcaption { display: flex; flex-direction: column; gap: 2px; }
-.bt__p b { font-size: clamp(11.5px, 2.5cqw, 14px); font-weight: 600; line-height: 1.2; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bt__p b { font-size: clamp(11.5px, 2.5cqw, 14px); font-weight: 500; line-height: 1.2; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bt__p small { font-size: clamp(9.5px, 2cqw, 11.5px); color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bt__price { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; font-size: clamp(12px, 2.6cqw, 15px); font-weight: 700; letter-spacing: -.01em; }
+.bt__price { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; font-size: clamp(12px, 2.6cqw, 15px); font-weight: 600; letter-spacing: -.01em; }
 .bt__price i { display: grid; place-items: center; width: clamp(22px, 5cqw, 28px); aspect-ratio: 1; border-radius: 50%; background: #0C0C0C; color: #fff; }
 .bt__price i svg { width: 42%; height: 42%; }
 /* Out of the window: the cart on its top edge */
