@@ -341,11 +341,13 @@ function Confetti() {
   );
 }
 
-/** « Retirer »: like a money app. To whom (his PayPal or his mobile money), how much (the big amount, typed on the keypad or the
- *  keyboard; all that is available at first), from where (her gains), then « Retirer ». */
+/** « Retirer »: like a money app, in two pages. 1. Where it goes: his PayPal, or his mobile money (the service and the
+ *  number together), filled from « Mon compte ». 2. How much: the big amount (typed on the keypad or the keyboard; all
+ *  that is available at first), to whom (« Modifier » goes back to page 1), from where (his gains), then « Retirer ». */
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'del'] as const;
 function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void; onDone: () => void }) {
   const [sent, setSent] = useState<{ amount: number; currency: string } | null>(null);
+  const [step, setStep] = useState<'to' | 'amount'>('to');
   const unit = b.currency === 'cad' ? 100 : 1;      // she types whole francs or whole dollars (cents for the server)
   const [digits, setDigits] = useState(String(Math.floor(b.available / unit)));
   const [pressed, setPressed] = useState('');
@@ -373,16 +375,22 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
     });
   }, []);
   useEffect(() => {
+    if (step !== 'amount') return;
     const on = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement | null)?.closest('input, textarea')) return;
       if (/^\d$/.test(e.key)) { e.preventDefault(); press(e.key); } else if (e.key === 'Backspace') { e.preventDefault(); press('del'); }
     };
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
-  }, [press]);
+  }, [press, step]);
+  function next() {
+    const bad = payToError(to);
+    if (bad) { setError(bad); return; }
+    setError(''); setStep('amount');
+  }
   async function send() {
     const bad = payToError(to);
-    if (bad || !method) { setError(bad || 'Choisis comment recevoir l’argent.'); return; }
+    if (bad || !method) { setStep('to'); setError(bad || 'Choisis comment recevoir l’argent.'); return; }
     if (tooMuch) { setError('C’est plus que ton disponible.'); return; }
     if (tooLow) { setError(`Le retrait minimum est de ${creditMoney(low, b.currency)}.`); return; }
     setBusy(true); setError('');
@@ -404,12 +412,24 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
       </div>
     </Sheet>
   );
+  if (step === 'to') return (
+    <Sheet title="Où recevoir ton argent ?" sub="Étape 1 sur 2" onClose={onClose}>
+      <div className={styles.withdraw}>
+        <PayoutPicker value={to} onChange={(v) => { setTo(v); setError(''); }} />
+        {error ? <p className={styles.error} role="alert">{error}</p> : null}
+        <Button variant="ink" block iconEnd="arrow" disabled={saved === null} onClick={next}>Continuer</Button>
+      </div>
+    </Sheet>
+  );
   return (
-    <Sheet title="Retirer" sub={`Par ${toName}.`} onClose={onClose}>
+    <Sheet title="Retirer" sub="Étape 2 sur 2" onClose={onClose}>
       <div className={styles.withdraw}>
         <section className={styles.panel} aria-label="Envoyer à">
-          <p className={styles.panelHead}>Envoyer à</p>
-          <PayoutPicker value={to} onChange={(v) => { setTo(v); setError(''); }} />
+          <div className={styles.from}>
+            <span className={styles.avatar} aria-hidden="true">{toName.charAt(0)}</span>
+            <span className={styles.toText}><b>{toName}</b><small>{account}</small></span>
+            <button type="button" className={styles.change} onClick={() => { setError(''); setStep('to'); }}>Modifier</button>
+          </div>
         </section>
         <div className={styles.amountBox}>
           <output key={digits} className={styles.typed} aria-live="polite" aria-label="Montant à retirer" data-bad={tooMuch || undefined}>{creditMoney(amount, b.currency)}<i aria-hidden="true" /></output>

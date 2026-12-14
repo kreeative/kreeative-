@@ -4299,27 +4299,39 @@ await test('ambassadrices: her money to withdraw (10 % of a model, 15 % of a cus
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}p20-ambassadrice-gains.png` });
   await page.getByRole('button', { name: 'Retirer 55 000 F' }).click();
+  // page 1: where it goes, PayPal or his mobile money (the service and the number together), no keypad here
+  const where = page.getByRole('dialog', { name: 'Où recevoir ton argent ?' });
+  await where.waitFor(); await page.waitForTimeout(300);
+  assert.equal(await where.getByRole('group', { name: 'Pavé de chiffres' }).count(), 0, 'the keypad is on page 2');
+  await where.getByLabel('Ton e-mail PayPal').fill('kady@');
+  await where.getByRole('button', { name: 'Continuer' }).click();
+  await where.getByText('Cette adresse PayPal n’est pas valide.').waitFor();
+  await where.getByRole('radio', { name: 'Mobile money' }).click();
+  await where.getByLabel('Ton numéro').fill('+225 07 07 07 07 07');
+  await where.getByRole('button', { name: 'Continuer' }).click();
+  await where.getByText('Choisis ton service : Wave, Orange Money, MTN ou Moov.').waitFor();
+  await where.getByRole('radio', { name: 'Orange Money' }).click();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}p21-ambassadrice-retirer-ou.png` });
+  await where.getByRole('button', { name: 'Continuer' }).click();
+  // page 2: how much, to Orange Money (« Modifier » goes back), all that is available at first
   const sheet = page.getByRole('dialog', { name: 'Retirer' });
   await sheet.waitFor(); await page.waitForTimeout(400);
-  // all that is available at first; the keypad changes it (never more than available, never under 10 000 F)
+  const toRow = sheet.getByRole('region', { name: 'Envoyer à' });
+  assert.match(await toRow.innerText(), /Orange Money[\s\S]*\+225 07 07 07 07 07/);
+  assert.equal(await sheet.getByRole('radiogroup', { name: 'Recevoir mon argent par' }).count(), 0, 'the service is on page 1');
+  await toRow.getByRole('button', { name: 'Modifier' }).click();
+  await where.waitFor();
+  assert.equal(await where.getByRole('radio', { name: 'Orange Money' }).getAttribute('aria-checked'), 'true', 'kept');
+  await where.getByRole('button', { name: 'Continuer' }).click();
+  await sheet.waitFor(); await page.waitForTimeout(300);
+  // the keypad changes the amount (never more than available, never under 10 000 F)
   assert.equal((await sheet.getByRole('status', { name: 'Montant à retirer' }).innerText()).replace(/\s/g, ' '), '55 000 F');
   for (let i = 0; i < 5; i++) await sheet.getByRole('button', { name: 'Effacer' }).click();
   await sheet.getByRole('button', { name: '2', exact: true }).click(); await sheet.getByRole('button', { name: '000', exact: true }).click();
   assert.ok(await sheet.getByRole('button', { name: /^Retirer 2 000 F/ }).isDisabled(), 'under 10 000 F: not yet');
   await sheet.getByRole('button', { name: '0', exact: true }).click();
   assert.equal((await sheet.getByRole('status', { name: 'Montant à retirer' }).innerText()).replace(/\s/g, ' '), '20 000 F');
-  // PayPal or her mobile money (the service, then her number)
-  await sheet.getByRole('radiogroup', { name: 'Recevoir mon argent par' }).waitFor();
-  await sheet.getByLabel('Ton e-mail PayPal').fill('kady@');
-  await sheet.getByRole('button', { name: 'Retirer 20 000 F' }).click();
-  await sheet.getByText('Cette adresse PayPal n’est pas valide.').waitFor();
-  await sheet.getByRole('radio', { name: 'Mobile money' }).click();
-  await sheet.getByLabel('Ton numéro').fill('+225 07 07 07 07 07');
-  await sheet.getByRole('button', { name: 'Retirer 20 000 F' }).click();
-  await sheet.getByText('Choisis ton service : Wave, Orange Money, MTN ou Moov.').waitFor();
-  await sheet.getByRole('radio', { name: 'Orange Money' }).click();
-  assert.equal(await sheet.getByRole('radio', { name: 'Orange Money' }).getAttribute('aria-checked'), 'true');
-  await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}p21-ambassadrice-retirer.png` });
   await sheet.getByRole('button', { name: 'Retirer 20 000 F' }).click();
   // the withdrawal sent: confetti, the amount, « Super »
@@ -4506,6 +4518,10 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   await tabs.getByRole('button', { name: 'Menu' }).click(); await page.waitForFunction(() => /^(Bonjour|Bon après-midi|Bonsoir), Kady$/.test(document.querySelector('h1')?.textContent ?? ''));
   // « Retirer » works here too
   await page.getByRole('button', { name: 'Retirer 55 000 F' }).click();
+  const where2 = page.getByRole('dialog', { name: 'Où recevoir ton argent ?' }); await where2.waitFor(); await page.waitForTimeout(500);
+  await page.screenshot({ path: `${SHOTS}p26a-ambassadrice-retirer-ou-telephone.png` });
+  if (!(await where2.getByLabel(/Ton e-mail PayPal|Ton numéro/).inputValue())) await where2.getByLabel('Ton e-mail PayPal').fill('kady@exemple.com');
+  await where2.getByRole('button', { name: 'Continuer' }).click();
   await page.getByRole('dialog', { name: 'Retirer' }).waitFor(); await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}p26-ambassadrice-retirer-telephone.png` });
   await page.keyboard.press('Escape');

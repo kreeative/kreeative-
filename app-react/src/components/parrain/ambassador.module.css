@@ -41,7 +41,7 @@
 .qrRound:hover { transform: scale(1.06) rotate(4deg); }
 .qrRound img { width: 52px; height: 52px; }
 .moneyFoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; }
-.retirer { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--white); color: var(--ink); font: 600 var(--fs-sm)/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; box-shadow: 0 8px 18px -12px rgba(0, 0, 0, .4); transition: transform .3s cubic-bezier(.2, 1.4, .4, 1); }
+.retirer { display: inline-flex; flex: none; align-items: center; white-space: nowrap; gap: 8px; height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--white); color: var(--ink); font: 600 var(--fs-sm)/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; box-shadow: 0 8px 18px -12px rgba(0, 0, 0, .4); transition: transform .3s cubic-bezier(.2, 1.4, .4, 1); }
 .retirer:not(:disabled):not([data-off]):hover { transform: translateY(-2px) scale(1.03); }
 .retirer:disabled, .retirer[data-off] { cursor: default; color: #6b6b6b; box-shadow: none; }
 .stack { display: flex; }
@@ -137,8 +137,6 @@
 .withdraw { display: grid; gap: var(--sp-4); }
 .panel { padding: 14px 16px; border-radius: 18px; background: var(--grey-1); }
 .panelHead { margin: 0 0 10px; color: var(--ink); font: 500 var(--fs-sm)/1.3 var(--font); }
-.to { display: flex; align-items: flex-end; gap: 12px; }
-.to > :last-child { flex: 1; min-width: 0; }
 .avatar { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 2px; border-radius: 50%; background: var(--ink); color: var(--white); font: 700 18px/1 var(--font); }
 .amountBox { display: grid; justify-items: center; gap: 8px; padding: var(--sp-4) 0 var(--sp-2); }
 .typed { animation: bump .18s ease-out; display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font: 700 clamp(40px, 9vw, 56px)/1 var(--font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
@@ -181,7 +179,7 @@
 .coin { position: absolute; right: 22px; top: 22px; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 8px rgba(255, 255, 255, .45); animation: float 3.2s ease-in-out infinite; }
 @keyframes float { 50% { transform: translateY(-5px) rotate(-6deg); } }
 .big, .moneySub { padding-right: 84px; }
-.moneyFoot small { color: #3f5f47; font-size: 12px; }
+.moneyFoot small { color: #3f5f47; font-size: 12px; line-height: 1.35; text-align: right; }
 
 .friendsStat { display: grid; align-content: center; gap: 14px; padding: 20px; border-radius: 24px; background: var(--white); min-width: 0; }
 .friendsStat .stack { padding-left: 8px; }
@@ -260,3 +258,7 @@
 .loader[data-full] { min-height: 100dvh; background: #F6F6F6; }
 .loader img { width: 64px; height: auto; transform-origin: 60% 8%; animation: swing 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .money::before, .coin img, .loader img { animation: none; } }
+/* « Retirer », page 2: where it goes, with « Modifier » */
+.toText { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.toText small { overflow-wrap: anywhere; }
+.change { flex: none; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(17, 17, 17, .12); background: var(--white); color: var(--ink); font: 500 13px/1 var(--font); cursor: pointer; }
