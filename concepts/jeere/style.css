@@ -981,7 +981,7 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 38px; 
 .contact__card { display: grid; align-content: start; gap: 6px; height: 100%; padding: 22px; border: 1px solid var(--line); border-radius: var(--r-lg); color: var(--ink); text-decoration: none; background: var(--paper); transition: border-color .15s, transform .15s; }
 .contact__card:hover { border-color: var(--ink); transform: translateY(-2px); }
 .contact__card .ico { width: 26px; height: 26px; margin-bottom: 6px; }
-.contact__t { font-weight: 600; font-size: 18px; }
+.contact__t { font-weight: 500; font-size: 18px; }
 .contact__d { color: var(--muted); font-size: 15.5px; line-height: 1.5; }
 .contact__mail { margin-top: 22px; color: var(--muted); }
 .contact__mail a { color: var(--ink); font-weight: 600; }
@@ -1035,7 +1035,7 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 38px; 
 .appel__form, .appel__done { position: relative; display: grid; gap: 14px; padding: 24px 20px 20px; }
 .appel__done { text-align: center; }
 .appel__done p { margin: 0; color: #5A554C; }
-.appel__t { margin: 0 32px 4px 0; font-size: 22px; line-height: 1.2; font-weight: 600; }
+.appel__t { margin: 0 32px 4px 0; font-size: 22px; line-height: 1.2; font-weight: 500; letter-spacing: -.01em; }
 .appel__done .appel__t { margin: 0; }
 .appel__x { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: #F3F1EC; color: #111111; line-height: 0; cursor: pointer; }
 .appel__x svg { display: block; }
