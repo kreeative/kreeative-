@@ -30,7 +30,7 @@ export function guideTexts(z: Zone) {
   const ABOUT = [
     'Jehre, c’est **comme Shopify** : le commerçant a sa **boutique en ligne** (ou son **site de réservation**), à son nom, avec ses produits et ses prix.',
     'Il le crée et le gère **depuis son téléphone**, sans savoir coder.',
-    'Ses clients commandent et paient en ligne : **Wave, Orange Money, MTN, Moov ou carte**. L’argent arrive directement chez lui.',
+    'Ses clients commandent et paient en ligne, avec **le moyen de paiement intégré de son choix**. L’argent arrive directement chez lui.',
     'Ça marche pour les commerçants **de partout**, pas seulement en Côte d’Ivoire.',
   ];
   const OPTIONS: GuideOption[] = [
@@ -44,11 +44,11 @@ export function guideTexts(z: Zone) {
   const AFTER = `Ensuite, l’abonnement commence à **${month} par mois**, et le **1er mois est offert** avec un modèle.`;
   const MODEL_LIST = MODELS.map((m) => card(z, m));
   const QUESTIONS: GuideQuestion[] = [
-    { q: 'C’est quoi, en un mot ?', a: 'C’est comme Shopify : sa propre boutique en ligne, mais faite pour payer en mobile money et pour se gérer depuis le téléphone.' },
+    { q: 'C’est quoi, en un mot ?', a: 'C’est comme Shopify : sa propre boutique en ligne, avec le moyen de paiement intégré de son choix, et qui se gère depuis le téléphone.' },
     { q: 'Combien ça coûte ?', a: `Le site se paie une seule fois : à partir de ${from} pour un modèle. Ensuite, l’abonnement commence à ${month} par mois, et le 1er mois est offert.` },
     { q: 'Il y a un abonnement ?', a: `Oui, à partir de ${month} par mois. Le 1er mois est offert avec un modèle. Il peut mettre en pause ou arrêter en un clic.` },
     { q: 'J’ai vu 25 000 F, c’est encore possible ?', a: `C’était une offre de lancement, elle est terminée. Le site est maintenant à partir de ${from}. Avec ton lien, il a −10 %.` },
-    { q: 'Comment mes clients vont payer ?', a: 'Par Wave, Orange Money, MTN MoMo, Moov ou carte bancaire. L’argent arrive directement sur son numéro : Jehre ne le garde pas.' },
+    { q: 'Comment mes clients vont payer ?', a: 'Avec le moyen de paiement intégré de son choix, directement sur sa boutique. L’argent arrive directement chez lui : Jehre ne le garde pas.' },
     { q: 'Je n’ai pas de photos, je fais comment ?', a: `L’option 2 : il envoie ce qu’il a, l’équipe Jehre installe tout. Pour un conseil sur ses photos, il écrit à ${CONTACT_EMAIL}.` },
     { q: 'Je ne sais pas utiliser un ordinateur.', a: 'Pas besoin : tout se fait depuis le téléphone. Et avec l’option 2, l’équipe installe tout pour lui.' },
     { q: 'Je ne suis pas à Abidjan, ça marche ?', a: 'Oui, tout marche depuis n’importe quelle ville et n’importe quel pays : tout se fait en ligne.' },
@@ -69,7 +69,7 @@ const money2 = (cad: number) => `${(cad / 100).toLocaleString('fr-FR', { minimum
 
 export const GAINS: { icon: 'bag' | 'wallet' | 'chat' | 'truck' | 'phone' | 'discount'; title: string; text: string }[] = [
   { icon: 'bag', title: 'Il vend même la nuit', text: 'Sa boutique est ouverte jour et nuit. Plus besoin de tout répéter en message.' },
-  { icon: 'wallet', title: 'Il est payé tout de suite', text: 'Wave, Orange Money, MTN, Moov ou carte. Jehre ne garde pas son argent.' },
+  { icon: 'wallet', title: 'Il est payé tout de suite', text: 'Avec le moyen de paiement intégré de son choix. Jehre ne garde pas son argent.' },
   { icon: 'chat', title: 'Ses clients lui écrivent sur WhatsApp', text: 'Un bouton WhatsApp sur son site, et les commandes arrivent sur son téléphone.' },
   { icon: 'truck', title: 'La livraison est calculée', text: 'Ses frais par quartier, par ville ou par pays.' },
   { icon: 'phone', title: 'Tout se gère au téléphone', text: 'Produits, prix, commandes, couleurs : sans ordinateur, sans coder.' },
@@ -87,7 +87,7 @@ export const STEPS = [
   'Relance ceux qui se sont inscrits sans acheter : tu les vois dans **Filleuls**.',
 ];
 export const pitch = (link: string) =>
-  `Bonjour ! J’ai vu votre page, vos produits sont top. Avec Jehre, c’est comme Shopify : vous avez votre boutique en ligne en quelques minutes, depuis votre téléphone, et vos clients paient par mobile money ou par carte. Et vous avez −10 % avec mon lien : ${link}`;
+  `Bonjour ! J’ai vu votre page, vos produits sont top. Avec Jehre, c’est comme Shopify : vous avez votre boutique en ligne en quelques minutes, depuis votre téléphone, et vos clients paient avec le moyen de paiement intégré de votre choix. Et vous avez −10 % avec mon lien : ${link}`;
 
 /** What to say when you don't know: it's normal, and the team answers. */
 export const UNSURE = `Ça dépend de son projet. Le mieux : il écrit à ${CONTACT_EMAIL}. Tu peux lui dire « je vérifie et je reviens vers vous ».`;

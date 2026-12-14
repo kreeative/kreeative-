@@ -18,7 +18,7 @@ const LOGIN = `${JOIN}#connexion`;
 
 const WHAT: [IconName, string, string, string][] = [
   ['template', 'var(--l-blue)', 'Des modèles de designer', 'Des sites déjà dessinés. Le commerce change ses textes et ses photos.'],
-  ['bag', 'var(--l-sun)', 'Commandes et paiements', 'Ses clients commandent et paient en ligne, par mobile money ou par carte.'],
+  ['bag', 'var(--l-sun)', 'Commandes et paiements', 'Ses clients commandent et paient en ligne, avec le moyen de paiement intégré de son choix.'],
   ['sparkle', 'var(--l-lilac)', 'Ou un site sur mesure', 'Notre équipe le fait pour lui. Toi, tu touches 15 %.'],
 ];
 const FAQ: [string, string][] = [

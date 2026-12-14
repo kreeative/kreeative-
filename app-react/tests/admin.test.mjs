@@ -167,6 +167,7 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       (world.ambSaves ??= []).push(body);
       const a = (world.amb ??= { name: '', photo: '', paypal: '', welcomed: true, code: 'boutique-test', codeFree: false });
       if (body.p_name !== null) a.name = body.p_name; if (body.p_paypal !== null) a.paypal = body.p_paypal; if (body.p_photo !== null) a.photo = body.p_photo; if (body.p_welcomed) a.welcomed = true;
+      if (body.p_pay_with != null) a.payWith = body.p_pay_with; if (body.p_momo_method != null) a.momoMethod = body.p_momo_method; if (body.p_momo_number != null) a.momoNumber = body.p_momo_number;
       return json(route, 200, { ok: true });
     }
     // the welcome's quiz: answered or not (by default yes, so it stays out of the other tests), and the answers
@@ -189,6 +190,7 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       const E = world.earnings; const b = E?.balances.find((x) => x.currency === body.p_currency);
       if (!b || b.available < (body.p_currency === 'cad' ? 2000 : 10000)) return json(route, 200, { ok: false, reason: 'min' });
       if (body.p_method === 'paypal' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.p_account)) return json(route, 200, { ok: false, reason: 'account' });
+      if (body.p_method !== 'paypal' && body.p_account.replace(/\D/g, '').length < 8) return json(route, 200, { ok: false, reason: 'account' });
       const amount = body.p_amount ?? b.available; if (amount > b.available) return json(route, 200, { ok: false, reason: 'more' }); b.requested += amount; b.available -= amount;
       E.payouts.unshift({ id: 'q1', amount, currency: body.p_currency, method: body.p_method, status: 'demande', requestedAt: new Date().toISOString() });
       return json(route, 200, { ok: true, amount, currency: body.p_currency });
@@ -4306,21 +4308,30 @@ await test('ambassadrices: her money to withdraw (10 % of a model, 15 % of a cus
   assert.ok(await sheet.getByRole('button', { name: /^Retirer 2 000 F/ }).isDisabled(), 'under 10 000 F: not yet');
   await sheet.getByRole('button', { name: '0', exact: true }).click();
   assert.equal((await sheet.getByRole('status', { name: 'Montant à retirer' }).innerText()).replace(/\s/g, ' '), '20 000 F');
-  // PayPal only, for now
-  assert.equal(await sheet.getByLabel('Recevoir par').count(), 0, 'one way to withdraw: no choice to make');
+  // PayPal or her mobile money (the service, then her number)
+  await sheet.getByRole('radiogroup', { name: 'Recevoir mon argent par' }).waitFor();
   await sheet.getByLabel('Ton e-mail PayPal').fill('kady@');
   await sheet.getByRole('button', { name: 'Retirer 20 000 F' }).click();
-  await sheet.getByText('Vérifie ton adresse e-mail PayPal.').waitFor();
-  await sheet.getByLabel('Ton e-mail PayPal').fill('kady@exemple.com');
+  await sheet.getByText('Cette adresse PayPal n’est pas valide.').waitFor();
+  await sheet.getByRole('radio', { name: 'Mobile money' }).click();
+  await sheet.getByLabel('Ton numéro').fill('+225 07 07 07 07 07');
+  await sheet.getByRole('button', { name: 'Retirer 20 000 F' }).click();
+  await sheet.getByText('Choisis ton service : Wave, Orange Money, MTN ou Moov.').waitFor();
+  await sheet.getByRole('radio', { name: 'Orange Money' }).click();
+  assert.equal(await sheet.getByRole('radio', { name: 'Orange Money' }).getAttribute('aria-checked'), 'true');
+  await page.waitForTimeout(200);
   await page.screenshot({ path: `${SHOTS}p21-ambassadrice-retirer.png` });
   await sheet.getByRole('button', { name: 'Retirer 20 000 F' }).click();
   // the withdrawal sent: confetti, the amount, « Super »
   const done = page.getByRole('dialog', { name: 'C’est parti' });
   await done.getByText('Retrait de 20 000 F demandé.').waitFor();
+  await done.getByText('En route vers ton Orange Money.').waitFor();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}p21b-ambassadrice-retrait-envoye.png` });
   await done.getByRole('button', { name: 'Super' }).click();
-  assert.deepEqual(w.payoutCalls.at(-1), { p_currency: 'xof', p_method: 'paypal', p_account: 'kady@exemple.com', p_amount: 20000 });
+  assert.deepEqual(w.payoutCalls.at(-1), { p_currency: 'xof', p_method: 'orange', p_account: '+225 07 07 07 07 07', p_amount: 20000 });
+  // kept for the next time (she had nothing saved)
+  assert.equal(w.amb.payWith, 'momo'); assert.equal(w.amb.momoMethod, 'orange'); assert.equal(w.amb.momoNumber, '+225 07 07 07 07 07');
   await page.getByText('Retrait de 20 000 F en cours').waitFor();
   assert.equal(await page.getByRole('button', { name: /^Retirer/ }).count(), 0, 'one request at a time');
   // on a phone: nothing overflows
@@ -4373,12 +4384,17 @@ await test('ambassadeur: the welcome the first time (photo, name and his link, t
   await dq.getByLabel('Ton pays').fill('cote d ivoire'); await dq.getByRole('button', { name: 'Continuer' }).click();
   await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23q4-quiz-connu.png` });
   await dq.getByRole('button', { name: 'TikTok' }).click();
-  // 3. PayPal
+  // 3. his money: PayPal (checked), or his mobile money
   const d2 = page.getByRole('region', { name: 'Ton argent' }); await d2.waitFor();
   await d2.getByLabel('Ton e-mail PayPal').fill('pas-un-mail');
   await d2.getByRole('button', { name: 'Continuer' }).click();
   await d2.getByRole('alert').filter({ hasText: 'PayPal' }).waitFor();
   await d2.getByLabel('Ton e-mail PayPal').fill('ehiz@exemple.com');
+  await d2.getByRole('radio', { name: 'Mobile money' }).click();
+  await d2.getByRole('radio', { name: 'Wave' }).click();
+  await d2.getByLabel('Ton numéro').fill('+225 05 x 44 55 66 77');
+  assert.equal(await d2.getByLabel('Ton numéro').inputValue(), '+225 05 44 55 66 77', 'only digits, spaces and the +');
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23c2-bienvenue-mobile-money.png` });
   await d2.getByRole('button', { name: 'Continuer' }).click();
   // 4. his link, ready to share
   const d3 = page.getByRole('region', { name: 'Ton lien est prêt' }); await d3.waitFor();
@@ -4390,7 +4406,7 @@ await test('ambassadeur: the welcome the first time (photo, name and his link, t
   await d3.waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Guide' }).waitFor();
   assert.deepEqual(w.quizSaves, [{ p_occupation: 'etudiant', p_occupation_other: '', p_age: 19, p_country: 'Côte d’Ivoire', p_heard: 'tiktok', p_heard_other: '' }]);
-  assert.equal(w.amb.name, 'Ehiz Koné'); assert.equal(w.amb.paypal, 'ehiz@exemple.com'); assert.equal(w.amb.code, 'ehiz'); assert.equal(w.amb.welcomed, true);
+  assert.equal(w.amb.name, 'Ehiz Koné'); assert.equal(w.amb.paypal, 'ehiz@exemple.com'); assert.equal(w.amb.payWith, 'momo'); assert.equal(w.amb.momoMethod, 'wave'); assert.equal(w.amb.momoNumber, '+225 05 44 55 66 77'); assert.equal(w.amb.code, 'ehiz'); assert.equal(w.amb.welcomed, true);
   await page.waitForFunction(() => /Ehiz Koné$/.test(document.querySelector('h1')?.textContent ?? ''));
   // « Mon compte »: the round icon (no letter), « Enregistrer » grey until something changes, the link waits 30 days
   w.amb.codeFree = false; w.amb.nextChange = new Date(Date.now() + 20 * 864e5).toISOString();
@@ -4400,7 +4416,9 @@ await test('ambassadeur: the welcome the first time (photo, name and his link, t
   await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Mon compte');
   const save = page.getByRole('button', { name: 'Enregistrer' });
   assert.equal(await save.isDisabled(), true, 'nothing changed yet');
-  assert.equal(await page.getByLabel('Ton e-mail PayPal').inputValue(), 'ehiz@exemple.com');
+  assert.equal(await page.getByRole('radio', { name: 'Mobile money' }).getAttribute('aria-checked'), 'true');
+  assert.equal(await page.getByRole('radio', { name: 'Wave' }).getAttribute('aria-checked'), 'true');
+  assert.equal(await page.getByLabel('Ton numéro').inputValue(), '+225 05 44 55 66 77');
   await page.getByText('Tu pourras le changer le').waitFor();
   await page.getByLabel('Ton nom').fill('Ehiz K.');
   assert.equal(await save.isDisabled(), false);

@@ -1,0 +1,11 @@
+/* Where his gains go: PayPal or mobile money. Black and white pills, thin edges, Poppins. */
+.picker { display: grid; gap: 14px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: #F1F1F1; }
+.seg button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--ink); font: 500 14px/1 var(--font); cursor: pointer; transition: background-color var(--dur-fast, .15s), color var(--dur-fast, .15s); }
+.seg button[aria-checked="true"] { background: var(--ink); color: var(--white); }
+.group { display: grid; gap: 6px; }
+.label { font: var(--w-ui) var(--fs-sm)/var(--lh) var(--font); color: var(--ink); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(17, 17, 17, .12); background: var(--white); color: var(--ink); font: 500 14px/1 var(--font); cursor: pointer; }
+.chips button[aria-checked="true"] { border-color: var(--ink); background: var(--ink); color: var(--white); }
+.seg button:focus-visible, .chips button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

@@ -26,3 +26,6 @@
 /* « Mon compte »: two white cards */
 .account { display: grid; gap: 14px; max-width: 560px; }
 .card { display: grid; gap: 16px; padding: 20px; border-radius: 24px; background: var(--white); border: 1px solid rgba(17, 17, 17, .06); }
+/* « Où recevoir ton argent » in « Mon compte » */
+.payTo { display: grid; gap: 8px; }
+.payToLabel { font: var(--w-ui) var(--fs-sm)/var(--lh) var(--font); color: var(--ink); }

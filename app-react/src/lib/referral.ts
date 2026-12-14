@@ -129,8 +129,15 @@ export const METHODS: { id: PayoutMethod; name: string; byMail: boolean }[] = [
   { id: 'moov', name: 'Moov Money', byMail: false }, { id: 'paypal', name: 'PayPal', byMail: true }, { id: 'interac', name: 'Interac', byMail: true },
 ];
 export const methodName = (m: string) => METHODS.find((x) => x.id === m)?.name ?? m;
-/** How she can withdraw for now: PayPal only (decided by Kelly on 13 Dec 2026, like TikTok). The others come later. */
-export const PAYOUT_METHODS: PayoutMethod[] = ['paypal'];
+/** How he can withdraw: PayPal, or his mobile money (the team sends it by Taptap Send or Wave from abroad). */
+export const PAYOUT_METHODS: PayoutMethod[] = ['paypal', 'wave', 'orange', 'mtn', 'moov'];
+/** The mobile money services he can pick for his gains. */
+export type MomoMethod = 'wave' | 'orange' | 'mtn' | 'moov';
+export const MOMO: MomoMethod[] = ['wave', 'orange', 'mtn', 'moov'];
+export const isMomo = (v: string): v is MomoMethod => (MOMO as string[]).includes(v);
+/** A mobile money number: digits, spaces, a « + » in front; at least 8 digits. */
+export const cleanNumber = (v: string) => v.replace(/[^\d+ ]/g, '').replace(/(?!^)\+/g, '').replace(/\s+/g, ' ').slice(0, 24);
+export const validNumber = (v: string) => /^\+?[\d ]+$/.test(v.trim()) && v.replace(/\D/g, '').length >= 8;
 /** The smallest withdrawal: 10 000 F, or 20 $ CA (in cents). */
 export const payoutMin = (currency: string) => (currency === 'cad' ? 2000 : 10000);
 export interface Balance { currency: string; pending: number; available: number; requested: number; paid: number }
@@ -149,7 +156,7 @@ export async function myEarnings(): Promise<Earnings | null> {
 
 const PAYOUT_REFUSED: Record<string, string> = {
   login: 'Reconnectez-vous, puis réessayez.', currency: 'Monnaie inconnue.', method: 'Choisissez comment recevoir l’argent.',
-  account: 'Vérifie ton adresse e-mail PayPal.', open: 'Un retrait est déjà en cours : il arrive bientôt.',
+  account: 'Vérifie ton adresse PayPal ou ton numéro.', open: 'Un retrait est déjà en cours : il arrive bientôt.',
   min: 'Le retrait minimum est de 10 000 F (ou 20 $ CA).', more: 'C’est plus que ton disponible.',
 };
 /** A withdrawal of `amount` (francs, or cents of $ CA); without it, all that is available. */
@@ -164,23 +171,25 @@ export async function requestPayout(currency: string, method: PayoutMethod, acco
 }
 
 /* ---------------------------------------------------------------- his profile (nom, photo, PayPal) and his link */
-export interface AmbassadorProfile { name: string; photo: string; paypal: string; welcomed: boolean; code: string; codeFree: boolean; nextChange?: string | null }
+export interface AmbassadorProfile { name: string; photo: string; paypal: string; /** where his gains go ('' : not chosen yet) */ payWith: 'paypal' | 'momo' | ''; momoMethod: MomoMethod | ''; momoNumber: string; welcomed: boolean; code: string; codeFree: boolean; nextChange?: string | null }
 /** His profile; the welcome shows while `welcomed` is false. Null when the server cannot answer. */
 export async function myAmbassador(): Promise<AmbassadorProfile | null> {
   try {
     const { data, error } = await supabase().rpc('my_ambassador');
     if (error || !data || typeof data !== 'object') return null;
     const d = data as Record<string, unknown>;
-    return { name: String(d.name ?? ''), photo: String(d.photo ?? ''), paypal: String(d.paypal ?? ''), welcomed: d.welcomed === true, code: String(d.code ?? ''), codeFree: d.codeFree === true, nextChange: typeof d.nextChange === 'string' ? d.nextChange : null };
+    const pw = String(d.payWith ?? ''), mm = String(d.momoMethod ?? '');
+    return { name: String(d.name ?? ''), photo: String(d.photo ?? ''), paypal: String(d.paypal ?? ''), payWith: pw === 'paypal' || pw === 'momo' ? pw : '', momoMethod: isMomo(mm) ? mm : '', momoNumber: String(d.momoNumber ?? ''), welcomed: d.welcomed === true, code: String(d.code ?? ''), codeFree: d.codeFree === true, nextChange: typeof d.nextChange === 'string' ? d.nextChange : null };
   } catch { return null; }
 }
 const SAVE_ERROR: Record<string, string> = {
   name: 'Ton nom, 40 caractères au plus.', photo: 'Cette photo n’a pas pu être gardée.', paypal: 'Cette adresse PayPal n’est pas valide.', login: 'Reconnecte-toi.',
+  method: 'Choisis ton service de mobile money.', number: 'Ce numéro n’est pas valide.',
 };
 /** Saves what is given (left out: unchanged). */
-export async function saveAmbassador(p: { name?: string; photo?: string; paypal?: string; welcomed?: boolean }): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function saveAmbassador(p: { name?: string; photo?: string; paypal?: string; welcomed?: boolean; payWith?: 'paypal' | 'momo' | ''; momoMethod?: MomoMethod | ''; momoNumber?: string }): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    const { data, error } = await supabase().rpc('save_ambassador', { p_name: p.name ?? null, p_photo: p.photo ?? null, p_paypal: p.paypal ?? null, p_welcomed: p.welcomed === true });
+    const { data, error } = await supabase().rpc('save_ambassador', { p_name: p.name ?? null, p_photo: p.photo ?? null, p_paypal: p.paypal ?? null, p_welcomed: p.welcomed === true, p_pay_with: p.payWith ?? null, p_momo_method: p.momoMethod ?? null, p_momo_number: p.momoNumber ?? null });
     const d = (data ?? {}) as { ok?: boolean; reason?: string };
     if (error || !d.ok) return { ok: false, message: SAVE_ERROR[d.reason ?? ''] ?? 'Ce n’est pas enregistré. Réessaie.' };
     return { ok: true };

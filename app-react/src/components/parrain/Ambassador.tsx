@@ -5,13 +5,13 @@ import QRCode from 'qrcode';
 import { Empty } from '@/components/admin/Empty';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import sac from './sac.png';
-import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
 import { Toast } from '@/components/ui/Toast';
 import { modelBySlug } from '@/lib/models';
-import { METHODS, PAYOUT_METHODS, creditMoney, daysLeft, methodName, myEarnings, myAmbassador, myReferralCode, myReferrals, saveAmbassador, payoutMin, referralLink, requestPayout, shortDate, type Balance, type Earnings, type PayoutMethod, type Referral, type ReferralStatus } from '@/lib/referral';
+import { creditMoney, daysLeft, methodName, myEarnings, myAmbassador, myReferralCode, myReferrals, saveAmbassador, payoutMin, referralLink, requestPayout, shortDate, type Balance, type Earnings, type Referral, type ReferralStatus } from '@/lib/referral';
+import { PayoutPicker, payToError, type PayTo } from './PayoutPicker';
 import styles from './ambassador.module.css';
 
 /* The ambassador's space, like a money app: her balance (big, hidden with the eye), her cards (her link, 10 % of a
@@ -199,7 +199,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
         {asked
           ? <span className={styles.retirer} aria-label="Retrait en cours" data-off><Icon name="wallet" size={16} />En cours</span>
           : <button type="button" className={styles.retirer} disabled={!ready} aria-label={ready ? `Retirer ${creditMoney(ready.available, ready.currency)}` : 'Retirer'} onClick={() => ready && setWithdraw(ready)}><Icon name="wallet" size={16} />{ready && !hidden ? `Retirer ${creditMoney(ready.available, ready.currency)}` : 'Retirer'}</button>}
-        <small>Par PayPal</small>
+        <small>Par PayPal ou mobile money</small>
       </div>
     </section>
   );
@@ -341,7 +341,7 @@ function Confetti() {
   );
 }
 
-/** « Retirer »: like a money app. To whom (her PayPal), how much (the big amount, typed on the keypad or the
+/** « Retirer »: like a money app. To whom (his PayPal or his mobile money), how much (the big amount, typed on the keypad or the
  *  keyboard; all that is available at first), from where (her gains), then « Retirer ». */
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'del'] as const;
 function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void; onDone: () => void }) {
@@ -349,14 +349,18 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
   const unit = b.currency === 'cad' ? 100 : 1;      // she types whole francs or whole dollars (cents for the server)
   const [digits, setDigits] = useState(String(Math.floor(b.available / unit)));
   const [pressed, setPressed] = useState('');
-  const [method] = useState<PayoutMethod>(PAYOUT_METHODS[0]!);
-  const [account, setAccount] = useState('');
-  // his PayPal from « Mon profil », kept after his first withdrawal
-  const [saved, setSaved] = useState<string | null>(null);
-  useEffect(() => { void myAmbassador().then((p) => { setSaved(p?.paypal ?? ''); if (p?.paypal) setAccount((a) => a || p.paypal); }); }, []);
+  // where it goes: from « Mon compte » (PayPal or his mobile money), kept after his first withdrawal
+  const [to, setTo] = useState<PayTo>({ payWith: 'paypal', paypal: '', momoMethod: '', momoNumber: '' });
+  const [saved, setSaved] = useState<boolean | null>(null);
+  useEffect(() => { void myAmbassador().then((p) => {
+    setSaved(Boolean(p && (p.paypal || p.momoNumber)));
+    if (p) setTo((t) => (t.paypal || t.momoNumber ? t : { payWith: p.payWith || 'paypal', paypal: p.paypal, momoMethod: p.momoMethod, momoNumber: p.momoNumber }));
+  }); }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const m = METHODS.find((x) => x.id === method)!;
+  const method = to.payWith === 'paypal' ? 'paypal' as const : to.momoMethod;
+  const account = to.payWith === 'paypal' ? to.paypal.trim() : to.momoNumber.trim();
+  const toName = to.payWith === 'paypal' ? 'PayPal' : to.momoMethod ? methodName(to.momoMethod) : 'mobile money';
   const amount = (Number(digits) || 0) * unit;
   const low = payoutMin(b.currency);
   const tooMuch = amount > b.available, tooLow = amount < low;
@@ -377,14 +381,15 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
     return () => window.removeEventListener('keydown', on);
   }, [press]);
   async function send() {
-    if (!account.trim()) { setError('Ton adresse e-mail PayPal.'); return; }
+    const bad = payToError(to);
+    if (bad || !method) { setError(bad || 'Choisis comment recevoir l’argent.'); return; }
     if (tooMuch) { setError('C’est plus que ton disponible.'); return; }
     if (tooLow) { setError(`Le retrait minimum est de ${creditMoney(low, b.currency)}.`); return; }
     setBusy(true); setError('');
     const r = await requestPayout(b.currency, method, account, amount);
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
-    if (saved === '') void saveAmbassador({ paypal: account.trim() });
+    if (saved === false) void saveAmbassador({ payWith: to.payWith, ...(to.payWith === 'paypal' ? { paypal: account } : { momoMethod: to.momoMethod, momoNumber: account }) });
     setSent({ amount: r.amount, currency: r.currency }); chime(); try { navigator.vibrate?.([12, 40, 18]); } catch { /* ignore */ }
   }
   if (sent) return (
@@ -394,21 +399,17 @@ function WithdrawSheet({ b, onClose, onDone }: { b: Balance; onClose: () => void
         <span className={styles.sentRing} aria-hidden="true"><Icon name="check" size={34} /></span>
         <p className={styles.sentAmt}>{creditMoney(sent.amount, sent.currency)}</p>
         <p>Retrait de {creditMoney(sent.amount, sent.currency)} demandé.</p>
-        <small>En route vers ton {m.name}. L’équipe te l’envoie très vite.</small>
+        <small>En route vers ton {toName}. L’équipe te l’envoie très vite.</small>
         <Button variant="ink" block onClick={onDone}>Super</Button>
       </div>
     </Sheet>
   );
   return (
-    <Sheet title="Retirer" sub={`Par ${m.name}.`} onClose={onClose}>
+    <Sheet title="Retirer" sub={`Par ${toName}.`} onClose={onClose}>
       <div className={styles.withdraw}>
         <section className={styles.panel} aria-label="Envoyer à">
           <p className={styles.panelHead}>Envoyer à</p>
-          <div className={styles.to}>
-            <span className={styles.avatar} aria-hidden="true">P</span>
-            <Field label={`Ton e-mail ${m.name}`} type="email" inputMode="email" autoComplete="email" placeholder="toi@exemple.com" maxLength={120}
-              value={account} onChange={(e) => { setAccount(e.target.value); setError(''); }} />
-          </div>
+          <PayoutPicker value={to} onChange={(v) => { setTo(v); setError(''); }} />
         </section>
         <div className={styles.amountBox}>
           <output key={digits} className={styles.typed} aria-live="polite" aria-label="Montant à retirer" data-bad={tooMuch || undefined}>{creditMoney(amount, b.currency)}<i aria-hidden="true" /></output>
