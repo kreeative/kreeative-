@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
-import { Sheet } from '@/components/ui/Sheet';
+import { Frame } from './Frame';
 import { ALL_COUNTRIES, HEARD, OCCUPATIONS, saveQuiz, type Heard, type Occupation } from '@/lib/ambassadorQuiz';
 import styles from './quiz.module.css';
 
@@ -105,10 +105,11 @@ export function Quiz({ onDone }: { onDone: () => void }) {
 }
 
 /** For an ambassador who was welcomed before the quiz existed: the quiz alone, once (closed, it comes back at his next visit). */
-export function QuizSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+export function QuizSheet({ page, onClose, onDone }: { /** a page of its own, not a sheet */ page?: boolean; onClose: () => void; onDone: () => void }) {
   return (
-    <Sheet title="Fais-toi connaître" sub="4 questions, 10 secondes" onClose={onClose}>
+    <Frame page={page} title="Fais-toi connaître" sub="4 questions, 10 secondes" onClose={onClose}>
       <Quiz onDone={onDone} />
-    </Sheet>
+      {page ? <Button variant="quiet" block onClick={onClose}>Plus tard</Button> : null}
+    </Frame>
   );
 }

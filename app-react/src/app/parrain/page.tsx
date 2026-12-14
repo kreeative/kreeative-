@@ -101,30 +101,35 @@ function Space({ account }: { account: Account | null }) {
     return () => window.removeEventListener('resize', place);
   }, [view]);
   async function logout() { await signOut(); window.location.replace(BACK); }
+  // right after signing up, the welcome (and its quiz) is a page of its own, in place of the space
+  const onboarding = welcome && profile ? 'welcome' : askQuiz ? 'quiz' : null;
 
   return (
     <div className={styles.shell}>
       <header className={styles.top}>
         <a href={BACK} className={styles.brand} aria-label="Jehre, mon espace parrainage"><Logo height={30} /></a>
-        <nav className={styles.tabs} aria-label="Mon espace" ref={navRef}>
+        <nav className={styles.tabs} aria-label="Mon espace" ref={navRef} style={onboarding === 'welcome' ? { visibility: 'hidden' } : undefined}>
           <span className={styles.bump} style={{ transform: `translateX(${bump.x}px)`, width: bump.w, opacity: bump.on ? 1 : 0 }} aria-hidden="true" />
           {TABS.map(([id, label, icon]) => (
-            <button key={id} type="button" data-tab={id} className={styles.tab} aria-current={view === id ? 'page' : undefined} aria-label={label} onClick={() => go(id)}>
+            <button key={id} type="button" data-tab={id} className={styles.tab} aria-current={view === id ? 'page' : undefined} aria-label={label} onClick={() => { if (askQuiz) closeQuiz(); go(id); }}>
               <Icon name={icon} size={20} /><span>{label}</span>
             </button>
           ))}
         </nav>
         <div className={styles.me}>
-          <button type="button" className={styles.meBtn} aria-label="Mon compte" aria-current={view === 'compte' ? 'page' : undefined} onClick={() => go('compte')}>
+          <button type="button" className={styles.meBtn} aria-label="Mon compte" aria-current={view === 'compte' ? 'page' : undefined} onClick={() => { if (askQuiz) closeQuiz(); go('compte'); }}>
             <Avatar className={styles.avatar} photo={profile?.photo ?? ''} />
             <span className={styles.who}><b>{name || 'Mon compte'}</b><small>Parrainage</small></span>
           </button>
         </div>
       </header>
       <main className={styles.panel}>
+        {onboarding === 'welcome' && profile ? <WelcomeSheet page profile={profile} quizDone={quiz === true} onClose={() => setWelcome(false)} onSaved={(p) => { saved(p); setWelcome(false); window.scrollTo({ top: 0 }); }} />
+        : onboarding === 'quiz' ? <QuizSheet page onClose={closeQuiz} onDone={() => { setQuiz(true); setAskQuiz(false); }} />
+        : <>
         <div className={styles.head}>
           <h1>{title}</h1>
-          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton filleul.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : view === 'guide' ? 'Tout pour présenter Jehre et répondre aux commerçantes.' : view === 'compte' ? 'Ta photo, ton nom, ton PayPal et ton lien.' : 'Tous ceux qui se sont inscrits avec ton lien.'}</p>
+          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton filleul.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : view === 'guide' ? 'Tout pour présenter Jehre et répondre aux commerçants.' : view === 'compte' ? 'Ta photo, ton nom, ton PayPal et ton lien.' : 'Tous ceux qui se sont inscrits avec ton lien.'}</p>
         </div>
         <div key={view} className={styles.view}>
           {view === 'compte'
@@ -132,9 +137,8 @@ function Space({ account }: { account: Account | null }) {
             : view === 'guide' ? <Guide code={profile?.code ?? ''} />
             : <Ambassador key={linkRev} view={view} />}
         </div>
+        </>}
       </main>
-      {welcome && profile ? <WelcomeSheet profile={profile} quizDone={quiz === true} onClose={() => setWelcome(false)} onSaved={(p) => { saved(p); setWelcome(false); }} /> : null}
-      {askQuiz && !welcome ? <QuizSheet onClose={closeQuiz} onDone={() => { setQuiz(true); setAskQuiz(false); }} /> : null}
     </div>
   );
 }

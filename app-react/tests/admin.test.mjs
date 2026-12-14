@@ -4334,7 +4334,7 @@ await test('ambassadeur: the welcome the first time (photo, name and his link, t
   const w = world({ amb: { name: 'Kady', photo: '', paypal: '', welcomed: false, code: 'rhorho', codeFree: true }, quizDone: false });
   const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/parrain/`);
-  const dlg = page.getByRole('dialog', { name: 'Bienvenue' }); await dlg.waitFor();
+  const dlg = page.getByRole('region', { name: 'Bienvenue' }); await dlg.waitFor();
   // 1. photo, name, and his link (it follows his name until he writes it)
   assert.equal(await dlg.getByLabel('Ton lien de parrainage').inputValue(), 'kady');
   await dlg.getByLabel('Ton nom').fill('Ehiz Koné');
@@ -4347,7 +4347,7 @@ await test('ambassadeur: the welcome the first time (photo, name and his link, t
   await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23c-bienvenue-1.png` });
   await dlg.getByRole('button', { name: 'Continuer' }).click();
   // 2. the quiz: one question a screen, a touch goes on
-  const dq = page.getByRole('dialog', { name: 'Fais-toi connaître' }); await dq.waitFor();
+  const dq = page.getByRole('region', { name: 'Fais-toi connaître' }); await dq.waitFor();
   await dq.getByText('Étape 2 sur 4').waitFor();
   await dq.getByRole('heading', { name: 'Tu fais quoi dans la vie ?' }).waitFor();
   await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23q1-quiz-occupation.png` });
@@ -4374,25 +4374,28 @@ await test('ambassadeur: the welcome the first time (photo, name and his link, t
   await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23q4-quiz-connu.png` });
   await dq.getByRole('button', { name: 'TikTok' }).click();
   // 3. PayPal
-  const d2 = page.getByRole('dialog', { name: 'Ton argent' }); await d2.waitFor();
+  const d2 = page.getByRole('region', { name: 'Ton argent' }); await d2.waitFor();
   await d2.getByLabel('Ton e-mail PayPal').fill('pas-un-mail');
   await d2.getByRole('button', { name: 'Continuer' }).click();
   await d2.getByRole('alert').filter({ hasText: 'PayPal' }).waitFor();
   await d2.getByLabel('Ton e-mail PayPal').fill('ehiz@exemple.com');
   await d2.getByRole('button', { name: 'Continuer' }).click();
   // 4. his link, ready to share
-  const d3 = page.getByRole('dialog', { name: 'Ton lien est prêt' }); await d3.waitFor();
+  const d3 = page.getByRole('region', { name: 'Ton lien est prêt' }); await d3.waitFor();
   assert.match(await d3.getByRole('link', { name: 'WhatsApp' }).getAttribute('href'), /parrain%3Dehiz/);
   await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}p23d-bienvenue-3.png` });
+  // a page of its own, not a window over the space: the tabs come back after it
+  assert.equal(await page.getByRole('dialog').count(), 0, 'the welcome is a page');
   await d3.getByRole('button', { name: 'C’est parti' }).click();
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await d3.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Guide' }).waitFor();
   assert.deepEqual(w.quizSaves, [{ p_occupation: 'etudiant', p_occupation_other: '', p_age: 19, p_country: 'Côte d’Ivoire', p_heard: 'tiktok', p_heard_other: '' }]);
   assert.equal(w.amb.name, 'Ehiz Koné'); assert.equal(w.amb.paypal, 'ehiz@exemple.com'); assert.equal(w.amb.code, 'ehiz'); assert.equal(w.amb.welcomed, true);
   await page.waitForFunction(() => /Ehiz Koné$/.test(document.querySelector('h1')?.textContent ?? ''));
   // « Mon compte »: the round icon (no letter), « Enregistrer » grey until something changes, the link waits 30 days
   w.amb.codeFree = false; w.amb.nextChange = new Date(Date.now() + 20 * 864e5).toISOString();
   await page.reload(); await page.waitForFunction(() => /Ehiz Koné$/.test(document.querySelector('h1')?.textContent ?? ''));
-  assert.equal(await page.getByRole('dialog').count(), 0, 'the welcome only once');
+  assert.equal(await page.getByRole('region', { name: 'Bienvenue' }).count(), 0, 'the welcome only once');
   await page.getByRole('button', { name: 'Mon compte' }).click();
   await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Mon compte');
   const save = page.getByRole('button', { name: 'Enregistrer' });
@@ -4500,40 +4503,61 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   assert.deepEqual(d.errors, []); await d.ctx.close();
 });
 
-await test('ambassadeur: « Guide » explains Jehre, the 3 options, what she gains, where to find clients, their questions, and the agent answers his client’s question (or sends her to contact@jehre.com)', async () => {
+await test('ambassadeur: « Guide » explains Jehre, the 3 options, what the merchant gains, where to find clients, their questions, and the agent answers his client’s question with the models it recommends (or sends him to contact@jehre.com)', async () => {
   const w = world({ referrals: friends(), agentAnswers: [
-    { answer: 'Propose-lui SÈVE ou SOYEUSE : les couleurs se changent. Dis-lui : « Avec mon lien, vous avez −10 % sur votre modèle. »', sure: true },
-    { answer: 'Je ne connais pas les délais pour un site sur mesure : c’est Kelly qui répond.', sure: false },
+    { answer: 'Propose-lui SÈVE ou SOYEUSE : les couleurs se changent. Dis-lui : « Avec mon lien, vous avez −10 % sur votre modèle. »', sure: true, models: ['seve', 'soyeuse', 'inconnu'] },
+    { answer: 'Je n’ai pas cette information.', sure: false, models: [] },
+    { answer: 'Ça dépend de son projet : le mieux est d’écrire à contact@jehre.com. Tu peux lui dire « Je vérifie et je reviens vers vous ».', sure: false, models: [] },
   ] });
   const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/parrain/`); await page.getByRole('navigation', { name: 'Mon espace' }).waitFor();
   await page.getByRole('navigation', { name: 'Mon espace' }).getByRole('button', { name: 'Guide' }).click();
   await h1(page, 'Le guide');
   assert.match(page.url(), /#guide$/);
-  for (const t of ['C’est quoi Jehre ?', 'Les 3 options', 'Ce que la commerçante gagne', 'Trouver des clientes', 'Les questions des clientes', 'Pose la question de ta cliente'])
+  for (const t of ['C’est quoi Jehre ?', 'Les 3 options', 'Ce que le commerçant gagne', 'Trouver des clients', 'Les questions des clients', 'Pose la question de ton client'])
     await page.getByRole('heading', { name: t }).waitFor();
   // the three options, with the prices of the models and of the installation
   const opts = await page.locator('article').evaluateAll((a) => a.map((x) => x.querySelector('h3').textContent + ' · ' + x.querySelector('p').textContent.replace(/\s/g, ' ')));
   assert.deepEqual(opts, ['Le modèle prêt à remplir · dès 50 000 F', 'Installé par l’équipe · modèle + 100 000 F', 'Le site sur mesure · dès 300 000 F']);
   await page.getByText('Ensuite, l’abonnement commence à').waitFor();
   await page.getByRole('button', { name: 'Voir les modèles et leurs prix' }).click();
-  assert.equal(await page.getByRole('link', { name: /SÈVE/ }).getAttribute('href'), 'https://jehre.com/modeles/seve/');
+  // the models as cards: the picture, the name, the price, the demo
+  const all = page.getByRole('list', { name: 'Les modèles' });
+  assert.equal(await all.getByRole('link', { name: /SÈVE/ }).getAttribute('href'), 'https://jehre.com/modeles/seve/');
+  assert.equal(await all.locator('img').first().getAttribute('src'), 'https://jehre.com/studio/sites/thumbs/concepts--seve.webp');
+  assert.equal(await all.getByRole('listitem').count(), 7);
+  // no name of the team, and not only « elle »
+  const text = await page.locator('main').innerText();
+  assert.ok(!/Kelly|commerçante|clientes/.test(text), 'neutral, and no name');
   // the message to send carries his own link
   assert.ok(await page.getByText(/−10 % avec mon lien : https:\/\/jehre\.com\/compte\/\?parrain=boutique-test/).count());
   // a question of the clients opens its answer
   await page.getByRole('button', { name: 'J’ai vu 25 000 F, c’est encore possible ?' }).click();
   await page.getByText('C’était une offre de lancement, elle est terminée.', { exact: false }).waitFor();
+  await all.evaluate((ul) => ul.querySelectorAll('img').forEach((i) => { i.loading = 'eager'; }));
+  await page.waitForFunction(() => [...document.querySelectorAll('main ul[aria-label="Les modèles"] img')].every((i) => i.complete), null, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(300); await noOverflow(page);
   await page.screenshot({ path: `${SHOTS}p25-guide.png`, fullPage: true });
   // the agent: a sure answer, then an unsure one that sends the client to contact@jehre.com
-  const box = page.getByRole('textbox', { name: 'La question de ta cliente' });
-  await box.fill('Elle vend des bijoux, quel modèle ?'); await page.getByRole('button', { name: 'Envoyer la question' }).click();
+  const box = page.getByRole('textbox', { name: 'La question de ton client' });
+  await box.fill('Il vend des bijoux, quel modèle ?'); await page.getByRole('button', { name: 'Envoyer la question' }).click();
   await page.getByText('Propose-lui SÈVE ou SOYEUSE', { exact: false }).waitFor();
-  assert.equal(await page.getByText('Je ne suis pas sûr.', { exact: false }).count(), 0);
+  assert.equal(await page.getByText('Ça dépend de son projet', { exact: false }).count(), 0);
+  // the models it recommends, as cards with their demo (an unknown one left out)
+  const rec = page.getByRole('list', { name: 'Les modèles conseillés' });
+  assert.deepEqual(await rec.getByRole('link').evaluateAll((a) => a.map((x) => x.href)), ['https://jehre.com/modeles/seve/', 'https://jehre.com/modeles/soyeuse/']);
+  await page.waitForFunction(() => [...document.querySelectorAll('ul[aria-label="Les modèles conseillés"] img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 }).catch(() => {});
+  await page.locator('aside').evaluate((el) => el.scrollIntoView({ block: 'start' })); await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}p25a-guide-agent-modeles.png` });
   await box.fill('Combien de temps pour un site sur mesure ?'); await box.press('Enter');
-  await page.getByText('Je ne suis pas sûr. Le mieux : ta cliente écrit à contact@jehre.com.').waitFor();
-  await page.getByText('18 questions encore aujourd’hui').waitFor();
-  assert.equal(w.asked.length, 2);
+  await page.getByText('Ça dépend de son projet. Le mieux : il écrit à contact@jehre.com. Tu peux lui dire « je vérifie et je reviens vers vous ».').waitFor();
+  assert.equal(await page.getByRole('list', { name: 'Les modèles conseillés' }).count(), 1, 'no card under the second answer');
+  // the agent already sends him to the address: said once, not twice
+  await box.fill('Et pour un restaurant ?'); await box.press('Enter');
+  await page.getByText('Tu peux lui dire « Je vérifie et je reviens vers vous ».', { exact: false }).waitFor();
+  assert.equal(await page.getByText('Ça dépend de son projet. Le mieux : il écrit à', { exact: false }).count(), 1);
+  await page.getByText('17 questions encore aujourd’hui').waitFor();
+  assert.equal(w.asked.length, 3);
   assert.equal(w.asked[1].question, 'Combien de temps pour un site sur mesure ?');
   assert.deepEqual(w.asked[1].history.map((t) => t.role), ['user', 'assistant'], 'the conversation goes with the question');
   await noOverflow(page);
@@ -4544,7 +4568,7 @@ await test('ambassadeur: « Guide » explains Jehre, the 3 options, what she gai
   const d = await open(browser, DESK, world({ referrals: friends(), agentOff: true }));
   await d.page.goto(`${BASE}/parrain/#guide`); await h1(d.page, 'Le guide');
   await d.page.getByText('L’agent n’est pas encore activé.', { exact: false }).waitFor();
-  assert.equal(await d.page.getByRole('textbox', { name: 'La question de ta cliente' }).count(), 0);
+  assert.equal(await d.page.getByRole('textbox', { name: 'La question de ton client' }).count(), 0);
   await d.page.getByText('contact@jehre.com', { exact: true }).waitFor();
   await d.page.waitForTimeout(300); await noOverflow(d.page);
   await d.page.screenshot({ path: `${SHOTS}p25c-guide-ordinateur.png` });
@@ -4649,14 +4673,15 @@ await test('ambassadeur: welcomed before the quiz existed, he sees it alone once
   const w = world({ amb: { name: 'Kady', photo: '', paypal: '', welcomed: true, code: 'kady', codeFree: false }, quizDone: false });
   const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/parrain/`);
-  const dq = page.getByRole('dialog', { name: 'Fais-toi connaître' }); await dq.waitFor();
+  const dq = page.getByRole('region', { name: 'Fais-toi connaître' }); await dq.waitFor();
   await dq.getByText('4 questions, 10 secondes').waitFor();
-  // closed: not again during this visit
-  await dq.getByRole('button', { name: 'Fermer' }).click();
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(await page.getByRole('dialog').count(), 0, 'the quiz is a page');
+  // « Plus tard »: not again during this visit
+  await dq.getByRole('button', { name: 'Plus tard' }).click();
+  await dq.waitFor({ state: 'detached' });
   await page.reload(); await page.waitForFunction(() => /Kady$/.test(document.querySelector('h1')?.textContent ?? ''));
   await page.waitForTimeout(800);
-  assert.equal(await page.getByRole('dialog').count(), 0, 'once a visit');
+  assert.equal(await page.getByRole('region', { name: 'Fais-toi connaître' }).count(), 0, 'once a visit');
   // a new visit: back
   await page.evaluate(() => sessionStorage.clear()); await page.reload();
   await dq.waitFor();
@@ -4672,11 +4697,11 @@ await test('ambassadeur: welcomed before the quiz existed, he sees it alone once
   await noOverflow(page);
   await page.screenshot({ path: `${SHOTS}p23q5-quiz-autre.png` });
   await dq.getByRole('button', { name: 'Terminer' }).click();
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await dq.waitFor({ state: 'detached' });
   assert.deepEqual(w.quizSaves, [{ p_occupation: 'autre', p_occupation_other: 'Coiffeuse', p_age: 27, p_country: 'Sénégal', p_heard: 'autre', p_heard_other: 'Une affiche' }]);
   await page.evaluate(() => sessionStorage.clear()); await page.reload();
   await page.waitForFunction(() => /Kady$/.test(document.querySelector('h1')?.textContent ?? '')); await page.waitForTimeout(800);
-  assert.equal(await page.getByRole('dialog').count(), 0, 'answered: never again');
+  assert.equal(await page.getByRole('region', { name: 'Fais-toi connaître' }).count(), 0, 'answered: never again');
   assert.deepEqual(errors, []); await ctx.close();
 });
 

@@ -30,12 +30,19 @@
 .more { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 0; border: 0; background: none; color: var(--ink); font: 500 var(--fs-sm)/1.4 var(--font); cursor: pointer; }
 .more svg { transition: transform var(--dur) var(--ease); }
 .more[aria-expanded="true"] svg { transform: rotate(180deg); }
-.models { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
-.models a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: #F5F5F5; color: var(--ink); text-decoration: none; font-size: var(--fs-sm); }
+.models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.models a { display: grid; gap: 8px; padding: 6px 6px 10px; border-radius: 16px; background: #F5F5F5; color: var(--ink); text-decoration: none; font-size: var(--fs-sm); transition: background var(--dur) var(--ease); }
 .models a:hover { background: #EEEEEE; }
+.models img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 11px; background: #E9E9E9; }
+.mText { display: grid; gap: 1px; padding: 0 6px; min-width: 0; }
 .models b { font-weight: 600; }
-.models span { color: #6b6b6b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mText span { color: #6b6b6b; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .models em { font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; }
+/* in an answer of the agent: one model a row, its picture on the left */
+.bubble .models { grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; }
+.bubble .models a { grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 10px; padding: 6px; border-radius: 14px; }
+.bubble .models img { border-radius: 9px; }
+.bubble .mText { padding: 0; }
 
 /* what she gains */
 .gains { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
@@ -99,6 +106,7 @@
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (min-width: 640px) {
+  .models { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
   .options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .gains { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

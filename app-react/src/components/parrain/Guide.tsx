@@ -4,16 +4,32 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { Toast } from '@/components/ui/Toast';
 import { referralLink } from '@/lib/referral';
-import { ABOUT, AFTER, CONTACT_EMAIL, GAINS, MODEL_LIST, OPTIONS, QUESTIONS, STEPS, WHERE, agentEnabled, askAgent, pitch, type AgentTurn } from '@/lib/ambassadorGuide';
+import { ABOUT, AFTER, CONTACT_EMAIL, GAINS, MODEL_LIST, OPTIONS, QUESTIONS, STEPS, UNSURE, WHERE, agentEnabled, askAgent, pitch, type AgentTurn, type ModelCard } from '@/lib/ambassadorGuide';
 import styles from './guide.module.css';
 
-/* L'onglet « Guide » de l'espace ambassadeur : tout pour présenter Jehre et répondre aux commerçantes. À gauche, ce
-   qu'il faut savoir (Jehre, les 3 options, ce qu'elle gagne, où trouver des clientes, leurs questions) ; à droite,
-   l'agent Jehre à qui poser la question d'une cliente, et l'adresse où elle peut écrire. */
+/* L'onglet « Guide » de l'espace ambassadeur : tout pour présenter Jehre et répondre aux commerçants. À gauche, ce
+   qu'il faut savoir (Jehre, les 3 options, ce que le commerçant gagne, où trouver des clients, leurs questions) ; à
+   droite, l'agent Jehre à qui poser la question d'un client (avec les modèles qu'il conseille), et l'adresse où écrire. */
 
 /** « **gras** » in the guide's texts. */
 function Rich({ text }: { text: string }) {
   return <>{text.split(/\*\*(.+?)\*\*/g).map((p, i) => (i % 2 ? <b key={i}>{p}</b> : <Fragment key={i}>{p}</Fragment>))}</>;
+}
+
+/** Models as small cards: the picture, the name, what it is for and the price; a tap opens the demo. */
+function Models({ list, label }: { list: ModelCard[]; label: string }) {
+  return (
+    <ul className={styles.models} aria-label={label}>
+      {list.map((m) => (
+        <li key={m.slug}>
+          <a href={m.href} target="_blank" rel="noopener">
+            <img src={m.thumb} alt="" width={640} height={400} loading="lazy" decoding="async" />
+            <span className={styles.mText}><b>{m.name}</b><span>{m.kind}</span><em>{m.price}</em></span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function Guide({ code }: { code: string }) {
@@ -53,18 +69,12 @@ export function Guide({ code }: { code: string }) {
           <button type="button" className={styles.more} aria-expanded={models} onClick={() => setModels((v) => !v)}>
             Voir les modèles et leurs prix <Icon name="down" size={16} />
           </button>
-          {models ? (
-            <ul className={styles.models}>
-              {MODEL_LIST.map((m) => (
-                <li key={m.name}><a href={m.href} target="_blank" rel="noopener"><b>{m.name}</b><span>{m.kind}</span><em>{m.price}</em></a></li>
-              ))}
-            </ul>
-          ) : null}
+          {models ? <Models list={MODEL_LIST} label="Les modèles" /> : null}
         </section>
 
         <section className={styles.card} aria-labelledby="g-gains">
-          <p className={styles.kicker}>3 · Pourquoi elle dira oui</p>
-          <h2 id="g-gains">Ce que la commerçante gagne</h2>
+          <p className={styles.kicker}>3 · Pourquoi il dira oui</p>
+          <h2 id="g-gains">Ce que le commerçant gagne</h2>
           <ul className={styles.gains}>
             {GAINS.map((g) => (
               <li key={g.title}><span className={styles.gIcon}><Icon name={g.icon} size={20} /></span><div><b>{g.title}</b><p>{g.text}</p></div></li>
@@ -74,7 +84,7 @@ export function Guide({ code }: { code: string }) {
 
         <section className={styles.card} aria-labelledby="g-find">
           <p className={styles.kicker}>4 · Passer à l’action</p>
-          <h2 id="g-find">Trouver des clientes</h2>
+          <h2 id="g-find">Trouver des clients</h2>
           <h3 className={styles.h3}>Où chercher</h3>
           <ul className={styles.dots}>{WHERE.map((t) => <li key={t}><Rich text={t} /></li>)}</ul>
           <h3 className={styles.h3}>Comment faire</h3>
@@ -90,7 +100,7 @@ export function Guide({ code }: { code: string }) {
 
         <section className={styles.card} aria-labelledby="g-faq">
           <p className={styles.kicker}>5 · Les réponses</p>
-          <h2 id="g-faq">Les questions des clientes</h2>
+          <h2 id="g-faq">Les questions des clients</h2>
           <ul className={styles.faq}>
             {QUESTIONS.map((x, i) => (
               <li key={x.q}>
@@ -112,11 +122,11 @@ export function Guide({ code }: { code: string }) {
   );
 }
 
-/** « Pose la question de ta cliente » : the agent Jehre, and the address where she can write. */
+/** « Pose la question de ton client » : the agent Jehre (and the models it recommends), and the address to write to. */
 function Ask({ onCopy }: { onCopy: (text: string, done: string) => void }) {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => { void agentEnabled().then(setEnabled); }, []);
-  const [turns, setTurns] = useState<(AgentTurn & { sure?: boolean })[]>([]);
+  const [turns, setTurns] = useState<(AgentTurn & { sure?: boolean; models?: ModelCard[] })[]>([]);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -132,7 +142,7 @@ function Ask({ onCopy }: { onCopy: (text: string, done: string) => void }) {
     setTurns((t) => [...t, { role: 'user', text: question }]); setQ('');
     const r = await askAgent(question, history);
     setBusy(false);
-    if (r.ok) { setTurns((t) => [...t, { role: 'assistant', text: r.answer, sure: r.sure }]); setLeft(r.left); return; }
+    if (r.ok) { setTurns((t) => [...t, { role: 'assistant', text: r.answer, sure: r.sure, models: r.models }]); setLeft(r.left); return; }
     setTurns((t) => t.slice(0, -1)); setQ(question);
     if (r.code === 'disabled') setEnabled(false);
     else setError(r.code === 'rate' ? 'Tu as posé beaucoup de questions aujourd’hui. Réessaie demain, ou écris à Jehre.'
@@ -142,7 +152,7 @@ function Ask({ onCopy }: { onCopy: (text: string, done: string) => void }) {
 
   const mail: ReactNode = (
     <div className={styles.mail}>
-      <p>Ta cliente peut aussi écrire toutes ses questions à</p>
+      <p>Ton client peut aussi écrire toutes ses questions à</p>
       <div className={styles.mailRow}>
         <b>{CONTACT_EMAIL}</b>
         <button type="button" className={styles.pill} onClick={() => onCopy(CONTACT_EMAIL, 'Adresse copiée.')}><Icon name="copy" size={16} />Copier</button>
@@ -154,29 +164,28 @@ function Ask({ onCopy }: { onCopy: (text: string, done: string) => void }) {
     <section className={styles.ask} aria-labelledby="g-ask">
       <div className={styles.askHead}>
         <span className={styles.bot}><Icon name="chat" size={20} /></span>
-        <div><h2 id="g-ask">Pose la question de ta cliente</h2><p>L’agent Jehre te dit quoi lui répondre.</p></div>
+        <div><h2 id="g-ask">Pose la question de ton client</h2><p>L’agent Jehre te dit quoi lui répondre.</p></div>
       </div>
 
       {enabled === false ? (
-        <p className={styles.off}>L’agent n’est pas encore activé. En attendant, envoie ta cliente vers l’adresse ci-dessous.</p>
+        <p className={styles.off}>L’agent n’est pas encore activé. En attendant, envoie ton client vers l’adresse ci-dessous.</p>
       ) : (
         <>
           <div className={styles.thread} aria-live="polite">
-            {turns.length === 0 && !busy ? <p className={styles.hint}>Exemple : « Elle vend des chaussures, quel modèle ? »</p> : null}
+            {turns.length === 0 && !busy ? <p className={styles.hint}>Exemple : « Il vend des chaussures, quel modèle ? »</p> : null}
             {turns.map((t, i) => (
               <div key={i} className={styles.bubble} data-role={t.role}>
                 <p>{t.text}</p>
-                {t.role === 'assistant' && t.sure === false ? (
-                  <p className={styles.unsure}>Je ne suis pas sûr. Le mieux : ta cliente écrit à <b>{CONTACT_EMAIL}</b>.</p>
-                ) : null}
+                {t.models?.length ? <Models list={t.models} label="Les modèles conseillés" /> : null}
+                {t.role === 'assistant' && t.sure === false && !t.text.includes(CONTACT_EMAIL) ? <p className={styles.unsure}>{UNSURE}</p> : null}
               </div>
             ))}
             {busy ? <div className={styles.bubble} data-role="assistant" aria-label="L’agent écrit"><span className={styles.typing}><i /><i /><i /></span></div> : null}
             <div ref={end} />
           </div>
           <form className={styles.form} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-            <label className={styles.sr} htmlFor="g-q">La question de ta cliente</label>
-            <textarea id="g-q" rows={2} maxLength={600} placeholder="Écris la question de ta cliente…" value={q} onChange={(e) => setQ(e.target.value)}
+            <label className={styles.sr} htmlFor="g-q">La question de ton client</label>
+            <textarea id="g-q" rows={2} maxLength={600} placeholder="Écris la question de ton client…" value={q} onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
             <button type="submit" className={styles.send} disabled={!q.trim() || busy || enabled === null} aria-label="Envoyer la question"><Icon name="send" size={18} /></button>
           </form>

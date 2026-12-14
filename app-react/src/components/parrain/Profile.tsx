@@ -1,10 +1,10 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
-import { Sheet } from '@/components/ui/Sheet';
+import { Frame } from './Frame';
 import { currentUser } from '@/lib/auth';
 import { UPLOAD_ERROR, uploadPhoto } from '@/lib/media';
 import { Quiz } from './Quiz';
@@ -53,7 +53,7 @@ function usePhoto(initial: string) {
 }
 
 /* ------------------------------------------------------------------ the welcome, in four steps */
-export function WelcomeSheet({ profile, quizDone, onClose, onSaved }: { profile: AmbassadorProfile; /** already answered: step 2 is passed */ quizDone?: boolean; onClose: () => void; onSaved: (p: AmbassadorProfile) => void }) {
+export function WelcomeSheet({ profile, quizDone, page, onClose, onSaved }: { profile: AmbassadorProfile; /** already answered: step 2 is passed */ quizDone?: boolean; /** a page of its own, not a sheet */ page?: boolean; onClose: () => void; onSaved: (p: AmbassadorProfile) => void }) {
   const [step, setStep] = useState(1);
   const [name, setName] = useState(profile.name);
   // his link follows his name until he writes it himself
@@ -65,6 +65,8 @@ export function WelcomeSheet({ profile, quizDone, onClose, onSaved }: { profile:
   const [copied, setCopied] = useState(false);
   const cur = useRef<AmbassadorProfile>(profile);
   const ph = usePhoto(profile.photo);
+  // as a page, each new step starts at its top
+  useEffect(() => { if (page && step > 1) window.scrollTo({ top: 0 }); }, [page, step]);
 
   async function next1() {
     if (!name.trim()) { setError('Ton nom.'); return; }
@@ -103,7 +105,7 @@ export function WelcomeSheet({ profile, quizDone, onClose, onSaved }: { profile:
     try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { /* the link stays on screen */ }
   }
   return (
-    <Sheet title={step === 1 ? 'Bienvenue' : step === 2 ? 'Fais-toi connaître' : step === 3 ? 'Ton argent' : 'Ton lien est prêt'} sub={`Étape ${step} sur 4`} onClose={() => void (step === 4 ? finish() : onClose())}>
+    <Frame page={page} title={step === 1 ? 'Bienvenue' : step === 2 ? 'Fais-toi connaître' : step === 3 ? 'Ton argent' : 'Ton lien est prêt'} sub={`Étape ${step} sur 4`} onClose={() => void (step === 4 ? finish() : onClose())}>
       <div className={styles.form} key={step}>
         <div className={styles.dots} aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} data-on={n <= step || undefined} />)}</div>
         {step === 1 ? (
@@ -144,7 +146,7 @@ export function WelcomeSheet({ profile, quizDone, onClose, onSaved }: { profile:
           </>
         )}
       </div>
-    </Sheet>
+    </Frame>
   );
 }
 
