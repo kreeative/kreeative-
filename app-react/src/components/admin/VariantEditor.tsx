@@ -66,7 +66,7 @@ export function VariantEditor({ options, variants, stock, basePrice, unit, onCha
             {variants.map((v) => {
               const out = v.available === false || stock[v.id] === '0';
               return (
-                <li key={v.id} className={styles.variant} data-hidden={v.hidden || undefined}>
+                <li key={v.id} className={styles.variant} data-hidden={v.hidden || undefined} data-out={(!v.hidden && out) || undefined}>
                   <div className={styles.vHead}>
                     <b>{labelOf(v)}</b>
                     {v.hidden ? <small>Masquée</small> : out ? <small className={styles.out}>Rupture</small> : null}
@@ -78,10 +78,10 @@ export function VariantEditor({ options, variants, stock, basePrice, unit, onCha
                       onChange={(e) => onStock(v.id, e.target.value.replace(/[^\d]/g, '').slice(0, 7))} />
                   </div>
                   <div className={styles.vActs}>
-                    <button type="button" className={styles.chip} aria-pressed={v.available === false} onClick={() => patch(v.id, { available: v.available === false ? undefined : false })}>
+                    <button type="button" className={styles.chip} data-kind="out" aria-pressed={v.available === false} onClick={() => patch(v.id, { available: v.available === false ? undefined : false })}>
                       {v.available === false ? 'Remettre en vente' : 'Rupture de stock'}
                     </button>
-                    <button type="button" className={styles.chip} aria-pressed={!!v.hidden} onClick={() => patch(v.id, { hidden: v.hidden ? undefined : true })}>
+                    <button type="button" className={styles.chip} data-kind="hide" aria-pressed={!!v.hidden} onClick={() => patch(v.id, { hidden: v.hidden ? undefined : true })}>
                       {v.hidden ? 'Afficher' : 'Masquer'}
                     </button>
                   </div>

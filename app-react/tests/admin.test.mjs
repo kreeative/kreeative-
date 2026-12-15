@@ -623,6 +623,7 @@ await test('products: options and variants (a wig in 16 or 20 inches, black or h
   await sheet.getByRole('listitem').filter({ hasText: '16 pouces · Miel' }).getByRole('button', { name: 'Rupture de stock' }).click();
   await sheet.getByRole('listitem').filter({ hasText: '20 pouces · Miel' }).getByRole('button', { name: 'Masquer' }).click();
   assert.equal(await sheet.getByLabel('Pièces en stock').count(), 0, 'the stock is per variant');
+  await sheet.getByLabel('Option 1').scrollIntoViewIfNeeded(); await page.evaluate(() => document.querySelector('[role=dialog] [class*=sheet]')?.scrollBy(0, -120));
   await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}15c-produit-variantes.png`, fullPage: false });
   await sheet.getByRole('listitem').filter({ hasText: '16 pouces · Noir' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}15d-produit-variantes-liste.png` });
