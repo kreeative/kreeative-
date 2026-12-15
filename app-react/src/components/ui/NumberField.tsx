@@ -27,15 +27,16 @@ export function NumberField({ label, value, shown, min, max, step = 1, unit = 'p
   const text = draft ?? (value !== undefined ? String(value) : shown !== undefined ? String(shown) : '');
   const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n)));
   function type(v: string) {
-    const clean = v.replace(/[^\d]/g, '').slice(0, 4);
+    // below zero only where the field allows it (the space between letters)
+    const clean = (min < 0 && v.trim().startsWith('-') ? '-' : '') + v.replace(/[^\d]/g, '').slice(0, 4);
     setDraft(clean);
-    if (clean === '') return;                         // an empty box waits: the model's value comes back on leaving
+    if (clean === '' || clean === '-') return;        // an empty box waits: the model's value comes back on leaving
     const n = Number(clean);
     if (n >= min && n <= max) onChange(n);            // in bounds: the page follows at once
   }
   function leave() {
     if (draft === null) return;
-    if (draft === '') onChange(undefined);
+    if (draft === '' || draft === '-') onChange(undefined);
     else onChange(clamp(Number(draft)));
     setDraft(null);
   }

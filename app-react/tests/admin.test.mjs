@@ -1610,6 +1610,68 @@ await test('editor on a phone, a button: size, bold, filled or outlined, rounded
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('SOYEUSE with her Branding colours: « Le luxe » alone is framed (not « redéfini » under it), its colour changes, and the space between letters, lines and under a text — on a phone and on a computer', async () => {
+  const brandOf = (w) => { w.stores[0].fiche.store.site = { b: { bg: '#FFFFFF', text: '#911638', muted: '#111111', accent: '#911638', btnBg: '#911638', btnText: '#FFFFFF' } }; return w; };
+  // on a phone
+  let w = brandOf(withModel(world(), 'soyeuse')); let { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/editeur/`);
+  let site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  let h2 = site.locator('h2.title', { hasText: 'redéfini' });
+  await h2.scrollIntoViewIfNeeded();
+  const tools = page.getByRole('navigation', { name: /^Outils : / });
+  // her words only (« Le luxe »), not the line of its own beside or under them
+  for (let i = 0; i < 5 && !(await tools.isVisible()); i++) { await page.waitForTimeout(700); await h2.click({ position: { x: 12, y: 12 } }); await tools.waitFor({ timeout: 2000 }).catch(() => {}); }
+  await page.waitForTimeout(500);
+  const framed = await h2.evaluate((n) => { const s = n.ownerDocument.querySelector('[data-jeere-sel]').getBoundingClientRect(), w = n.querySelector('.script').getBoundingClientRect(), r = n.getBoundingClientRect(); return { inside: s.width < r.width - 4, apart: s.right <= w.left + 2 || s.bottom <= w.top + 2 }; });
+  assert.deepEqual(framed, { inside: true, apart: true }, 'the frame holds « Le luxe » alone');
+  for (const t of ['Police', 'Taille', 'Espacement', 'Couleur', 'Gras']) await tools.getByRole('button', { name: t, exact: true }).waitFor();
+  // her colour goes over her Branding's colour of titles
+  await tools.getByRole('button', { name: 'Couleur', exact: true }).click();
+  await pickColor(page.getByRole('dialog', { name: 'Couleur' }), 'Couleur du texte', '#1E88E5');
+  await page.waitForTimeout(500);
+  assert.equal(await h2.evaluate((n) => getComputedStyle(n).color), 'rgb(30, 136, 229)');
+  assert.equal(await h2.evaluate((n) => getComputedStyle(n.querySelector('.script')).color) !== 'rgb(30, 136, 229)', true, '« redéfini » keeps its own colour (it is chosen apart)');
+  await page.keyboard.press('Escape');
+  // the space between the letters and between the lines
+  const before = await h2.evaluate((n) => [parseFloat(getComputedStyle(n).letterSpacing) || 0, parseFloat(getComputedStyle(n).lineHeight)]);
+  await tools.getByRole('button', { name: 'Espacement', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Espacement' });
+  for (let i = 0; i < 3; i++) await sheet.getByRole('button', { name: 'Lettres : moins' }).click();
+  await sheet.getByRole('button', { name: 'Lignes : moins' }).click();
+  await page.waitForTimeout(400);
+  const after = await h2.evaluate((n) => [parseFloat(getComputedStyle(n).letterSpacing) || 0, parseFloat(getComputedStyle(n).lineHeight)]);
+  assert.ok(after[0] < before[0] && after[1] < before[1], `closer letters and lines: ${before} → ${after}`);
+  await page.screenshot({ path: `${SHOTS}226-espacement-telephone.png` });
+  await sheet.getByRole('button', { name: 'Remettre l’espacement du modèle' }).click();
+  await page.waitForTimeout(400);
+  assert.deepEqual(await h2.evaluate((n) => [parseFloat(getComputedStyle(n).letterSpacing) || 0, parseFloat(getComputedStyle(n).lineHeight)]), before);
+  for (let i = 0; i < 2; i++) await sheet.getByRole('button', { name: 'Lettres : moins' }).click();
+  await page.keyboard.press('Escape');
+  await publishAll(page);
+  const x = Object.values(w.stores[0].fiche.store.site.x ?? {})[0];
+  assert.equal(x.color, '#1E88E5'); assert.equal(typeof x.ls, 'number'); assert.equal(x.lh, undefined);
+  assert.deepEqual(errors, []); await ctx.close();
+  // on a computer: the same three spacings, typed (the letters below zero too)
+  w = brandOf(withModel(world(), 'soyeuse')); ({ page, ctx, errors } = await open(browser, DESK, w));
+  await page.goto(`${BASE}/admin/editeur/`);
+  site = page.frameLocator('iframe[title="Votre site"]');
+  await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
+  const para = site.locator('p', { hasText: 'Des cheveux humains bruts' }).first();
+  await para.scrollIntoViewIfNeeded();
+  const style = page.getByRole('region', { name: 'Style du texte choisi' });
+  for (let i = 0; i < 5 && !(await style.isVisible()); i++) { await page.waitForTimeout(700); await para.click(); await style.waitFor({ timeout: 2000 }).catch(() => {}); }
+  const space = style.getByRole('group', { name: 'Espacement' });
+  await space.getByLabel('Lettres', { exact: true }).fill('-3'); await space.getByLabel('Lettres', { exact: true }).press('Enter');
+  await space.getByLabel('Lignes', { exact: true }).fill('200'); await space.getByLabel('Lignes', { exact: true }).press('Enter');
+  await space.getByLabel('Dessous', { exact: true }).fill('48'); await space.getByLabel('Dessous', { exact: true }).press('Enter');
+  await page.waitForTimeout(500);
+  const got = await para.evaluate((n) => { const c = getComputedStyle(n), f = parseFloat(c.fontSize); return [Math.round(parseFloat(c.letterSpacing) / f * 100), Math.round(parseFloat(c.lineHeight) / f * 100), parseFloat(c.marginBottom)]; });
+  assert.deepEqual(got, [-3, 200, 48]);
+  await page.screenshot({ path: `${SHOTS}227-espacement-ordinateur.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('« Supprimer » everywhere: a text, a button and a photo on a computer, a section on a phone; « Remettre » brings each back', async () => {
   const w = withModel(world(), 'minuit');
   let { page, ctx, errors } = await open(browser, DESK, w);

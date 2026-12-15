@@ -1289,12 +1289,17 @@
     S.cart = {}; changed();
     return out;
   }
+  // the spacing of a text as the page draws it: letters (hundredths of its size), lines (% of its size), under it (px)
+  function spacing(el) {
+    var cs = window.getComputedStyle(el), fs = parseFloat(cs.fontSize) || 16, l = parseFloat(cs.letterSpacing), h = parseFloat(cs.lineHeight);
+    return { ls: Math.round((isFinite(l) ? l : 0) / fs * 100), lh: Math.round((isFinite(h) ? h / fs : 1.2) * 100), mb: Math.round(parseFloat(cs.marginBottom) || 0) };
+  }
   function sendMap() {
     if (!editing || !parentOrigin) return;
     var all = sections(), base = pagePath();
     var items = keyed().map(function (x) {
       return { key: x.key, kind: x.kind, ref: x.ref || '', auto: x.kind === 'p' && !!(x.el.closest && x.el.closest('[data-catalog]')), link: x.kind === 'i' && !!photoLink(x.el), label: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : label(x), text: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : x.own ? ownWords(x.el) : x.kind === 't' || x.kind === 'c' ? words(x.el) : '', role: x.kind === 'm' ? 'Bandeau défilant' : role(x), sec: secOf(x.el, all), src: x.kind === 'i' ? (x.el.currentSrc || x.el.src || '') : '',
-        tag: x.el.tagName.toLowerCase(), href: x.el.tagName === 'A' ? (x.el.getAttribute('data-jeere-k') || x.el.getAttribute('href') || '') : x.kind === 'i' && photoLink(x.el) ? (photoLink(x.el).getAttribute('data-jeere-href') || photoLink(x.el).getAttribute('href') || '') : '', size: x.kind === 't' || x.kind === 'c' ? Math.round(parseFloat(window.getComputedStyle(x.el).fontSize) || 0) : 0, fill: btnLook(x.el).fill, round: btnLook(x.el).round, long: x.kind === 't' && (x.el.textContent || '').length > 70 };
+        tag: x.el.tagName.toLowerCase(), href: x.el.tagName === 'A' ? (x.el.getAttribute('data-jeere-k') || x.el.getAttribute('href') || '') : x.kind === 'i' && photoLink(x.el) ? (photoLink(x.el).getAttribute('data-jeere-href') || photoLink(x.el).getAttribute('href') || '') : '', size: x.kind === 't' || x.kind === 'c' ? Math.round(parseFloat(window.getComputedStyle(x.el).fontSize) || 0) : 0, fill: btnLook(x.el).fill, round: btnLook(x.el).round, long: x.kind === 't' && (x.el.textContent || '').length > 70, space: x.kind === 't' ? spacing(x.el) : null };
     });
     var secs = all.map(function (el, n) { var nm = secName(el, n, all); return { n: n, key: base + '|h|' + n, name: nm[0], icon: nm[1], fixed: el.tagName === 'HEADER' || el.tagName === 'FOOTER', demo: demoSec(el) }; });
     try { if (editing) { markAll(); payNote(); } } catch (e) { /* marked at the next change */ }
@@ -1475,7 +1480,7 @@
       }
     });
   }
-  /* Her look for ONE text (store.site.x[<key>] = { size, color, bold, align, font, hide }), the framing of ONE
+  /* Her look for ONE text (store.site.x[<key>] = { size, color, bold, align, font, hide, ls, lh, mb }), the framing of ONE
    * picture (store.site.f[<key>] = { fit, x, y, hide }) and where ONE link goes (store.site.k[<key>]). Inline
    * styles over the model's own, which come back when she removes a value. Only safe values pass: bounded
    * numbers, a #hex colour, names from short lists, an https / mailto / tel address. */
@@ -1503,13 +1508,20 @@
   }
   function lookText(el, o) {
     if (!isObj(o) && !el.hasAttribute('data-jeere-x')) return;
-    var was = kept(el, 'data-jeere-x', ['fontSize', 'color', 'fontWeight', 'textAlign', 'fontFamily', 'opacity', 'display', 'borderRadius', 'background', 'border', 'padding']);
+    var was = kept(el, 'data-jeere-x', ['fontSize', 'color', 'fontWeight', 'textAlign', 'fontFamily', 'opacity', 'display', 'borderRadius', 'background', 'border', 'padding', 'letterSpacing', 'lineHeight', 'marginBottom']);
     o = isObj(o) ? o : {};
     var size = typeof o.size === 'number' && isFinite(o.size) && o.size >= 8 && o.size <= 320 ? Math.round(o.size) : null;
     el.style.fontSize = size === null ? was[0] : size + 'px';
     // made smaller to fit a phone before: her new size is the one fitWords starts from (not the one it had)
     if (el.hasAttribute('data-jeere-fs0')) el.setAttribute('data-jeere-fs0', el.style.fontSize);
-    el.style.color = hexColor(o.color) ? o.color : was[1];
+    // her colour goes over the colours of her Branding (which the page takes over the model's, « prioritaire »)
+    if (hexColor(o.color)) el.style.setProperty('color', o.color, 'important'); else el.style.setProperty('color', was[1] || '', '');
+    // the space between her letters (hundredths of the size), between her lines (% of the size), under the text (px)
+    var num = function (v, lo, hi) { return typeof v === 'number' && isFinite(v) && v >= lo && v <= hi ? Math.round(v) : null; };
+    var ls = num(o.ls, -10, 50), lh = num(o.lh, 70, 300), mb = num(o.mb, 0, 200);
+    el.style.letterSpacing = ls === null ? (was[11] || '') : (ls / 100) + 'em';
+    el.style.lineHeight = lh === null ? (was[12] || '') : String(lh / 100);
+    el.style.marginBottom = mb === null ? (was[13] || '') : mb + 'px';
     el.style.fontWeight = o.bold === true ? '700' : was[2];
     el.style.textAlign = o.align === 'left' || o.align === 'center' || o.align === 'right' ? o.align : was[3];
     el.style.fontFamily = typeof o.font === 'string' && FONTS.hasOwnProperty(o.font) ? FONTS[o.font] : was[4];
@@ -1685,10 +1697,19 @@
     var m = /rgba?\(([^)]+)\)/.exec(cs.backgroundColor || ''); if (!m) return false;
     var p = m[1].split(','); return p.length < 4 || parseFloat(p[3]) > 0.5;
   }
+  // where the words of a text are, without the line of its own inside it (that one is chosen apart)
+  function ownRect(el) {
+    var L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
+    ownNodes(el).forEach(function (n) {
+      var rg = document.createRange(); rg.selectNodeContents(n);
+      Array.prototype.forEach.call(rg.getClientRects(), function (q) { if (q.width < 1 || q.height < 1) return; L = Math.min(L, q.left); T = Math.min(T, q.top); R = Math.max(R, q.right); B = Math.max(B, q.bottom); });
+    });
+    return R > L && B > T ? { left: L, top: T, right: R, bottom: B, width: R - L, height: B - T } : null;
+  }
   function drawSel() {
     if (!selBox) return;
     if (!selEl || !document.documentElement.contains(selEl)) { selBox.style.display = 'none'; return; }
-    var r0 = selEl.getBoundingClientRect(), r = { left: r0.left, right: r0.right, top: r0.top, bottom: r0.bottom };
+    var r0 = (selEl.hasAttribute('data-jeere-ownpick') && ownRect(selEl)) || selEl.getBoundingClientRect(), r = { left: r0.left, right: r0.right, top: r0.top, bottom: r0.bottom };
     // what one SEES of it: a picture bigger than the box that crops it is framed where it is cropped
     for (var par = selEl.parentElement; par && par !== document.body && par !== document.documentElement; par = par.parentElement) {
       var ov = ''; try { ov = window.getComputedStyle(par).overflow; } catch (e) { ov = ''; }
@@ -2170,7 +2191,7 @@
     box.appendChild(go);
     first.parentNode.insertBefore(box, first);
   }
-  function markAll() { keyed().forEach(function (x) { x.el.setAttribute('data-jeere-pickable', x.kind); }); }
+  function markAll() { keyed().forEach(function (x) { x.el.setAttribute('data-jeere-pickable', x.kind); if (x.own) x.el.setAttribute('data-jeere-ownpick', ''); }); }
   function pickOn() {
     drawSel();
     if (editing) return;
@@ -2191,15 +2212,23 @@
       for (var i = 0; i < all.length; i++) { var c = all[i].closest ? all[i].closest('[data-jeere-pickable]') : null; if (c) return c; }
       return null;
     };
-    var hl = null;
+    var hl = null, hov = null;
     document.addEventListener('pointermove', function (e) {
       if (e.pointerType === 'touch') return;          // a finger does not hover: only what is chosen is framed
       var el = under(e);
       if (el === hl) return;
       if (hl) hl.classList.remove('jeere-hl');
-      hl = el; if (hl) hl.classList.add('jeere-hl');
+      hl = el;
+      var box = hl && hl.hasAttribute('data-jeere-ownpick') ? ownRect(hl) : null;
+      if (!hov) { hov = document.createElement('div'); hov.setAttribute('data-jeere-hov', ''); hov.setAttribute('style', 'position:absolute;z-index:2147479999;box-sizing:border-box;border:1.5px solid #3657FF;pointer-events:none;display:none'); document.body.appendChild(hov); }
+      hov.style.display = box ? 'block' : 'none';
+      if (box) { hov.style.left = Math.round(box.left + window.pageXOffset) + 'px'; hov.style.top = Math.round(box.top + window.pageYOffset) + 'px'; hov.style.width = Math.round(box.width) + 'px'; hov.style.height = Math.round(box.height) + 'px'; }
+      else if (hl) hl.classList.add('jeere-hl');
     }, true);
+    var hovOff = function () { if (hov) hov.style.display = 'none'; };
+    document.addEventListener('scroll', hovOff, true);
     document.addEventListener('click', function (e) {
+      hovOff();
       var mine = e.target && e.target.closest ? e.target.closest('[data-jeere-added]') : null;
       if (mine) {
         e.preventDefault(); e.stopPropagation(); select(mine);

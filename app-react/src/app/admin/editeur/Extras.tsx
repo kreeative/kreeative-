@@ -102,6 +102,12 @@ export function TextStyle({ item, fiche, pages, link, onLook, onLink }: {
           <button type="button" role="switch" aria-checked={look.bold === true} aria-label="Texte en gras" className={styles.toggle} onClick={() => onLook({ bold: look.bold ? undefined : true }, 'bold')} />
         </div>
       </div>
+      {/* the space between her letters, between her lines and under the text (empty: as the model draws it) */}
+      {!button ? <div className={styles.trio} role="group" aria-label="Espacement">
+        <NumberField key={`ls${item.key}`} label="Lettres" value={look.ls} shown={item.space?.ls ?? 0} min={-10} max={50} unit="" onChange={(n) => onLook({ ls: n }, 'ls')} />
+        <NumberField key={`lh${item.key}`} label="Lignes" value={look.lh} shown={item.space?.lh ?? 120} min={70} max={300} step={10} unit="%" onChange={(n) => onLook({ lh: n }, 'lh')} />
+        <NumberField key={`mb${item.key}`} label="Dessous" value={look.mb} shown={item.space?.mb ?? 0} min={0} max={200} step={4} unit="px" onChange={(n) => onLook({ mb: n }, 'mb')} />
+      </div> : null}
       {button ? <>
         {/* what the button looks like NOW (the model's own look until she changes it): two plain choices */}
         <div className={styles.control}>

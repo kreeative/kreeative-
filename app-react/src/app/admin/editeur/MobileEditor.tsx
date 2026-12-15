@@ -10,7 +10,7 @@ import { Menu } from '@/components/ui/Menu';
 import { useCropper } from '@/components/ui/useCropper';
 import { LinkPicker } from './Extras';
 import { CloudLoader } from '@/components/ui/CloudLoader';
-import { bandOf, linkPages, categoriesOf, fieldLabel, productChoices, hiddenItems, hiddenLabel, imageFrame, linkLabel, linkOk, sectionHidden, sectionSource, withBand, withSectionHidden, withSectionSource, sectionLook, siteValue, textLook, withImageFrame, withSectionLook, withSiteEdit, withSlot, slotOf, withTextLook, type SiteMap, type SiteSection, type TextLook, photoTarget } from '@/lib/models';
+import { bandOf, linkPages, categoriesOf, fieldLabel, productChoices, hiddenItems, hiddenLabel, imageFrame, linkLabel, linkOk, sectionHidden, sectionSource, withBand, withSectionHidden, withSectionSource, sectionLook, siteValue, textLook, withImageFrame, withSectionLook, withSiteEdit, withSlot, slotOf, withTextLook, type SiteMap, type SiteSection, type TextLook, type TextSpace, SPACE_BOUNDS, photoTarget } from '@/lib/models';
 import type { Fiche } from '@/lib/stores';
 import styles from './mobile.module.css';
 
@@ -51,7 +51,7 @@ export interface MobileEditorProps {
   children?: ReactNode;
 }
 
-type Tool = '' | 'sections' | 'pages' | 'style' | 'theme' | 'add' | 'edit' | 'font' | 'size' | 'color' | 'align' | 'link' | 'frame' | 'bg' | 'space' | 'product' | 'band' | 'bandLook' | 'imgLink' | 'source' | 'button';
+type Tool = '' | 'sections' | 'pages' | 'style' | 'theme' | 'add' | 'edit' | 'font' | 'size' | 'gaps' | 'color' | 'align' | 'link' | 'frame' | 'bg' | 'space' | 'product' | 'band' | 'bandLook' | 'imgLink' | 'source' | 'button';
 const FONTS: [TextLook['font'] | undefined, string][] = [[undefined, 'Modèle'], ['serif', 'Classique'], ['sans', 'Moderne'], ['mono', 'Machine']];
 const ALIGN: ['left' | 'center' | 'right' | undefined, string][] = [[undefined, 'Modèle'], ['left', 'Gauche'], ['center', 'Centre'], ['right', 'Droite']];
 const SPOTS = [0, 50, 100];
@@ -114,7 +114,7 @@ export function MobileEditor(p: MobileEditorProps) {
     const set = (patch: TextLook, tag: string) => change((d) => withTextLook(d, item.key, patch), `x:${item.key}:${tag}`);
     tools.push({ id: 'edit', label: mode === 'button' ? 'Texte' : 'Modifier le texte', icon: 'edit', open: 'edit' });
     if (item.tag === 'a' && kind === 't') tools.push({ id: 'link', label: 'Lier à…', icon: 'link', open: 'link' });
-    if (mode === 'text') tools.push({ id: 'font', label: 'Police', icon: 'text', open: 'font' }, { id: 'size', label: 'Taille', icon: 'textSize', open: 'size' });
+    if (mode === 'text') tools.push({ id: 'font', label: 'Police', icon: 'text', open: 'font' }, { id: 'size', label: 'Taille', icon: 'textSize', open: 'size' }, { id: 'gaps', label: 'Espacement', icon: 'distH', open: 'gaps' });
     // a button: the same choices as on a computer (size, bold, filled or outlined, rounded or square, its colours)
     if (mode === 'button') tools.push({ id: 'button', label: 'Bouton', icon: 'brush', open: 'button' }, { id: 'size', label: 'Taille', icon: 'textSize', open: 'size' },
       { id: 'bold', label: 'Gras', icon: 'bold', on: look.bold === true, act: () => set({ bold: look.bold ? undefined : true }, 'bold') });
@@ -261,6 +261,26 @@ export function MobileEditor(p: MobileEditorProps) {
         <button type="button" className={styles.step} disabled={now >= 160} onClick={() => set(Math.min(160, now + 2))} aria-label="Plus grand"><span aria-hidden="true">+</span></button>
       </div>
       {look.size !== undefined ? <button type="button" className={styles.reset} onClick={() => set(undefined)}>Remettre la taille du modèle</button> : null}
+    </> };
+  } else if (item && tool === 'gaps') {
+    // the space between her letters, between her lines and under the text, from what the page shows now
+    const look = textLook(draft, item.key), sp: TextSpace = item.space ?? { ls: 0, lh: 120, mb: 0 };
+    const rows: [keyof TextSpace, string, number, string][] = [['ls', 'Lettres', 1, ''], ['lh', 'Lignes', 10, ' %'], ['mb', 'Dessous', 4, ' px']];
+    const mine = look.ls !== undefined || look.lh !== undefined || look.mb !== undefined;
+    drawer = { title: 'Espacement', body: <>
+      {rows.map(([k, label, step, unit]) => {
+        const [lo, hi] = SPACE_BOUNDS[k], now = look[k] ?? sp[k];
+        const set = (n: number) => change((d) => withTextLook(d, item.key, { [k]: Math.min(hi, Math.max(lo, Math.round(n))) }), `x:${item.key}:${k}`);
+        return <div key={k} className={styles.spaceRow}>
+          <span className={styles.caption} id={`m-sp-${k}`}>{label}</span>
+          <div className={styles.stepper} role="group" aria-labelledby={`m-sp-${k}`}>
+            <button type="button" className={styles.step} disabled={now <= lo} onClick={() => set(now - step)} aria-label={`${label} : moins`}><span aria-hidden="true">−</span></button>
+            <output className={styles.stepValue} aria-live="polite">{now}{unit}</output>
+            <button type="button" className={styles.step} disabled={now >= hi} onClick={() => set(now + step)} aria-label={`${label} : plus`}><span aria-hidden="true">+</span></button>
+          </div>
+        </div>;
+      })}
+      {mine ? <button type="button" className={styles.reset} onClick={() => change((d) => withTextLook(d, item.key, { ls: undefined, lh: undefined, mb: undefined }))}>Remettre l’espacement du modèle</button> : null}
     </> };
   } else if (item && tool === 'button') {
     const look = textLook(draft, item.key), btn = look.btn ?? (item.fill ? 'fill' : 'outline');

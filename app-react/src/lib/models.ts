@@ -214,7 +214,10 @@ export function productShown(fiche: Fiche | null | undefined): { id: string; nam
 }
 
 /** One thing of the page: a text (t), a picture (i), a category (c), a product case (p), the list of services (s). */
-export interface SiteItem { key: string; kind: 't' | 'i' | 'c' | 'p' | 's' | 'm'; ref: string; label: string; text: string; role: string; sec: number; src: string; long: boolean; tag: string; href: string; size: number; link: boolean; /** a case of the catalogue: it shows her products by itself, in her order */ auto?: boolean; /** a button: filled (not see-through) and rounded, as drawn now */ fill?: boolean; round?: boolean }
+export interface SiteItem { key: string; kind: 't' | 'i' | 'c' | 'p' | 's' | 'm'; ref: string; label: string; text: string; role: string; sec: number; src: string; long: boolean; tag: string; href: string; size: number; link: boolean; /** a case of the catalogue: it shows her products by itself, in her order */ auto?: boolean; /** a button: filled (not see-through) and rounded, as drawn now */ fill?: boolean; round?: boolean; /** a text: its spacing as drawn now (letters, lines, under it) */ space?: TextSpace | null }
+/** The spacing of a text: letters (hundredths of its size), lines (% of its size), under it (px). */
+export interface TextSpace { ls: number; lh: number; mb: number }
+export const SPACE_BOUNDS = { ls: [-10, 50], lh: [70, 300], mb: [0, 200] } as const;
 export interface SiteSection { n: number; key: string; name: string; fixed: boolean; demo?: boolean }
 export interface SiteMap { page: string; items: SiteItem[]; sections: SiteSection[] }
 export type SiteKind = 't' | 'i' | 'c' | 'h' | 'k' | 'l';
@@ -254,6 +257,11 @@ export function withSlot(fiche: Fiche, page: string, ref: string, value: string)
   return { ...fiche, store: st };
 }
 
+function readSpace(v: unknown): TextSpace | null {
+  const o = bag(v), n = (k: keyof TextSpace, lo: number, hi: number) => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? Math.min(hi, Math.max(lo, Math.round(o[k] as number))) : null);
+  const ls = n('ls', SPACE_BOUNDS.ls[0], SPACE_BOUNDS.ls[1]), lh = n('lh', SPACE_BOUNDS.lh[0], SPACE_BOUNDS.lh[1]), mb = n('mb', SPACE_BOUNDS.mb[0], SPACE_BOUNDS.mb[1]);
+  return ls === null || lh === null || mb === null ? null : { ls, lh, mb };
+}
 /** What the model's page says about itself, checked before it is trusted (it comes from another window). */
 export function readSiteMap(data: unknown): SiteMap | null {
   const m = bag(bag(data).jeereMap);
@@ -264,7 +272,9 @@ export function readSiteMap(data: unknown): SiteMap | null {
     items: (m.items as unknown[]).map((x) => bag(x)).filter((x) => typeof x.key === 'string' && /^[ticpsm]$/.test(s(x.kind)))
       .map((x) => ({ key: s(x.key), kind: s(x.kind) as SiteItem['kind'], ref: s(x.ref), label: s(x.label), text: s(x.text), role: s(x.role), sec: typeof x.sec === 'number' ? x.sec : -1, src: s(x.src), long: x.long === true, tag: s(x.tag), href: s(x.href), size: typeof x.size === 'number' && Number.isFinite(x.size) ? x.size : 0, link: x.link === true, ...(x.auto === true ? { auto: true } : {}),
         // a button as the model draws it (filled or see-through, rounded or square): its style is shown as it is
-        ...(typeof x.fill === 'boolean' ? { fill: x.fill } : {}), ...(typeof x.round === 'boolean' ? { round: x.round } : {}) })),
+        ...(typeof x.fill === 'boolean' ? { fill: x.fill } : {}), ...(typeof x.round === 'boolean' ? { round: x.round } : {}),
+        // a text's spacing as drawn now (letters, lines, under it), kept only as whole numbers in bounds
+        ...(readSpace(x.space) ? { space: readSpace(x.space) } : {}) })),
     sections: (m.sections as unknown[]).map((x) => bag(x)).filter((x) => typeof x.key === 'string' && typeof x.n === 'number')
       .map((x) => ({ n: x.n as number, key: s(x.key), name: s(x.name) || 'Section', fixed: x.fixed === true, demo: x.demo === true })),
   };
@@ -365,7 +375,7 @@ export function withSectionLook(fiche: Fiche, key: string, patch: SectionLook): 
 
 /** Her look for ONE text of the model (its size, colour, weight, alignment, font; hidden or not) and the framing
  *  of ONE picture (filled or whole, the point kept in view; hidden or not). None = the model's own. */
-export interface TextLook { size?: number; color?: string; bold?: boolean; align?: 'left' | 'center' | 'right'; font?: 'serif' | 'sans' | 'mono'; hide?: boolean; btn?: 'fill' | 'outline'; fill?: string; round?: boolean }
+export interface TextLook { size?: number; color?: string; bold?: boolean; align?: 'left' | 'center' | 'right'; font?: 'serif' | 'sans' | 'mono'; hide?: boolean; btn?: 'fill' | 'outline'; fill?: string; round?: boolean; /** between the letters, hundredths of the size (-10 to 50) */ ls?: number; /** between the lines, % of the size (70 to 300) */ lh?: number; /** under the text, px (0 to 200) */ mb?: number }
 export interface ImageFrame { fit?: 'cover' | 'contain'; x?: number; y?: number; hide?: boolean }
 export const textLook = (fiche: Fiche, key: string): TextLook => bag(bag(bag(bag(fiche.store).site).x)[key]) as TextLook;
 export const imageFrame = (fiche: Fiche, key: string): ImageFrame => bag(bag(bag(bag(fiche.store).site).f)[key]) as ImageFrame;

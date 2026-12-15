@@ -98,6 +98,7 @@ span.fold { cursor: default; }
 .group3 { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); font: 600 12px/18px var(--font); color: var(--ink); }
 .group3:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
 .control { display: grid; gap: 6px; min-width: 0; }
 .caption { font: 500 11.5px/16px var(--font); color: var(--muted); }
 .segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: var(--r-sm); background: var(--grey-1); }

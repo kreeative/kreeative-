@@ -79,6 +79,8 @@
 .swatches i { display: block; width: 32px; height: 32px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(17, 17, 17, .16); }
 .swatches i[data-none] { background: linear-gradient(135deg, var(--white) 46%, rgba(17, 17, 17, .5) 46%, rgba(17, 17, 17, .5) 54%, var(--white) 54%); }
 .swatches button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.spaceRow { display: grid; gap: 6px; }
+.spaceRow .step { height: 40px; }
 .stepper { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; align-items: center; gap: 8px; }
 .step { height: 48px; border: 0; border-radius: 14px; background: rgba(17, 17, 17, .06); color: var(--ink); font: var(--w-ui) 22px/1 var(--font); cursor: pointer; }
 .step:disabled { opacity: .4; }
