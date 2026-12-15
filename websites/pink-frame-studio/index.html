@@ -194,13 +194,13 @@ a{color:inherit}
       <div><h2 class="h2">Mes <em>vidéos</em></h2></div>
 
     </div>
-    <div class="reel">
-      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-1.mp4" poster="img/poster-1.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Vlog</b></figcaption></figure>
-      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-2.mp4" poster="img/poster-2.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Réaction</b></figcaption></figure>
-      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-3.mp4" poster="img/poster-3.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Défilé</b></figcaption></figure>
-      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-4.mp4" poster="img/poster-4.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Sport</b></figcaption></figure>
-      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-5.mp4" poster="img/poster-5.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Interview</b></figcaption></figure>
-      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-6.mp4" poster="img/poster-6.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Jour de match</b></figcaption></figure>
+    <div class="reel" data-jeere-list="Vidéos">
+      <figure class="clip" data-reveal data-jeere-item><div class="frame"><video src="video/pfs-1.mp4" poster="img/poster-1.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Vlog</b></figcaption></figure>
+      <figure class="clip" data-reveal data-jeere-item><div class="frame"><video src="video/pfs-2.mp4" poster="img/poster-2.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Réaction</b></figcaption></figure>
+      <figure class="clip" data-reveal data-jeere-item><div class="frame"><video src="video/pfs-3.mp4" poster="img/poster-3.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Défilé</b></figcaption></figure>
+      <figure class="clip" data-reveal data-jeere-item><div class="frame"><video src="video/pfs-4.mp4" poster="img/poster-4.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Sport</b></figcaption></figure>
+      <figure class="clip" data-reveal data-jeere-item><div class="frame"><video src="video/pfs-5.mp4" poster="img/poster-5.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Interview</b></figcaption></figure>
+      <figure class="clip" data-reveal data-jeere-item><div class="frame"><video src="video/pfs-6.mp4" poster="img/poster-6.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Jour de match</b></figcaption></figure>
     </div>
   </div>
 </section>
@@ -208,12 +208,12 @@ a{color:inherit}
 <section class="band fur" id="services">
   <div class="wrap">
     <div class="head" data-reveal><div><h2 class="h2">Mes <em>services</em></h2></div></div>
-    <div class="tl" data-reveal>
+    <div class="tl" data-reveal data-jeere-list="Services">
       <div class="ruler" aria-hidden="true"><span>00:00</span><span>00:05</span><span>00:10</span><span>00:15</span><span>00:20</span><span>00:25</span><span>00:30</span></div>
-      <div class="track"><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Montage TikTok &amp; Reels</h3><p>Vos rushs deviennent une vidéo rythmée, prête à poster.</p></article></div></div>
-      <div class="track"><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Tournage pour créatrices</h3><p>En face caméra ou sur le terrain.</p></article></div></div>
-      <div class="track"><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Création de vlogs</h3><p>Une journée, un événement : racontés du début à la fin.</p></article></div></div>
-      <div class="track"><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Vidéos lifestyle</h3><p>« Clean girl », « baddie » et plus.</p></article></div></div>
+      <div class="track" data-jeere-item><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Montage TikTok &amp; Reels</h3><p>Vos rushs deviennent une vidéo rythmée, prête à poster.</p></article></div></div>
+      <div class="track" data-jeere-item><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Tournage pour créatrices</h3><p>En face caméra ou sur le terrain.</p></article></div></div>
+      <div class="track" data-jeere-item><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Création de vlogs</h3><p>Une journée, un événement : racontés du début à la fin.</p></article></div></div>
+      <div class="track" data-jeere-item><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Vidéos lifestyle</h3><p>« Clean girl », « baddie » et plus.</p></article></div></div>
     </div>
     <p class="for" data-reveal>Pour créatrices, marques &amp; entrepreneuses</p>
   </div>
@@ -241,15 +241,16 @@ document.documentElement.classList.add('js');
   var els=document.querySelectorAll('[data-reveal]');
   if(!('IntersectionObserver' in window)){els.forEach(function(e){e.classList.add('in')});}
   else{var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}})},{rootMargin:'0px 0px -8% 0px'});els.forEach(function(e){io.observe(e)});}
-  var clips=[].slice.call(document.querySelectorAll('.clip'));
-  clips.forEach(function(c){
-    var v=c.querySelector('video');
-    c.querySelector('.frame').addEventListener('click',function(){
-      if(v.paused){clips.forEach(function(o){if(o!==c){o.querySelector('video').pause();o.classList.remove('playing');}});v.muted=false;v.play();c.classList.add('playing');}
-      else{v.pause();c.classList.remove('playing');}
-    });
-    v.addEventListener('ended',function(){c.classList.remove('playing');});
+  /* a click on a video plays it with sound (also the videos added in Jehre: one listener for all) */
+  document.addEventListener('click',function(e){
+    var f=e.target.closest&&e.target.closest('.clip .frame');if(!f)return;
+    var c=f.closest('.clip'),v=c.querySelector('video');if(!v)return;
+    if(v.paused){[].forEach.call(document.querySelectorAll('.clip'),function(o){if(o!==c){var w=o.querySelector('video');if(w)w.pause();o.classList.remove('playing');}});v.muted=false;v.play();c.classList.add('playing');}
+    else{v.pause();c.classList.remove('playing');}
   });
+  document.addEventListener('ended',function(e){var c=e.target.closest&&e.target.closest('.clip');if(c)c.classList.remove('playing');},true);
+  /* items added in Jehre appear at once */
+  document.addEventListener('jeere:lists',function(){[].forEach.call(document.querySelectorAll('[data-jeere-more]'),function(e){e.classList.add('in');});});
 })();
 </script>
 
@@ -258,7 +259,8 @@ document.documentElement.classList.add('js');
 (function(){var tl=document.querySelector('.tl');if(!tl)return;
   function lay(){var t=[].slice.call(tl.querySelectorAll('.track')),n=t.length,small=innerWidth<=640,room=small?22:56;
     tl.style.setProperty('--step',(n>1?room/(n-1):0)+'%');t.forEach(function(r,i){r.style.setProperty('--i',i);});}
-  lay();addEventListener('resize',lay);})();
+  lay();addEventListener('resize',lay);document.addEventListener('jeere:lists',lay);})();
 </script>
+<script src="https://jehre.com/connect/jeere-connect.js" data-store="pink-frame-studio" defer></script>
 </body>
 </html>
