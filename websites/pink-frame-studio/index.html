@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pink Frame Studio — Vidéaste</title>
+<meta name="description" content="Pink Frame Studio : tournage et montage de vidéos TikTok, Reels, vlogs et vidéos lifestyle pour créatrices, marques et entrepreneuses.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --pink:#f6b8d0; --pink-2:#f9d3e2; --pink-3:#fdeaf2; --hot:#4b2c1c; --rose:#4b2c1c; --ink:#2e1b11; --ink-2:#5c4031; --cream:#fff7fa;
+  --serif:'Montserrat',system-ui,sans-serif; --script:'Montserrat',system-ui,sans-serif; --sans:'Montserrat',system-ui,sans-serif;
+  --sh:0 1px 2px rgba(46,27,17,.12),0 8px 20px rgba(46,27,17,.12),0 26px 44px -18px rgba(46,27,17,.35);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--sans);color:var(--ink);background:var(--pink-2);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img,video{display:block;max-width:100%}
+a{color:inherit}
+.fur{position:relative;background:var(--pink-3)}
+.fur>.wrap{position:relative;z-index:1}
+.mat{position:absolute;inset:20px 14px;z-index:0;pointer-events:none;border-radius:22px;background:#4a3020 url(img/mat.webp) center/cover;box-shadow:0 14px 30px rgba(46,27,17,.3)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+.eyebrow{font:600 12px/1.4 var(--sans);letter-spacing:.24em;text-transform:uppercase;color:var(--rose)}
+.h2{font:600 clamp(34px,5vw,60px)/1.05 var(--serif);letter-spacing:-.03em}
+.h2 em{font:italic 300 1em/1 var(--script);color:var(--hot)}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:16px 26px;border-radius:0;font:600 13px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;text-decoration:none;border:0;background:var(--cream);color:var(--ink);cursor:pointer;box-shadow:0 2px 10px rgba(46,27,17,.12);transition:transform .2s,box-shadow .2s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(46,27,17,.18)}
+.btn--pink{background:var(--hot);color:#fff}
+
+/* top */
+.top{position:sticky;top:0;z-index:20;background:rgba(255,247,250,.86);backdrop-filter:blur(10px)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;height:70px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none}
+.brand img{width:44px;height:44px;border-radius:50%;box-shadow:0 2px 6px rgba(46,27,17,.15)}
+.brand b{font:600 13px/1 var(--serif);letter-spacing:.2em;text-transform:uppercase}
+.top nav{display:flex;gap:30px}
+.top nav a{font:500 12px/1 var(--sans);letter-spacing:.2em;text-transform:uppercase;text-decoration:none}
+
+/* hero */
+.hero{padding:56px 0 90px}
+.hero__in{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+.card{background:var(--cream);border-radius:28px;box-shadow:var(--sh)}
+.hero__copy{padding:48px 46px}
+.h1{font:600 clamp(44px,6vw,80px)/1 var(--serif);letter-spacing:-.03em;margin:14px 0 20px}
+.h1 em{display:block;font:italic 300 1em/1 var(--script);color:var(--hot)}
+.lede{font:400 17px/1.7 var(--sans);color:var(--ink-2);max-width:30em}
+.hero__actions{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 30px}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.tags span{font:500 12px/1 var(--sans);letter-spacing:.06em;padding:10px 14px;border-radius:999px;background:var(--pink-3)}
+.hero__side{position:relative;display:flex;flex-direction:column;align-items:center}
+
+/* bands */
+.band{padding:110px 0}
+.light{background:var(--cream)}
+.head{display:flex;justify-content:space-between;align-items:end;gap:30px;margin-bottom:46px;flex-wrap:wrap}
+.head p{max-width:26em;font:400 16px/1.7 var(--sans);color:var(--ink-2)}
+
+/* videos */
+.reel{display:grid;grid-template-columns:repeat(3,1fr);gap:34px 28px}
+.clip{position:relative}
+.clip .frame{position:relative;border-radius:24px;overflow:hidden;box-shadow:var(--sh);cursor:pointer;transition:transform .35s cubic-bezier(.2,.7,.2,1)}
+.clip:nth-child(3n+1) .frame{transform:rotate(-1.5deg)}.clip:nth-child(3n+3) .frame{transform:rotate(1.5deg)}
+.clip .frame:hover{transform:rotate(0) translateY(-6px)}
+.clip video{width:100%;aspect-ratio:9/16;object-fit:cover;background:#2a1520}
+.play{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;transition:opacity .25s}
+.play span{width:74px;height:74px;border-radius:50%;background:rgba(255,247,250,.9);display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.play span::after{content:'';margin-left:6px;border-left:22px solid var(--hot);border-top:13px solid transparent;border-bottom:13px solid transparent}
+.clip.playing .play{opacity:0}
+.clip figcaption{margin-top:16px;text-align:center}
+.clip figcaption b{display:block;font:italic 500 20px/1.2 var(--script);color:var(--hot);margin-bottom:4px}
+.clip figcaption span{font:500 11px/1.4 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--ink-2)}
+
+/* services */
+.services{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.svc{padding:30px 26px 32px}
+.svc i{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--pink-3);font-style:normal;font-size:22px;margin-bottom:18px}
+.svc h3{font:600 17px/1.3 var(--serif);margin-bottom:10px}
+.svc p{font:400 14px/1.65 var(--sans);color:var(--ink-2)}
+.for{margin-top:34px;text-align:center;font:italic 400 20px/1.3 var(--script);color:var(--ink)}
+
+/* statement */
+.statement{padding:120px 0;text-align:center}
+.statement .card{max-width:820px;margin:0 auto;padding:60px 40px}
+.statement p{font:300 clamp(28px,4vw,48px)/1.2 var(--serif);letter-spacing:-.02em}
+.statement p em{font:italic 500 1em/1 var(--script);color:var(--hot)}
+
+/* contact */
+.contact{padding:120px 0 90px;text-align:center}
+.contact .cta{max-width:760px;margin:0 auto}
+.contact .h2{margin-bottom:18px}
+.contact p{font:400 16px/1.7 var(--sans);color:var(--ink-2);margin-bottom:30px}
+.foot{padding:28px 0 36px;text-align:center;font:500 11px/1.6 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--ink-2);background:var(--cream)}
+
+/* motion */
+.js [data-reveal]{opacity:0;translate:0 36px;transition:opacity .9s ease,translate 1s cubic-bezier(.2,.7,.2,1)}
+.js [data-reveal].in{opacity:1;translate:0 0}
+@media (prefers-reduced-motion:reduce){.js [data-reveal]{opacity:1;translate:0 0;transition:none}}
+
+@media (max-width:960px){
+  .hero__in{grid-template-columns:1fr}
+  .reel{grid-template-columns:repeat(2,1fr)}
+  .services{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:640px){
+  .wrap{padding:0 16px}
+  .top nav{display:none}
+  .hero{padding:48px 0 64px}
+  .mat{inset:12px 6px}
+  .hero__copy{padding:32px 24px}
+  .band{padding:70px 0}
+  .reel{grid-template-columns:repeat(2,1fr);gap:24px 14px}
+  .clip .frame{border-radius:18px}
+  .play span{width:54px;height:54px}
+  .clip figcaption b{font-size:16px}
+  .services{grid-template-columns:1fr}
+  .statement .card,.contact .card{padding:44px 22px}
+}
+.hero__in{display:flex;justify-content:center}
+.hero__side{width:100%}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.desk{position:relative;width:100%;aspect-ratio:712/530;background:url(img/mat.webp) center/100% 100% no-repeat;border-radius:2%/2.7%;max-width:calc((100vh - 230px)*1.343);margin:0 auto;display:grid;place-items:center;
+  box-shadow:0 2px 4px rgba(75,44,28,.3),0 22px 46px -8px rgba(75,44,28,.6)}
+.scene{position:relative;width:66%;container-type:inline-size;rotate:-2deg;filter:drop-shadow(0 18px 24px rgba(0,0,0,.45))}
+.scene__bg{display:block;width:100%;height:auto}
+.slate{position:absolute;left:8.2%;top:41.8%;width:88%;height:46.5%;display:flex;gap:3.4%}
+.slate__ph{position:relative;width:36.6%;height:100%;overflow:hidden;border-radius:1.6cqw}
+.slate__ph::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 2.2cqw 1cqw rgba(0,0,0,.85)}
+.slate__ph img{width:100%;height:100%;object-fit:cover;object-position:50% 22%}
+.slate__txt{flex:1;min-width:0;color:#fff;padding:2.6cqw 3cqw 0 0}
+@media (max-width:640px){.slate__t{font-size:10px;white-space:nowrap}.slate__btns{gap:5px}}
+.slate__t{font:400 max(2.4cqw,11px)/1.2 var(--sans);text-transform:uppercase;letter-spacing:.02em;padding-bottom:1.6cqw;border-bottom:1px solid rgba(255,255,255,.85);margin-bottom:2.8cqw}
+.slate__s{font:400 max(2.1cqw,10px)/1.5 var(--sans)}
+.slate__btns{position:absolute;left:43.5%;top:73%;display:flex;gap:1.5cqw}
+.slate__btns .btn{padding:max(1.5cqw,6px) max(2.2cqw,7px);font-size:max(1.6cqw,7.5px);letter-spacing:.08em;white-space:nowrap}
+@media (max-width:640px){.desk{aspect-ratio:530/712;max-width:none;background-image:url(img/mat-v.webp);border-radius:2.7%/2%}.scene{width:92%;rotate:0deg}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="chalkf"><feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6" xChannelSelector="R" yChannelSelector="G" result="r"/><feTurbulence type="fractalNoise" baseFrequency="2.4" seed="8" result="sp"/><feColorMatrix in="sp" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 0 0 0 .05" result="p"/><feComposite in="r" in2="p" operator="in"/></filter></svg>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="img/logo.webp" alt="" width="44" height="44"><b>Pink Frame Studio</b></a>
+    <nav><a href="#videos">Vidéos</a><a href="#services">Services</a><a href="#contact">Contact</a></nav>
+  </div>
+</header>
+
+<main id="top">
+<section class="hero">
+  <div class="wrap hero__in">
+    <div class="hero__side" data-reveal>
+      <div class="desk"><div class="scene">
+        <h1 class="sr">Pink Frame Studio, vidéaste</h1>
+        <img class="scene__bg" src="img/clapper.webp" width="1470" height="1485" alt="Clap de cinéma avec le portrait de la vidéaste de Pink Frame Studio">
+        <p class="sr">Rencontrez la vidéaste ! Donnez vie à vos vidéos, je m’occupe du reste. Je filme et je monte vos TikTok, vos Reels et vos vlogs, pour créatrices, marques et entrepreneuses.</p>
+        <div class="slate__btns"><a class="btn btn--pink" href="#videos">Voir mes vidéos</a><a class="btn" href="#contact">Réserver</a></div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<section class="band light" id="videos">
+  <div class="wrap">
+    <div class="head" data-reveal>
+      <div><p class="eyebrow">Portfolio</p><h2 class="h2">Mes <em>vidéos</em></h2></div>
+      <p>Tournées et montées par Pink Frame Studio. Appuyez sur une vidéo pour la lancer avec le son.</p>
+    </div>
+    <div class="reel">
+      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-1.mp4" poster="img/poster-1.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Vlog</b><span>Shopping · Chic Shop</span></figcaption></figure>
+      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-2.mp4" poster="img/poster-2.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Réaction</b><span>Face caméra · commentaires</span></figcaption></figure>
+      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-3.mp4" poster="img/poster-3.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Défilé</b><span>Fashion week · coulisses</span></figcaption></figure>
+      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-4.mp4" poster="img/poster-4.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Sport</b><span>Football · entraînement</span></figcaption></figure>
+      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-5.mp4" poster="img/poster-5.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Interview</b><span>Football · bord de terrain</span></figcaption></figure>
+      <figure class="clip" data-reveal><div class="frame"><video src="video/pfs-6.mp4" poster="img/poster-6.webp" preload="none" playsinline></video><div class="play"><span></span></div></div><figcaption><b>Jour de match</b><span>Football · vestiaire &amp; terrain</span></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="band fur" id="services">
+  <div class="wrap">
+    <div class="head" data-reveal><div><p class="eyebrow">Ce que je fais</p><h2 class="h2">Mes <em>services</em></h2></div></div>
+    <div class="services">
+      <article class="svc card" data-reveal><i aria-hidden="true">✂︎</i><h3>Montage TikTok &amp; Reels</h3><p>Vos rushs deviennent une vidéo rythmée, prête à poster.</p></article>
+      <article class="svc card" data-reveal><i aria-hidden="true">🎥</i><h3>Tournage pour créatrices</h3><p>Je viens filmer votre contenu, en face caméra ou sur le terrain.</p></article>
+      <article class="svc card" data-reveal><i aria-hidden="true">🎞︎</i><h3>Création de vlogs</h3><p>Une journée, un événement, une sortie : racontés du début à la fin.</p></article>
+      <article class="svc card" data-reveal><i aria-hidden="true">✦</i><h3>Vidéos lifestyle</h3><p>Esthétique « clean girl », « baddie » et plus, à votre image.</p></article>
+    </div>
+    <p class="for" data-reveal>Pour créatrices, marques &amp; entrepreneuses</p>
+  </div>
+</section>
+
+<section class="statement light">
+  <div class="wrap"><div class="card" data-reveal style="box-shadow:none;background:transparent"><p>Chaque moment mérite d’être <em>inoubliable.</em></p></div></div>
+</section>
+
+<section class="contact fur" id="contact">
+  <div class="wrap"><div class="cta" data-reveal>
+    <p class="eyebrow">Contact</p>
+    <h2 class="h2">On travaille <em>ensemble ?</em></h2>
+    <p>Écrivez-moi sur Instagram avec votre idée, la date et le type de vidéo.</p>
+    <a class="btn btn--pink" href="https://www.instagram.com/pfstudio.2/" target="_blank" rel="noopener">@pfstudio.2 →</a>
+  </div></div>
+</section>
+</main>
+
+<footer class="foot">Pink Frame Studio · Montez vos idées, créons l’impact</footer>
+
+<script>
+document.documentElement.classList.add('js');
+(function(){
+  var els=document.querySelectorAll('[data-reveal]');
+  if(!('IntersectionObserver' in window)){els.forEach(function(e){e.classList.add('in')});}
+  else{var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}})},{rootMargin:'0px 0px -8% 0px'});els.forEach(function(e){io.observe(e)});}
+  var clips=[].slice.call(document.querySelectorAll('.clip'));
+  clips.forEach(function(c){
+    var v=c.querySelector('video');
+    c.querySelector('.frame').addEventListener('click',function(){
+      if(v.paused){clips.forEach(function(o){if(o!==c){o.querySelector('video').pause();o.classList.remove('playing');}});v.muted=false;v.play();c.classList.add('playing');}
+      else{v.pause();c.classList.remove('playing');}
+    });
+    v.addEventListener('ended',function(){c.classList.remove('playing');});
+  });
+})();
+</script>
+
+</body>
+</html>

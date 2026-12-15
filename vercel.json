@@ -2,13 +2,43 @@
   "routes": [
     {
       "src": "^/$",
-      "has": [{ "type": "host", "value": "fatimtraore.kreeative.xyz" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "fatimtraore.kreeative.xyz"
+        }
+      ],
       "dest": "/websites/fatim-traore/index.html"
     },
     {
       "src": "^/(.+)$",
-      "has": [{ "type": "host", "value": "fatimtraore.kreeative.xyz" }],
+      "has": [
+        {
+          "type": "host",
+          "value": "fatimtraore.kreeative.xyz"
+        }
+      ],
       "dest": "/websites/fatim-traore/$1"
+    },
+    {
+      "src": "^/$",
+      "has": [
+        {
+          "type": "host",
+          "value": "pinkframestudio.kreeative.xyz"
+        }
+      ],
+      "dest": "/websites/pink-frame-studio/index.html"
+    },
+    {
+      "src": "^/(.+)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "pinkframestudio.kreeative.xyz"
+        }
+      ],
+      "dest": "/websites/pink-frame-studio/$1"
     }
   ]
 }
