@@ -11,6 +11,7 @@
 //         { action: 'proof', orderId }                      → { url } of the buyer's capture, for 10 minutes     managers
 //         { action: 'verify', orderId, paid: true|false }   → « Paiement reçu » / « Pas reçu », tells the buyer   managers
 //         { action: 'status', orderId, status }             → updates it, sends « expédiée / livrée / annulée »  managers
+//                                                             (annulée: the pieces it took go back in stock)
 //         { action: 'test', storeId, kind }                 → the template sent to the manager's own address    managers
 //         { action: 'render', storeId, kind, template? }    → { subject, html } of a template, for the preview   managers
 //         { action: 'defaults' }                            → the default templates                              anyone
@@ -386,8 +387,21 @@ Deno.serve(async (req: Request) => {
     const proof = proofImg ? await saveProof(st.id, 'commandes', proofImg) : '';
     if (proofImg && !proof) return json({ ok: false, code: 'server', message: 'La capture n’a pas pu être envoyée. Réessayez.' }, 500);
     const order: Order & Obj = { number, customer, lines: o.lines, subtotal: o.subtotal, delivery_fee: o.fee, total: o.total - discount, payment: PAYS.includes(pay) ? pay : '', note: str(b.note, 1000), currency: o.currency, discount, promo_code: promo ? promo.code : null, deposit, ...(proof ? { payment_proof: proof, payment_status: 'a_verifier' } : {}) };
-    const ins = await admin('orders', { method: 'POST', body: JSON.stringify({ store_id: st.id, ...order, source: b.source === 'site' ? 'site' : 'boutique' }) });
-    if (!ins.ok) return json({ ok: false, code: 'server', message: 'La commande n’a pas pu être enregistrée.' }, 500);
+    // the pieces in stock (Produits › Stock, public.product_stock): taken now, all or nothing, given back if the order
+    // is not saved or is cancelled. A product without a stock is not followed (sold without a limit, as before).
+    const want = o.lines.map((l) => ({ id: l.id, qty: l.qty }));
+    const tk = await admin('rpc/jeere_take_stock', { method: 'POST', body: JSON.stringify({ p_store: st.id, p_lines: want }) });
+    const took = tk.ok ? await tk.json() as Obj : { ok: true, taken: [] };
+    if (took.ok === false) {
+      const s0 = Array.isArray(took.short) ? (took.short as Obj[])[0] : null;
+      const l0 = s0 ? o.lines.find((l) => l.id === s0.id) : null;
+      const left = Number(s0?.left ?? 0);
+      return json({ ok: false, code: 'stock', message: l0 ? (left > 0 ? 'Il ne reste que ' + left + ' « ' + l0.name + ' » en stock.' : '« ' + l0.name + ' » est en rupture de stock.') : 'Un produit est en rupture de stock.' }, 409);
+    }
+    const taken = Array.isArray(took.taken) ? took.taken as Obj[] : [];
+    const giveBack = () => taken.length ? admin('rpc/jeere_give_back_stock', { method: 'POST', body: JSON.stringify({ p_store: st.id, p_lines: taken }) }) : Promise.resolve(null);
+    const ins = await admin('orders', { method: 'POST', body: JSON.stringify({ store_id: st.id, ...order, source: b.source === 'site' ? 'site' : 'boutique', ...(taken.length ? { stock_taken: taken } : {}) }) });
+    if (!ins.ok) { await giveBack(); return json({ ok: false, code: 'server', message: 'La commande n’a pas pu être enregistrée.' }, 500); }
     const saved = (await ins.json())[0] as Obj;
     if (promo) { const cur = (await rows('store_promos?select=uses&id=eq.' + promo.id))[0]; await admin('store_promos?id=eq.' + promo.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ uses: Number(cur?.uses ?? 0) + 1 }) }); }
     // her cart left earlier at the checkout is no longer abandoned
@@ -480,6 +494,11 @@ Deno.serve(async (req: Request) => {
     if (!st || !(await canManage(st, user.id))) return json({ ok: false, code: 'forbidden', message: 'Cette commande n’est pas à vous.' }, 403);
     const upd = await admin('orders?id=eq.' + o.id, { method: 'PATCH', body: JSON.stringify({ status, updated_at: new Date().toISOString() }) });
     if (!upd.ok) return json({ ok: false, code: 'server' }, 500);
+    // cancelled: its pieces go back in stock, once
+    if (status === 'annulee' && Array.isArray(o.stock_taken) && (o.stock_taken as Obj[]).length) {
+      const back = await admin('orders?id=eq.' + o.id + '&stock_taken=not.is.null', { method: 'PATCH', body: JSON.stringify({ stock_taken: null }) });
+      if (back.ok && ((await back.json()) as Obj[]).length) await admin('rpc/jeere_give_back_stock', { method: 'POST', body: JSON.stringify({ p_store: o.store_id, p_lines: o.stock_taken }) });
+    }
     const sent: Obj[] = Array.isArray(o.emails) ? o.emails as Obj[] : [];
     const c = isObj(o.customer) ? o.customer : {};
     if ((status === 'expediee' || status === 'livree' || status === 'annulee') && typeof c.email === 'string' && c.email && !sent.some((x) => x.kind === status)) {

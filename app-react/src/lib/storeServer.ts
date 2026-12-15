@@ -66,10 +66,26 @@ export async function fetchRow(q: { slug?: string; host?: string }): Promise<Got
     const rows = r.ok ? await r.json() as StoreRow[] : null;
     if (!Array.isArray(rows) || !rows.length) return { ok: false, code: r.ok ? 'notfound' : 'network' };
     const row = (q.host && rows.length > 1 ? rows.find((x) => x.custom_domain === q.host) : undefined) || rows[0];
-    return row ? { ok: true, row } : { ok: false, code: 'notfound' };
+    return row ? { ok: true, row: await withStock(row) } : { ok: false, code: 'notfound' };
   } catch {
     return { ok: false, code: 'network' };
   }
+}
+
+/** Her pieces in stock (public.product_stock) laid on the fiche as `stock` ({ productId: pieces }): the site reads it
+ *  (jeere-connect.js: « Épuisé » at 0). Without an answer, the fiche as it is. */
+async function withStock(row: StoreRow): Promise<StoreRow> {
+  if (!isObj(row.fiche)) return row;
+  let map: Record<string, number> = {};
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/rpc/store_stock', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_slug: row.slug }), signal: AbortSignal.timeout(2000), cache: 'no-store' });
+    const d = r.ok ? await r.json() : null;
+    if (isObj(d)) map = d as Record<string, number>;
+  } catch { /* the fiche as it is */ }
+  if (!Object.keys(map).length) return row;
+  const had = isObj(row.fiche.stock) ? row.fiche.stock : {};
+  return { ...row, fiche: { ...row.fiche, stock: { ...had, ...map } } };
 }
 
 /** « Aperçu privé » (client projects): the store published or not, for whoever has its token (rpc store_preview). */
