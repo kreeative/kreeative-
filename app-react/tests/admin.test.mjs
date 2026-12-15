@@ -597,6 +597,54 @@ await test('products: pieces in stock (down with each order, « Épuisé » at 0
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('products: options and variants (a wig in 16 or 20 inches, black or honey): each its price, stock, rupture; hidden ones', async () => {
+  const w = world(); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/produits/`); await h1(page, 'Produits');
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Nom du produit').fill('Perruque lisse');
+  await sheet.getByLabel('Prix', { exact: true }).fill('15000');
+  await sheet.getByRole('button', { name: 'Ajouter des options' }).click();
+  await sheet.getByLabel('Option 1').fill('Longueur');
+  await sheet.getByLabel('Valeurs de Longueur').fill('16 pouces, 20 pouces');
+  await sheet.getByLabel('Valeurs de Longueur').press('Enter');
+  await sheet.getByRole('button', { name: 'Ajouter une option' }).click();
+  await sheet.getByLabel('Option 2').fill('Couleur');
+  await sheet.getByLabel('Valeurs de Couleur').fill('Noir');
+  await sheet.getByRole('button', { name: 'Ajouter', exact: true }).last().click();
+  await sheet.getByRole('list', { name: 'Choix de Couleur' }).getByText('Noir').waitFor();
+  await sheet.getByLabel('Valeurs de Couleur').fill('Miel');
+  await sheet.getByLabel('Valeurs de Couleur').press('Enter');
+  await sheet.getByText('4 variantes').waitFor();
+  assert.equal(await sheet.getByLabel('Prix de 16 pouces · Miel').inputValue(), '15000', 'a new variant starts at the base price');
+  await sheet.getByLabel('Prix de 20 pouces · Noir').fill('20000');
+  await sheet.getByLabel('Prix de 20 pouces · Miel').fill('20000');
+  await sheet.getByLabel('Stock de 20 pouces · Noir').fill('3');
+  await sheet.getByRole('listitem').filter({ hasText: '16 pouces · Miel' }).getByRole('button', { name: 'Rupture de stock' }).click();
+  await sheet.getByRole('listitem').filter({ hasText: '20 pouces · Miel' }).getByRole('button', { name: 'Masquer' }).click();
+  assert.equal(await sheet.getByLabel('Pièces en stock').count(), 0, 'the stock is per variant');
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}15c-produit-variantes.png`, fullPage: false });
+  await sheet.getByRole('listitem').filter({ hasText: '16 pouces · Noir' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${SHOTS}15d-produit-variantes-liste.png` });
+  await sheet.getByRole('button', { name: 'Ajouter le produit' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  const p = w.stores[0].fiche.products.at(-1);
+  assert.deepEqual(p.options, [{ name: 'Longueur', values: ['16 pouces', '20 pouces'] }, { name: 'Couleur', values: ['Noir', 'Miel'] }]);
+  assert.deepEqual(p.variants.map((v) => [v.values.join('/'), v.price, v.available ?? true, !!v.hidden]),
+    [['16 pouces/Noir', 15000, true, false], ['16 pouces/Miel', 15000, false, false], ['20 pouces/Noir', 20000, true, false], ['20 pouces/Miel', 20000, true, true]]);
+  assert.equal(p.price, 15000, 'the lowest price on sale');
+  const v20 = p.variants.find((v) => v.values.join('/') === '20 pouces/Noir');
+  assert.deepEqual(w.stockCalls, [{ p_store: w.stores[0].id, p_product: `${p.id}--${v20.id}`, p_qty: 3 }]);
+  await page.getByRole('button', { name: /Perruque lisse/ }).getByText('4 variantes').waitFor();
+  // opened again: everything is there; one option removed, its variants go
+  await page.getByText('Perruque lisse').click();
+  assert.equal(await sheet.getByLabel('Stock de 20 pouces · Noir').inputValue(), '3');
+  await sheet.getByRole('button', { name: 'Retirer l’option Couleur' }).click();
+  await sheet.getByText('2 variantes').waitFor();
+  assert.equal(await sheet.getByLabel('Prix de 20 pouces').inputValue(), '15000');
+  await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('products: a store changed elsewhere meanwhile is not overwritten', async () => {
   const w = world(); const { page, ctx } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/produits/`); await h1(page, 'Produits');

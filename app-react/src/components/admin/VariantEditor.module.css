@@ -1,0 +1,26 @@
+/* « Options » of a product: light, thin lines, Poppins; no box drawn by hand beyond these cards. */
+.box { display: grid; gap: var(--sp-3, 12px); }
+.label { font: 500 var(--fs, 15px)/1.3 var(--font); color: var(--ink); }
+.muted { color: var(--muted); font-weight: 400; font-size: var(--fs-sm, 13px); }
+.option { display: grid; gap: 10px; padding: 14px; border-radius: 18px; border: 1px solid rgba(17, 17, 17, .08); background: var(--white); }
+.optionHead { display: flex; align-items: flex-end; gap: 8px; }
+.optionHead > :first-child { flex: 1; min-width: 0; }
+.remove { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(17, 17, 17, .1); background: var(--white); color: var(--ink); cursor: pointer; }
+.values { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.values li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 99px; background: #F2F2F0; font: 500 13px/1 var(--font); }
+.values button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 0; background: var(--white); color: var(--ink); cursor: pointer; }
+.add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+.add > button { margin-top: 26px; }
+.variants { display: grid; gap: 10px; }
+.variants ul { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.variant { display: grid; gap: 10px; padding: 12px 14px; border-radius: 16px; border: 1px solid rgba(17, 17, 17, .08); background: var(--white); }
+.variant[data-hidden] { opacity: .55; }
+.vHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vHead b { font: 500 14px/1.3 var(--font); }
+.vHead small { color: var(--muted); font-size: 12px; }
+.vHead .out { color: #B42318; font-weight: 500; }
+.vFields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vActs { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 32px; padding: 0 12px; border-radius: 99px; border: 1px solid rgba(17, 17, 17, .12); background: var(--white); color: var(--ink); font: 500 12.5px/1 var(--font); cursor: pointer; }
+.chip[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--white); }
+@media (max-width: 380px) { .add { grid-template-columns: 1fr; } .add > button { margin-top: 0; } }
