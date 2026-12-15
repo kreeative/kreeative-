@@ -35,8 +35,10 @@ const sb = createServer((req, res) => {
     const send = (status, data) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
     if (url.pathname === '/rest/v1/stores') {
       const slug = (url.searchParams.get('slug') || '').replace(/^eq\./, '');
+      if (slug === 'momo-soyeuse' || slug === 'cash-soyeuse') { const r = row(slug); r.fiche = { store: { name: slug, model: 'soyeuse', ...(slug === 'momo-soyeuse' ? { pay: { orange: '+237687000000' } } : {}) }, payments: { orange: true, cod: true } }; return send(200, [r]); }
       return send(200, ['awa-beaute', 'modele-test'].includes(slug) ? [row(slug)] : []);
     }
+    if (url.pathname === '/rest/v1/rpc/store_model') return send(200, /-soyeuse$/.test(b.p_slug || '') ? 'soyeuse' : null);
     if (url.pathname === '/rest/v1/rpc/studio_published') return send(200, b.p_slug === 'awa-beaute');
     if (url.pathname === '/rest/v1/rpc/studio_page') return send(200, b.p_slug === 'awa-beaute' ? STUDIO.pages[b.p_path] ?? null : null);
     if (url.pathname === '/rest/v1/rpc/studio_redirects') return send(200, b.p_slug === 'awa-beaute' ? STUDIO.redirects : []);
@@ -94,6 +96,16 @@ await test('a model store never asks for redirections: its answer is unchanged',
   assert.equal(mine.filter((c) => c.path === '/rest/v1/rpc/studio_redirects').length, 0);
   assert.equal(mine.filter((c) => c.path === '/rest/v1/rpc/studio_page').length, 0);
   assert.equal(r.status, 302); assert.equal(r.headers.get('location'), 'https://jehre.com/b/modele-test/', 'no site to show: Jehre says so, as before');
+});
+
+await test('a model store with a mobile money number: its order page sends to the Jehre checkout (the capture); without one, the model\'s own', async () => {
+  const momo = await (await get('/commande/', 'momo-soyeuse.store.jehre.com')).text();
+  assert.match(momo, /data-off="https:\/\/kreeative\.xyz\/concepts\/soyeuse\/commande\/commande\.js"/);
+  assert.doesNotMatch(momo, /src="https:\/\/kreeative\.xyz\/concepts\/soyeuse\/commande\/commande\.js"/);
+  assert.match(momo, /checkoutUrl\(\)/);
+  const cash = await (await get('/commande/', 'cash-soyeuse.store.jehre.com')).text();
+  assert.doesNotMatch(cash, /data-off=/);
+  assert.match(cash, /src="data:text\/javascript;base64,/);
 });
 
 app.kill();

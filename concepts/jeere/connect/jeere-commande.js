@@ -167,6 +167,12 @@
     submit.setAttribute('aria-busy', on ? 'true' : 'false');
     submit.textContent = on ? 'Envoi de la commande…' : submitLabel;
   }
+  function needsCapture(pay) {
+    var p = fiche && fiche.store && fiche.store.pay ? fiche.store.pay : {};
+    var num = function (v) { return /^\+?\d{8,15}$/.test(String(v || '').replace(/[^\d+]/g, '')); };
+    if (pay === 'wave') return !/^https:\/\/pay\.wave\.com\//i.test(String(p.wave || '')) && num(p.wavePhone);
+    return (pay === 'orange' || pay === 'mtn' || pay === 'moov') && num(p[pay]);
+  }
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     showAlert('');
@@ -178,6 +184,9 @@
     var items = {};
     c.lines.forEach(function (l) { items[l.id] = l.qty; });
     var customer = { name: val('name'), phone: val('phone'), email: val('email'), commune: communes ? communes.value : '', address: val('address') };
+    // a transfer to her own number (Orange Money, MTN MoMo, Moov Money, Wave without a payment link): the order needs
+    // the capture of the transfer, which only Jehre's checkout asks for (the `orders` function refuses it without)
+    if (needsCapture(pay) && jc() && jc().checkoutUrl) { location.assign(jc().checkoutUrl()); return; }
     busy(true);
     fn('orders', { action: 'place', slug: SLUG, cart: items, customer: customer, payment: PAY_LABELS[pay] || '', note: val('note'), source: 'site' })
       .then(function (o) {
