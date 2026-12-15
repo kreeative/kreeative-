@@ -150,12 +150,12 @@ export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrde
                 );
               })}</div>
               {proof && <div className="jb-proof" id="jb-proof">
-                <p className="jst-proof-amt"><span>{proof.rest > 0 ? 'Acompte' : 'À payer'} par {proof.label}</span><b>{m.money.price(proof.amount)}</b></p>
+                <p className="jst-proof-amt"><span>{proof.rest > 0 ? 'Acompte' : 'À payer'} · {proof.label}</span><b>{m.money.price(proof.amount)}</b></p>
                 {proof.rest > 0 && <p className="jb-proof__note">{'Le reste, ' + m.money.price(proof.rest) + ', se paie à la livraison.'}</p>}
                 <ol className="jb-proof__steps">
-                  <li><p>Envoyez le montant à ce numéro</p>
+                  <li><p>1. Envoyez le montant à ce numéro</p>
                     <div className="jb-proof__num"><b>{proof.number}</b><button className="jb-btn jb-btn--ghost" type="button" onClick={proof.copy}>{proof.copied ? 'Copié' : 'Copier'}</button></div></li>
-                  <li><p>Ajoutez la capture du transfert</p>
+                  <li><p>2. Ajoutez la capture du transfert</p>
                     <label className={'jb-proof__drop' + (proof.file ? ' has-file' : '')}>
                       <input type="file" accept="image/*" data-jb="proof-file" onChange={(e) => { proof.pick(e.target.files?.[0]); e.target.value = ''; }} />
                       {proof.file ? <><img src={proof.file} alt="Votre capture" /><span>Changer la capture</span></> : <span><Ico name="plus" />Ajouter la capture</span>}

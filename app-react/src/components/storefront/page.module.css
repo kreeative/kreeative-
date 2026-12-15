@@ -100,10 +100,19 @@
 .page :global(.jb-promo), .page :global(.jb-promo__row) { min-width: 0; }
 .page :global(.jb-promo__in) { width: 0; flex: 1 1 0; }
 .page :global(.jb-promo__msg:empty) { display: none; }
-/* the capture, right under the payment methods */
-.page :global(.jst-block .jb-proof) { margin-top: 4px; padding: 16px; border-radius: 16px; background: #F6F6F4; }
-.page :global(.jst-proof-amt) { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; font-size: 14px; color: #6B6B6B; }
-.page :global(.jst-proof-amt b) { font-size: 20px; font-weight: 600; color: #111111; font-variant-numeric: tabular-nums; }
-.page :global(.jst-block .jb-proof__steps) { margin: 14px 0 0; }
-.page :global(.jst-block .jb-proof__num) { background: #FFFFFF; }
-.page :global(.jst-block .jb-proof .jb-payerr) { margin-top: 12px; }
+/* the capture, right under the payment methods: small, light, everything on one left edge */
+.page :global(.jst-block .jb-proof) { display: grid; gap: 12px; margin-top: 4px; padding: 14px; border-radius: 14px; background: #F6F6F4; }
+.page :global(.jst-proof-amt) { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; font-size: 13px; color: #6B6B6B; }
+.page :global(.jst-proof-amt b) { font-size: 15px; font-weight: 600; color: #111111; font-variant-numeric: tabular-nums; }
+.page :global(.jst-block .jb-proof__note) { margin: -6px 0 0; font-size: 12.5px; }
+.page :global(.jst-block .jb-proof__steps) { margin: 0; display: grid; gap: 12px; font-size: 14px; }
+.page :global(.jst-block .jb-proof__steps > li) { display: grid; gap: 6px; padding: 0; }
+.page :global(.jst-block .jb-proof__steps > li)::before { display: none; }
+.page :global(.jst-block .jb-proof__steps p) { margin: 0; font-size: 13px; font-weight: 400; color: #6B6B6B; }
+.page :global(.jst-block .jb-proof__num) { min-height: 44px; padding: 0 6px 0 12px; border-radius: 12px; background: #FFFFFF; }
+.page :global(.jst-block .jb-proof__num b) { font-size: 15px; font-weight: 500; letter-spacing: .01em; }
+.page :global(.jst-block .jb-proof__num .jb-btn) { min-height: 32px; padding: 0 12px; font-size: 13px; font-weight: 400; }
+.page :global(.jst-block .jb-proof__drop) { min-height: 44px; padding: 6px 12px; border-radius: 12px; font-size: 14px; font-weight: 400; }
+.page :global(.jst-block .jb-proof__drop.has-file) { justify-content: flex-start; }
+.page :global(.jst-block .jb-proof__drop img) { width: 28px; height: 36px; }
+.page :global(.jst-block .jb-proof .jb-payerr) { margin: 0; font-size: 13px; }

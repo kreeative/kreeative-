@@ -347,7 +347,7 @@ await test('Orange Money to her number: her number and the amount, then the capt
   // right in the page, under the payment methods: never a window over it
   await page.locator('#jb-proof').waitFor();
   assert.equal(await page.locator('#jb-sheet').count(), 0);
-  assert.match((await page.locator('.jst-proof-amt').textContent()).replace(/\s/g, ' '), /À payer par Orange Money.*59 500 FCFA/);
+  assert.match((await page.locator('.jst-proof-amt').textContent()).replace(/\s/g, ' '), /À payer · Orange Money.*59 500 FCFA/);
   assert.equal((await page.locator('.jb-proof__num b').textContent()), '+2250707000001');
   assert.ok(await page.locator('[data-jb="proof-send"]').isDisabled(), '« Envoyer ma commande » waits for the capture');
   assert.equal(fnCalls(w, 'orders', 'place').length, 0, 'nothing is sent before the capture');
@@ -399,7 +399,7 @@ await test('a deposit (30 %): the capture of the deposit only, the rest on deliv
   const { page, ctx, errors } = await open(w);
   await toCheckout(page, 'boutique-acompte', 'Orange Money');
   await page.locator('#jb-proof').waitFor();
-  assert.match((await page.locator('.jst-proof-amt').textContent()).replace(/\s/g, ' '), /Acompte par Orange Money.*17 850 FCFA/);
+  assert.match((await page.locator('.jst-proof-amt').textContent()).replace(/\s/g, ' '), /Acompte · Orange Money.*17 850 FCFA/);
   assert.match(await page.locator('.jb-proof__note').textContent(), /Le reste, 41\s650\sFCFA, se paie à la livraison/);
   await page.screenshot({ path: `${SHOTS}313-capture-acompte.png` });
   assert.deepEqual(errors, []); await ctx.close();
