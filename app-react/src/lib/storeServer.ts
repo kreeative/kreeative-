@@ -237,7 +237,16 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   // the model's checkout script names the model's demo store (var SLUG = '<model>'): her orders must reach HER
   // store, so the script is read here and given her name (served inline as a data: script, still deferred)
   const ck = MODEL_ORIGIN + model + '/commande/commande.js';
-  if (!client && html.includes(ck)) {
+  // a transfer to her own number needs the capture of the transfer (the `orders` function refuses the order without
+  // it): the model's own order page cannot ask for it, so her buyers go to the Jehre checkout, which does
+  const pay = isObj(row.fiche) && isObj(row.fiche.store) && isObj(row.fiche.store.pay) ? row.fiche.store.pay : {};
+  const needsCapture = ['orange', 'mtn', 'moov', 'wavePhone'].some((k) => typeof pay[k] === 'string' && /\d{8}/.test(pay[k] as string));
+  if (!client && needsCapture && html.includes(ck)) {
+    html = html.split('src="' + ck + '"').join('data-off="' + ck + '"');
+    html = html.replace(/<head(\s[^>]*)?>/i, (h) => h + '\n<style>body{visibility:hidden}</style><script>(function(){var n=0;(function go(){var c=window.JeereConnect;'
+      + 'if(c&&c.checkoutUrl){var u=c.checkoutUrl().replace(/&retour=[^&]*/,"")+(c.checkoutUrl().indexOf("?")>0?"&":"?")+"retour="+encodeURIComponent(location.origin+"/");location.replace(u);return}'
+      + 'if(++n<100)setTimeout(go,50);else document.body.style.visibility="visible"})()})();</script>');
+  } else if (!client && html.includes(ck)) {
     try {
       const j = await fetch(ck, { signal: AbortSignal.timeout(3000), cache: 'no-store' });
       let js = j.ok ? await j.text() : '';
