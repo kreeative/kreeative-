@@ -300,11 +300,19 @@ function compute(fiche: Obj, cart: Obj, commune: string) {
   const prods = Array.isArray(fiche.products) ? fiche.products as Obj[] : [];
   const lines: { id: string; name: string; qty: number; price: number; amount: number }[] = [];
   Object.keys(cart).slice(0, 60).forEach((id) => {
-    const p = prods.find((x) => x && x.id === id);
+    // a variant is ordered as « <product>--<variant> » (Produits › Options): its own price and name
+    const cut = id.indexOf('--');
+    const pid = cut > 0 ? id.slice(0, cut) : id, vid = cut > 0 ? id.slice(cut + 2) : '';
+    const p = prods.find((x) => x && x.id === pid);
     if (!p || p.stock === 0 || p.available === false) return;
+    const vs = Array.isArray(p.variants) && Array.isArray(p.options) && (p.options as unknown[]).length ? p.variants as Obj[] : [];
+    if (vs.length && !vid) return;                                  // a product with options is bought as one of them
+    const v = vid ? vs.find((x) => isObj(x) && x.id === vid) : null;
+    if (vid && (!v || v.hidden === true || v.available === false)) return;
     const qty = int(cart[id], 1, 20, 1);
-    const price = minor(p.price, 1e9);
-    lines.push({ id, name: str(p.name, 120) || 'Produit', qty, price, amount: price * qty });
+    const price = minor(v ? v.price : p.price, 1e9);
+    const label = v && Array.isArray(v.values) ? (v.values as unknown[]).map((x) => str(x, 30)).filter(Boolean).join(' · ') : '';
+    lines.push({ id, name: (str(p.name, 120) || 'Produit') + (label ? ' — ' + label : ''), qty, price, amount: price * qty });
   });
   let fee = 0, hasZones = false, zoneFound = false;
   const secs = Array.isArray(fiche.sections) ? fiche.sections as Obj[] : [];
