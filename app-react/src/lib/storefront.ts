@@ -1,4 +1,5 @@
 import demoPhotos from './demoPhotos.json';
+import { labelOf, variantKey, variantsOf } from './variants';
 import demoPhotoLook from './demoPhotoLook.json';
 
 /* The public store's cart, checkout and confirmation (jehre.com/b/<boutique>/panier/ and /paiement/): what the
@@ -253,6 +254,8 @@ export interface Cfg {
   payments: Record<string, boolean>;
   sections: CfgSection[];
   products: CfgProduct[];
+  /** her variants as cart lines (`<product>--<variant>`, « Perruque — 20 pouces »): never shown as cards */
+  variantLines: CfgProduct[];
   pages: CfgPage[];
 }
 function normalizeWhatsapp(raw: string): string {
@@ -390,6 +393,16 @@ export function normalize(input: unknown): Cfg {
     products.push(out);
   });
   assignIds(products, 'p');
+  // her variants, for the cart only (lib/variants.ts): each with its own name, price and photo
+  const variantLines: CfgProduct[] = [];
+  (Array.isArray(src.products) ? src.products : []).forEach((p) => {
+    if (!isObj(p) || typeof p.id !== 'string') return;
+    const base = products.find((x) => x.id === p.id);
+    if (!base) return;
+    variantsOf(p).variants.filter((v) => !v.hidden && v.available !== false && p.available !== false).forEach((v) => {
+      variantLines.push({ ...base, id: variantKey(base.id, v.id), name: `${base.name} — ${labelOf(v)}`, price: Math.max(0, v.price), image: typeof v.image === 'string' && isImage(v.image) ? v.image : base.image });
+    });
+  });
 
   let pages: CfgPage[];
   if (!Array.isArray(src.pages)) pages = DEFAULT_PAGES.map((k, i) => ({ id: 'pg' + (i + 1), ...k }));
@@ -405,7 +418,7 @@ export function normalize(input: unknown): Cfg {
     const used: Record<string, boolean> = {};
     pages.forEach((pg) => { const own = slugify(pg.slug); pg.slug = freeSlug(own || pg.title, used); used[pg.slug] = true; });
   }
-  return { template: tpl, store, theme, payments, sections, products, pages };
+  return { template: tpl, store, theme, payments, sections, products, variantLines, pages };
 }
 
 /* ------------------------------------------------------------------ colours (render.js) */
@@ -597,7 +610,7 @@ export interface Model {
   radius: number; fontDisplay: string; fontText: string; displayWeight: number; fontUrl: string;
   rawName: string; name: string; tagline: string; city: string; whatsapp: string; brand: Brand | null;
   social: { kind: 'instagram' | 'tiktok' | 'facebook'; url: string; label: string }[];
-  products: Product[]; pages: (CfgPage & { title: string })[]; payments: Payment[]; zones: Zone[];
+  products: Product[]; variantLines: Product[]; pages: (CfgPage & { title: string })[]; payments: Payment[]; zones: Zone[];
   announcements: { id: string; text: string }[]; money: Money;
 }
 const LOGO_SIZES: Record<string, { phone: number; desktop: number }> = { S: { phone: 28, desktop: 34 }, M: { phone: 36, desktop: 46 }, L: { phone: 46, desktop: 60 } };
@@ -618,7 +631,7 @@ export function buildModel(cfg: Cfg, device: 'phone' | 'desktop'): Model {
   const store = cfg.store;
   const money = new Money(store.currency ?? 'XOF');
   const wa = store.whatsapp.trim();
-  const products: Product[] = cfg.products.map((p, i) => {
+  const toProduct = (p: CfgProduct, i: number): Product => {
     const mine = validImage(p.image);
     const photo = mine ? null : photoInfo(p.photo);
     return {
@@ -626,7 +639,9 @@ export function buildModel(cfg: Cfg, device: 'phone' | 'desktop'): Model {
       badge: p.badge && BADGES[p.badge] ? p.badge : null, art: ART[p.art] ? p.art : 'box', color: validHex(p.color) ?? '#E9D8BD',
       alt: str(p.alt).replace(/\s+/g, ' ').trim().slice(0, 160), image: mine ?? (photo ? photo.src : null), photo,
     };
-  });
+  };
+  const products: Product[] = cfg.products.map(toProduct);
+  const variantLines: Product[] = (cfg.variantLines ?? []).map(toProduct);
   const sections = cfg.sections.filter((s) => s.enabled);
   const payments: Payment[] = [];
   PAYMENTS.forEach((p) => {
@@ -681,7 +696,7 @@ export function buildModel(cfg: Cfg, device: 'phone' | 'desktop'): Model {
     errorInk: dark ? '#FF8A80' : '#B3261E', textSoft: mix(colors.bg, colors.text, 0.82),
     radius: clamp(RADII[theme.radius] ?? 0, 0, 40), fontDisplay: pair.display, fontText: pair.text, displayWeight: pair.weight, fontUrl: pair.url,
     rawName: store.name.trim(), name: store.name.trim() || 'Votre boutique', tagline: store.tagline.trim(), city: store.city.trim(),
-    whatsapp: /^\+\d{8,15}$/.test(wa) ? wa : '', brand, social, products, pages, payments, zones, announcements, money,
+    whatsapp: /^\+\d{8,15}$/.test(wa) ? wa : '', brand, social, products, variantLines, pages, payments, zones, announcements, money,
   };
 }
 
@@ -716,6 +731,7 @@ export type Page = 'cart' | 'checkout' | 'confirmation';
 export function journey(m: Model, rawCart: Cart, cleared: boolean, form: Form, page: Page): Journey {
   const byId: Record<string, Product> = {};
   m.products.forEach((p) => { if (!byId[p.id]) byId[p.id] = p; });
+  m.variantLines.forEach((p) => { if (!byId[p.id]) byId[p.id] = p; });
   const cart: Cart = {};
   Object.keys(rawCart).forEach((id) => {
     if (!byId[id]) return;

@@ -598,6 +598,55 @@ await test('products: pieces in stock (down with each order, « Épuisé » at 0
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('products: options and variants (a wig in 16 or 20 inches, black or honey): each its price, stock, rupture; hidden ones', async () => {
+  const w = world(); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/produits/`); await h1(page, 'Produits');
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Nom du produit').fill('Perruque lisse');
+  await sheet.getByLabel('Prix', { exact: true }).fill('15000');
+  await sheet.getByRole('button', { name: 'Ajouter des options' }).click();
+  await sheet.getByLabel('Option 1').fill('Longueur');
+  await sheet.getByLabel('Valeurs de Longueur').fill('16 pouces, 20 pouces');
+  await sheet.getByLabel('Valeurs de Longueur').press('Enter');
+  await sheet.getByRole('button', { name: 'Ajouter une option' }).click();
+  await sheet.getByLabel('Option 2').fill('Couleur');
+  await sheet.getByLabel('Valeurs de Couleur').fill('Noir');
+  await sheet.getByRole('button', { name: 'Ajouter', exact: true }).last().click();
+  await sheet.getByRole('list', { name: 'Choix de Couleur' }).getByText('Noir').waitFor();
+  await sheet.getByLabel('Valeurs de Couleur').fill('Miel');
+  await sheet.getByLabel('Valeurs de Couleur').press('Enter');
+  await sheet.getByText('4 variantes').waitFor();
+  assert.equal(await sheet.getByLabel('Prix de 16 pouces · Miel').inputValue(), '15000', 'a new variant starts at the base price');
+  await sheet.getByLabel('Prix de 20 pouces · Noir').fill('20000');
+  await sheet.getByLabel('Prix de 20 pouces · Miel').fill('20000');
+  await sheet.getByLabel('Stock de 20 pouces · Noir').fill('3');
+  await sheet.getByRole('listitem').filter({ hasText: '16 pouces · Miel' }).getByRole('button', { name: 'Rupture de stock' }).click();
+  await sheet.getByRole('listitem').filter({ hasText: '20 pouces · Miel' }).getByRole('button', { name: 'Masquer' }).click();
+  assert.equal(await sheet.getByLabel('Pièces en stock').count(), 0, 'the stock is per variant');
+  await sheet.getByLabel('Option 1').scrollIntoViewIfNeeded(); await page.evaluate(() => document.querySelector('[role=dialog] [class*=sheet]')?.scrollBy(0, -120));
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}15c-produit-variantes.png`, fullPage: false });
+  await sheet.getByRole('listitem').filter({ hasText: '16 pouces · Noir' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${SHOTS}15d-produit-variantes-liste.png` });
+  await sheet.getByRole('button', { name: 'Ajouter le produit' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  const p = w.stores[0].fiche.products.at(-1);
+  assert.deepEqual(p.options, [{ name: 'Longueur', values: ['16 pouces', '20 pouces'] }, { name: 'Couleur', values: ['Noir', 'Miel'] }]);
+  assert.deepEqual(p.variants.map((v) => [v.values.join('/'), v.price, v.available ?? true, !!v.hidden]),
+    [['16 pouces/Noir', 15000, true, false], ['16 pouces/Miel', 15000, false, false], ['20 pouces/Noir', 20000, true, false], ['20 pouces/Miel', 20000, true, true]]);
+  assert.equal(p.price, 15000, 'the lowest price on sale');
+  const v20 = p.variants.find((v) => v.values.join('/') === '20 pouces/Noir');
+  assert.deepEqual(w.stockCalls, [{ p_store: w.stores[0].id, p_product: `${p.id}--${v20.id}`, p_qty: 3 }]);
+  await page.getByRole('button', { name: /Perruque lisse/ }).getByText('4 variantes').waitFor();
+  // opened again: everything is there; one option removed, its variants go
+  await page.getByText('Perruque lisse').click();
+  assert.equal(await sheet.getByLabel('Stock de 20 pouces · Noir').inputValue(), '3');
+  await sheet.getByRole('button', { name: 'Retirer l’option Couleur' }).click();
+  await sheet.getByText('2 variantes').waitFor();
+  assert.equal(await sheet.getByLabel('Prix de 20 pouces').inputValue(), '15000');
+  await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('products: a store changed elsewhere meanwhile is not overwritten', async () => {
   const w = world(); const { page, ctx } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/produits/`); await h1(page, 'Produits');
@@ -714,31 +763,29 @@ await test('settings: the store\u2019s name and WhatsApp are saved; the menu rea
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('the product window opens in the middle of the screen, full page and back; on a phone it is a bottom sheet, like « Plus »', async () => {
+await test('the product window opens full page (Kelly: « que la page s’ouvre complètement »), and can come back to a window in the middle; on a phone it takes the whole screen', async () => {
   const w = world(); const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/produits/`); await h1(page, 'Produits');
   await page.getByText('Beurre de karité brut').click();
   const sheet = page.getByRole('dialog');
   const width = async () => Math.round((await sheet.boundingBox()).width);
   await page.waitForTimeout(400);
-  assert.equal(await width(), 560);
-  // a window in the middle of the screen, never a panel on the side
-  const mid = await sheet.boundingBox();
-  assert.ok(Math.abs(mid.x + mid.width / 2 - 640) <= 1 && mid.y > 0 && mid.y + mid.height < 860, `centred (${JSON.stringify(mid)})`);
-  await page.screenshot({ path: `${SHOTS}30-produit-panneau.png` });
-  await sheet.getByRole('button', { name: 'Ouvrir en grand' }).click(); await page.waitForTimeout(400);
-  assert.equal(await width(), 1280, 'the panel takes the whole page');
+  assert.equal(await width(), 1280, 'the whole page at once');
   await sheet.getByLabel('Prix', { exact: true }).fill('6 900');                       // what she typed stays when the size changes
   await page.screenshot({ path: `${SHOTS}31-produit-pleine-page.png` });
   await sheet.getByRole('button', { name: 'Revenir au panneau' }).click(); await page.waitForTimeout(400);
   assert.equal(await width(), 560); assert.equal(await sheet.getByLabel('Prix', { exact: true }).inputValue(), '6 900');
+  // a window in the middle of the screen, never a panel on the side
+  const mid = await sheet.boundingBox();
+  assert.ok(Math.abs(mid.x + mid.width / 2 - 640) <= 1 && mid.y > 0 && mid.y + mid.height < 860, `centred (${JSON.stringify(mid)})`);
+  await page.screenshot({ path: `${SHOTS}30-produit-panneau.png` });
   await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
   // a phone
   await page.setViewportSize(PHONE);
   await page.getByText('Beurre de karité brut').click(); await page.waitForTimeout(500);
   const box = await page.getByRole('dialog').boundingBox();
   assert.equal(Math.round(box.width), 390); assert.equal(Math.round(box.y + box.height), 844, 'it sits at the bottom of the screen');
-  assert.equal(await page.getByRole('button', { name: 'Ouvrir en grand' }).isVisible(), false);
+  assert.ok(box.y <= 1, 'the whole screen');
   await page.screenshot({ path: `${SHOTS}32-produit-tiroir-telephone.png` });
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Plus/ }).click(); await page.waitForTimeout(500);
@@ -2646,7 +2693,7 @@ await test('floating menu and motion: the menu closes on a choice, Échap and a 
   await o.page.goto(`${BASE}/admin/produits/`); await h1(o.page, 'Produits');
   await o.page.getByRole('button', { name: 'Ajouter un produit' }).first().click();
   await o.page.getByRole('dialog').waitFor(); await o.page.waitForTimeout(500);
-  await pull('[role="dialog"]', 180);
+  await o.page.keyboard.press('Escape');                                     // full page: Échap (or its cross) closes it
   await o.page.getByRole('dialog').waitFor({ state: 'detached' });
   await o.page.goto(`${BASE}/admin/`); await h1(o.page, 'Bonjour Kady');
   // five tabs of exactly the same width, each an icon of 20 px over a word of 11 px; nothing is cut, even at 375 px

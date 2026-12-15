@@ -45,7 +45,9 @@ export async function storeViewport(params: Params, searchParams: Search): Promi
 // ?panier=p1:2,p3:1 (Jehre Connect: her own site sends her buyer to this cart): her own products only, 1 to 20 each
 function cartFromUrl(raw: string, fiche: unknown): Cart {
   const ids: Record<string, true> = {};
-  normalize(fiche).products.forEach((p) => { ids[p.id] = true; });
+  const n = normalize(fiche);
+  n.products.forEach((p) => { ids[p.id] = true; });
+  n.variantLines.forEach((p) => { ids[p.id] = true; });
   const cart: Cart = {};
   raw.split(',').forEach((kv) => {
     const i = kv.lastIndexOf(':');

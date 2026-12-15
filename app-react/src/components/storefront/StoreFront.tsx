@@ -158,7 +158,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
     const lines: { name: string; qty: number; amount: number }[] = [];
     let total = 0;
     Object.keys(j.cart).forEach((id) => {
-      const p = cfg.products.find((x) => x.id === id);
+      const p = cfg.products.find((x) => x.id === id) ?? (cfg.variantLines ?? []).find((x) => x.id === id);
       const q = Math.max(1, Math.round(Number(j.cart[id]) || 1));
       if (!p) return;
       const pr = Math.max(0, m.money.round(Number(p.price) || 0));

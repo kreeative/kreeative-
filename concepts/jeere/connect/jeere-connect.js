@@ -73,7 +73,7 @@
   var slugOk = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(slug) && slug.indexOf('--') === -1;
   var KEY = 'jeere-connect:' + slug;
 
-  var S = { status: 'loading', products: null, cart: {} };
+  var S = { status: 'loading', products: null, cart: {}, pick: {} };
   var api;
 
   /* ---------------------------------------------------------------- helpers */
@@ -135,9 +135,31 @@
       var price = toPrice(p.price);
       var off = p.available === false || p.soldOut === true || p.hidden === true || toInt(p.stock) === 0 ||
         (stock && toInt(stock[p.id]) === 0);
+      // her variants (Produits › Options): the visible ones, each with its price, photo and stock (`<id>--<variant>`)
+      var opts = (Array.isArray(p.options) ? p.options : []).filter(function (o) { return isObj(o) && str(o.name).trim() && Array.isArray(o.values); }).slice(0, 3);
+      var vars = [];
+      if (opts.length && Array.isArray(p.variants)) p.variants.forEach(function (v) {
+        if (!isObj(v) || typeof v.id !== 'string' || !ID_RE.test(v.id) || v.hidden === true || !Array.isArray(v.values) || v.values.length !== opts.length) return;
+        var vp = toPrice(v.price);
+        vars.push({ id: v.id, values: v.values.map(function (x) { return str(x).trim(); }), price: vp === null || vp < 0 ? (price || 0) : vp, image: httpsImg(v.image),
+          available: v.available !== false && !(stock && toInt(stock[p.id + '--' + v.id]) === 0) });
+      });
+      var options = vars.length ? opts.map(function (o, i) {
+        var used = {}; vars.forEach(function (v) { used[v.values[i]] = true; });
+        return { name: str(o.name).trim(), values: o.values.map(function (x) { return str(x).trim(); }).filter(function (x) { return used[x]; }) };
+      }) : [];
+      var from = false;
+      if (vars.length) {
+        var onSale = vars.filter(function (v) { return v.available; });
+        if (!onSale.length) off = true;
+        var pool = (onSale.length ? onSale : vars).map(function (v) { return v.price; });
+        price = Math.min.apply(Math, pool);
+        from = vars.some(function (v) { return v.price !== vars[0].price; });
+      }
       map[p.id] = {
         id: p.id, name: str(p.name).trim(), price: price === null || price < 0 ? null : price,
-        category: str(p.category).trim(), description: str(p.description).trim(), image: httpsImg(p.image) || (Array.isArray(p.images) ? httpsImg(p.images[0]) : ''), images: (Array.isArray(p.images) ? p.images : [p.image]).map(httpsImg).filter(Boolean).slice(0, 8), available: !off, badge: str(p.badge)
+        category: str(p.category).trim(), description: str(p.description).trim(), image: httpsImg(p.image) || (Array.isArray(p.images) ? httpsImg(p.images[0]) : ''), images: (Array.isArray(p.images) ? p.images : [p.image]).map(httpsImg).filter(Boolean).slice(0, 8), available: !off, badge: str(p.badge),
+        options: options, variants: vars, from: from
       };
     });
     return map;
@@ -154,7 +176,16 @@
     var ph = c.querySelector('img[data-jeere-photo]');
     return { id: id, name: n ? n.textContent.trim() : id, price: price === null ? 0 : price, description: '', image: ph ? ph.currentSrc || ph.src : '', available: true };
   }
+  // a variant's key: « p1--v2 » → [product, variant]
+  function splitKey(id) { var i = String(id || '').indexOf('--'); return i > 0 ? [id.slice(0, i), id.slice(i + 2)] : null; }
+  function variantOf(p, vid) { if (!p || !p.variants) return null; for (var i = 0; i < p.variants.length; i++) if (p.variants[i].id === vid) return p.variants[i]; return null; }
   function product(id) {
+    var k = splitKey(id);
+    if (k) {
+      var b = S.products ? S.products[k[0]] : null, v = variantOf(b, k[1]);
+      if (!b || !v) return null;
+      return { id: id, name: (b.name || k[0]) + ' — ' + v.values.join(' · '), price: v.price, description: b.description, image: v.image || b.image, available: b.available && v.available };
+    }
     if (S.products) {
       var p = S.products[id];
       if (!p) return null;
@@ -165,8 +196,14 @@
   }
   function sellable(id) {
     if (!ID_RE.test(String(id || ''))) return false;
-    if (S.products) { var p = S.products[id]; return !!(p && p.available); }
+    if (splitKey(id)) { var pv = product(id); return !!(pv && pv.available); }
+    if (S.products) { var p = S.products[id]; return !!(p && p.available && !(p.variants && p.variants.length)); }
     return true; // before the fiche (or without it): the page decides
+  }
+  // on sale at all (a product with options: one of its variants at least)
+  function onSale(id) {
+    if (S.products && !splitKey(id)) { var p = S.products[id]; return !!(p && p.available); }
+    return sellable(id);
   }
 
   /* ---------------------------------------------------------------- the cart */
@@ -392,7 +429,7 @@
     try { cleanCards(); } catch (e) { /* the card keeps what it had */ }
     $$('[data-jeere-product]').forEach(function (c) {
       var id = c.getAttribute('data-jeere-product');
-      c.setAttribute('data-jeere-state', sellable(id) ? 'on' : 'off');
+      c.setAttribute('data-jeere-state', onSale(id) ? 'on' : 'off');
     });
     $$('[data-jeere-name],[data-jeere-desc],[data-jeere-price],[data-jeere-photo]').filter(outsideLines).forEach(function (el) {
       var id = el.hasAttribute('data-jeere-name') ? idOf(el, 'data-jeere-name') : el.hasAttribute('data-jeere-desc') ? idOf(el, 'data-jeere-desc') :
@@ -401,7 +438,7 @@
       if (!p) return;
       if (el.hasAttribute('data-jeere-name') && p.name && french(el)) { if (el.textContent !== p.name) el.textContent = p.name; }
       else if (el.hasAttribute('data-jeere-desc') && p.description && french(el)) { if (el.textContent !== p.description) el.textContent = p.description; }
-      else if (el.hasAttribute('data-jeere-price') && p.price !== null) { el.textContent = fmt(p.price); el.setAttribute('data-jeere-amount', String(p.price)); }
+      else if (el.hasAttribute('data-jeere-price') && p.price !== null) { var pt = (p.from ? 'À partir de ' : '') + fmt(p.price); if (el.textContent !== pt) el.textContent = pt; el.setAttribute('data-jeere-amount', String(p.price)); }
       else if (el.hasAttribute('data-jeere-photo') && el.tagName === 'IMG' && p.image && el.getAttribute('src') !== p.image && el.src !== p.image) {
         var was = el.getAttribute('src'), wasSet = el.getAttribute('srcset'), wasSizes = el.getAttribute('sizes');
         el.addEventListener('error', function back() {
@@ -424,7 +461,7 @@
       remember(b);
       var o = originals ? originals.get(b) : null;
       var p = product(id);
-      if (sellable(id) || (inEditor && !p && plainOn())) {
+      if (onSale(id) || (inEditor && !p && plainOn())) {
         if (b.getAttribute('data-jeere-off') === '1') {
           b.removeAttribute('data-jeere-off');
           if (o) { b.innerHTML = o.text; if (o.label === null) b.removeAttribute('aria-label'); else b.setAttribute('aria-label', o.label); }
@@ -440,6 +477,7 @@
         b.setAttribute('aria-disabled', 'true');
       }
     });
+    try { variantsPicker(); } catch (e) { /* the product is bought as before */ }
   }
 
   function fillLine(node, l) {
@@ -748,6 +786,101 @@
     });
   }
 
+  /* ---------------------------------------------------------------- the variants on a product page */
+
+  // the variant with these values, or null
+  function matchVariant(p, values) {
+    for (var i = 0; i < p.variants.length; i++) { var v = p.variants[i], ok = true; for (var k = 0; k < values.length; k++) if (v.values[k] !== values[k]) ok = false; if (ok) return v; }
+    return null;
+  }
+  function pickedOf(pid, p) {
+    var pick = S.pick[pid];
+    if (!pick || !matchVariant(p, pick)) {
+      var first = null;
+      for (var i = 0; i < p.variants.length && !first; i++) if (p.variants[i].available) first = p.variants[i];
+      pick = S.pick[pid] = (first || p.variants[0]).values.slice();
+    }
+    return pick;
+  }
+  function variantStyle() {
+    if (document.getElementById('jeere-variants-css')) return;
+    var st = document.createElement('style');
+    st.id = 'jeere-variants-css';
+    st.textContent = '.jeere-variants{display:grid;gap:14px;margin:18px 0}.jeere-opt-name{display:block;font-size:.85em;opacity:.75;margin:0 0 8px}' +
+      '.jeere-opt-name b{opacity:1;font-weight:600}.jeere-opt-vals{display:flex;flex-wrap:wrap;gap:8px}' +
+      '.jeere-variants button{font:inherit;font-size:.9em;color:inherit;background:transparent;border:1px solid currentColor;border-radius:999px;padding:8px 16px;cursor:pointer;opacity:.7;line-height:1.2}' +
+      '.jeere-variants button[aria-pressed="true"]{opacity:1;box-shadow:inset 0 0 0 1px currentColor;font-weight:600}' +
+      '.jeere-variants button[data-off]{opacity:.35;text-decoration:line-through}';
+    document.head.appendChild(st);
+  }
+  function variantsPicker() {
+    var main = pageMain();
+    if (!main || !S.products) return;
+    var pid = main.getAttribute('data-jeere-product') || wantedProduct(), p = pid ? S.products[pid] : null;
+    var box = main.querySelector('[data-jeere-variants]');
+    if (!p || !p.variants || !p.variants.length) { if (box && box.parentNode) box.parentNode.removeChild(box); return; }
+    variantStyle();
+    var pick = pickedOf(pid, p), v = matchVariant(p, pick);
+    if (!box) {
+      box = document.createElement('div');
+      box.setAttribute('data-jeere-variants', '');
+      box.className = 'jeere-variants';
+      var addb = main.querySelector('[data-jeere-add]'), at = addb ? (addb.closest('form') || addb) : null;
+      if (at && at.parentNode) at.parentNode.insertBefore(box, at); else main.appendChild(box);
+      box.addEventListener('click', function (e) {
+        var b = e.target && e.target.closest ? e.target.closest('button[data-jeere-opt]') : null;
+        if (!b) return;
+        e.preventDefault();
+        var i = parseInt(b.getAttribute('data-jeere-opt'), 10), val = b.getAttribute('data-jeere-val'), cur = S.pick[pid].slice();
+        cur[i] = val;
+        // that value with the others she chose, else the first variant on sale with that value
+        if (!matchVariant(p, cur) || !matchVariant(p, cur).available) {
+          for (var k = 0; k < p.variants.length; k++) if (p.variants[k].values[i] === val && p.variants[k].available) { cur = p.variants[k].values.slice(); break; }
+        }
+        S.pick[pid] = cur;
+        variantsPicker();
+      });
+    }
+    box.innerHTML = p.options.map(function (o, i) {
+      return '<div class="jeere-opt" role="group" aria-label="' + escHtml(o.name) + '"><span class="jeere-opt-name">' + escHtml(o.name) + ' : <b>' + escHtml(pick[i] || '') + '</b></span><div class="jeere-opt-vals">' +
+        o.values.map(function (val) {
+          var any = p.variants.some(function (x) { return x.values[i] === val && x.available; });
+          return '<button type="button" data-jeere-opt="' + i + '" data-jeere-val="' + escHtml(val) + '" aria-pressed="' + (pick[i] === val) + '"' + (any ? '' : ' data-off="1" aria-label="' + escHtml(val) + ' (épuisé)"') + '>' + escHtml(val) + '</button>';
+        }).join('') + '</div></div>';
+    }).join('');
+    var key = v ? pid + '--' + v.id : '';
+    $$('[data-jeere-add]').filter(outsideLines).forEach(function (b) {
+      if (idOf(b, 'data-jeere-add') !== pid) return;
+      if (v && v.available) {
+        b.setAttribute('data-jeere-variant', key);
+        if (b.getAttribute('data-jeere-off') === '1') {
+          var o = originals ? originals.get(b) : null;
+          b.removeAttribute('data-jeere-off');
+          if (o) { b.innerHTML = o.text; if (o.label === null) b.removeAttribute('aria-label'); else b.setAttribute('aria-label', o.label); }
+          if ('disabled' in b) b.disabled = o ? o.disabled : false;
+          b.removeAttribute('aria-disabled');
+        }
+      } else {
+        remember(b);
+        b.removeAttribute('data-jeere-variant');
+        b.setAttribute('data-jeere-off', '1');
+        b.textContent = b.hasAttribute('data-jeere-soldout') ? b.getAttribute('data-jeere-soldout') : 'Épuisé';
+        if ('disabled' in b) b.disabled = true;
+        b.setAttribute('aria-disabled', 'true');
+      }
+    });
+    if (v) $$('[data-jeere-price]', main).forEach(function (el) {
+      if (idOf(el, 'data-jeere-price') !== pid) return;
+      var t = fmt(v.price);
+      if (el.textContent !== t) el.textContent = t;
+      el.setAttribute('data-jeere-amount', String(v.price));
+    });
+    if (v && v.image) {
+      var img = main.querySelector('img[data-jeere-photo]');
+      if (img && img.getAttribute('src') !== v.image) { img.removeAttribute('srcset'); img.removeAttribute('sizes'); img.setAttribute('src', v.image); }
+    }
+  }
+
   function onClick(e) {
     var t = e.target && e.target.closest ? e.target : null;
     if (!t) return;
@@ -765,6 +898,19 @@
     var id;
     if (el.hasAttribute('data-jeere-add')) {
       id = idOf(el, 'data-jeere-add');
+      // a product with options: the variant chosen on its page, else its page to choose one
+      var pv = id && S.products ? S.products[id] : null;
+      if (pv && pv.variants && pv.variants.length) {
+        e.preventDefault();
+        var key = el.getAttribute('data-jeere-variant');
+        if (!key) {
+          var c0 = el.closest ? el.closest('[data-jeere-product]') : null, a0 = c0 ? c0.querySelector('a[href]') : null;
+          var to = a0 ? (a0.getAttribute('data-jeere-href') || a0.href) : '';
+          if (to && !inEditor) { try { window.location.assign(to); } catch (x) { window.location.href = to; } }
+          return;
+        }
+        id = key;
+      }
       if (id) {
         e.preventDefault();
         if (add(id, 1)) {
