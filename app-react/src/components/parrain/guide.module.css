@@ -72,7 +72,12 @@
 @keyframes fade { from { opacity: 0; transform: translateY(-4px); } }
 
 /* the agent */
-.side { min-width: 0; }
+.side { min-width: 0; display: grid; gap: 16px; align-content: start; }
+.cat { display: grid; gap: 14px; padding: 20px; border-radius: 24px; background: var(--white); }
+.cat .pill { justify-self: start; }
+.monies { display: flex; flex-wrap: wrap; gap: 6px; }
+.monies button { height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: #F1F1F1; color: var(--ink); font: 500 var(--fs-sm)/1 var(--font); cursor: pointer; }
+.monies button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
 .ask { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 20px; border-radius: 24px; background: var(--white); }
 .askHead { display: flex; gap: 12px; align-items: center; min-width: 0; }
 .bot { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #F1F1F1; }

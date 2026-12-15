@@ -121,10 +121,31 @@ export function Guide({ code }: { code: string }) {
       </div>
 
       <aside className={styles.side}>
+        <Catalogue z={z} />
         <Ask z={z} onCopy={(t, d) => void copy(t, d)} />
       </aside>
       {toast ? <Toast onDone={() => setToast('')}>{toast}</Toast> : null}
     </div>
+  );
+}
+
+/** The catalogue of the models, as a PDF to send to a client, in the money he picks (his own by default). */
+const MONIES: [Zone['show'], string][] = [['XOF', 'FCFA'], ['CAD', '$ CA'], ['USD', '$ US'], ['EUR', '€'], ['MAD', 'DH']];
+function Catalogue({ z }: { z: Zone }) {
+  const [cur, setCur] = useState<Zone['show'] | null>(null);
+  const pick = cur ?? z.show;
+  const href = `/catalogue/jehre-catalogue-${pick.toLowerCase()}.pdf`;
+  return (
+    <section className={styles.cat} aria-labelledby="g-cat">
+      <div className={styles.askHead}>
+        <span className={styles.bot}><Icon name="file" size={20} /></span>
+        <div><h2 id="g-cat">Le catalogue</h2><p>Le PDF à envoyer à ton client.</p></div>
+      </div>
+      <div className={styles.monies} role="group" aria-label="Monnaie du catalogue">
+        {MONIES.map(([c, label]) => <button key={c} type="button" aria-pressed={pick === c} onClick={() => setCur(c)}>{label}</button>)}
+      </div>
+      <a className={styles.pill} data-dark href={href} download={`Jehre-catalogue-${pick}.pdf`}><Icon name="downArrow" size={16} />Télécharger</a>
+    </section>
   );
 }
 

@@ -4101,7 +4101,17 @@ await test('atlas: the mail of @jehre.com, like Gmail: folders and tabs, a conve
   assert.equal(await page.getByLabel('À', { exact: true }).inputValue(), 'awa@exemple.com');
   assert.equal(await page.getByLabel('Objet').inputValue(), 'Re: Question sur ma boutique');
   await page.getByLabel('Message').fill('Bonjour Awa,\n\nDans Produits, touchez « Ajouter ».\n\nL’équipe Jehre');
+  // files joined to the e-mail: chosen, listed with their size, one removed
+  const pick = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Joindre un fichier' }).click();
+  await (await pick).setFiles([{ name: 'catalogue.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 catalogue') }, { name: 'brouillon.txt', mimeType: 'text/plain', buffer: Buffer.from('à retirer') }]);
+  const joined = page.getByRole('list', { name: 'Pièces jointes' });
+  await joined.getByText('catalogue.pdf', { exact: false }).waitFor();
+  await joined.getByRole('button', { name: 'Retirer brouillon.txt' }).click();
+  assert.equal(await joined.locator('li').count(), 1);
+  await page.screenshot({ path: `${SHOTS}188b-atlas-courriel-piece-jointe.png` });
   await page.getByRole('button', { name: 'Voir avant d’envoyer' }).click();
+  await page.getByRole('list', { name: 'Pièces jointes' }).getByText('catalogue.pdf', { exact: false }).waitFor();
   assert.match(await page.frameLocator('iframe[title="Aperçu du courriel"]').locator('body').innerText(), /touchez « Ajouter »/);
   // the rule of Jehre's e-mails: the rainbow « ombré » with the name on top (no cloud), Poppins
   const prev = page.frameLocator('iframe[title="Aperçu du courriel"]');
@@ -4114,6 +4124,7 @@ await test('atlas: the mail of @jehre.com, like Gmail: folders and tabs, a conve
   const sent = w.atlas.sent[0];
   assert.equal(sent.from, 'contact'); assert.equal(sent.to, 'awa@exemple.com'); assert.equal(sent.inReplyTo, '<m1@mail>');
   assert.match(sent.html, /touchez « Ajouter »/);
+  assert.deepEqual(sent.files, [{ name: 'catalogue.pdf', data: Buffer.from('%PDF-1.4 catalogue').toString('base64') }]);
   // now answered
   await page.waitForFunction(() => document.querySelector('ul[class*="rows"] > li > button')?.textContent.includes('Répondu'));
   // a mail in the wrong folder goes where it belongs (and stays there)
@@ -4604,6 +4615,18 @@ await test('ambassadeur: « Guide » explains Jehre, the 3 options, what the mer
   // Jehre explained without naming a competitor
   await page.getByText('Avec Jehre, le commerçant a sa', { exact: false }).first().waitFor();
   assert.equal(await page.getByText('Shopify', { exact: false }).count(), 0);
+  // the catalogue as a PDF, in the money he picks (his own by default)
+  const cat = page.getByRole('region', { name: 'Le catalogue' });
+  const dl = cat.getByRole('link', { name: 'Télécharger' });
+  assert.equal(await dl.getAttribute('href'), '/catalogue/jehre-catalogue-xof.pdf');
+  await cat.getByRole('button', { name: '€' }).click();
+  assert.equal(await cat.getByRole('button', { name: '€' }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await dl.getAttribute('href'), '/catalogue/jehre-catalogue-eur.pdf');
+  await cat.scrollIntoViewIfNeeded(); await cat.screenshot({ path: `${SHOTS}parrain-catalogue.png` });
+  for (const c of ['xof', 'cad', 'usd', 'eur', 'mad']) {
+    const r = await page.request.get(`${BASE}/catalogue/jehre-catalogue-${c}.pdf`);
+    assert.equal(r.status(), 200); assert.equal(r.headers()['content-type'], 'application/pdf');
+  }
   await page.getByText('Ensuite, l’abonnement commence à').waitFor();
   await page.getByRole('button', { name: 'Voir les modèles et leurs prix' }).click();
   // the models as cards: the picture, the name, the price, the demo
@@ -4656,7 +4679,9 @@ await test('ambassadeur: « Guide » explains Jehre, the 3 options, what the mer
   await d.page.goto(`${BASE}/parrain/#guide`); await h1(d.page, 'Le guide');
   await d.page.getByText('dès ≈ 82 €', { exact: true }).waitFor();
   await d.page.getByText('Montants approximatifs', { exact: false }).waitFor();
-  assert.equal(await d.page.getByText('FCFA', { exact: false }).count(), 0, 'no franc CFA in France');
+  assert.equal(await d.page.locator('main').getByText('FCFA', { exact: false }).filter({ hasNot: d.page.getByRole('button') }).count(), await d.page.getByRole('button', { name: 'FCFA', exact: true }).count(), 'no franc CFA in France, but the catalogue in FCFA');
+  // his catalogue is in euros by default
+  assert.equal(await d.page.getByRole('region', { name: 'Le catalogue' }).getByRole('link', { name: 'Télécharger' }).getAttribute('href'), '/catalogue/jehre-catalogue-eur.pdf');
   await d.page.getByText('L’agent n’est pas encore activé.', { exact: false }).waitFor();
   assert.equal(await d.page.getByRole('textbox', { name: 'La question de ton client' }).count(), 0);
   await d.page.getByText('contact@jehre.com', { exact: true }).waitFor();

@@ -36,7 +36,8 @@
 //                                                     its counts; each received mail says if a reply went back
 //   { action: 'mail_get', id, dir? } / { action: 'mail_thread', peer } → support+ · one e-mail / the conversation with someone
 //   { action: 'mail_move', id, box }                → support+ · a received mail to another folder (kept by every sort)
-//   { action: 'mail_send', from, to, subject, text, html, inReplyTo? } → support+ · from bonjour@ or contact@jehre.com
+//   { action: 'mail_send', from, to, subject, text, html, inReplyTo?, files? } → support+ · from bonjour@ or contact@jehre.com
+//     files: [{ name, data }] (data in base64), at most 5 files and 15 Mo in all, joined to the e-mail
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -370,17 +371,29 @@ Deno.serve(async (req) => {
     if (!MAIL_RE.test(to)) return json({ ok: false, message: 'L’adresse du destinataire n’est pas valide.' }, 400);
     if (!subject || !text.trim()) return json({ ok: false, message: 'Un objet et un message.' }, 400);
     // the message answered, as « <id@host> » only: nothing else may slip into the headers
+    // the attached files: a plain name, the content in base64, 15 Mo in all
+    const files: { filename: string; content: string }[] = [];
+    let bytes = 0;
+    for (const f of (Array.isArray(b.files) ? b.files : []).slice(0, 5) as Obj[]) {
+      const filename = str(f?.name, 200).replace(/[\\/\r\n\t"<>:|?*]+/g, ' ').trim();
+      const content = typeof f?.data === 'string' ? f.data.replace(/^data:[^,]*,/, '') : '';
+      if (!filename || !content || !/^[A-Za-z0-9+/]+={0,2}$/.test(content)) return json({ ok: false, message: 'Une pièce jointe n’a pas pu être lue.' }, 400);
+      bytes += Math.floor(content.length * 3 / 4);
+      files.push({ filename, content });
+    }
+    if (bytes > 15 * 1024 * 1024) return json({ ok: false, message: 'Les pièces jointes dépassent 15 Mo.' }, 400);
     const ref0 = str(b.inReplyTo, 300).replace(/^<|>$/g, ''), ref = /^[^<>\s]+$/.test(ref0) ? '<' + ref0 + '>' : '';
     const r = await resend(RESEND_SEND, '/emails', { method: 'POST', body: JSON.stringify({
       from, to: [to], subject, text, ...(html ? { html } : {}), reply_to: [from.replace(/^.*<|>$/g, '')],
       ...(ref ? { headers: { 'In-Reply-To': ref, References: ref } } : {}),
+      ...(files.length ? { attachments: files } : {}),
     }) });
     if (!r.ok) return json({ ok: false, message: 'Le courriel n’est pas parti. Réessayez.' }, 502);
     const sent = await r.json().catch(() => ({})) as Obj;
     // at once in « Envoyés », and the conversation shows it
     if (typeof sent.id === 'string') await svc('/rest/v1/atlas_mail', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{
       id: sent.id, dir: 'out', at: new Date().toISOString(), from_addr: from.replace(/^.*<|>$/g, ''), from_name: from.replace(/\s*<.*$/, ''), to_addr: [to], subject, box: 'envoyes', peer: to }]) });
-    await log(email, 'courriel envoyé', to, { de: from.replace(/^.*<|>$/g, ''), objet: subject });
+    await log(email, 'courriel envoyé', to, { de: from.replace(/^.*<|>$/g, ''), objet: subject, ...(files.length ? { 'pièces jointes': files.map((f) => f.filename).join(', ') } : {}) });
     return json({ ok: true });
   }
 

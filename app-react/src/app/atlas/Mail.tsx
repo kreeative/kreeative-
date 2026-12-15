@@ -279,6 +279,17 @@ function Message({ m }: { m: Mail }) {
   );
 }
 
+/** A file joined to the e-mail: its name, its size and its content in base64. */
+interface Attached { name: string; size: number; data: string }
+const MAX_FILES = 5, MAX_BYTES = 15 * 1024 * 1024;
+const kilo = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).replace('.', ',')}${NB}Mo` : `${Math.max(1, Math.round(n / 1024))}${NB}Ko`);
+const read = (f: File) => new Promise<Attached>((ok, ko) => {
+  const r = new FileReader();
+  r.onload = () => ok({ name: f.name, size: f.size, data: String(r.result).replace(/^data:[^,]*,/, '') });
+  r.onerror = () => ko(r.error);
+  r.readAsDataURL(f);
+});
+
 /** Write, then see the e-mail exactly as it will arrive, then send. */
 function Compose({ draft, onCancel, onSent }: { draft: Draft; onCancel: () => void; onSent: (to: string) => void }) {
   const [d, setD] = useState(draft);
@@ -286,6 +297,16 @@ function Compose({ draft, onCancel, onSent }: { draft: Draft; onCancel: () => vo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (p: Partial<Draft>) => { setD((x) => ({ ...x, ...p })); setSeen(false); };
+  const [files, setFiles] = useState<Attached[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
+  async function attach(list: FileList | null) {
+    const picked = Array.from(list ?? []);
+    if (picker.current) picker.current.value = '';
+    if (!picked.length) return;
+    if (files.length + picked.length > MAX_FILES) { setError(`${MAX_FILES} pièces jointes au plus.`); return; }
+    if ([...files, ...picked].reduce((a, f) => a + f.size, 0) > MAX_BYTES) { setError('Les pièces jointes dépassent 15 Mo.'); return; }
+    try { const added = await Promise.all(picked.map(read)); setFiles((x) => [...x, ...added]); setError(''); setSeen(false); } catch { setError('Le fichier n’a pas pu être lu.'); }
+  }
   const FROM = { bonjour: 'bonjour@jehre.com', contact: 'contact@jehre.com' } as const;
   function check() {
     if (!/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(d.to.trim())) return 'L’adresse du destinataire n’est pas valide.';
@@ -295,7 +316,7 @@ function Compose({ draft, onCancel, onSent }: { draft: Draft; onCancel: () => vo
   }
   async function send() {
     setBusy(true); setError('');
-    const r = await atlas('mail_send', { from: d.from, to: d.to.trim(), subject: d.subject.trim(), text: d.text, html: mailHtml(d.text), inReplyTo: d.inReplyTo });
+    const r = await atlas('mail_send', { from: d.from, to: d.to.trim(), subject: d.subject.trim(), text: d.text, html: mailHtml(d.text), inReplyTo: d.inReplyTo, files: files.map((f) => ({ name: f.name, data: f.data })) });
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
     onSent(d.to.trim());
@@ -312,13 +333,23 @@ function Compose({ draft, onCancel, onSent }: { draft: Draft; onCancel: () => vo
           <Field label="À" type="email" placeholder="prenom@exemple.com" value={d.to} onChange={(e) => set({ to: e.target.value })} />
           <Field label="Objet" value={d.subject} onChange={(e) => set({ subject: e.target.value })} />
           <TextArea label="Message" rows={12} value={d.text} onChange={(e) => set({ text: e.target.value })} />
+          {files.length ? (
+            <ul className={styles.files} aria-label="Pièces jointes">
+              {files.map((f, i) => <li key={f.name + i}><span className={styles.chip}><Icon name="file" size={16} />{f.name} · {kilo(f.size)}<button type="button" aria-label={`Retirer ${f.name}`} onClick={() => { setFiles((x) => x.filter((_, j) => j !== i)); setSeen(false); }}><Icon name="close" size={14} /></button></span></li>)}
+            </ul>
+          ) : null}
+          <input ref={picker} type="file" multiple hidden onChange={(e) => void attach(e.target.files)} />
           {error ? <Notice tone="error">{error}</Notice> : null}
-          <div className={styles.acts}><Button icon="eye" onClick={() => { const e = check(); setError(e); if (!e) setSeen(true); }}>Voir avant d’envoyer</Button></div>
+          <div className={styles.acts}>
+            <Button icon="eye" onClick={() => { const e = check(); setError(e); if (!e) setSeen(true); }}>Voir avant d’envoyer</Button>
+            <Button variant="secondary" icon="file" onClick={() => picker.current?.click()}>Joindre un fichier</Button>
+          </div>
         </div>
       ) : (
         <div className={styles.form}>
           <p className={styles.muted}>Tel qu’il arrivera. <b>De</b> {FROM[d.from]} · <b>À</b> {d.to.trim()} · <b>Objet</b> {d.subject.trim()}</p>
           <iframe className={styles.preview} title="Aperçu du courriel" sandbox="" srcDoc={mailHtml(d.text)} />
+          {files.length ? <ul className={styles.files} aria-label="Pièces jointes">{files.map((f, i) => <li key={f.name + i}><span className={styles.chip}><Icon name="file" size={16} />{f.name} · {kilo(f.size)}</span></li>)}</ul> : null}
           {error ? <Notice tone="error">{error}</Notice> : null}
           <div className={styles.acts}>
             <Button icon="send" busy={busy} onClick={() => void send()}>Envoyer</Button>
