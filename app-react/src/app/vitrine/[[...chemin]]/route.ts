@@ -54,7 +54,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ chemin?:
     const asked = (u.searchParams.get('modele') || '').toLowerCase();
     const model = MODEL_NAMES[asked] ? asked : await modelOf(row.slug);
     const html = model ? await modelPage(model, rest, row, ownOrigin(row), { edit: true }) : null;
-    return html ? page(html, 'private, no-store') : unreachable();
+    if (html) return page(html, 'private, no-store');
+    // a page her model does not have: her home page, as online (the private link kept)
+    return model && rest ? go('/' + qs, 302) : unreachable();
   }
 
   const site = await siteOf(row.slug);

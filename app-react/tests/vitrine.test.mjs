@@ -23,6 +23,10 @@ const STUDIO = {
     { id: 'r7', from: '/vieux/', to: '/ancienne-page/', code: 302 },
   ],
 };
+// the 7 models and the 2 sites made for a client, each a store of its own (the founder's), and the private link of each
+const EVERY = ['seve', 'soyeuse', 'michou', 'anse', 'regard', 'vernie', 'minuit', 'sonia-luxury-hair', 'lyzma'];
+const CLIENTS = ['sonia-luxury-hair', 'lyzma'];
+const TOK = 'tok' + 'b2'.repeat(15);
 const row = (slug) => ({ id: 'id-' + slug, slug, fiche: { store: { name: slug } }, show_badge: true, published: true, published_at: '2026-11-01T10:00:00Z', custom_domain: null, domain_status: 'none', updated_at: '2026-11-01T10:00:00Z' });
 const calls = [];
 const sb = createServer((req, res) => {
@@ -36,8 +40,9 @@ const sb = createServer((req, res) => {
     if (url.pathname === '/rest/v1/stores') {
       const slug = (url.searchParams.get('slug') || '').replace(/^eq\./, '');
       if (slug === 'momo-soyeuse' || slug === 'cash-soyeuse') { const r = row(slug); r.fiche = { store: { name: slug, model: 'soyeuse', ...(slug === 'momo-soyeuse' ? { pay: { orange: '+237687000000' } } : {}) }, payments: { orange: true, cod: true } }; return send(200, [r]); }
-      return send(200, ['awa-beaute', 'modele-test'].includes(slug) ? [row(slug)] : []);
+      return send(200, ['awa-beaute', 'modele-test', ...EVERY].includes(slug) ? [row(slug)] : []);
     }
+    if (url.pathname === '/rest/v1/rpc/store_preview') return send(200, EVERY.includes(b.p_slug) && b.p_token === TOK ? row(b.p_slug) : null);
     if (url.pathname === '/rest/v1/rpc/store_model') return send(200, /-soyeuse$/.test(b.p_slug || '') ? 'soyeuse' : null);
     if (url.pathname === '/rest/v1/rpc/studio_published') return send(200, b.p_slug === 'awa-beaute');
     if (url.pathname === '/rest/v1/rpc/studio_page') return send(200, b.p_slug === 'awa-beaute' ? STUDIO.pages[b.p_path] ?? null : null);
@@ -106,6 +111,30 @@ await test('a model store with a mobile money number: its order page sends to th
   const cash = await (await get('/commande/', 'cash-soyeuse.store.jehre.com')).text();
   assert.doesNotMatch(cash, /data-off=/);
   assert.match(cash, /src="data:text\/javascript;base64,/);
+});
+
+await test('the editor and « Aperçu » (her private link, edit mode): for each of the 7 models and each client site, the SAME page as online — never another path', async () => {
+  const ids = (html) => [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]).join(' ');
+  for (const m of EVERY) {
+    const host = m + '.store.jehre.com';
+    const link = `apercu=${TOK}&edition=1` + (CLIENTS.includes(m) ? '' : '&modele=' + m);
+    const [online, edit] = await Promise.all([get('/', host), get('/?' + link, host)]);
+    assert.equal(online.status, 200, m + ' online'); assert.equal(edit.status, 200, m + ' in the editor');
+    assert.equal(edit.headers.get('cache-control'), 'private, no-store', m + ': never kept');
+    const [a, b] = await Promise.all([online.text(), edit.text()]);
+    // the same page, prepared the same way: the same parts, her store on its script, the connector from Jehre
+    assert.equal(ids(b), ids(a), m + ': the editor shows the page online');
+    if (!CLIENTS.includes(m)) { const tag = (b.match(/<script\b[^>]*jeere-connect\.js[^>]*>/) || [''])[0];
+      assert.ok(tag.includes('https://jehre.com/connect/') && tag.includes(`data-store="${m}"`) && tag.includes(`data-model="${m}"`), m + ': her store, on the connector: ' + tag); }
+    // her draft is drawn by the connector, not the saved store
+    assert.doesNotMatch(b, /__JEHRE_STORE__/, m + ': the draft, not the saved store');
+    // a page her model does not have: her home page, as online, the private link kept
+    const [gone, goneEdit] = await Promise.all([get('/nexiste-pas/', host), get('/nexiste-pas/?' + link, host)]);
+    assert.equal(gone.status, 302); assert.equal(gone.headers.get('location'), '/');
+    assert.equal(goneEdit.status, 302, m + ': a missing page in the editor'); assert.equal(goneEdit.headers.get('location'), '/?' + link);
+  }
+  // a wrong private link never opens it
+  assert.equal((await get('/?apercu=' + 'x'.repeat(32) + '&edition=1&modele=seve', 'seve.store.jehre.com')).status, 302);
 });
 
 app.kill();
