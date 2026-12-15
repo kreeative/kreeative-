@@ -549,7 +549,8 @@
   function customSite() {
     let slug = '';
     try { slug = (JSON.parse(localStorage.getItem('jeere-publish') || '{}') || {}).slug || ''; } catch (e) { slug = ''; }
-    if (CUSTOM_SITES[slug]) return { slug, url: CUSTOM_SITES[slug] };
+    // a site of services (prestations, no products): its panel speaks of « Rendez-vous », not of products
+    if (CUSTOM_SITES[slug]) return { slug, url: CUSTOM_SITES[slug], rdv: slug === 'pink-frame-studio' };
     // the designer model she bought: the editor shows it, with her products in it
     const m = window.JeereModels && window.JeereModels.mine ? window.JeereModels.mine() : null;
     const mm = m && window.JeereModels.bySlug(m);
