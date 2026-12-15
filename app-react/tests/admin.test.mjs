@@ -762,31 +762,29 @@ await test('settings: the store\u2019s name and WhatsApp are saved; the menu rea
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('the product window opens in the middle of the screen, full page and back; on a phone it is a bottom sheet, like « Plus »', async () => {
+await test('the product window opens full page (Kelly: « que la page s’ouvre complètement »), and can come back to a window in the middle; on a phone it takes the whole screen', async () => {
   const w = world(); const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/produits/`); await h1(page, 'Produits');
   await page.getByText('Beurre de karité brut').click();
   const sheet = page.getByRole('dialog');
   const width = async () => Math.round((await sheet.boundingBox()).width);
   await page.waitForTimeout(400);
-  assert.equal(await width(), 560);
-  // a window in the middle of the screen, never a panel on the side
-  const mid = await sheet.boundingBox();
-  assert.ok(Math.abs(mid.x + mid.width / 2 - 640) <= 1 && mid.y > 0 && mid.y + mid.height < 860, `centred (${JSON.stringify(mid)})`);
-  await page.screenshot({ path: `${SHOTS}30-produit-panneau.png` });
-  await sheet.getByRole('button', { name: 'Ouvrir en grand' }).click(); await page.waitForTimeout(400);
-  assert.equal(await width(), 1280, 'the panel takes the whole page');
+  assert.equal(await width(), 1280, 'the whole page at once');
   await sheet.getByLabel('Prix', { exact: true }).fill('6 900');                       // what she typed stays when the size changes
   await page.screenshot({ path: `${SHOTS}31-produit-pleine-page.png` });
   await sheet.getByRole('button', { name: 'Revenir au panneau' }).click(); await page.waitForTimeout(400);
   assert.equal(await width(), 560); assert.equal(await sheet.getByLabel('Prix', { exact: true }).inputValue(), '6 900');
+  // a window in the middle of the screen, never a panel on the side
+  const mid = await sheet.boundingBox();
+  assert.ok(Math.abs(mid.x + mid.width / 2 - 640) <= 1 && mid.y > 0 && mid.y + mid.height < 860, `centred (${JSON.stringify(mid)})`);
+  await page.screenshot({ path: `${SHOTS}30-produit-panneau.png` });
   await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'detached' });
   // a phone
   await page.setViewportSize(PHONE);
   await page.getByText('Beurre de karité brut').click(); await page.waitForTimeout(500);
   const box = await page.getByRole('dialog').boundingBox();
   assert.equal(Math.round(box.width), 390); assert.equal(Math.round(box.y + box.height), 844, 'it sits at the bottom of the screen');
-  assert.equal(await page.getByRole('button', { name: 'Ouvrir en grand' }).isVisible(), false);
+  assert.ok(box.y <= 1, 'the whole screen');
   await page.screenshot({ path: `${SHOTS}32-produit-tiroir-telephone.png` });
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /Plus/ }).click(); await page.waitForTimeout(500);
@@ -2694,7 +2692,7 @@ await test('floating menu and motion: the menu closes on a choice, Échap and a 
   await o.page.goto(`${BASE}/admin/produits/`); await h1(o.page, 'Produits');
   await o.page.getByRole('button', { name: 'Ajouter un produit' }).first().click();
   await o.page.getByRole('dialog').waitFor(); await o.page.waitForTimeout(500);
-  await pull('[role="dialog"]', 180);
+  await o.page.keyboard.press('Escape');                                     // full page: Échap (or its cross) closes it
   await o.page.getByRole('dialog').waitFor({ state: 'detached' });
   await o.page.goto(`${BASE}/admin/`); await h1(o.page, 'Bonjour Kady');
   // five tabs of exactly the same width, each an icon of 20 px over a word of 11 px; nothing is cut, even at 375 px
