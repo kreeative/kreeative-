@@ -127,19 +127,17 @@ a{color:inherit}
   box-shadow:0 2px 4px rgba(75,44,28,.3),0 22px 46px -8px rgba(75,44,28,.6)}
 .scene{position:relative;width:66%;container-type:inline-size;rotate:-2deg;filter:drop-shadow(0 18px 24px rgba(0,0,0,.45))}
 .scene__bg{display:block;width:100%;height:auto}
-.slate{position:absolute;left:7.5%;top:44%;width:85%;height:50%;display:flex;gap:5%}
-.slate__ph{position:relative;width:36%;height:100%;overflow:hidden;border-radius:.6cqw}
-.slate__ph::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 3cqw rgba(0,0,0,.6)}
-.slate__ph img{width:100%;height:100%;object-fit:cover;object-position:50% 22%;mix-blend-mode:screen;opacity:.92;filter:contrast(.92) saturate(.85)}
-.slate__txt{flex:1;color:#f2eee8;min-width:0}
-.slate__l,.slate__v,.slate__s,.slate__line{mix-blend-mode:screen;opacity:.9;filter:url(#chalkf)}
-.slate__l{font:italic 500 2cqw/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;opacity:.75}
-.slate__v{font:600 6cqw/1.05 var(--sans);margin:1cqw 0 2cqw}
-.slate__line{display:block;height:.25cqw;background:#efebe4;margin-bottom:2cqw;opacity:.8}
-.slate__s{font:italic 500 2.9cqw/1.3 var(--sans);margin-top:1cqw}
+.slate{position:absolute;left:8.2%;top:41.8%;width:88%;height:46.5%;display:flex;gap:3.4%}
+.slate__ph{position:relative;width:36.6%;height:100%;overflow:hidden;border-radius:1.6cqw}
+.slate__ph::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 2.2cqw 1cqw rgba(0,0,0,.85)}
+.slate__ph img{width:100%;height:100%;object-fit:cover;object-position:50% 22%}
+.slate__txt{flex:1;min-width:0;color:#fff;padding:2.6cqw 3cqw 0 0}
+@media (max-width:640px){.slate__t{font-size:10px;white-space:nowrap}.slate__btns{gap:5px}}
+.slate__t{font:400 max(2.4cqw,11px)/1.2 var(--sans);text-transform:uppercase;letter-spacing:.02em;padding-bottom:1.6cqw;border-bottom:1px solid rgba(255,255,255,.85);margin-bottom:2.8cqw}
+.slate__s{font:400 max(2.1cqw,10px)/1.5 var(--sans)}
 .slate__btns{display:flex;gap:1.5cqw;margin-top:3cqw}
-.slate__btns .btn{padding:1.7cqw 2.3cqw;font-size:1.8cqw;letter-spacing:.1em;white-space:nowrap}
-@media (max-width:640px){.desk{aspect-ratio:530/712;max-width:none;background-image:url(img/mat-v.webp);border-radius:2.7%/2%}.scene{width:92%;rotate:0deg}.slate__l,.slate__v,.slate__s,.slate__line{filter:none}}
+.slate__btns .btn{padding:max(1.5cqw,6px) max(2.2cqw,7px);font-size:max(1.6cqw,7.5px);letter-spacing:.08em;white-space:nowrap}
+@media (max-width:640px){.desk{aspect-ratio:530/712;max-width:none;background-image:url(img/mat-v.webp);border-radius:2.7%/2%}.scene{width:92%;rotate:0deg}}
 </style>
 </head>
 <body>
@@ -162,11 +160,8 @@ a{color:inherit}
         <div class="slate">
           <figure class="slate__ph"><img src="img/portrait-600.webp" width="600" height="1067" alt="Portrait de la vidéaste de Pink Frame Studio"></figure>
           <div class="slate__txt">
-            <p class="slate__l">Scene</p>
-            <p class="slate__v">Vidéaste</p>
-            <span class="slate__line"></span>
-            <p class="slate__l">Take</p>
-            <p class="slate__s">Donnez vie à vos vidéos, je m’occupe du reste.</p>
+            <p class="slate__t">Rencontrez la vidéaste&nbsp;!</p>
+            <p class="slate__s">Donnez vie à vos vidéos, je m’occupe du reste. Je filme et je monte vos TikTok, vos Reels et vos vlogs, pour créatrices, marques et entrepreneuses.</p>
             <div class="slate__btns"><a class="btn btn--pink" href="#videos">Voir mes vidéos</a><a class="btn" href="#contact">Réserver</a></div>
           </div>
         </div>
