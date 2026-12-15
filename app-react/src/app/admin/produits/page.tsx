@@ -17,6 +17,7 @@ import { clip } from '@/lib/account';
 import { money, plural } from '@/lib/format';
 import { UPLOAD_ERROR, uploadPhoto } from '@/lib/media';
 import { newProductId, productPhoto, productsOf, saveProducts, type Product } from '@/lib/stores';
+import { myStock, setStock } from '@/lib/stock';
 import styles from '../admin.module.css';
 
 const BADGES: { id: string; label: string }[] = [{ id: '', label: 'Aucune' }, { id: 'best', label: 'Meilleure vente' }, { id: 'new', label: 'Nouveau' }, { id: 'promo', label: 'Promo' }];
@@ -24,14 +25,15 @@ const BADGES: { id: string; label: string }[] = [{ id: '', label: 'Aucune' }, { 
 /** A product has up to 8 photos: the first is the main one (on the cards), the others show on its page.
  *  `photos`: what the sheet shows; `changed`: her photos are saved (images, and image = the first) */
 const MAX_PHOTOS = 8;
-interface Draft { id: string | null; name: string; price: string; category: string; description: string; badge: string; photos: string[]; changed?: boolean }
+/** stock: her pieces in stock ('' = not followed); out: « Rupture de stock » marked by hand (available = false) */
+interface Draft { id: string | null; name: string; price: string; category: string; description: string; badge: string; photos: string[]; changed?: boolean; stock: string; out: boolean }
 const photosOf = (p: Product): string[] => {
   const list = Array.isArray(p.images) ? (p.images as unknown[]).filter((v): v is string => typeof v === 'string' && /^https:\/\//.test(v)) : [];
   if (list.length) return list.slice(0, MAX_PHOTOS);
   const one = productPhoto(p);
   return one ? [one] : [];
 };
-const draftOf = (p?: Product): Draft => ({ id: p?.id ?? null, name: p?.name ?? '', price: p ? String(p.price ?? '') : '', category: p?.category ?? '', description: p?.description ?? '', badge: typeof p?.badge === 'string' ? p.badge : '', photos: p ? photosOf(p) : [] });
+const draftOf = (p?: Product, stock: Record<string, number> = {}): Draft => ({ id: p?.id ?? null, name: p?.name ?? '', price: p ? String(p.price ?? '') : '', category: p?.category ?? '', description: p?.description ?? '', badge: typeof p?.badge === 'string' ? p.badge : '', photos: p ? photosOf(p) : [], stock: p && typeof stock[p.id] === 'number' ? String(stock[p.id]) : '', out: p?.available === false });
 
 /** The Ivory Sukundu in view: its own page (its data stays on its site). */
 export default function ProductsPageSwitch() {
@@ -70,6 +72,9 @@ function ProductsPage() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<'' | 'network' | 'conflict'>('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // her pieces in stock, product by product (public.product_stock)
+  const [stock, setStockMap] = useState<Record<string, number>>({});
+  useEffect(() => { if (store?.id) void myStock(store.id).then(setStockMap); }, [store?.id]);
 
   const products = useMemo(() => (store ? productsOf(store) : []), [store]);
   const categories = useMemo(() => [...new Set(products.map((p) => p.category).filter(Boolean))], [products]);
@@ -84,7 +89,7 @@ function ProductsPage() {
     if (asked.current || !products.length || !store || !['owner', 'agency', 'editor'].includes(String(store.role))) return;
     const id = new URLSearchParams(window.location.search).get('produit');
     const p = id ? products.find((x) => x.id === id) : undefined;
-    if (p) { asked.current = true; setDraft(draftOf(p)); }
+    if (p) { asked.current = true; setDraft(draftOf(p, stock)); }
   }, [products, store]);   // eslint-disable-line react-hooks/exhaustive-deps
   const close = useCallback(() => { setDraft(null); setErrors({}); setProblem(''); setConfirmDelete(false); setPhotoError(''); }, []);
   // another shop chosen: nothing of the previous one stays on screen (an open form, a search)
@@ -137,13 +142,22 @@ function ProductsPage() {
     const errs: Record<string, string> = {};
     if (!name) errs.name = 'Donnez un nom au produit.';
     if (!draft.price.trim() || !Number.isFinite(price) || price < 0) errs.price = 'Indiquez un prix, en chiffres.';
+    const pieces = draft.stock.trim() === '' ? null : Number(draft.stock.replace(/[^\d]/g, ''));
+    if (pieces !== null && (!Number.isFinite(pieces) || pieces > 1000000)) errs.stock = 'Un nombre de pièces, en chiffres.';
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    const fields = { name, price, category: clip(draft.category, 40), description: draft.description.trim().slice(0, 2000), badge: draft.badge, ...(draft.changed ? { images: draft.photos, image: draft.photos[0] ?? null, ...(draft.photos.length ? {} : { photo: null }) } : {}) };
+    const fields = { name, price, category: clip(draft.category, 40), description: draft.description.trim().slice(0, 2000), badge: draft.badge, available: !draft.out, ...(draft.changed ? { images: draft.photos, image: draft.photos[0] ?? null, ...(draft.photos.length ? {} : { photo: null }) } : {}) };
+    const id = draft.id ?? newProductId(products);
     const next = draft.id
       ? products.map((p) => (p.id === draft.id ? { ...p, ...fields } : p))          // every other field of the product is kept
-      : [...products, { id: newProductId(products), image: null, photo: null, ...fields }];
-    if (await write(next)) close();
+      : [...products, { id, image: null, photo: null, ...fields }];
+    if (!(await write(next))) return;
+    const before = typeof stock[id] === 'number' ? stock[id] : null;
+    if (store && pieces !== before) {
+      if (!(await setStock(store.id, id, pieces))) { setProblem('network'); return; }
+      setStockMap((m) => { const n = { ...m }; if (pieces === null) delete n[id]; else n[id] = pieces; return n; });
+    }
+    close();
   }
 
   async function remove() {
@@ -166,10 +180,10 @@ function ProductsPage() {
                     const photo = productPhoto(p);
                     return (
                       <li key={p.id}>
-                        <button type="button" className={styles.product} onClick={() => canEdit && setDraft(draftOf(p))} disabled={!canEdit}>
+                        <button type="button" className={styles.product} onClick={() => canEdit && setDraft(draftOf(p, stock))} disabled={!canEdit}>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <span className={styles.thumb}>{photo ? <img src={photo} alt="" loading="lazy" /> : <Icon name="image" size={22} />}</span>
-                          <span className={styles.rowMain}><b>{p.name}</b><small>{p.category || 'Sans catégorie'}</small></span>
+                          <span className={styles.rowMain}><b>{p.name}</b><small>{p.available === false || stock[p.id] === 0 ? <span className={styles.outTag}>Rupture de stock</span> : typeof stock[p.id] === 'number' ? `${stock[p.id]} en stock` : p.category || 'Sans catégorie'}</small></span>
                           <span className={styles.amount}>{money(Number(p.price) || 0)}</span>
                           <Icon name="chevron" size={16} />
                         </button>
@@ -207,6 +221,13 @@ function ProductsPage() {
               <div className={styles.block}>
                 <label className={styles.label} htmlFor="product-desc">Description <span className={styles.muted}>facultatif</span></label>
                 <textarea id="product-desc" className={styles.textarea} maxLength={2000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+              </div>
+              <div className={styles.block}>
+                <Field label="Pièces en stock" optional name="stock" inputMode="numeric" placeholder="Sans limite" value={draft.stock}
+                  hint="Baisse à chaque commande. À 0, vos clients voient « Épuisé »." error={errors.stock}
+                  onChange={(e) => { setDraft({ ...draft, stock: e.target.value.replace(/[^\d]/g, '').slice(0, 7) }); setErrors(({ stock: _s, ...rest }) => rest); }} />
+                {draft.out ? <Notice tone="warn" title="En rupture de stock">Vos clients voient « Épuisé » et ne peuvent pas le commander.</Notice> : null}
+                <Button variant="secondary" icon={draft.out ? 'refresh' : 'close'} onClick={() => setDraft({ ...draft, out: !draft.out })}>{draft.out ? 'Remettre en vente' : 'Marquer en rupture de stock'}</Button>
               </div>
               <div className={styles.block}>
                 <span className={styles.label} id="badge-label">Étiquette</span>

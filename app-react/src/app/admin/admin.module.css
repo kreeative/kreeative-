@@ -24,6 +24,7 @@
 .rowMain { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .rowMain b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowMain small { color: var(--muted); font-size: var(--fs-sm); }
+.outTag { color: #B42318; font-weight: 500; }
 .amount { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .row > svg { flex: none; color: var(--faint); }
 

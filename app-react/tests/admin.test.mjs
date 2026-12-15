@@ -200,6 +200,9 @@ async function open(browser, viewport, world, { logged = true } = {}) {
     if (p === '/rest/v1/rpc/my_ext_stores') return json(route, 200, world.extStores ?? []);
     if (p === '/rest/v1/rpc/site_visits_live') { (world.siteLive ??= []).push(body); return json(route, 200, { ok: true, now: 2, today: 14, week: 61, points: [{ lat: 45.5, lon: -73.6, city: 'Montréal', country: 'Canada', at: new Date().toISOString(), live: true }, { lat: 5.3, lon: -4.0, city: 'Abidjan', country: 'Côte d’Ivoire', at: new Date().toISOString(), live: false }] }); }
     if (p === '/rest/v1/rpc/my_models') { if (world.modelsLate > 0) { world.modelsLate--; return json(route, 200, []); } return json(route, 200, world.models ?? []); }
+    // the pieces in stock (public.product_stock)
+    if (p === '/rest/v1/rpc/my_product_stock') return json(route, 200, world.stock ?? {});
+    if (p === '/rest/v1/rpc/set_product_stock') { (world.stockCalls ??= []).push(body); world.stock ??= {}; if (body.p_qty === null) delete world.stock[body.p_product]; else world.stock[body.p_product] = body.p_qty; return json(route, 200, { ok: true, qty: body.p_qty }); }
     if (p === '/rest/v1/rpc/my_stores') return json(route, 200, world.stores.map((x) => ({ id: x.id, slug: x.slug })));
     if (p === '/rest/v1/rpc/slug_available') return json(route, 200, { available: !(world.taken ?? []).includes(body.p_slug), reason: 'ok' });
     if (p === '/rest/v1/store_promos') {
@@ -537,7 +540,7 @@ await test('products: add, edit and delete write only the products; everything e
   await page.getByText('Sérum éclat au baobab').waitFor();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   let f = w.stores[0].fiche;
-  assert.equal(f.products.length, 4); assert.deepEqual(f.products[3], { id: 'p4', name: 'Sérum éclat au baobab', price: 9500, category: 'Visage', description: '', badge: 'new', image: null, photo: null });
+  assert.equal(f.products.length, 4); assert.deepEqual(f.products[3], { id: 'p4', name: 'Sérum éclat au baobab', price: 9500, category: 'Visage', description: '', badge: 'new', available: true, image: null, photo: null });
   assert.equal(f.template, 'douce'); assert.equal(f.sections.length, 2); assert.deepEqual(f.sections[0], { id: 's1', type: 'hero' }); assert.equal(f.store.name, 'Boutique Test'); assert.deepEqual(f.theme, { accent: '#C2410C' });
   const first = w.calls.find((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH');
   assert.deepEqual(Object.keys(first.body), ['fiche']); assert.match(first.query, /updated_at=eq\./);
@@ -555,6 +558,42 @@ await test('products: add, edit and delete write only the products; everything e
   await sheet.getByRole('button', { name: 'Oui, supprimer' }).click();
   await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
   assert.deepEqual(w.stores[0].fiche.products.map((p) => p.id), ['p1', 'p3', 'p4']);
+  await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('products: pieces in stock (down with each order, « Épuisé » at 0) and « Marquer en rupture de stock » by hand', async () => {
+  const w = world({ stock: { p2: 0 } }); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/produits/`); await h1(page, 'Produits');
+  // a product at 0 shows « Rupture de stock » in the list
+  await page.getByRole('button', { name: /Savon noir au karité/ }).getByText('Rupture de stock').waitFor();
+  // 12 pieces for the first one
+  await page.getByText('Beurre de karité brut').click();
+  const sheet = page.getByRole('dialog');
+  assert.equal(await sheet.getByLabel('Pièces en stock').inputValue(), '');
+  await sheet.getByLabel('Pièces en stock').fill('12');
+  await sheet.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.deepEqual(w.stockCalls.at(-1), { p_store: w.stores[0].id, p_product: 'p1', p_qty: 12 });
+  await page.getByRole('button', { name: /Beurre de karité brut/ }).getByText('12 en stock').waitFor();
+  // she sees there are none left in her shop: « Marquer en rupture de stock », even with pieces counted
+  await page.getByText('Beurre de karité brut').click();
+  assert.equal(await sheet.getByLabel('Pièces en stock').inputValue(), '12');
+  await sheet.getByRole('button', { name: 'Marquer en rupture de stock' }).click();
+  await sheet.getByText('et ne peuvent pas le commander').waitFor();
+  await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}15b-produit-rupture.png` });
+  await sheet.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(w.stores[0].fiche.products[0].available, false);
+  assert.equal(w.stockCalls.length, 1, 'the pieces did not change: nothing written');
+  await page.getByRole('button', { name: /Beurre de karité brut/ }).getByText('Rupture de stock').waitFor();
+  // back on sale, and no longer counted
+  await page.getByText('Beurre de karité brut').click();
+  await sheet.getByRole('button', { name: 'Remettre en vente' }).click();
+  await sheet.getByLabel('Pièces en stock').fill('');
+  await sheet.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(w.stores[0].fiche.products[0].available, true);
+  assert.deepEqual(w.stockCalls.at(-1), { p_store: w.stores[0].id, p_product: 'p1', p_qty: null });
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
 });
 
