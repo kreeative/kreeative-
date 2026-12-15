@@ -4238,7 +4238,7 @@ await test('atlas: the mail of @jehre.com, like Gmail: folders and tabs, a conve
   assert.match(await page.frameLocator('iframe[title="Aperçu du courriel"]').locator('body').innerText(), /touchez « Ajouter »/);
   // the rule of Jehre's e-mails: the rainbow « ombré » with the name on top (no cloud), Poppins
   const prev = page.frameLocator('iframe[title="Aperçu du courriel"]');
-  assert.equal(await prev.locator('img').first().getAttribute('src'), 'https://jehre.com/img/brand/email-header.png');
+  assert.equal(await prev.locator('img').first().getAttribute('src'), 'https://admin.jehre.com/img/email/entete-fondu.png');
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${SHOTS}189-atlas-courriel-apercu.png` });
   assert.equal((w.atlas.sent ?? []).length, 0, 'nothing leaves before « Envoyer »');

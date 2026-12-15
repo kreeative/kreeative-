@@ -137,6 +137,15 @@ await test('the editor and « Aperçu » (her private link, edit mode): for each
   assert.equal((await get('/?apercu=' + 'x'.repeat(32) + '&edition=1&modele=seve', 'seve.store.jehre.com')).status, 302);
 });
 
+await test('her dashboard, Atlas, her account, her referrals and the Studio are never shown inside another site; her store\'s pages stay free for the editor', async () => {
+  for (const path of ['/admin/', '/atlas/', '/compte/', '/parrain/', '/studio/']) {
+    const csp = (await fetch(BASE + path, { redirect: 'manual' })).headers.get('content-security-policy') || '';
+    assert.match(csp, /frame-ancestors 'self' https:\/\/jehre\.com https:\/\/www\.jehre\.com https:\/\/admin\.jehre\.com/, path);
+  }
+  const shop = await get('/?apercu=' + TOK + '&edition=1&modele=seve', 'seve.store.jehre.com');
+  assert.equal(shop.status, 200); assert.doesNotMatch(shop.headers.get('content-security-policy') || '', /frame-ancestors/);
+});
+
 app.kill();
 sb.close();
 const failed = results.filter((r) => r[0] !== 'ok').length;
