@@ -147,17 +147,20 @@ a{color:inherit}
 .lane{position:relative;height:60px}
 .cl{position:absolute;z-index:2;top:0;height:60px;padding:11px 16px;border-radius:12px;overflow:hidden}
 .cl h3{font:600 15px/1.2 var(--sans)}.cl p{font:400 12px/1.4 var(--sans);opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c1{left:0;width:46%;background:#8f8f8f}
-.c2{left:20%;width:50%;background:#fff;color:#2e1b11}
-.c3{left:42%;width:46%;background:#e7a9bf;color:#2e1b11}
-.c4{left:56%;width:44%;background:#4b2c1c}
+.tl{counter-reset:v}.track{counter-increment:v}.track b::before{content:'V' counter(v)}
+/* any number of lines: each starts a step further right (the script sets --i and --step), colours repeat every 4 */
+.cl{left:calc(var(--i,0) * var(--step,18%));width:44%}
+.track:nth-of-type(4n+2) .cl{background:#8f8f8f}
+.track:nth-of-type(4n+3) .cl{background:#fff;color:#2e1b11}
+.track:nth-of-type(4n+4) .cl{background:#e7a9bf;color:#2e1b11}
+.track:nth-of-type(4n+5) .cl{background:#4b2c1c}
 #services .for{margin-top:34px}
 @media (max-width:640px){
   .tl{padding:16px 14px 18px;border-radius:18px}
   .ruler{padding-left:34px}.ruler span:nth-child(even){visibility:hidden}
   .track{grid-template-columns:34px 1fr;min-height:84px}
   .lane,.cl{height:68px}.cl{padding:10px 12px}.cl h3{font-size:13px}.cl p{white-space:normal;font-size:11px}
-  .c1{left:0;width:78%}.c2{left:7%;width:78%}.c3{left:14%;width:78%}.c4{left:22%;width:78%}
+  .cl{width:78%}
 }
 </style>
 </head>
@@ -207,10 +210,10 @@ a{color:inherit}
     <div class="head" data-reveal><div><h2 class="h2">Mes <em>services</em></h2></div></div>
     <div class="tl" data-reveal>
       <div class="ruler" aria-hidden="true"><span>00:00</span><span>00:05</span><span>00:10</span><span>00:15</span><span>00:20</span><span>00:25</span><span>00:30</span></div>
-      <div class="track"><b aria-hidden="true">V1</b><div class="lane"><article class="cl c1"><h3>Montage TikTok &amp; Reels</h3><p>Vos rushs deviennent une vidéo rythmée, prête à poster.</p></article></div></div>
-      <div class="track"><b aria-hidden="true">V2</b><div class="lane"><article class="cl c2"><h3>Tournage pour créatrices</h3><p>En face caméra ou sur le terrain.</p></article></div></div>
-      <div class="track"><b aria-hidden="true">V3</b><div class="lane"><article class="cl c3"><h3>Création de vlogs</h3><p>Une journée, un événement : racontés du début à la fin.</p></article></div></div>
-      <div class="track"><b aria-hidden="true">V4</b><div class="lane"><article class="cl c4"><h3>Vidéos lifestyle</h3><p>« Clean girl », « baddie » et plus.</p></article></div></div>
+      <div class="track"><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Montage TikTok &amp; Reels</h3><p>Vos rushs deviennent une vidéo rythmée, prête à poster.</p></article></div></div>
+      <div class="track"><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Tournage pour créatrices</h3><p>En face caméra ou sur le terrain.</p></article></div></div>
+      <div class="track"><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Création de vlogs</h3><p>Une journée, un événement : racontés du début à la fin.</p></article></div></div>
+      <div class="track"><b aria-hidden="true"></b><div class="lane"><article class="cl"><h3>Vidéos lifestyle</h3><p>« Clean girl », « baddie » et plus.</p></article></div></div>
     </div>
     <p class="for" data-reveal>Pour créatrices, marques &amp; entrepreneuses</p>
   </div>
@@ -250,5 +253,12 @@ document.documentElement.classList.add('js');
 })();
 </script>
 
+<script>
+/* timeline: place every line, however many there are (V5, V6… continue the staircase) */
+(function(){var tl=document.querySelector('.tl');if(!tl)return;
+  function lay(){var t=[].slice.call(tl.querySelectorAll('.track')),n=t.length,small=innerWidth<=640,room=small?22:56;
+    tl.style.setProperty('--step',(n>1?room/(n-1):0)+'%');t.forEach(function(r,i){r.style.setProperty('--i',i);});}
+  lay();addEventListener('resize',lay);})();
+</script>
 </body>
 </html>
