@@ -1868,6 +1868,109 @@
    "headSha": "aaa4db20806d110c571176e533e1290d1bdf5248"
   },
   {
+   "id": "websites--fatim-traore",
+   "title": "Fatim Traoré — Model",
+   "kind": "client",
+   "kindLabel": "Site réalisé",
+   "ownSite": false,
+   "commerce": false,
+   "path": "websites/fatim-traore",
+   "branch": "claude/kreeative-portfolio-design-n2a770",
+   "onlyOnBranch": false,
+   "liveUrl": "https://kreeative.xyz/websites/fatim-traore/",
+   "externalUrl": null,
+   "thumbnail": "thumbs/websites--fatim-traore.webp",
+   "updated": {
+    "date": "2026-12-06T15:00:31+00:00",
+    "commit": "2b5e9cd4",
+    "subject": "Fatim Traoré: remove the annotation arrows"
+   },
+   "local": false,
+   "previewBase": null,
+   "writable": [
+    "websites/fatim-traore/"
+   ],
+   "uploads": "websites/fatim-traore/img/",
+   "pages": [
+    {
+     "path": "websites/fatim-traore/index.html",
+     "title": "Fatim Traoré — Model",
+     "url": "",
+     "sha": "1859616225c40147dd185abd11e8ca878ccd72a5",
+     "size": 46455,
+     "local": false
+    }
+   ],
+   "images": [
+    "websites/fatim-traore/img/fatim-5.webp",
+    "websites/fatim-traore/img/magazine-1.webp",
+    "websites/fatim-traore/img/magazine-2.webp",
+    "websites/fatim-traore/img/paper.webp",
+    "websites/fatim-traore/img/paperclip.webp",
+    "websites/fatim-traore/img/pola-1.webp",
+    "websites/fatim-traore/img/pola-2.webp",
+    "websites/fatim-traore/img/pola-3.webp",
+    "websites/fatim-traore/img/pola-4.webp",
+    "websites/fatim-traore/img/pola-5.webp",
+    "websites/fatim-traore/img/pola-6.webp",
+    "websites/fatim-traore/img/pola-7.webp",
+    "websites/fatim-traore/img/pola-8.webp",
+    "websites/fatim-traore/img/safety-pin.webp",
+    "websites/fatim-traore/img/tape-1.webp",
+    "websites/fatim-traore/img/tape-2.webp",
+    "websites/fatim-traore/img/torn-fibres.webp"
+   ]
+  },
+  {
+   "id": "websites--pink-frame-studio",
+   "title": "Pink Frame Studio — Vidéaste",
+   "kind": "client",
+   "kindLabel": "Site réalisé",
+   "ownSite": false,
+   "commerce": false,
+   "path": "websites/pink-frame-studio",
+   "branch": "claude/kreeative-portfolio-design-n2a770",
+   "onlyOnBranch": false,
+   "liveUrl": "https://kreeative.xyz/websites/pink-frame-studio/",
+   "externalUrl": null,
+   "thumbnail": "thumbs/websites--pink-frame-studio.webp",
+   "updated": {
+    "date": "2026-12-15T19:40:52+00:00",
+    "commit": "9fe1fa67",
+    "subject": "Pink Frame Studio: extendable services timeline"
+   },
+   "local": false,
+   "previewBase": null,
+   "writable": [
+    "websites/pink-frame-studio/"
+   ],
+   "uploads": "websites/pink-frame-studio/img/",
+   "pages": [
+    {
+     "path": "websites/pink-frame-studio/index.html",
+     "title": "Pink Frame Studio — Vidéaste",
+     "url": "",
+     "sha": "f64ea2841675c741d0263b4ca8728e3bc1d60bfd",
+     "size": 17464,
+     "local": false
+    }
+   ],
+   "images": [
+    "websites/pink-frame-studio/img/clapper.webp",
+    "websites/pink-frame-studio/img/logo-mark.webp",
+    "websites/pink-frame-studio/img/logo.webp",
+    "websites/pink-frame-studio/img/mat-v.webp",
+    "websites/pink-frame-studio/img/mat.webp",
+    "websites/pink-frame-studio/img/portrait-600.webp",
+    "websites/pink-frame-studio/img/poster-1.webp",
+    "websites/pink-frame-studio/img/poster-2.webp",
+    "websites/pink-frame-studio/img/poster-3.webp",
+    "websites/pink-frame-studio/img/poster-4.webp",
+    "websites/pink-frame-studio/img/poster-5.webp",
+    "websites/pink-frame-studio/img/poster-6.webp"
+   ]
+  },
+  {
    "id": "aissakee",
    "title": "Aïssa Kee · UGC creator and designer in Toronto",
    "kind": "personal",
