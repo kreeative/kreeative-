@@ -355,6 +355,13 @@ await test('Orange Money to her number: her number and the amount, then the capt
   await page.locator('[data-jb="proof-file"]').setInputFiles(await aCapture(page));
   await page.locator('.jb-proof__drop img').waitFor();
   assert.ok(await page.locator('[data-jb="proof-send"]').isEnabled());
+  // another method: the capture of the first one no longer counts
+  await page.getByRole('radio', { name: /Paiement à la livraison/ }).click();
+  await page.getByRole('radio', { name: /Orange Money/ }).click();
+  assert.equal(await page.locator('.jb-proof__drop img').count(), 0, 'the capture is asked again');
+  assert.ok(await page.locator('[data-jb="proof-send"]').isDisabled());
+  await page.locator('[data-jb="proof-file"]').setInputFiles(await aCapture(page));
+  await page.locator('.jb-proof__drop img').waitFor();
   await page.screenshot({ path: `${SHOTS}311-capture-ajoutee.png` });
   await page.locator('[data-jb="proof-send"]').click();
   await page.getByRole('heading', { name: 'Commande n° 8 envoyée !' }).waitFor();

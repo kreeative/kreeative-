@@ -403,6 +403,8 @@ export function StoreFront({ row, page, fromSite }: Props) {
   };
 
   const setField = (k: keyof Form, v: string) => {
+    // another payment method or another commune (another amount): the capture added before no longer proves this one
+    if ((k === 'pay' || k === 'commune') && v !== form[k]) setProof({ file: '', err: '', copied: false });
     setForm((f) => ({ ...f, [k]: String(v).slice(0, 240) }));
     if (k === 'commune') setZoneErr(false);
   };
