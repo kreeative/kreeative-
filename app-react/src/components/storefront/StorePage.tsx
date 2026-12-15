@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { buildModel, normalize, storeDescription, storeTitle, type Cart } from '@/lib/storefront';
+import { normalize, storeDescription, storeTitle, type Cart } from '@/lib/storefront';
 import { fetchStore } from '@/lib/storefrontRow';
 import { StoreFront } from './StoreFront';
 import { StoreState } from './StoreState';
@@ -35,11 +35,8 @@ export async function storeMetadata(params: Params, searchParams: Search, page: 
   };
 }
 
-export async function storeViewport(params: Params, searchParams: Search): Promise<Viewport> {
-  const { slug } = await params;
-  const got = await fetchStore(slug, one((await searchParams).apercu));
-  // the browser's bar takes the store's page colour
-  return { themeColor: got.ok ? buildModel(normalize(got.row.fiche), 'phone').colors.bg : '#FFFFFF' };
+export async function storeViewport(): Promise<Viewport> {
+  return { themeColor: '#FFFFFF' };
 }
 
 // ?panier=p1:2,p3:1 (Jehre Connect: her own site sends her buyer to this cart): her own products only, 1 to 20 each
