@@ -4,7 +4,7 @@
 --   ☀️ Soleil  : 9 000 $ CA de ventes dans le trimestre (3 000 / mois) → 20 % · 25 %
 -- Les ventes : le prix de référence de ses gains non annulés (un modèle, ce qu'une cliente a payé pour un site) ; les
 -- francs CFA comptent à 425 F pour 1 $ CA. On monte tout de suite, dès que le seuil est atteint. Au trimestre suivant,
--- on garde son palier avec au moins 3 ventes (Comète) ou 6 ventes (Soleil) dans le trimestre ; sinon on descend d'un cran.
+-- on garde son palier avec au moins 6 ventes (Comète) ou 3 ventes (Soleil) : plus on a vendu, moins il en faut dans le trimestre ; sinon on descend d'un cran.
 -- Le pourcentage est celui du palier au moment de la vente. Aucune table n'est modifiée.
 
 create schema if not exists private;
@@ -26,7 +26,7 @@ begin
     lvl := greatest(lvl, earned);
     exit when q >= cur_q;
     -- the quarter ends: kept with enough sales, else one step down
-    if lvl = 2 and n < 6 then lvl := 1; elsif lvl = 1 and n < 3 then lvl := 0; end if;
+    if lvl = 2 and n < 3 then lvl := 1; elsif lvl = 1 and n < 6 then lvl := 0; end if;
     q := q + interval '3 months';
   end loop;
   return jsonb_build_object(

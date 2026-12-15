@@ -4311,7 +4311,7 @@ await test('parrainage: her tier (Étoile, Comète, Soleil): its rates, the bar 
   assert.match(text, /Mon palier Comète Jusqu’à 25 %/);
   assert.match(text, /Étoile 10 % · 15 % Comète 15 % · 20 % Soleil 20 % · 25 %/);
   assert.match(text, /Encore 1 912 500 F de ventes d’ici le 31 déc\. pour Soleil/);
-  assert.match(text, /Pour garder Comète : 1\/3 ventes ce trimestre/);
+  assert.match(text, /Pour garder Comète : 1\/6 ventes ce trimestre/);
   assert.match((await page.getByLabel('Mon lien', { exact: true }).innerText()).replace(/\s+/g, ' '), /Modèle : 15 % · Site sur mesure : 20 %/);
   await card.screenshot({ path: `${SHOTS}/parrain-palier.png` });
   assert.deepEqual(errors, []);

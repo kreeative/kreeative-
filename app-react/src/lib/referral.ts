@@ -129,8 +129,8 @@ export type TierId = 'etoile' | 'comete' | 'soleil';
 export interface TierInfo { id: TierId; name: string; icon: 'star' | 'sparkle' | 'sun'; model: number; site: number; from: number; keep: number }
 export const TIERS: TierInfo[] = [
   { id: 'etoile', name: 'Étoile', icon: 'star', model: 0.10, site: 0.15, from: 0, keep: 0 },
-  { id: 'comete', name: 'Comète', icon: 'sparkle', model: 0.15, site: 0.20, from: 300000, keep: 3 },
-  { id: 'soleil', name: 'Soleil', icon: 'sun', model: 0.20, site: 0.25, from: 900000, keep: 6 },
+  { id: 'comete', name: 'Comète', icon: 'sparkle', model: 0.15, site: 0.20, from: 300000, keep: 6 },
+  { id: 'soleil', name: 'Soleil', icon: 'sun', model: 0.20, site: 0.25, from: 900000, keep: 3 },
 ];
 export const XOF_PER_CAD = 425;
 export const tierOf = (id?: string | null): TierInfo => TIERS.find((t) => t.id === id) ?? TIERS[0]!;
