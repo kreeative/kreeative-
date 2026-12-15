@@ -48,12 +48,12 @@ const blank = (): Draft => ({ from: 'bonjour', to: '', subject: '', text: 'Bonjo
 const face = (w: number, f: string) => `@font-face{font-family:Poppins;font-style:normal;font-weight:${w};font-display:swap;src:url(https://fonts.gstatic.com/s/poppins/v24/${f}.woff2) format('woff2')}`;
 const FONT = face(400, 'pxiEyp8kv8JHgFVrJJfecnFHGPc') + face(600, 'pxiByp8kv8JHgFVrLEj6Z1xlFd2JQEk') + face(700, 'pxiByp8kv8JHgFVrLCz7Z1xlFd2JQEk');
 
-/** The e-mail as it leaves, like Jehre's other e-mails: Poppins, the rainbow « ombré » with the name Jehre on top
- *  (img/brand/email-header.png, no cloud), the text in paragraphs. */
+/** The e-mail as it leaves, like Jehre's other e-mails: Poppins, the rainbow « ombré » with the name Jehre in white on top
+ *  (img/email/entete.png, no cloud), the text in paragraphs. */
 export function mailHtml(text: string): string {
   const body = text.trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#333333;">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
   const font = FONT + 'body,td,p,a,b,span{font-family:Poppins,Arial,Helvetica,sans-serif!important}';
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${font}</style></head><body style="margin:0;padding:0;background:#FFFFFF;font-family:Poppins,Arial,Helvetica,sans-serif;color:#141414;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 0 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;"><tr><td style="line-height:0;font-size:0;"><img src="https://jehre.com/img/brand/email-header.png" width="560" height="150" alt="Jehre" style="display:block;width:100%;height:auto;border:0;"></td></tr><tr><td style="padding:12px 20px 0;">${body}</td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${font}</style></head><body style="margin:0;padding:0;background:#FFFFFF;font-family:Poppins,Arial,Helvetica,sans-serif;color:#141414;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 0 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;"><tr><td style="line-height:0;font-size:0;"><img src="https://jehre.com/img/email/entete.png" width="560" height="145" alt="Jehre" style="display:block;width:100%;height:auto;border:0;border-radius:18px 18px 0 0;"></td></tr><tr><td style="padding:12px 20px 0;">${body}</td></tr></table></td></tr></table></body></html>`;
 }
 /** What a received e-mail may do in Atlas: never run a script, never send a form, never reach a server but for its
  *  pictures and fonts; in « Indésirables » not even its pictures (a scam learns nothing when it is opened). */
