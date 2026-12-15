@@ -9,7 +9,9 @@ import { currentUser } from '@/lib/auth';
 import { UPLOAD_ERROR, uploadPhoto } from '@/lib/media';
 import { Quiz } from './Quiz';
 import { PayoutPicker, payToEmpty, payToError, type PayTo } from './PayoutPicker';
-import { REFERRAL_LINK, referralLink, saveAmbassador, setMyCode, type AmbassadorProfile } from '@/lib/referral';
+import { REFERRAL_LINK, TIERS, myEarnings, myMilestones, myTier, referralLink, saveAmbassador, setMyCode, tierOf, type AmbassadorProfile, type Milestone, type MyTier } from '@/lib/referral';
+import { SacLoader, TierCard } from './Ambassador';
+import type { IconName } from '@/components/ui/Icon';
 import styles from './profile.module.css';
 
 /* The ambassador's profile: his photo, his name, where his money goes (PayPal or his mobile money) and his link.
@@ -155,9 +157,75 @@ export function WelcomeSheet({ profile, quizDone, page, onClose, onSaved }: { pr
   );
 }
 
-/* ------------------------------------------------------------------ « Mon compte » */
-export function AccountView({ profile, storeName, onSaved, onLogout }: {
-  profile: AmbassadorProfile; storeName?: string; onSaved: (p: AmbassadorProfile) => void; onLogout: () => void;
+/* ------------------------------------------------------------------ « Mon profil » */
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+const sinceOf = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+/** A step of his history: its icon and its words. */
+function stepOf(m: Milestone): { icon: IconName; text: string; t?: string } {
+  switch (m.kind) {
+    case 'joined': return { icon: 'check', text: 'Bienvenue chez les ambassadeurs' };
+    case 'first_friend': return { icon: 'users', text: 'Ton premier filleul' };
+    case 'first_sale': return { icon: 'bag', text: 'Ta première vente' };
+    case 'sales': return { icon: 'chart', text: `${m.n} ventes` };
+    case 'tier': { const t = tierOf(m.tier); return { icon: t.icon, text: `${t.name} atteint${t.id === 'comete' ? 'e' : ''}`, t: t.id }; }
+    default: return { icon: 'wallet', text: 'Ton premier argent reçu' };
+  }
+}
+/** The next step still to come, faded at the top of his history. */
+function nextOf(list: Milestone[], tier: MyTier | null): string {
+  const has = (k: Milestone['kind']) => list.some((m) => m.kind === k);
+  if (!has('first_friend')) return 'Ton premier filleul';
+  if (!has('first_sale')) return 'Ta première vente';
+  const sold = list.filter((m) => m.kind === 'sales').map((m) => m.n ?? 0);
+  const t = tierOf(tier?.tier), up = TIERS[TIERS.indexOf(t) + 1];
+  if (up) return `${up.name}, à ${up.id === 'comete' ? '1 000' : '3 000'} $ CA de ventes`;
+  const n = [5, 10, 25, 50, 100, 250, 500].find((x) => !sold.includes(x));
+  return n ? `${n} ventes` : '';
+}
+
+/** His profile: his photo, his name and « Paramètres »; his tier; his history. */
+export function ProfileView({ profile, onSettings }: { profile: AmbassadorProfile; onSettings: () => void }) {
+  const [tier, setTier] = useState<MyTier | null>(null);
+  const [cur, setCur] = useState('xof');
+  const [list, setList] = useState<Milestone[] | null | undefined>(undefined);
+  useEffect(() => {
+    void myTier().then(setTier);
+    void myEarnings().then((e) => { const b = e?.balances ?? []; const m = b.find((x) => x.available > 0) ?? b[0]; if (m) setCur(m.currency); });
+    void myMilestones().then(setList);
+  }, []);
+  const joined = list?.find((m) => m.kind === 'joined');
+  const next = list ? nextOf(list, tier) : '';
+  return (
+    <div className={styles.profile}>
+      <section className={styles.me} aria-label="Mon profil">
+        <span className={styles.meImg} aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {profile.photo ? <img src={profile.photo} alt="" /> : <Icon name="user" size={40} />}
+        </span>
+        <b className={styles.meName}>{profile.name || 'Ambassadeur'}</b>
+        <small className={styles.meSince}>Ambassadeur Jehre{joined ? ` depuis ${sinceOf(joined.at)}` : ''}</small>
+        <Button variant="secondary" icon="gear" onClick={onSettings}>Paramètres</Button>
+      </section>
+      <TierCard tier={tier} currency={cur} />
+      <section className={styles.card} aria-label="Mon historique">
+        <h2 className={styles.histTitle}>Mon historique</h2>
+        {list === undefined ? <SacLoader /> : list === null ? <p className={styles.lead}>L’historique n’a pas pu s’afficher.</p> : (
+          <ol className={styles.hist}>
+            {next ? <li data-next=""><span className={styles.histDot}><Icon name="target" size={16} /></span><span className={styles.histText}><b>{next}</b><small>Prochaine étape</small></span></li> : null}
+            {[...list].reverse().map((m, i) => {
+              const st = stepOf(m);
+              return <li key={`${m.kind}${m.n ?? ''}${m.tier ?? ''}${i}`} data-t={st.t}><span className={styles.histDot}><Icon name={st.icon} size={16} /></span><span className={styles.histText}><b>{st.text}</b><small>{dayOf(m.at)}</small></span></li>;
+            })}
+          </ol>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ « Paramètres » */
+export function AccountView({ profile, storeName, onSaved, onLogout, onBack }: {
+  profile: AmbassadorProfile; storeName?: string; onSaved: (p: AmbassadorProfile) => void; onLogout: () => void; /** back to « Mon profil » */ onBack?: () => void;
 }) {
   const [name, setName] = useState(profile.name);
   const [to, setTo] = useState<PayTo>(() => payToOf(profile));
@@ -188,6 +256,7 @@ export function AccountView({ profile, storeName, onSaved, onLogout }: {
   }
   return (
     <div className={styles.account}>
+      {onBack ? <button type="button" className={styles.back} onClick={onBack}><Icon name="back" size={18} />Mon profil</button> : null}
       <section className={styles.card} aria-label="Mon profil">
         {ph.block}
         <Field label="Ton nom" value={name} maxLength={40} autoComplete="name" onChange={(e) => { setName(e.target.value); setError(''); }} />

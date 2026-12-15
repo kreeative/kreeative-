@@ -185,6 +185,7 @@ async function open(browser, viewport, world, { logged = true } = {}) {
     if (p === '/rest/v1/rpc/my_referrals') return json(route, 200, world.referrals ?? []);
     // her gains in money (« Ambassadrices »): read, and one withdrawal of all that is available
     if (p === '/rest/v1/rpc/my_earnings') return json(route, 200, world.earnings ?? { balances: [], earnings: [], payouts: [] });
+    if (p === '/rest/v1/rpc/my_milestones') return json(route, 200, world.milestones ?? []);
     if (p === '/rest/v1/rpc/my_tier') return json(route, 200, world.tier ?? { tier: 'etoile', sales: 0, value: 0, quarterEnd: '2027-01-01T00:00:00+00:00' });
     if (p === '/rest/v1/rpc/request_referral_payout') {
       (world.payoutCalls ??= []).push(body);
@@ -4588,7 +4589,9 @@ await test('ambassadeur: the welcome the first time (photo, name and his link, t
   await page.reload(); await page.waitForFunction(() => /Ehiz Koné$/.test(document.querySelector('h1')?.textContent ?? ''));
   assert.equal(await page.getByRole('region', { name: 'Bienvenue' }).count(), 0, 'the welcome only once');
   await page.getByRole('button', { name: 'Mon compte' }).click();
-  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Mon compte');
+  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Mon profil');
+  await page.getByRole('button', { name: 'Paramètres' }).click();
+  await page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Paramètres');
   const save = page.getByRole('button', { name: 'Enregistrer' });
   assert.equal(await save.isDisabled(), true, 'nothing changed yet');
   assert.equal(await page.getByRole('radio', { name: 'Mobile money' }).getAttribute('aria-checked'), 'true');
@@ -4607,6 +4610,38 @@ await test('ambassadeur: the welcome the first time (photo, name and his link, t
   assert.equal(await save.isDisabled(), true, 'saved');
   await noOverflow(page);
   assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('ambassadeur: « Mon profil » (photo, name, « Paramètres »), his tier, his history with the next step', async () => {
+  const w = world();
+  w.amb = { name: 'Ehiz Koné', photo: '', paypal: '', payWith: 'momo', momoMethod: 'wave', momoNumber: '+225 05 44 55 66 77', welcomed: true, code: 'ehiz', codeFree: false };
+  w.tier = { tier: 'comete', sales: 4, value: 180000, quarterEnd: '2027-01-01T00:00:00+00:00' };
+  w.milestones = [
+    { kind: 'joined', at: '2026-12-06T14:35:46Z' }, { kind: 'first_friend', at: '2026-12-06T15:06:02Z' },
+    { kind: 'first_sale', at: '2026-12-08T10:00:00Z' }, { kind: 'sales', n: 5, at: '2026-12-11T10:00:00Z' },
+    { kind: 'tier', tier: 'comete', at: '2026-12-12T09:00:00Z' }, { kind: 'first_payout', at: '2026-12-14T16:00:00Z' },
+  ];
+  for (const [vp, shot] of [[PHONE, 'p23f-mon-profil-telephone'], [DESK, 'p23g-mon-profil-ordinateur']]) {
+    const o = await open(browser, vp, w);
+    await o.page.goto(`${BASE}/parrain/#compte`);
+    await o.page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Mon profil');
+    const me = o.page.getByRole('region', { name: 'Mon profil' });
+    await me.getByText('Ehiz Koné', { exact: true }).waitFor();
+    await me.getByText('Ambassadeur Jehre depuis décembre 2026').waitFor();
+    await o.page.getByRole('region', { name: 'Mon palier' }).getByText('Comète', { exact: true }).first().waitFor();
+    const hist = o.page.getByRole('region', { name: 'Mon historique' }).locator('li');
+    assert.deepEqual((await hist.locator('b').allTextContents()), ['Soleil, à 3 000 $ CA de ventes', 'Ton premier argent reçu', 'Comète atteinte', '5 ventes', 'Ta première vente', 'Ton premier filleul', 'Bienvenue chez les ambassadeurs']);
+    assert.equal(await o.page.getByLabel('Ton nom').count(), 0, 'the fields are in « Paramètres »');
+    await o.page.waitForTimeout(400); await o.page.screenshot({ path: `${SHOTS}${shot}.png`, fullPage: true });
+    await o.page.getByRole('button', { name: 'Paramètres' }).click();
+    await o.page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Paramètres');
+    assert.equal(await o.page.getByLabel('Ton nom').inputValue(), 'Ehiz Koné');
+    await o.page.waitForTimeout(300); await o.page.screenshot({ path: `${SHOTS}${shot}-parametres.png`, fullPage: true });
+    await o.page.getByRole('button', { name: 'Mon profil' }).click();
+    await o.page.waitForFunction(() => document.querySelector('h1')?.textContent === 'Mon profil');
+    await noOverflow(o.page);
+    assert.deepEqual(o.errors, []); await o.ctx.close();
+  }
 });
 
 await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a store): a door without an account, then her money, her gains, her friends in three tabs', async () => {
@@ -4690,6 +4725,7 @@ await test('ambassadrice: her own space at /parrain/ (like Atlas, nothing of a s
   await page.keyboard.press('Escape');
   // the round icon opens « Mon compte »: « Se déconnecter » (and « Ma boutique » only when there is one)
   await page.getByRole('button', { name: 'Mon compte' }).click();
+  await page.getByRole('button', { name: 'Paramètres' }).click();
   await page.getByRole('button', { name: 'Se déconnecter' }).waitFor();
   assert.deepEqual(errors, []); await ctx.close();
   // on a computer

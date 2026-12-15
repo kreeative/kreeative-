@@ -233,3 +233,14 @@ export async function setMyCode(code: string): Promise<{ ok: true; code: string 
     return { ok: true, code: d.code };
   } catch { return { ok: false, message: 'Ce lien n’a pas pu changer. Vérifie ta connexion.' }; }
 }
+
+/* ---------------------------------------------------------------- his history (migration jeere_ambassadeur_etapes) */
+export interface Milestone { kind: 'joined' | 'first_friend' | 'first_sale' | 'sales' | 'tier' | 'first_payout'; at: string; n?: number; tier?: TierId }
+/** The steps he has passed, oldest first; null : no answer. */
+export async function myMilestones(): Promise<Milestone[] | null> {
+  try {
+    const { data, error } = await supabase().rpc('my_milestones');
+    if (error) return null;
+    return Array.isArray(data) ? (data as Milestone[]) : [];
+  } catch { return null; }
+}

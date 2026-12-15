@@ -107,6 +107,34 @@ export function SacLoader({ label = 'Un instant…', full }: { label?: string; f
   );
 }
 
+/** His tier: Étoile, Comète, Soleil; the bar to the next one, and what keeps his own next quarter (home and profile). */
+export function TierCard({ tier, currency: cur }: { tier: MyTier | null; currency: string }) {
+  const t = tierOf(tier?.tier), up = TIERS[TIERS.indexOf(t) + 1];
+  return (
+    <section className={styles.tierCard} aria-label="Mon palier" data-t={t.id}>
+      <div className={styles.tierHead}>
+        <span className={styles.tierIcon} aria-hidden="true"><Icon name={t.icon} size={20} /></span>
+        <span className={styles.tierName}><small>Mon palier</small><b>{t.name}</b></span>
+        <em className={styles.tierMax}>Jusqu’à {pct(TIERS[TIERS.length - 1]!.site)}</em>
+      </div>
+      <ol className={styles.tierSteps}>
+        {TIERS.map((x) => (
+          <li key={x.id} data-t={x.id} data-on={x.id === t.id ? '' : undefined} data-done={TIERS.indexOf(x) < TIERS.indexOf(t) ? '' : undefined}>
+            <Icon name={x.icon} size={16} /><b>{x.name}</b><small>{pct(x.model)} · {pct(x.site)}</small>
+          </li>
+        ))}
+      </ol>
+      {up ? (
+        <div className={styles.goal}>
+          <span className={styles.goalBar} data-light><i style={{ width: `${Math.min(100, Math.round(((tier?.value ?? 0) / up.from) * 100))}%` }} /></span>
+          <small>Encore {creditMoney(fromCad(Math.max(0, up.from - (tier?.value ?? 0)), cur), cur)} de ventes pour {up.name}</small>
+        </div>
+      ) : <p className={styles.tierNote}>Tu es au sommet.</p>}
+      {t.keep ? <p className={styles.tierNote}>Pour garder {t.name} : <b>{Math.min(tier?.sales ?? 0, t.keep)}/{t.keep}</b> ventes ce trimestre</p> : null}
+    </section>
+  );
+}
+
 export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
   const [code, setCode] = useState<string | null | undefined>(undefined);
   const [list, setList] = useState<Referral[] | null | undefined>(undefined);
@@ -162,7 +190,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
   const low = payoutMin(main.currency);
   const short = !asked && main.available > 0 && main.available < low;
   const all = lines(money);
-  const t = tierOf(tier?.tier), up = TIERS[TIERS.indexOf(t) + 1];
+  const t = tierOf(tier?.tier);
   const big = balances.filter((b) => b.available > 0).length > 1 ? sum('available') : creditMoney(counted, main.currency);
 
   // her friends now, the latest move first (the feed on the right)
@@ -218,31 +246,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
     </ul>
   ) : <Empty icon="wallet" title="Aucun gain pour l’instant">{pct(t.model)} de chaque modèle acheté avec ton lien.</Empty>;
 
-  // his tier: Étoile, Comète, Soleil; the bar to the next one, and what keeps his own next quarter
-  const cur = main.currency;
-  const tierCard = (
-    <section className={styles.tierCard} aria-label="Mon palier" data-t={t.id}>
-      <div className={styles.tierHead}>
-        <span className={styles.tierIcon} aria-hidden="true"><Icon name={t.icon} size={20} /></span>
-        <span className={styles.tierName}><small>Mon palier</small><b>{t.name}</b></span>
-        <em className={styles.tierMax}>Jusqu’à {pct(TIERS[TIERS.length - 1]!.site)}</em>
-      </div>
-      <ol className={styles.tierSteps}>
-        {TIERS.map((x) => (
-          <li key={x.id} data-t={x.id} data-on={x.id === t.id ? '' : undefined} data-done={TIERS.indexOf(x) < TIERS.indexOf(t) ? '' : undefined}>
-            <Icon name={x.icon} size={16} /><b>{x.name}</b><small>{pct(x.model)} · {pct(x.site)}</small>
-          </li>
-        ))}
-      </ol>
-      {up ? (
-        <div className={styles.goal}>
-          <span className={styles.goalBar} data-light><i style={{ width: `${Math.min(100, Math.round(((tier?.value ?? 0) / up.from) * 100))}%` }} /></span>
-          <small>Encore {creditMoney(fromCad(Math.max(0, up.from - (tier?.value ?? 0)), cur), cur)} de ventes pour {up.name}</small>
-        </div>
-      ) : <p className={styles.tierNote}>Tu es au sommet.</p>}
-      {t.keep ? <p className={styles.tierNote}>Pour garder {t.name} : <b>{Math.min(tier?.sales ?? 0, t.keep)}/{t.keep}</b> ventes ce trimestre</p> : null}
-    </section>
-  );
+  const tierCard = <TierCard tier={tier} currency={main.currency} />;
 
   return (
     <div className={styles.board} data-view={view}>
