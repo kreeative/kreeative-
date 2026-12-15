@@ -2245,6 +2245,22 @@
         'html,body,*{scrollbar-width:none!important}html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}'; document.head.appendChild(hide); } catch (e) { /* the band stays */ }
       try { var tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), tn; while ((tn = tw.nextNode())) if (/[Bb]outique de démonstration par/.test(tn.nodeValue)) tn.nodeValue = tn.nodeValue.replace(/[Bb]outique de démonstration par/g, 'Modèle par'); } catch (e) { /* the words stay */ }
     }
+    // Her address opened by the editor or « Aperçu » (?apercu=<token>&edition=1): a link to another page of her site
+    // keeps these words, so the next page is still the editor's (her draft on it), even when her store is not online yet
+    try {
+      var ed = new URLSearchParams(location.search);
+      if (window.top !== window.self && ed.get('edition') === '1' && ed.get('apercu')) {
+        var keep = ['apercu', 'edition', 'modele'];
+        document.addEventListener('click', function (ev) {
+          var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+          if (!a || a.target === '_blank') return;
+          var to; try { to = new URL(a.getAttribute('href'), location.href); } catch (er) { return; }
+          if (to.origin !== location.origin || to.searchParams.get('apercu')) return;
+          keep.forEach(function (k) { if (ed.get(k)) to.searchParams.set(k, ed.get(k)); });
+          a.setAttribute('href', to.pathname + to.search + to.hash);
+        }, true);
+      }
+    } catch (e) { /* a link leaves the preview: her published site */ }
     loadCart();
     document.addEventListener('click', onClick);
     // Another tab of the same site changed the cart
