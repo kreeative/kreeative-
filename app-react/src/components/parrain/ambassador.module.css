@@ -37,6 +37,30 @@
 .goalBar { height: 8px; border-radius: 8px; background: rgba(255, 255, 255, .6); overflow: hidden; }
 .goalBar i { display: block; height: 100%; border-radius: 8px; background: linear-gradient(90deg, #E8467C, #F08A3C, #F0C414, #22C97E, #1E9BE0, #6A4CFF, #C13CE0); }
 .goal small { color: #3f5f47; font-size: var(--fs-xs, 12px); }
+.goalBar[data-light] { background: #EFEFEF; }
+.tierCard .goal small { color: #6b6b6b; font-variant-numeric: tabular-nums; }
+
+/* his tier: Étoile, Comète, Soleil */
+.tierCard { padding: 20px 20px 18px; border-radius: 24px; background: var(--white); min-width: 0; }
+.tierHead { display: flex; align-items: center; gap: 12px; }
+.tierIcon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--blue); color: var(--ink); }
+.tierCard[data-t="comete"] .tierIcon { background: var(--lilac); }
+.tierCard[data-t="soleil"] .tierIcon { background: var(--sun); }
+.tierName { display: grid; gap: 3px; min-width: 0; }
+.tierName small { color: #6b6b6b; font-size: var(--fs-xs, 12px); }
+.tierName b { font: 600 20px/1.1 var(--font); letter-spacing: -.01em; }
+.tierMax { margin-left: auto; padding: 7px 12px; border-radius: 999px; background: #F3F3F3; font: 600 var(--fs-xs, 12px)/1 var(--font); font-style: normal; white-space: nowrap; }
+.tierSteps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 16px 0 4px; padding: 0; list-style: none; }
+.tierSteps li { display: grid; justify-items: start; gap: 4px; padding: 12px; border-radius: 16px; background: #F6F6F6; color: #8a8a8a; min-width: 0; }
+.tierSteps li b { color: inherit; font: 600 var(--fs-sm)/1.2 var(--font); }
+.tierSteps li small { font-size: var(--fs-xs, 12px); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tierSteps li[data-done] { color: var(--ink); }
+.tierSteps li[data-on] { color: var(--ink); }
+.tierSteps li[data-on][data-t="etoile"] { background: var(--blue); }
+.tierSteps li[data-on][data-t="comete"] { background: var(--lilac); }
+.tierSteps li[data-on][data-t="soleil"] { background: var(--sun); }
+.tierNote { margin: 10px 0 0; color: #6b6b6b; font-size: var(--fs-xs, 12px); font-variant-numeric: tabular-nums; }
+.tierNote b { color: var(--ink); font-weight: 600; }
 .qrRound { position: absolute; right: 20px; top: 20px; display: grid; place-items: center; width: 84px; height: 84px; border: 0; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 8px rgba(255, 255, 255, .45); cursor: pointer; transition: transform .3s cubic-bezier(.2, 1.4, .4, 1); }
 .qrRound:hover { transform: scale(1.06) rotate(4deg); }
 .qrRound img { width: 52px; height: 52px; }

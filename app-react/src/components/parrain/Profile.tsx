@@ -116,7 +116,7 @@ export function WelcomeSheet({ profile, quizDone, page, onClose, onSaved }: { pr
         <div className={styles.dots} aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} data-on={n <= step || undefined} />)}</div>
         {step === 1 ? (
           <>
-            <p className={styles.lead}>Gagne <b>10 %</b> sur chaque modèle et <b>15 %</b> sur chaque site sur mesure vendu avec ton lien.</p>
+            <p className={styles.lead}>Gagne <b>10 à 20 %</b> sur chaque modèle et <b>15 à 25 %</b> sur chaque site sur mesure vendu avec ton lien.</p>
             {ph.block}
             <Field label="Ton nom" value={name} maxLength={40} autoComplete="name"
               onChange={(e) => { setName(e.target.value); if (!codeTouched) setCode(slugOf(e.target.value)); setError(''); }} />

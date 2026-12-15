@@ -10,12 +10,12 @@ import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
 import { Toast } from '@/components/ui/Toast';
 import { modelBySlug } from '@/lib/models';
-import { creditMoney, daysLeft, methodName, myEarnings, myAmbassador, myReferralCode, myReferrals, saveAmbassador, payoutMin, referralLink, requestPayout, shortDate, type Balance, type Earnings, type Referral, type ReferralStatus } from '@/lib/referral';
+import { TIERS, creditMoney, daysLeft, fromCad, myTier, pct, tierOf, type MyTier, methodName, myEarnings, myAmbassador, myReferralCode, myReferrals, saveAmbassador, payoutMin, referralLink, requestPayout, shortDate, type Balance, type Earnings, type Referral, type ReferralStatus } from '@/lib/referral';
 import { PayoutPicker, payToError, type PayTo } from './PayoutPicker';
 import styles from './ambassador.module.css';
 
-/* The ambassador's space, like a money app: her balance (big, hidden with the eye), her cards (her link, 10 % of a
-   model, 15 % of a custom site), four actions (Retirer, Partager, Copier, QR code), her gains, her friends.
+/* The ambassador's space, like a money app: her balance (big, hidden with the eye), her cards (her link, her tier:
+   Étoile, Comète or Soleil, 10 to 25 %), four actions (Retirer, Partager, Copier, QR code), her gains, her friends.
    The same in the dashboard (/admin/parrainage/, view « all ») and in her own space (/parrain/, one tab at a time).
    Everything comes from the server (my_referral_code, my_referrals, my_earnings); only the withdrawal is written
    from here (request_referral_payout, which checks the amount). */
@@ -111,6 +111,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
   const [code, setCode] = useState<string | null | undefined>(undefined);
   const [list, setList] = useState<Referral[] | null | undefined>(undefined);
   const [money, setMoney] = useState<Earnings | null>(null);
+  const [tier, setTier] = useState<MyTier | null>(null);
   const [withdraw, setWithdraw] = useState<Balance | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [qr, setQr] = useState('');
@@ -124,6 +125,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
     void myReferralCode().then(setCode);
     void myReferrals().then(setList);
     void myEarnings().then(setMoney);
+    void myTier().then(setTier);
   }, []);
   useEffect(load, [load]);
   const link = code ? referralLink(code) : '';
@@ -160,6 +162,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
   const low = payoutMin(main.currency);
   const short = !asked && main.available > 0 && main.available < low;
   const all = lines(money);
+  const t = tierOf(tier?.tier), up = TIERS[TIERS.indexOf(t) + 1];
   const big = balances.filter((b) => b.available > 0).length > 1 ? sum('available') : creditMoney(counted, main.currency);
 
   // her friends now, the latest move first (the feed on the right)
@@ -213,7 +216,34 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
         </li>
       ))}
     </ul>
-  ) : <Empty icon="wallet" title="Aucun gain pour l’instant">10 % de chaque modèle acheté avec ton lien.</Empty>;
+  ) : <Empty icon="wallet" title="Aucun gain pour l’instant">{pct(t.model)} de chaque modèle acheté avec ton lien.</Empty>;
+
+  // his tier: Étoile, Comète, Soleil; the bar to the next one, and what keeps his own next quarter
+  const cur = main.currency;
+  const until = tier?.quarterEnd ? shortDate(new Date(Date.parse(tier.quarterEnd) - 864e5).toISOString()) : '';
+  const tierCard = (
+    <section className={styles.tierCard} aria-label="Mon palier" data-t={t.id}>
+      <div className={styles.tierHead}>
+        <span className={styles.tierIcon} aria-hidden="true"><Icon name={t.icon} size={20} /></span>
+        <span className={styles.tierName}><small>Mon palier</small><b>{t.name}</b></span>
+        <em className={styles.tierMax}>Jusqu’à {pct(TIERS[TIERS.length - 1]!.site)}</em>
+      </div>
+      <ol className={styles.tierSteps}>
+        {TIERS.map((x) => (
+          <li key={x.id} data-t={x.id} data-on={x.id === t.id ? '' : undefined} data-done={TIERS.indexOf(x) < TIERS.indexOf(t) ? '' : undefined}>
+            <Icon name={x.icon} size={16} /><b>{x.name}</b><small>{pct(x.model)} · {pct(x.site)}</small>
+          </li>
+        ))}
+      </ol>
+      {up ? (
+        <div className={styles.goal}>
+          <span className={styles.goalBar} data-light><i style={{ width: `${Math.min(100, Math.round(((tier?.value ?? 0) / up.from) * 100))}%` }} /></span>
+          <small>Encore {creditMoney(fromCad(Math.max(0, up.from - (tier?.value ?? 0)), cur), cur)} de ventes{until ? ` d’ici le ${until}` : ''} pour {up.name}</small>
+        </div>
+      ) : <p className={styles.tierNote}>Tu es au sommet.</p>}
+      {t.keep ? <p className={styles.tierNote}>Pour garder {t.name} : <b>{Math.min(tier?.sales ?? 0, t.keep)}/{t.keep}</b> ventes ce trimestre</p> : null}
+    </section>
+  );
 
   return (
     <div className={styles.board} data-view={view}>
@@ -234,7 +264,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
               <div className={styles.linkMain}>
                 <h2>Mon lien</h2>
                 <p className={styles.linkText}>{link.replace(/^https:\/\//, '')}</p>
-                <p className={styles.rates}><span>Modèle : <b>10 %</b></span> · <span>Site sur mesure : <b>15 %</b></span></p>
+                <p className={styles.rates}><span>Modèle : <b>{pct(t.model)}</b></span> · <span>Site sur mesure : <b>{pct(t.site)}</b></span></p>
                 <div className={styles.linkActs}>
                   <button type="button" className={styles.pillBtn} data-dark onClick={() => void share()}><Icon name="send" size={15} />Partager mon lien</button>
                   <button type="button" className={styles.pillBtn} aria-label="Copier" onClick={() => void copy()}><Icon name="copy" size={15} />Copier</button>
@@ -246,6 +276,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
                 <small>Agrandir</small>
               </button>
             </section>
+            {tierCard}
             {view === 'all' ? (
               <section className={styles.block} aria-labelledby="gains-h"><h2 id="gains-h" className={styles.h2}>Mes gains</h2>{gainsList}</section>
             ) : null}

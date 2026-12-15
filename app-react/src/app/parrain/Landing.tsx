@@ -19,7 +19,7 @@ const LOGIN = `${JOIN}#connexion`;
 const WHAT: [IconName, string, string, string][] = [
   ['template', 'var(--l-blue)', 'Des modèles de designer', 'Des sites déjà dessinés. Le commerce change ses textes et ses photos.'],
   ['bag', 'var(--l-sun)', 'Commandes et paiements', 'Ses clients commandent et paient en ligne, avec le moyen de paiement intégré de son choix.'],
-  ['sparkle', 'var(--l-lilac)', 'Ou un site sur mesure', 'Notre équipe le fait pour lui. Toi, tu touches 15 %.'],
+  ['sparkle', 'var(--l-lilac)', 'Ou un site sur mesure', 'Notre équipe le fait pour lui. Toi, tu touches jusqu’à 25 %.'],
 ];
 const FAQ: [string, string][] = [
   ['Quand suis-je payé ?', '14 jours après l’achat (le temps d’un éventuel remboursement). Ensuite, tu retires quand tu veux.'],
@@ -52,13 +52,13 @@ export function Landing() {
             <div>
               <span className={styles.kicker}><Icon name="userAdd" size={16} />Programme ambassadeur Jehre</span>
               <h1>Gagne de l’argent en aidant les commerces autour de toi.</h1>
-              <p className={styles.lead}>Partage ton lien Jehre aux business qui n’ont pas encore de site. Ils ont 10 % de réduction, toi tu touches 10 % en argent. Depuis chez toi, à ton rythme, partout dans le monde.</p>
+              <p className={styles.lead}>Partage ton lien Jehre aux business qui n’ont pas encore de site. Ils ont 10 % de réduction, toi tu touches jusqu’à 25 % en argent. Depuis chez toi, à ton rythme, partout dans le monde.</p>
               <ButtonLink variant="ink" href={JOIN} iconEnd="arrow">Rejoindre le parrainage</ButtonLink>
             </div>
             <div className={styles.heroCard} aria-label="Exemple de gains">
               <small>Exemple : 100 ventes</small>
               <p className={styles.heroBig}>{hero}</p>
-              <small>10 % de chaque modèle vendu avec ton lien</small>
+              <small>Jusqu’à 25 % de chaque vente avec ton lien</small>
               <span className={styles.pill}><Icon name="wallet" size={16} />Retiré par PayPal</span>
             </div>
           </section>

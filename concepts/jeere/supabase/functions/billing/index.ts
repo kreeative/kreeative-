@@ -95,6 +95,8 @@ const SHOP_OPTION = 'option-produits';
 const hasShopOption = async (storeId: string, owner: string) => UUID.test(storeId) && (await rows('model_purchases?select=id&model=eq.' + SHOP_OPTION + '&or=(store_id.eq.' + storeId + (UUID.test(owner) ? ',and(store_id.is.null,user_id.eq.' + owner + ')' : '') + ')&limit=1')).length > 0;
 // Parrainage (decided 4 Dec 2026; « Ambassadrices », 13 Dec 2026): the friend 10 % off her model, the sponsor 10 % of
 // its price in money, available 14 days later
+// (the friend's 10 % off stays; the sponsor's share follows her tier: Étoile 10 %, Comète 15 %, Soleil 20 % —
+// migration jeere_ambassadeur_paliers)
 const REFERRAL_RATE = 0.10, REFERRAL_WAIT_DAYS = 14;
 
 const CORS = {
@@ -124,6 +126,12 @@ const admin = (path: string, init: RequestInit = {}) => fetch(SUPABASE_URL + '/r
   ...init, headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET, 'Content-Type': 'application/json', Prefer: 'return=representation', ...(init.headers ?? {}) }
 });
 async function rows(path: string) { const r = await admin(path); return r.ok ? await r.json() as Obj[] : []; }
+/** The sponsor's share of a model sold now, by her tier (10 %, 15 % or 20 %). */
+async function sponsorRate(uid: unknown): Promise<number> {
+  const r = await admin('rpc/ambassador_rate', { method: 'POST', body: JSON.stringify({ uid: String(uid), kind: 'modele' }) });
+  const n = r.ok ? Number(await r.json()) : NaN;
+  return n > 0 && n < 1 ? n : REFERRAL_RATE;
+}
 async function userOf(req: Request): Promise<{ id: string; email: string } | null> {
   const auth = req.headers.get('Authorization') ?? '';
   if (!/^Bearer\s+\S+/.test(auth) || auth.includes(PUBLISHABLE)) return null;
@@ -340,7 +348,7 @@ async function recordModel(session: Obj) {
     session_id: str(session.id, 120), user_id: UUID.test(userId) ? userId : null, store_id: UUID.test(storeId) ? storeId : null, model: slug,
     amount: paid, currency: cur, email: str(cd.email, 120), phone: str(cd.phone, 30), shop_name: str(md.shop_name, 60), sells: str(md.sells, 120), install: md.install === '1'
   }) });
-  // parrainage (« Ambassadrices »): her sponsor earns 10 % of the model's listed price, available 14 days later (the
+  // parrainage (« Ambassadrices »): her sponsor earns 10 to 20 % (her tier) of the model's listed price, available 14 days later (the
   // time for a refund), then withdrawn in money (public.referral_earnings, migration jeere_ambassadrices)
   const rid0 = str(md.referral, 40);
   if (UUID.test(rid0) && m && slug !== SHOP_OPTION) {
@@ -350,12 +358,13 @@ async function recordModel(session: Obj) {
       bought_at: new Date().toISOString(), credit_due_at: due
     }) });
     const ref = up.ok ? ((await up.json()) as Obj[])[0] : null;
-    const base = modelPrice(slug, cur), gain = Math.round(base * REFERRAL_RATE);
+    const rate = ref ? await sponsorRate(ref.referrer) : REFERRAL_RATE;
+    const base = modelPrice(slug, cur), gain = Math.round(base * rate);
     if (ref && gain > 0) {
       const fp = await profile(String(ref.friend));
       await admin('referral_earnings', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({
         referrer: ref.referrer, referral_id: ref.id, kind: 'modele', client: str(fp?.first_name, 40) || 'Votre amie', label: m.name,
-        base_amount: base, rate: REFERRAL_RATE, amount: gain, currency: cur, source_ref: str(session.id, 120), available_at: due
+        base_amount: base, rate, amount: gain, currency: cur, source_ref: str(session.id, 120), available_at: due
       }) });
     }
   }
@@ -459,9 +468,10 @@ async function creditReferrals(): Promise<{ credited: number; cancelled: number;
       out.cancelled++;
       continue;
     }
-    // her gain, in the currency the friend paid in: 10 % of the model's listed price
+    // her gain, in the currency the friend paid in: 10 to 20 % (her tier) of the model's listed price
     const cur: Cur = curOf(str(r.currency, 3).toLowerCase());
-    const amount = earn ? Number(earn.amount) : Math.round((modelPrice(model, cur) || 0) * REFERRAL_RATE);
+    const rate = earn ? Number(earn.rate) : await sponsorRate(r.referrer);
+    const amount = earn ? Number(earn.amount) : Math.round((modelPrice(model, cur) || 0) * rate);
     if (!(amount > 0)) continue;
     // taken first (one hourly run cannot count it twice)
     const take = await admin('referrals?id=eq.' + id + '&status=eq.achete', { method: 'PATCH', body: JSON.stringify({ status: 'credite', credited_at: now, credit_amount: amount, credit_currency: cur, credit_note: 'gain en argent' }) });
@@ -471,7 +481,7 @@ async function creditReferrals(): Promise<{ credited: number; cancelled: number;
     const friend = str(friendProfile?.first_name, 40) || 'Votre amie';
     if (earn) await admin('referral_earnings?id=eq.' + earn.id + '&status=eq.en_attente', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'disponible' }) });
     else await admin('referral_earnings', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify({
-      referrer: r.referrer, referral_id: id, kind: 'modele', client: friend, label: MODELS[model].name, base_amount: modelPrice(model, cur), rate: REFERRAL_RATE,
+      referrer: r.referrer, referral_id: id, kind: 'modele', client: friend, label: MODELS[model].name, base_amount: modelPrice(model, cur), rate,
       amount, currency: cur, source_ref: sid || ('referral:' + id), status: 'disponible', available_at: now }) });
     out.credited++;
     await teamMail('Parrainage : gain disponible', 'Marraine : ' + sponsor.email + '\nAmie : ' + friend + ' (' + MODELS[model].name + ')\nGain : ' + shown(amount, cur));

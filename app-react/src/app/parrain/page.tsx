@@ -129,7 +129,7 @@ function Space({ account }: { account: Account | null }) {
         : <>
         <div className={styles.head}>
           <h1>{title}</h1>
-          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · 10 % pour toi en argent, 10 % de réduction pour ton filleul.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : view === 'guide' ? 'Tout pour présenter Jehre et répondre aux commerçants.' : view === 'compte' ? 'Ta photo, ton nom, où recevoir ton argent et ton lien.' : 'Tous ceux qui se sont inscrits avec ton lien.'}</p>
+          <p>{view === 'home' ? <><span className={styles.when}>{when}</span> · jusqu’à 25 % pour toi en argent, 10 % de réduction pour ton filleul.</> : view === 'gains' ? 'Ce que tu as gagné, ce qui arrive, tes retraits.' : view === 'guide' ? 'Tout pour présenter Jehre et répondre aux commerçants.' : view === 'compte' ? 'Ta photo, ton nom, où recevoir ton argent et ton lien.' : 'Tous ceux qui se sont inscrits avec ton lien.'}</p>
         </div>
         <div key={view} className={styles.view}>
           {view === 'compte'

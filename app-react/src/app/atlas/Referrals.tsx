@@ -8,7 +8,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { atlas, can, type AtlasEarning, type AtlasPayout, type AtlasReferral, type AtlasRole } from '@/lib/atlas';
 import { MODELS } from '@/lib/models';
-import { SITE_RATE, creditMoney, creditSum, methodName } from '@/lib/referral';
+import { creditMoney, creditSum, methodName, pct, tierOf } from '@/lib/referral';
 import styles from './atlas.module.css';
 import { QuizStats, type AtlasQuiz } from './QuizStats';
 
@@ -29,12 +29,14 @@ export function Referrals({ role, onToast }: { role: AtlasRole; onToast: (m: str
   const [payouts, setPayouts] = useState<AtlasPayout[]>([]);
   const [amb, setAmb] = useState<{ total: number; active: number; week: number } | null>(null);
   const [quiz, setQuiz] = useState<AtlasQuiz[]>([]);
+  const [tiers, setTiers] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const load = useCallback(() => {
     setError('');
-    void atlas<{ referrals: AtlasReferral[]; earnings?: AtlasEarning[]; payouts?: AtlasPayout[]; ambassadors?: { total: number; active: number; week: number }; quiz?: AtlasQuiz[] }>('referrals').then((r) => {
+    void atlas<{ referrals: AtlasReferral[]; earnings?: AtlasEarning[]; payouts?: AtlasPayout[]; ambassadors?: { total: number; active: number; week: number }; quiz?: AtlasQuiz[]; tiers?: { id: string; tier: string }[] }>('referrals').then((r) => {
       if (!r.ok) { setError(r.message); return; }
       setData(r.referrals ?? []); setGains(r.earnings ?? []); setPayouts(r.payouts ?? []); setAmb(r.ambassadors ?? null); setQuiz(r.quiz ?? []);
+      setTiers(Object.fromEntries((r.tiers ?? []).map((t) => [t.id, t.tier])));
     });
   }, []);
   useEffect(load, [load]);
@@ -51,19 +53,24 @@ export function Referrals({ role, onToast }: { role: AtlasRole; onToast: (m: str
   const live = gains.filter((g) => g.status !== 'annule');
   const toPay = payouts.filter((p) => p.status === 'demande');
   const paid = payouts.filter((p) => p.status === 'paye');
+  // each ambassador's tier (Étoile by default), found by id or by e-mail
+  const tierById = (id?: string | null) => tierOf(id ? tiers[id] : null);
+  const idByMail = new Map<string, string>();
+  [...gains.map((g) => g.referrer), ...data.map((r) => r.referrer)].forEach((x) => { if (x.email && x.id) idByMail.set(x.email.toLowerCase(), String(x.id)); });
+  const high = Object.values(tiers).filter((t) => t !== 'etoile');
   return (
     <>
       <h1 className={styles.h1}>Parrainages <span className={styles.count}>{data.length}</span></h1>
       <div className={styles.kpis}>
-        <div className={styles.kpi}><span>Ambassadeurs</span><b>{amb ? amb.total : '—'}</b><small>{amb ? `${amb.active} actif${amb.active > 1 ? 's' : ''} · +${amb.week} cette semaine` : ''}</small></div>
+        <div className={styles.kpi}><span>Ambassadeurs</span><b>{amb ? amb.total : '—'}</b><small>{amb ? `${amb.active} actif${amb.active > 1 ? 's' : ''} · +${amb.week} cette semaine` : ''}{high.length ? ` · ${high.filter((t) => t === 'comete').length} Comète · ${high.filter((t) => t === 'soleil').length} Soleil` : ''}</small></div>
         <div className={styles.kpi}><span>Filleuls inscrits</span><b>{data.length}</b><small>{data.filter((r) => r.status === 'inscrite').length} en cours</small></div>
         <div className={styles.kpi}><span>Modèles achetés</span><b>{bought.length}</b><small>avec −10 %</small></div>
         <div className={styles.kpi}><span>Gains des ambassadeurs</span><b>{creditSum(live.map((g) => ({ amount: g.amount, currency: g.currency })))}</b><small>{live.filter((g) => g.status === 'en_attente').length} en attente</small></div>
         <div className={styles.kpi}><span>Déjà versé</span><b>{creditSum(paid.map((p) => ({ amount: p.amount, currency: p.currency })))}</b><small>{toPay.length} retrait{toPay.length > 1 ? 's' : ''} à payer</small></div>
       </div>
       <Payouts list={toPay} admin={admin} onToast={onToast} onDone={load} />
-      {admin ? <SiteForm onToast={onToast} onDone={load} /> : null}
-      <Gains list={gains} admin={admin} onToast={onToast} onDone={load} />
+      {admin ? <SiteForm onToast={onToast} onDone={load} rateFor={(mail) => tierById(idByMail.get(mail.trim().toLowerCase())).site} /> : null}
+      <Gains list={gains} admin={admin} onToast={onToast} onDone={load} tierName={(id) => tierById(id).name} />
       {admin ? <AddForm onToast={onToast} onDone={load} /> : null}
       <QuizStats list={quiz} />
       <div className={styles.tools}>
@@ -143,8 +150,9 @@ function Payouts({ list, admin, onToast, onDone }: { list: AtlasPayout[]; admin:
   );
 }
 
-/** Un site sur mesure vendu grâce à une ambassadrice : 15 % de ce que la cliente a payé, disponible 14 jours plus tard. */
-function SiteForm({ onToast, onDone }: { onToast: (m: string) => void; onDone: () => void }) {
+/** Un site sur mesure vendu grâce à une ambassadrice : 15 à 25 % (son palier) de ce que la cliente a payé, disponible 14
+ *  jours plus tard. Le serveur applique son palier au moment de l'ajout ; ici, l'aperçu. */
+function SiteForm({ onToast, onDone, rateFor }: { onToast: (m: string) => void; onDone: () => void; rateFor: (mail: string) => number }) {
   const [mail, setMail] = useState('');
   const [client, setClient] = useState('');
   const [paid, setPaid] = useState('');
@@ -152,7 +160,8 @@ function SiteForm({ onToast, onDone }: { onToast: (m: string) => void; onDone: (
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const n = Number(paid.replace(/\s/g, '').replace(',', '.'));
-  const gain = n > 0 ? creditMoney(Math.round((currency === 'cad' ? n * 100 : n) * SITE_RATE), currency) : '';
+  const rate = rateFor(mail);
+  const gain = n > 0 ? `${creditMoney(Math.round((currency === 'cad' ? n * 100 : n) * rate), currency)} (${pct(rate)})` : '';
   async function add() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.trim())) { setError('L’adresse e-mail de l’ambassadrice.'); return; }
     if (!client.trim()) { setError('Le nom de la cliente ou de sa marque.'); return; }
@@ -161,13 +170,13 @@ function SiteForm({ onToast, onDone }: { onToast: (m: string) => void; onDone: (
     const r = await atlas<{ amount: number; currency: string }>('gain_site', { referrerEmail: mail.trim().toLowerCase(), client: client.trim(), paid: n, currency });
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
-    onToast(`Gain ajouté : ${creditMoney(r.amount, r.currency)}, disponible dans 14 jours.`);
+    onToast(`Gain ajouté : ${gain || creditMoney(r.amount, r.currency)}, disponible dans 14 jours.`);
     setMail(''); setClient(''); setPaid(''); onDone();
   }
   return (
     <section className={styles.card} aria-label="Site sur mesure vendu par une ambassadrice">
       <h2>Site sur mesure vendu par une ambassadrice</h2>
-      <p className={styles.muted}>Quand la cliente a tout payé : 15 % pour l’ambassadrice, disponibles 14 jours plus tard.</p>
+      <p className={styles.muted}>Quand la cliente a tout payé : 15 à 25 % pour l’ambassadrice selon son palier, disponibles 14 jours plus tard.</p>
       <div className={`${styles.addRow} ${styles.pair}`}>
         <Field label="E-mail de l’ambassadrice" type="email" placeholder="ambassadrice@exemple.com" value={mail} onChange={(e) => setMail(e.target.value)} />
         <Field label="Cliente" maxLength={80} placeholder="Princess Room" value={client} onChange={(e) => setClient(e.target.value)} />
@@ -183,8 +192,8 @@ function SiteForm({ onToast, onDone }: { onToast: (m: string) => void; onDone: (
 }
 
 const GAIN: Record<AtlasEarning['status'], [string, string | undefined]> = { en_attente: ['En attente', 'warn'], disponible: ['Disponible', 'ok'], annule: ['Annulé', 'err'] };
-/** Tous les gains : modèles (10 %) et sites sur mesure (15 %). Un gain pas encore retiré s'annule ici. */
-function Gains({ list, admin, onToast, onDone }: { list: AtlasEarning[]; admin: boolean; onToast: (m: string) => void; onDone: () => void }) {
+/** Tous les gains : modèles (10 à 20 %) et sites sur mesure (15 à 25 %), selon le palier. Un gain pas encore retiré s'annule ici. */
+function Gains({ list, admin, onToast, onDone, tierName }: { list: AtlasEarning[]; admin: boolean; onToast: (m: string) => void; onDone: () => void; tierName: (id: string) => string }) {
   const [open, setOpen] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -209,6 +218,7 @@ function Gains({ list, admin, onToast, onDone }: { list: AtlasEarning[]; admin: 
                 <div className={styles.store}>
                   <span><b>{g.referrer.name || g.referrer.email} · {creditMoney(g.amount, g.currency)}</b><small>{g.label} · {g.client} · {Math.round(g.rate * 100)} % de {creditMoney(g.baseAmount, g.currency)} · {g.status === 'en_attente' ? `disponible le ${day(g.availableAt)}` : `le ${day(g.createdAt)}`}{g.cancelReason ? ` · ${g.cancelReason}` : ''}</small></span>
                   <span className={styles.tags}>
+                    <span className={styles.pill}>{tierName(String(g.referrer.id))}</span>
                     <span className={styles.pill} data-tone={tone}>{label}</span>
                     {admin && g.status !== 'annule' && open !== g.id ? <Button variant="quiet" onClick={() => { setOpen(g.id); setReason(''); setError(''); }}>Annuler</Button> : null}
                   </span>

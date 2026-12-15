@@ -38,7 +38,7 @@ export interface AtlasReferral {
   model?: string | null; currency?: string | null; paid?: number | null; boughtAt?: string | null; creditDueAt?: string | null;
   creditAmount?: number | null; creditCurrency?: string | null; creditedAt?: string | null; creditNote?: string | null; cancelReason?: string | null;
 }
-/** « Ambassadrices »: a gain (10 % of a model, 15 % of a custom site) and a withdrawal, as Atlas sees them. */
+/** « Ambassadrices »: a gain (10 to 20 % of a model, 15 to 25 % of a custom site, by tier) and a withdrawal, as Atlas sees them. */
 export interface AtlasPerson { id: string; email: string; name: string }
 export interface AtlasEarning {
   id: string; referrer: AtlasPerson; kind: 'modele' | 'site'; client: string; label: string; baseAmount: number; rate: number; amount: number;

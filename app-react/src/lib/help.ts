@@ -151,7 +151,7 @@ export const HELP: HelpItem[] = [
 
   /* ------------------------------------------------------------ Parrainage */
   { id: 'parrainer', theme: 'parrainage', q: 'Comment parrainer quelqu’un ?', also: ['parrainage', 'inviter une amie', 'lien de parrainage', 'gagner de l’argent', 'ambassadrice', 'retirer mes gains', 'crédit'],
-    steps: ['Ouvrez Parrainage.', 'Touchez « Partager mon lien » ou « Copier ».', 'Votre filleul a 10 % sur son modèle. Vous gagnez 10 % en argent (15 % pour un site sur mesure), à retirer par PayPal.'], action: { label: 'Ouvrir Parrainage', href: '/admin/parrainage/' } },
+    steps: ['Ouvrez Parrainage.', 'Touchez « Partager mon lien » ou « Copier ».', 'Votre filleul a 10 % sur son modèle. Vous gagnez 10 à 20 % en argent (15 à 25 % pour un site sur mesure) selon votre palier, à retirer par PayPal.'], action: { label: 'Ouvrir Parrainage', href: '/admin/parrainage/' } },
 ];
 
 /* ------------------------------------------------------------------------------------------------ la recherche */

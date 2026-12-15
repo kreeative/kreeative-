@@ -185,6 +185,7 @@ async function open(browser, viewport, world, { logged = true } = {}) {
     if (p === '/rest/v1/rpc/my_referrals') return json(route, 200, world.referrals ?? []);
     // her gains in money (« Ambassadrices »): read, and one withdrawal of all that is available
     if (p === '/rest/v1/rpc/my_earnings') return json(route, 200, world.earnings ?? { balances: [], earnings: [], payouts: [] });
+    if (p === '/rest/v1/rpc/my_tier') return json(route, 200, world.tier ?? { tier: 'etoile', sales: 0, value: 0, quarterEnd: '2027-01-01T00:00:00+00:00' });
     if (p === '/rest/v1/rpc/request_referral_payout') {
       (world.payoutCalls ??= []).push(body);
       const E = world.earnings; const b = E?.balances.find((x) => x.currency === body.p_currency);
@@ -4253,6 +4254,23 @@ const friends = () => [
   { id: 'f4', firstName: 'Aïcha', createdAt: ago(24 * 25), expiresAt: inDays(5), emailConfirmedAt: ago(24 * 25 - 1), storeCreatedAt: ago(24 * 24), boughtAt: ago(24 * 16), model: 'michou', creditDueAt: ago(48), creditAmount: 10000, creditCurrency: 'xof', creditedAt: ago(47), status: 'credite' },
 ];
 
+await test('parrainage: her tier (Étoile, Comète, Soleil): its rates, the bar to the next one, the sales that keep it', async () => {
+  const w = world({ referrals: friends(), tier: { tier: 'comete', sales: 1, value: 450000, quarterEnd: '2027-01-01T00:00:00+00:00' } });
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/parrainage/`);
+  const card = page.getByLabel('Mon palier', { exact: true });
+  await card.waitFor();
+  const text = (await card.innerText()).replace(/\s+/g, ' ');
+  assert.match(text, /Mon palier Comète Jusqu’à 25 %/);
+  assert.match(text, /Étoile 10 % · 15 % Comète 15 % · 20 % Soleil 20 % · 25 %/);
+  assert.match(text, /Encore 1 912 500 F de ventes d’ici le 31 déc\. pour Soleil/);
+  assert.match(text, /Pour garder Comète : 1\/3 ventes ce trimestre/);
+  assert.match((await page.getByLabel('Mon lien', { exact: true }).innerText()).replace(/\s+/g, ' '), /Modèle : 15 % · Site sur mesure : 20 %/);
+  await card.screenshot({ path: `${SHOTS}/parrain-palier.png` });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await test('parrainage: her link (share, copy, QR code), her figures, a card per friend with five steps; a card opens her dated steps and « Relancer » on WhatsApp', async () => {
   const w = world({ referrals: friends() });
   const { page, ctx, errors } = await open(browser, DESK, w);
@@ -4261,7 +4279,7 @@ await test('parrainage: her link (share, copy, QR code), her figures, a card per
   await page.goto(`${BASE}/admin/`);
   await page.locator('aside nav').getByRole('link', { name: 'Parrainage' }).click();
   await h1(page, 'Parrainage');
-  await page.getByText('10 % pour toi en argent, 10 % de réduction pour ton filleul.').waitFor();
+  await page.getByText('Jusqu’à 25 % pour toi en argent, 10 % de réduction pour ton filleul.').waitFor();
   const box = page.getByLabel('Mon lien', { exact: true });
   assert.match((await box.innerText()).replace(/\s+/g, ' '), /Modèle : 10 % · Site sur mesure : 15 %/);
   assert.match(await box.getByRole('img', { name: 'QR code de mon lien' }).getAttribute('src'), /^data:image\/svg\+xml/);
@@ -4804,9 +4822,9 @@ await test('ambassadrices in Atlas: a withdrawal to pay (« Payé » with its re
   await site.getByLabel('E-mail de l’ambassadrice').fill('awa@exemple.com');
   await site.getByLabel('Cliente', { exact: true }).fill('Princess Room');
   await site.getByLabel('Payé par la cliente').fill('300000');
-  await site.getByText('Son gain : 45 000 F').waitFor();
+  await site.getByText('Son gain : 45 000 F (15 %)').waitFor();
   await site.getByRole('button', { name: 'Ajouter le gain' }).click();
-  await page.getByText('Gain ajouté : 45 000 F, disponible dans 14 jours.').waitFor();
+  await page.getByText('Gain ajouté : 45 000 F (15 %), disponible dans 14 jours.').waitFor();
   assert.deepEqual(w.atlas.refCalls.at(-1), { action: 'gain_site', referrerEmail: 'awa@exemple.com', client: 'Princess Room', paid: 300000, currency: 'xof' });
   const gains = page.getByRole('region', { name: 'Gains des ambassadrices' });
   await gains.getByText('Site sur mesure · Princess Room · 15 % de 300 000 F', { exact: false }).waitFor();

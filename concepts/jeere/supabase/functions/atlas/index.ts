@@ -20,8 +20,8 @@
 //   { action: 'referral_note', id, note } / { action: 'referral_cancel', id, reason } → admin+
 //   (« Ambassadrices », migration jeere_ambassadrices) the referrals answer also carries the gains and the withdrawals,
 //   and (migration jeere_ambassadeur_quiz) each ambassador's answers to the welcome's quiz;
-//   { action: 'gain_site', referrerEmail, client, paid, currency } → admin+ · a custom site she brought: 15 % of what
-//                                                     the client paid, available 14 days later
+//   { action: 'gain_site', referrerEmail, client, paid, currency } → admin+ · a custom site she brought: 15 to 25 % (her
+//                                                     tier) of what the client paid, available 14 days later
 //   { action: 'gain_cancel', id, reason }           → admin+ · a gain not yet withdrawn
 //   { action: 'payout_paid', id, reference } / { action: 'payout_cancel', id, reason } → admin+ · a withdrawal paid by
 //                                                     hand (Wave, Orange Money, MTN, Moov, PayPal, Interac), or refused
@@ -55,7 +55,8 @@ const SENDERS: Record<string, string> = { bonjour: 'Jehre <bonjour@jehre.com>', 
 const MAIL_RE = /^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/;
 // an address safe to put in a filter of the REST API (no quote, comma or bracket: a sender's address is written by her)
 const ADDR = /^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
-// a custom site brought by an ambassadrice: her share of what the client paid
+// a custom site brought by an ambassadrice: her share of what the client paid, by her tier (Étoile 15 %, Comète 20 %,
+// Soleil 25 % — migration jeere_ambassadeur_paliers); 15 % when the tier cannot be read
 const SITE_RATE = 0.15;
 const MODELS = ['seve', 'soyeuse', 'michou', 'anse', 'regard', 'vernie', 'minuit', 'option-produits'];
 
@@ -492,18 +493,21 @@ Deno.serve(async (req) => {
     const shop = new Map<string, string>();
     stores.forEach((s2) => { if (!shop.has(s2.owner)) shop.set(s2.owner, s2.name || s2.slug); });
     const now = Date.now();
-    const [gains, pays, codes, quiz] = await Promise.all([
+    const [gains, pays, codes, quiz, tiers] = await Promise.all([
       rows('referral_earnings?select=*&order=created_at.desc&limit=2000'),
       rows('referral_payouts?select=*&order=requested_at.desc&limit=1000'),
       rows<{ user_id: string; created_at: string }>('referral_codes?select=user_id,created_at&limit=20000'),
       // the welcome's quiz (migration jeere_ambassadeur_quiz): what they do, their age, their country, how they heard of Jehre
       rows<Record<string, unknown>>('ambassador_profiles?select=user_id,name,occupation,occupation_other,age,country,heard,heard_other,quiz_at&quiz_at=not.is.null&order=quiz_at.desc&limit=20000').catch(() => []),
+      // each ambassador's tier (migration jeere_ambassadeur_paliers): Étoile, Comète or Soleil, and this quarter's sales
+      svc('/rest/v1/rpc/ambassador_tiers', { method: 'POST', body: '{}' }).then(async (r) => (r.ok ? await r.json() as Obj[] : [])).catch(() => [] as Obj[]),
     ]);
     // the ambassadors: everyone who has a link (made the first time their space opens); active = at least one friend
     const active = new Set(refs.map((r) => String(r.referrer)));
     const weekAgo = now - 7 * 864e5;
     const who = (id: unknown) => ({ id, email: mail.get(String(id)) ?? '', name: shop.get(String(id)) || first.get(String(id)) || '' });
     return json({ ok: true,
+      tiers: tiers.map((t) => ({ id: t.id, tier: t.tier, sales: t.sales, value: t.value })),
       quiz: quiz.map((a) => ({ id: a.user_id, email: mail.get(String(a.user_id)) ?? '', name: String(a.name ?? '') || first.get(String(a.user_id)) || '',
         occupation: a.occupation, occupationOther: a.occupation_other, age: a.age, country: a.country, heard: a.heard, heardOther: a.heard_other, at: a.quiz_at })),
       ambassadors: { total: codes.length, active: codes.filter((c) => active.has(String(c.user_id))).length, week: codes.filter((c) => Date.parse(String(c.created_at)) >= weekAgo).length },
@@ -578,14 +582,16 @@ Deno.serve(async (req) => {
     if (!(paid > 0 && paid <= (currency === 'cad' ? 10000000 : 50000000))) return json({ ok: false, message: currency === 'cad' ? 'Ce que la cliente a payé, en dollars canadiens.' : 'Ce que la cliente a payé, en francs CFA.' }, 400);
     const ra = (await users()).find((u) => String(u.email ?? '').toLowerCase() === a);
     if (!ra) return json({ ok: false, message: 'Aucun compte Jehre à cette adresse : elle crée d’abord son compte.' }, 404);
-    const amount = Math.round(paid * SITE_RATE);
+    const tr = await svc('/rest/v1/rpc/ambassador_rate', { method: 'POST', body: JSON.stringify({ uid: ra.id, kind: 'site' }) });
+    const tn = tr.ok ? Number(await tr.json()) : NaN, rate = tn > 0 && tn < 1 ? tn : SITE_RATE;
+    const amount = Math.round(paid * rate);
     const r = await svc('/rest/v1/referral_earnings', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
-      referrer: ra.id, kind: 'site', client, label: 'Site sur mesure', base_amount: paid, rate: SITE_RATE, amount, currency,
+      referrer: ra.id, kind: 'site', client, label: 'Site sur mesure', base_amount: paid, rate, amount, currency,
       source_ref: 'atlas:' + crypto.randomUUID(), available_at: new Date(Date.now() + 14 * 864e5).toISOString(), note: str(b.note, 300) || null, created_by: email,
     }) });
     if (!r.ok) return json({ ok: false, message: 'Le gain n’a pas pu être ajouté.' }, 500);
-    await log(email, 'ambassadrice : site sur mesure', a, { cliente: client, payé: paid, monnaie: currency, gain: amount });
-    return json({ ok: true, amount, currency });
+    await log(email, 'ambassadrice : site sur mesure', a, { cliente: client, payé: paid, monnaie: currency, gain: amount, taux: rate });
+    return json({ ok: true, amount, currency, rate });
   }
 
   if (action === 'gain_cancel' || action === 'payout_paid' || action === 'payout_cancel') {
