@@ -542,7 +542,8 @@
     'soyeuse': 'https://kreeative.xyz/concepts/soyeuse/', 'michou': 'https://kreeative.xyz/concepts/michou/',
     'regard': 'https://kreeative.xyz/concepts/regard/', 'vernie': 'https://kreeative.xyz/concepts/vernie/',
     'minuit': 'https://kreeative.xyz/concepts/minuit/', 'joshua-cooker': 'https://kreeative.xyz/concepts/joshua-cooker/',
-    'sonia-luxury-hair': 'https://kreeative.xyz/concepts/sonia-luxury-hair/'
+    'sonia-luxury-hair': 'https://kreeative.xyz/concepts/sonia-luxury-hair/',
+    'pink-frame-studio': 'https://kreeative.xyz/websites/pink-frame-studio/'
   };
   const CUSTOM_TABS = ['site', 'produits', 'boutique'];
   function customSite() {
@@ -665,10 +666,12 @@
     map.sections.forEach((sec) => {
       const items = map.items.filter((x) => x.sec === sec.n);
       const texts = items.filter((x) => x.kind === 't' || x.kind === 'c'), imgs = items.filter((x) => x.kind === 'i');
+      const vids = items.filter((x) => x.kind === 'v'), lists = items.filter((x) => x.kind === 'r');
       const linked = items.filter((x) => x.kind === 'p' || x.kind === 's');
       const off = !!(site.h && typeof site.h[sec.key] === 'string');
       const open = S.siteOpen === sec.n;
       const bits = [];
+      if (vids.length) bits.push(count(vids.length, 'vidéo'));
       if (imgs.length) bits.push(count(imgs.length, 'photo'));
       if (texts.length) bits.push(count(texts.length, 'texte'));
       if (linked.length) bits.push(m && m.rdv ? 'vos prestations' : 'vos produits');
@@ -684,13 +687,49 @@
       if (!sec.fixed) row.append(iconBtn(off ? 'i-eye-off' : 'i-eye', `Afficher la section ${guil(sec.name)}`, () => { setSiteEdit('h', sec.key, off ? null : '1'); renderTab(); },
         { pressed: !off, fk: 'se-' + sec.n, cls: 'b-eye', title: off ? 'Afficher la section' : 'Masquer la section' }));
       li.append(row);
-      if (open) li.append(siteSectionForm(sec, texts, imgs, linked, m, changed, site));
+      if (open) li.append(siteSectionForm(sec, texts, imgs, linked, m, changed, site, vids, lists));
       ol.append(li);
     });
     tp.append(ol);
   }
-  function siteSectionForm(sec, texts, imgs, linked, m, changed, site) {
+  function siteSectionForm(sec, texts, imgs, linked, m, changed, site, vids, lists) {
     const body = el('div', { class: 'b-item__body' });
+    // lists she can lengthen (Pink Frame Studio: its videos, its services V1, V2…): one more = a copy of the last,
+    // whose texts and video she then changes below
+    (lists || []).forEach((x) => {
+      const added = Math.max(0, parseInt(site.r && site.r[x.key], 10) || 0), all = (x.more || 0) + added;
+      const one = /vid/i.test(x.label) ? 'vidéo' : /service|ligne/i.test(x.label) ? 'ligne' : 'élément';
+      const set = (n) => { setSiteEdit('r', x.key, n > 0 ? String(n) : null); renderTab(); };
+      const r = el('div', { class: 'b-siterow' + (S.siteFocus === x.key ? ' is-focus' : ''), 'data-site-key': x.key },
+        el('span', { class: 'b-siterow__t' }, el('strong', { text: x.label || 'Liste' }), el('span', { text: count(all, one) + (added ? ' (dont ' + added + ' ajoutée' + (added > 1 ? 's' : '') + ')' : '') })));
+      if (added < 12) r.append(el('button', { type: 'button', class: 'b-btn b-btn--ghost b-btn--sm', on: { click: () => set(added + 1) } }, icon('i-plus'), 'Ajouter'));
+      if (added) r.append(el('button', { type: 'button', class: 'b-btn b-btn--quiet b-btn--sm', title: 'Retirer la dernière ajoutée', on: { click: () => set(added - 1) } }, 'Retirer'));
+      body.append(r);
+    });
+    // videos: hers in Jehre's storage (store-videos), up to 50 MB
+    (vids || []).forEach((x, i) => {
+      const id = 'b-sf-' + sec.n + '-v' + i, own = changed(x);
+      const file = el('input', { type: 'file', accept: 'video/mp4,video/webm,video/quicktime', class: 'b-vh', id });
+      file.addEventListener('change', () => {
+        const f = file.files && file.files[0];
+        if (!f) return;
+        const M = window.JeereMedia;
+        if (!M || !M.importVideo) { toast('Les vidéos s’envoient une fois connectée à votre compte.', 2600); return; }
+        toast('Envoi de la vidéo… (cela peut prendre un moment)', 4000);
+        M.importVideo(f).then((r) => { setSiteEdit('v', x.key, r.src); renderTab(); toast('Vidéo ajoutée.', 1600); }, (e) => {
+          const why = e && e.message;
+          toast(why === 'size' ? 'Vidéo trop lourde : 50 Mo au plus. Exportez-la plus courte ou en 1080p.' : why === 'type' ? 'Format non pris en charge : MP4, WebM ou MOV.' : why === 'session' ? 'Connectez-vous à votre compte pour envoyer une vidéo.' : 'La vidéo n’a pas pu être envoyée. Réessayez.', 3200);
+        });
+      });
+      const src = own ? site.v[x.key] : x.src;
+      const r = el('div', { class: 'b-sitephoto' + (S.siteFocus === x.key ? ' is-focus' : ''), 'data-site-key': x.key },
+        el('video', { src: src ? src + '#t=0.1' : '', poster: own ? undefined : (x.poster || undefined), muted: true, playsinline: true, preload: 'metadata', style: 'width:56px;height:56px;object-fit:cover;border-radius:8px;background:#111' }),
+        el('span', { class: 'b-sitephoto__t' }, el('strong', { text: 'Vidéo' + (vids.length > 1 ? ' ' + (i + 1) : '') }), own ? el('span', { text: 'La vôtre' }) : el('span', { text: 'Celle du modèle' })),
+        file, el('label', { class: 'b-btn b-btn--ghost b-btn--sm', for: id, text: 'Changer' }));
+      if (own) r.append(el('button', { type: 'button', class: 'b-btn b-btn--quiet b-btn--sm', title: 'Remettre la vidéo du modèle', on: { click: () => { setSiteEdit('v', x.key, null); renderTab(); } } }, 'Remettre'));
+      r.addEventListener('mouseenter', () => focusOnSite(x.key));
+      body.append(r);
+    });
     // the logo lives in the header
     if (sec.icon === 'header') {
       const logo = S.config.store.logo;

@@ -181,5 +181,30 @@
     });
   }
 
-  window.JeereMedia = { importFile: importFile, migrate: migrate, isHosted: isHosted, WIDTHS: WIDTHS, BUCKET: BUCKET, LOCAL_MAX: LOCAL_MAX, _widthsFor: widthsFor };
+  /* ------------------------------------------------------------------ videos
+   * A video for her site (Pink Frame Studio): as it is, to the public bucket store-videos, in her folder,
+   * named by its content: store-videos/<her user id>/<sha-256, 20 hex>.mp4. Signed in only, at most 50 MB. */
+  var VIDEO_MAX = 50 * 1024 * 1024;
+  function importVideo(file) {
+    var ext = file && (file.type === 'video/webm' ? 'webm' : file.type === 'video/quicktime' ? 'mov' : (file.type === 'video/mp4' || /\.mp4$/i.test(file.name || '')) ? 'mp4' : '');
+    if (!ext) return Promise.reject(new Error('type'));
+    if (file.size > VIDEO_MAX) return Promise.reject(new Error('size'));
+    return session().then(function (sess) {
+      if (!sess) throw new Error('session');
+      return sha(file).then(function (h) {
+        var path = sess.userId.toLowerCase() + '/' + h + '.' + ext;
+        var blob = file.type ? file : new Blob([file], { type: 'video/mp4' });
+        return fetch(SB_URL + '/storage/v1/object/store-videos/' + path, {
+          method: 'POST',
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + sess.token, 'Content-Type': blob.type || 'video/mp4', 'x-upsert': 'true', 'Cache-Control': 'max-age=31536000' },
+          body: blob
+        }).then(function (r) {
+          if (!r.ok) throw new Error('upload ' + r.status);
+          return { src: SB_URL + '/storage/v1/object/public/store-videos/' + path };
+        });
+      });
+    });
+  }
+
+  window.JeereMedia = { importFile: importFile, importVideo: importVideo, VIDEO_MAX: VIDEO_MAX, migrate: migrate, isHosted: isHosted, WIDTHS: WIDTHS, BUCKET: BUCKET, LOCAL_MAX: LOCAL_MAX, _widthsFor: widthsFor };
 })();

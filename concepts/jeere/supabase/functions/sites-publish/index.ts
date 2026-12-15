@@ -10,9 +10,9 @@
 //
 // Actions
 //   status                         → { github }                                anyone (says only whether the token is set)
-//   whoami                         → { editor, email, github }                 signed in + on public.site_editors
+//   whoami                         → { editor, email, github }                 signed in + site_editors; sites: null (all) or her folders (site_clients)
 //   publish { base, target, branch?, message, files: [{ path, encoding, content, baseSha? }] }
-//                                  → { commit: { sha, url }, branch, files }   signed in + on public.site_editors + token
+//                                  → { commit: { sha, url }, branch, files }   signed in + site_editors (or site_clients, her folders only) + token
 //        target 'live'  : commits on `base` (the default branch claude/kreeative-portfolio-design-n2a770 = kreeative.xyz,
 //                         or the branch a site only lives on)
 //        target 'draft' : commits on `branch` (studio/<name>), created from `base` when it does not exist yet
@@ -20,9 +20,9 @@
 //
 // Checks: no session → 401; not on the allow-list → 403; no GITHUB_TOKEN → 503 « GitHub pas encore connecté »;
 // every path is normalised and must sit in an allowed site folder of that branch (no `..`, no absolute path,
-// no hidden file, only .html and image files), at most 40 files, 5 MB per file, 20 MB in all; a page edited
+// no hidden file, only .html, image and .mp4/.webm files), at most 40 files, 5 MB per file (15 MB a video), 25 MB in all; a page edited
 // from an older version than the branch's (baseSha ≠ the file's blob on the branch) → 409, nothing is written.
-// The commit's author and committer are always Anne-Kelly Kouyate <annklyy@gmail.com>; the message is hers.
+// The commit's author: the secrets SITES_AUTHOR_NAME / SITES_AUTHOR_EMAIL when set, else the GitHub account of the token.
 //
 // Secrets (Supabase › Edge Functions › Secrets): GITHUB_TOKEN — a fine-grained token of the GitHub account
 // `kreeative`, repository kreeative/kreeative- only, permission « Contents: Read and write » (README
@@ -42,7 +42,9 @@ const OWNER = 'kreeative';
 const REPO = 'kreeative-';
 const GH = 'https://api.github.com';
 const DEFAULT_BRANCH = 'claude/kreeative-portfolio-design-n2a770';
-const AUTHOR = { name: 'Anne-Kelly Kouyate', email: 'annklyy@gmail.com' };
+const AUTHOR_NAME = (Deno.env.get('SITES_AUTHOR_NAME') ?? '').trim();
+const AUTHOR_EMAIL = (Deno.env.get('SITES_AUTHOR_EMAIL') ?? '').trim();
+const AUTHOR = AUTHOR_NAME && AUTHOR_EMAIL ? { name: AUTHOR_NAME, email: AUTHOR_EMAIL } : null;
 
 // Where each branch may be written. The default branch serves kreeative.xyz: its home and pages, the
 // case studies (websites/, portfolio/) and the client concepts. Jehre itself (concepts/jeere/), the
@@ -63,9 +65,11 @@ const BRANCH_FOLDERS: Record<string, RegExp[]> = {
 const DRAFT_RE = /^studio\/[a-z0-9][a-z0-9-]{0,60}$/;
 const EXT_TEXT = /\.html?$/i;
 const EXT_IMAGE = /\.(png|jpe?g|webp|gif|svg|avif|ico)$/i;
+const EXT_VIDEO = /\.(mp4|webm)$/i;   // the videos of a site (Pink Frame Studio): at most 15 MB each
 const MAX_FILES = 40;
 const MAX_FILE = 5 * 1024 * 1024;
-const MAX_TOTAL = 20 * 1024 * 1024;
+const MAX_VIDEO = 15 * 1024 * 1024;
+const MAX_TOTAL = 25 * 1024 * 1024;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -103,11 +107,21 @@ async function isEditor(u: User): Promise<boolean> {
   const rows = await r.json().catch(() => []);
   return Array.isArray(rows) && rows.length === 1;
 }
-async function guard(req: Request): Promise<{ user: User } | { error: Response }> {
+// A client who edits HER site only (public.site_clients): the folders she may write, on the sites' branch
+async function clientPaths(u: User): Promise<string[]> {
+  if (!SECRET || !u.email) return [];
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/site_clients?email=eq.${encodeURIComponent(u.email.toLowerCase())}&select=path`, { headers: adminHeaders() });
+  if (!r.ok) return [];
+  const rows = await r.json().catch(() => []);
+  return Array.isArray(rows) ? rows.map((x: { path?: string }) => String(x.path ?? '')).filter((p) => /^[a-z0-9][a-z0-9\/-]*\/$/.test(p)) : [];
+}
+async function guard(req: Request): Promise<{ user: User; only: string[] | null } | { error: Response }> {
   const user = await currentUser(req);
-  if (!user) return { error: fail(401, 'no_session', 'Connectez-vous avec votre compte Jehre (annklyy@gmail.com) pour publier vos sites.') };
-  if (!(await isEditor(user))) return { error: fail(403, 'not_editor', 'Ce compte ne peut pas publier les sites de kreeative.', { editor: false }) };
-  return { user };
+  if (!user) return { error: fail(401, 'no_session', 'Connectez-vous avec votre compte Jehre pour modifier vos sites.') };
+  if (await isEditor(user)) return { user, only: null };
+  const only = await clientPaths(user);
+  if (!only.length) return { error: fail(403, 'not_editor', 'Ce compte ne peut pas publier les sites de kreeative.', { editor: false }) };
+  return { user, only };
 }
 
 /* ---------------------------------------------------------------- paths and contents */
@@ -124,7 +138,7 @@ function cleanPath(p: unknown): string | null {
 }
 function allowedOn(branchBase: string, path: string): boolean {
   const rules = BRANCH_FOLDERS[branchBase];
-  return !!rules && rules.some((re) => re.test(path)) && (EXT_TEXT.test(path) || EXT_IMAGE.test(path));
+  return !!rules && rules.some((re) => re.test(path)) && (EXT_TEXT.test(path) || EXT_IMAGE.test(path) || EXT_VIDEO.test(path));
 }
 function b64decode(s: string): Uint8Array {
   const bin = atob(s);
@@ -175,9 +189,10 @@ function ghMessage(e: GhError): Response {
 
 type InFile = { path: string; encoding: 'utf-8' | 'base64'; content: string; baseSha?: string | null };
 
-async function publish(b: Record<string, unknown>) {
+async function publish(b: Record<string, unknown>, only: string[] | null) {
   const base = String(b.base ?? DEFAULT_BRANCH);
   if (!BRANCH_FOLDERS[base]) return fail(400, 'base', 'Branche de départ inconnue : ' + base);
+  if (only && base !== DEFAULT_BRANCH) return fail(403, 'base', 'Ce compte ne publie que sur la branche des sites.');
   const target = b.target === 'draft' ? 'draft' : 'live';
   const branch = target === 'draft' ? String(b.branch ?? '') : base;
   if (target === 'draft' && !DRAFT_RE.test(branch)) return fail(400, 'branch', 'Nom de brouillon invalide : « studio/ » puis des lettres minuscules, chiffres et tirets.');
@@ -194,17 +209,19 @@ async function publish(b: Record<string, unknown>) {
     const path = cleanPath(f?.path);
     if (!path) return fail(400, 'path', 'Chemin refusé : ' + String(f?.path ?? '').slice(0, 120));
     if (!allowedOn(base, path)) return fail(403, 'path', 'Ce fichier n’est pas dans un dossier de site modifiable : ' + path);
+    if (only && !only.some((p) => path.startsWith(p))) return fail(403, 'path', 'Ce compte ne modifie que son propre site : ' + path);
     if (seen.has(path)) return fail(400, 'path', 'Fichier en double : ' + path);
     seen.add(path);
     const text = EXT_TEXT.test(path);
     if (text && f.encoding !== 'utf-8') return fail(400, 'encoding', 'Les pages arrivent en texte UTF-8 : ' + path);
-    if (!text && f.encoding !== 'base64') return fail(400, 'encoding', 'Les images arrivent en base64 : ' + path);
+    if (!text && f.encoding !== 'base64') return fail(400, 'encoding', 'Les images et les vidéos arrivent en base64 : ' + path);
     if (typeof f.content !== 'string') return fail(400, 'content', 'Contenu manquant : ' + path);
     let bytes: Uint8Array;
     try { bytes = text ? new TextEncoder().encode(f.content) : b64decode(f.content); } catch { return fail(400, 'content', 'Contenu illisible : ' + path); }
-    if (bytes.length > MAX_FILE) return fail(413, 'size', 'Fichier trop lourd (' + Math.round(bytes.length / 1048576) + ' Mo, au plus 5 Mo) : ' + path);
+    const video = EXT_VIDEO.test(path), cap = video ? MAX_VIDEO : MAX_FILE;
+    if (bytes.length > cap) return fail(413, 'size', 'Fichier trop lourd (' + Math.round(bytes.length / 1048576) + ' Mo, au plus ' + Math.round(cap / 1048576) + ' Mo) : ' + path);
     total += bytes.length;
-    if (total > MAX_TOTAL) return fail(413, 'size', 'Publication trop lourde (au plus 20 Mo en tout) : publiez en plusieurs fois.');
+    if (total > MAX_TOTAL) return fail(413, 'size', 'Publication trop lourde (au plus 25 Mo en tout) : publiez en plusieurs fois.');
     const baseSha = typeof f.baseSha === 'string' && /^[0-9a-f]{40}$/.test(f.baseSha) ? f.baseSha : null;
     files.push({ path, bytes, baseSha, text });
   }
@@ -259,7 +276,7 @@ async function publish(b: Record<string, unknown>) {
     const date = new Date().toISOString();
     const made = await gh(repo('/git/commits'), {
       method: 'POST',
-      body: JSON.stringify({ message, tree: newTree.sha, parents: [head], author: { ...AUTHOR, date }, committer: { ...AUTHOR, date } })
+      body: JSON.stringify({ message, tree: newTree.sha, parents: [head], ...(AUTHOR ? { author: { ...AUTHOR, date }, committer: { ...AUTHOR, date } } : {}) })
     }, 'commit-create');
     if (creating) {
       await gh(repo('/git/refs'), { method: 'POST', body: JSON.stringify({ ref: 'refs/heads/' + branch, sha: made.sha }) }, 'ref-create');
@@ -314,8 +331,8 @@ Deno.serve(async (req: Request) => {
     const g = await guard(req);
     if ('error' in g) return g.error;
     switch (b.action) {
-      case 'whoami': return json({ ok: true, editor: true, email: g.user.email, github: !!GITHUB_TOKEN, defaultBranch: DEFAULT_BRANCH });
-      case 'publish': return await publish(b);
+      case 'whoami': return json({ ok: true, editor: true, email: g.user.email, github: !!GITHUB_TOKEN, defaultBranch: DEFAULT_BRANCH, sites: g.only });
+      case 'publish': return await publish(b, g.only);
       case 'deploy-status': return await deployStatus(b);
       default: return fail(400, 'action', 'Action inconnue.');
     }

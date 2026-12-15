@@ -215,6 +215,7 @@ kbd { font: var(--fw-medium) 11px/16px var(--font-ui); color: var(--fg-3); backg
 .sk-btns .sk-ghost, .sk-btns .sk-primary, .sk-btns .sk-danger { height: var(--ctl-md); }
 .sk-img { position: relative; border-radius: var(--r-md); overflow: hidden; background: var(--dz-checker, var(--bg-input)); aspect-ratio: 16 / 10; }
 .sk-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.sk-img video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .sk-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-1); max-height: 280px; overflow: auto; }
 .sk-pick button { position: relative; aspect-ratio: 1; border: 0; padding: 0; border-radius: var(--r-sm); overflow: hidden; background: var(--bg-input); cursor: pointer; box-shadow: inset 0 0 0 var(--hair) var(--line-2); }
 .sk-pick button:hover { box-shadow: inset 0 0 0 2px var(--accent); }

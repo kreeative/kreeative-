@@ -242,7 +242,7 @@
       }
       return callFn({ action: 'whoami' }, tok).then(function (r) {
         if (r && r.editor) {
-          who = { email: r.email, github: !!r.github };
+          who = { email: r.email, github: !!r.github, only: Array.isArray(r.sites) && r.sites.length ? r.sites : null };   // only: a client, her own site(s)
           try { sessionStorage.setItem('jeere-sites-editor', '1:' + uidOfToken(tok)); } catch (e) { /* ok */ }
           return true;
         }
@@ -264,10 +264,13 @@
     var mf = fetch('sites.json', { cache: 'no-cache' }).then(function (r) { return r.json(); });
     Promise.all([mf, checkAccess()]).then(function (res) {
       M = res[0];
+      // a client (public.site_clients) sees her own site only
+      if (who && who.only) M.sites = M.sites.filter(function (s) { return who.only.some(function (p) { return (String(s.path || '') + '/').indexOf(p) === 0; }); });
       M.flat = M.sites;
       M.sites = groupSites(M.sites);
       if (!res[1]) return;
       $('skWho').textContent = DEMO ? 'Mode démo' : who.email;   // shown in « Partager »
+      if (who && who.only && M.flat.length === 1 && !/^#\/site\//.test(location.hash)) location.hash = '#/site/' + M.flat[0].id;
       route();
       window.addEventListener('hashchange', route);
     }, function () {
@@ -744,7 +747,11 @@
 
   function patchUploadsLive(f) {
     if (!uploads.size || !f.doc) return;
-    f.doc.querySelectorAll('img[src], source[srcset]').forEach(function (el) {
+    f.doc.querySelectorAll('img[src], source[srcset], video[src], video[poster]').forEach(function (el) {
+      if (el.localName === 'video') {
+        ['src', 'poster'].forEach(function (a) { var r0 = el.getAttribute(a), p0 = r0 && C.repoPathOf(cur.path, r0, null), u0 = p0 && uploads.get(p0); if (u0) el.setAttribute(a, u0.url); });
+        return;
+      }
       var raw = el.getAttribute('src') || el.getAttribute('srcset');
       var rp = C.repoPathOf(cur.path, raw, null);
       var u = rp && uploads.get(rp);
@@ -1386,6 +1393,87 @@
       });
     });
   }
+  /* videos (a site's own .mp4 / .webm, Pink Frame Studio): replaced like an image, at most 15 MB. Its preview
+     picture (poster) is taken from the video itself, so the page never shows the old one. To add one: duplicate a
+     video (Ctrl D), then replace it. */
+  var MAX_VIDEO = 15 * 1024 * 1024, vidInput = null;
+  function vidOf(el) {
+    for (var n = el, i = 0; n && n.nodeType === 1 && i < 3; n = n.parentElement, i++) {
+      if (n.localName === 'video') return n;
+      var vs = n.querySelectorAll ? n.querySelectorAll('video') : [];
+      if (vs.length === 1) return vs[0];
+      if (vs.length > 1) return null;
+    }
+    return null;
+  }
+  function vidNow() { if (!sel) return null; var v = vidOf(sel.el); return v ? sel.frame.map.l2s.get(v) || null : null; }
+  function posterOf(url) {
+    return new Promise(function (res) {
+      var v = doc.createElement('video'), done = false;
+      var end = function (x) { if (!done) { done = true; res(x); } };
+      v.muted = true; v.playsInline = true; v.preload = 'auto';
+      v.addEventListener('loadeddata', function () { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch (e) { end(null); } });
+      v.addEventListener('seeked', function () {
+        try {
+          var s = Math.min(1, 720 / (v.videoWidth || 720)), cv = doc.createElement('canvas');
+          cv.width = Math.max(1, Math.round(v.videoWidth * s)); cv.height = Math.max(1, Math.round(v.videoHeight * s));
+          cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+          cv.toBlob(function (b) {
+            if (!b) { end(null); return; }
+            b.arrayBuffer().then(function (buf) { end({ bytes: new Uint8Array(buf), mime: b.type, ext: b.type === 'image/webp' ? '.webp' : '.jpg' }); }, function () { end(null); });
+          }, 'image/webp', 0.82);
+        } catch (e) { end(null); }
+      });
+      v.addEventListener('error', function () { end(null); });
+      setTimeout(function () { end(null); }, 10000);
+      v.src = url;
+    });
+  }
+  function videoInput() {
+    if (vidInput) return vidInput;
+    vidInput = doc.createElement('input');
+    vidInput.type = 'file'; vidInput.accept = 'video/mp4,video/webm'; vidInput.hidden = true;
+    doc.body.appendChild(vidInput);
+    vidInput.addEventListener('change', function () {
+      var file = vidInput.files && vidInput.files[0];
+      vidInput.value = '';
+      if (!file || !sel) return;
+      var mime = file.type === 'video/webm' ? 'video/webm' : file.type === 'video/mp4' || /\.mp4$/i.test(file.name) ? 'video/mp4' : '';
+      if (!mime) { toast('Format non pris en charge : MP4 ou WebM.', 'err'); return; }
+      if (file.size > MAX_VIDEO) { toast('Vidéo trop lourde (' + Math.round(file.size / 1048576) + NB + 'Mo, au plus 15' + NB + 'Mo) : exportez-la en 1080p ou plus courte.', 'err'); return; }
+      toast('Préparation de la vidéo…');
+      file.arrayBuffer().then(function (buf) {
+        var bytes = new Uint8Array(buf);
+        return C.gitBlobSha(bytes).then(function (sha) {
+          var dir = (cur && cur.page && cur.page.uploads) || site.uploads;
+          var name = (C.slugify(file.name.replace(/\.[a-z0-9]+$/i, '')) || 'video') + '-' + sha.slice(0, 8);
+          var path = dir + name + (mime === 'video/webm' ? '.webm' : '.mp4');
+          if (!uploads.has(path)) uploads.set(path, { bytes: bytes, mime: mime, url: URL.createObjectURL(new Blob([bytes], { type: mime })) });
+          var url = uploads.get(path).url;
+          return posterOf(url).then(function (pic) {
+            var ppath = null;
+            if (pic) {
+              ppath = dir + name + '-apercu' + pic.ext;
+              if (!uploads.has(ppath)) uploads.set(ppath, { bytes: pic.bytes, mime: pic.mime, url: URL.createObjectURL(new Blob([pic.bytes], { type: pic.mime })) });
+            }
+            setVideo(vidNow(), C.relPath(cur.path, path), url, ppath ? C.relPath(cur.path, ppath) : null, ppath ? uploads.get(ppath).url : null);
+            toast('Vidéo ajoutée : ' + path + ' (' + Math.round(bytes.length / 1048576 * 10) / 10 + NB + 'Mo). Elle partira avec la publication.', 'ok');
+          });
+        });
+      }).catch(function (e) { toast((e && e.message) || 'Vidéo illisible.', 'err'); });
+    });
+    return vidInput;
+  }
+  function setVideo(v, rel, liveUrl, prel, pliveUrl) {
+    if (!v) { toast('Sélectionnez d’abord la vidéo à remplacer.', 'err'); return; }
+    var kids = (v.children || []).filter(function (c) { return c.type === 'el' && c.tag === 'source'; });
+    var list = [];
+    if (C.attr(v, 'src') || !kids.length) list.push({ src: v, name: 'src', value: rel, live: liveUrl });
+    kids.forEach(function (c) { list.push({ src: c, name: 'src', value: rel, live: liveUrl }); });
+    if (prel) list.push({ src: v, name: 'poster', value: prel, live: pliveUrl });
+    else if (C.attr(v, 'poster')) list.push({ src: v, name: 'poster', value: null });
+    opAttrs(list, 'Vidéo');
+  }
   function setImage(src, el, rel, liveUrl) {
     if (!src) return;
     var img = src.tag === 'img' ? src : C.find({ elements: cur.tree.elements.filter(function (e) { return e.start > src.start && e.end <= src.end; }) }, function (e) { return e.tag === 'img'; });
@@ -1823,6 +1911,18 @@
         sb.appendChild(bs3);
 
       }
+    }
+    // video
+    var vid = !img && vidOf(el), vidSrc = vid && frames.length && sel.frame.map.l2s.get(vid);
+    if (vid && vidSrc) {
+      var sv = section(p, 'Vidéo');
+      sv.appendChild(ce('div', 'sk-img', '<video muted playsinline preload="metadata" src="' + esc(vid.currentSrc || vid.src) + '"' + (vid.getAttribute('poster') ? ' poster="' + esc(vid.poster) + '"' : '') + '></video>'));
+      var vname = String(C.attrValue(text, vidSrc, 'src') || '').split(/[?#]/)[0].split('/').pop();
+      if (vname) sv.appendChild(ce('p', 'sk-note sk-file', esc(vname)));
+      var bv = ce('div', 'sk-btns'), uv = ce('button', 'sk-primary', 'Remplacer la vidéo…'); uv.type = 'button';
+      uv.addEventListener('click', function () { videoInput().click(); });
+      bv.appendChild(uv); sv.appendChild(bv);
+      sv.appendChild(ce('p', 'sk-note', 'MP4 ou WebM, au plus 15' + NB + 'Mo. Son image d’aperçu est prise dans la vidéo. Pour en ajouter une : dupliquez une vidéo (Ctrl D), puis remplacez-la.'));
     }
     // link
     var a = src.tag === 'a' ? src : null;

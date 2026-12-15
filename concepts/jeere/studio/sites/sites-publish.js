@@ -16,7 +16,7 @@
   function S() { return window.JeereSites; }
   function $(id) { return doc.getElementById(id); }
   var NB = ' ';
-  var MAX_FILES = 40, MAX_TOTAL = 18 * 1024 * 1024;
+  var MAX_FILES = 40, MAX_TOTAL = 24 * 1024 * 1024;
 
   function stamp(d) {
     function p(n) { return (n < 10 ? '0' : '') + n; }
@@ -185,7 +185,7 @@
     var A = S();
     if (files.length > MAX_FILES) { show('<div class="sk-alert sk-alert--warn">Au plus ' + MAX_FILES + ' fichiers par publication : décochez-en quelques-uns.</div>'); return; }
     var total = files.reduce(function (n, f) { return n + f.bytes.length; }, 0);
-    if (total > MAX_TOTAL) { show('<div class="sk-alert sk-alert--warn">Publication trop lourde (' + Math.round(total / 1048576) + NB + 'Mo) : publiez les images en plusieurs fois.</div>'); return; }
+    if (total > MAX_TOTAL) { show('<div class="sk-alert sk-alert--warn">Publication trop lourde (' + Math.round(total / 1048576) + NB + 'Mo) : publiez les images et vidéos en plusieurs fois.</div>'); return; }
     var body = payloadFor(site, files, target);
     if (draftSuffix && body.target === 'draft') body.branch = body.branch.slice(0, 60 - draftSuffix.length) + draftSuffix;
     if (!body.message) { show('<div class="sk-alert sk-alert--warn">Écrivez un message pour cette publication.</div>'); return; }

@@ -395,7 +395,8 @@
     'minuit': { site: 'concepts--minuit', live: 'https://kreeative.xyz/concepts/minuit/' },
     'joshua-cooker': { site: 'concepts--joshua-cooker', live: 'https://kreeative.xyz/concepts/joshua-cooker/' },
     'sonia-luxury-hair': { site: 'concepts--sonia-luxury-hair', live: 'https://kreeative.xyz/concepts/sonia-luxury-hair/' },
-    'lyzma': { site: 'concepts--lyzma', live: 'https://kreeative.xyz/concepts/lyzma/' }
+    'lyzma': { site: 'concepts--lyzma', live: 'https://kreeative.xyz/concepts/lyzma/' },
+    'pink-frame-studio': { site: 'websites--pink-frame-studio', live: 'https://kreeative.xyz/websites/pink-frame-studio/' }
   };
   function customSite() {
     if (EXT()) return null;
