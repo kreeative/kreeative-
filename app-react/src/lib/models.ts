@@ -320,6 +320,19 @@ export function editorSite(storeSlug: string, model: string): { key: string; nam
   return m ? { key: m.slug, name: `Modèle ${m.name}`, url: modelSite(m.slug), pages: MODEL_PAGES[m.slug] ?? [{ path: '', name: 'Accueil' }] } : null;
 }
 
+/** Where the editor and « Aperçu » show her site: her own address (<slug>.store.jehre.com), opened with her private
+ *  token (?apercu=…&edition=1), so the page is prepared by the same server as her site online and only her draft is
+ *  laid on it (one way to draw her site: what she sees is what her clients see). Without the token (not readable),
+ *  the model's page as before. `key` is the store the page names (its connector answers to it). */
+export function storeFrame(storeSlug: string, model: string, token: string | null): { key: string; url: string; query: string } | null {
+  const site = editorSite(storeSlug, model);
+  if (!site) return null;
+  if (!token || !/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(storeSlug)) return { key: site.key, url: site.url, query: '' };
+  const q = new URLSearchParams({ apercu: token, edition: '1' });
+  if (!CLIENT_SITES[storeSlug]) q.set('modele', model);
+  return { key: storeSlug, url: `https://${storeSlug}.store.jehre.com/`, query: q.toString() };
+}
+
 /** The order she gave to the sections of one page of the model (their numbers); null: the model's own order. */
 export function sectionOrder(fiche: Fiche, page: string): number[] | null {
   const o = bag(bag(bag(fiche.store).site).o)[page];

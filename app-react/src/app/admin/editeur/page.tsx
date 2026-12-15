@@ -14,8 +14,8 @@ import { useCropper } from '@/components/ui/useCropper';
 import { Menu } from '@/components/ui/Menu';
 import { Notice } from '@/components/ui/Notice';
 import { Toast } from '@/components/ui/Toast';
-import { brandOf, editorSite, MODEL_COLORS, readSiteMap, sectionLook, sectionOrder, siteValue, withSectionLook, withSectionOrder, withSiteEdit, withSlot, slotOf, type SectionLook, type SiteItem, type SiteMap, type SiteSection } from '@/lib/models';
-import { storeName, storeUrl, type Fiche } from '@/lib/stores';
+import { brandOf, editorSite, storeFrame, MODEL_COLORS, readSiteMap, sectionLook, sectionOrder, siteValue, withSectionLook, withSectionOrder, withSiteEdit, withSlot, slotOf, type SectionLook, type SiteItem, type SiteMap, type SiteSection } from '@/lib/models';
+import { myPreviewToken, storeName, storeUrl, type Fiche } from '@/lib/stores';
 import { ColorPalette } from '@/components/ui/ColorField';
 import { DropDraftDialog, LeaveDialog } from './LeaveDialog';
 import { draftOn, dropDraft, loadDraft, saveDraft, type Draft } from '@/lib/drafts';
@@ -116,18 +116,23 @@ export default function EditorPage() {
   const [shopOn, setShopOn] = useState(true);
   useEffect(() => { if (!booking || !storeId) { setShopOn(true); return; } let on = true; void hasShopOption(storeId).then((ok) => { if (on) setShopOn(ok); }); return () => { on = false; }; }, [booking, storeId]);
   const kinds = booking && !shopOn ? ADDED_KINDS.filter((k) => k.type !== 'products') : ADDED_KINDS;
-  const site = model?.url ?? '';
+  // her site is shown at its own address, prepared as online, with her draft on it (lib/models storeFrame)
+  const [token, setToken] = useState<string | null | undefined>(undefined);
+  useEffect(() => { setToken(undefined); if (!storeId) return; let on = true; void myPreviewToken(storeId).then((t) => { if (on) setToken(t); }); return () => { on = false; }; }, [storeId]);
+  const frameAt = useMemo(() => (store && token !== undefined ? storeFrame(store.slug, modelSlug, token) : null), [store?.slug, modelSlug, token]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const site = frameAt?.url ?? '';
+  const siteKey = frameAt?.key ?? '';
   const siteOrigin = site ? new URL(site).origin : '';
   const pages = model?.pages ?? [];
 
   // the conversation with the model's page: it says it is ready, the editor sends the store being edited
   const send = useCallback(() => {
     const w = frame.current?.contentWindow;
-    if (!w || !model || !latest.current) return;
-    try { w.postMessage({ jeerePreview: model.key, fiche: latest.current, edit: true, store: store?.slug ?? '' }, siteOrigin); } catch { /* the page keeps the published store */ }
-  }, [model, siteOrigin]);
+    if (!w || !siteKey || !latest.current) return;
+    try { w.postMessage({ jeerePreview: siteKey, fiche: latest.current, edit: true, store: store?.slug ?? '' }, siteOrigin); } catch { /* the page keeps the published store */ }
+  }, [siteKey, siteOrigin]);
   useEffect(() => {
-    if (!model) return;
+    if (!siteKey) return;
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== siteOrigin || e.source !== frame.current?.contentWindow) return;
       const d = (e.data ?? {}) as { jeereConnect?: unknown; jeereNone?: unknown; jeereAdded?: unknown; jeerePick?: { key?: unknown; sec?: unknown } };
@@ -145,7 +150,7 @@ export default function EditorPage() {
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [model, siteOrigin, send]);
+  }, [siteKey, siteOrigin, send]);
   useEffect(() => { send(); }, [draft, send]);
   // what she is working on stays framed on the site until she chooses something else
   useEffect(() => {
@@ -171,7 +176,7 @@ export default function EditorPage() {
   // a tablet has room for one panel beside the site: opening a section puts the list away (one tap brings it back)
   useEffect(() => { if (narrow && picked !== null) setLeftOpen(false); }, [narrow, picked]);
   useEffect(() => { if (!narrow) setLeftOpen(true); }, [narrow]);
-  const ready = !!draft && !!model;
+  const ready = !!draft && !!model && !!site;
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
@@ -351,12 +356,13 @@ export default function EditorPage() {
   if (!store) return <Empty icon="store" title="Pas encore de boutique" action={<ButtonLink href="/admin/modeles/">Voir les modèles</ButtonLink>}>Choisissez un modèle pour créer votre boutique.</Empty>;
   if (!draft) return <CloudLoader full label="Ouverture de l’éditeur…" />;
   if (!model) return <Empty icon="template" title="Choisissez d’abord un modèle" action={<ButtonLink href="/admin/modeles/">Voir les modèles</ButtonLink>}>L’éditeur s’ouvre sur votre modèle : MICHOU, SÈVE, ANSE, REGARD… Choisissez le vôtre, puis revenez ici.</Empty>;
+  if (!site) return <CloudLoader full label="Ouverture de l’éditeur…" />;
 
   const pageName = pages.find((p) => p.path === path)?.name ?? 'Accueil';
   // « Produit »: one page for all her products, shown with her first product (?p=<id>, as her cards do)
   const onProduct = !!pages.find((p) => p.path === path)?.product;
   const shownProduct = onProduct ? productShown(draft) : null;
-  const frameQuery = shownProduct ? `?p=${encodeURIComponent(shownProduct.id)}` : '';
+  const frameQuery = ((q) => (q ? '?' + q : ''))([frameAt?.query ?? '', shownProduct ? `p=${encodeURIComponent(shownProduct.id)}` : ''].filter(Boolean).join('&'));
   const productHref = shownProduct ? `/admin/produits/?produit=${encodeURIComponent(shownProduct.id)}` : '/admin/produits/';
   const productNote = onProduct ? <>Valable pour tous vos produits. Nom, prix, photos, description : <a href={productHref} data-product-link=""><b>{shownProduct ? 'Modifier ce produit' : 'Produits'}</b></a></> : null;
   const wide = device === 'desktop';
@@ -384,7 +390,7 @@ export default function EditorPage() {
       onEdit={(kind, key, value) => change((d) => withSiteEdit(d, kind, key, value), `${kind}:${key}`)} onSlot={(slot, value) => change((d) => withSlot(d, page, slot, value))} />
   ) : null;
   const toasts = (<>
-      {previewing ? <DraftPreview site={site} path={path + frameQuery} modelKey={model.key} store={store.slug} fiche={draft} onClose={() => setPreviewing(false)} /> : null}
+      {previewing ? <DraftPreview site={site} path={path + frameQuery} modelKey={siteKey} store={store.slug} fiche={draft} onClose={() => setPreviewing(false)} /> : null}
       {dropAsk ? <DropDraftDialog busy={dBusy} onDrop={() => void eraseDraft()} onStay={() => setDropAsk(false)} /> : null}
       {exitTo ? <LeaveDialog published={!!store.published} busy={busyAll} onSave={() => void saveAndLeave()} onDrop={() => { dropBackup(); go(exitTo); }} onStay={() => setExitTo(null)} /> : null}
       {recovered ? <Toast onDone={() => { setRecovered(null); dropBackup(); }} ms={15000} action={<button type="button" onClick={() => { change(() => recovered); setRecovered(null); }}>Reprendre</button>}>Des modifications non enregistrées ont été retrouvées.</Toast> : null}

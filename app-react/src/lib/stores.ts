@@ -235,3 +235,12 @@ export async function createStore(name: string, model: string): Promise<Store | 
   }
   return null;
 }
+
+/** Her store's private preview token (rpc my_store_preview: her team only), for the editor's view of her own address;
+ *  null when it cannot be read (the editor then shows the model's page). */
+export async function myPreviewToken(storeId: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase().rpc('my_store_preview', { p_store: storeId });
+    return !error && typeof data === 'string' && /^[A-Za-z0-9_-]{24,64}$/.test(data) ? data : null;
+  } catch { return null; }
+}

@@ -102,6 +102,8 @@ async function open(browser, viewport, world, { logged = true } = {}) {
     if (p === '/rest/v1/rpc/set_my_two_factor') { if (world.lastAmr !== 'otp') return json(route, 200, { ok: false, reason: 'code' }); world.two = body.p_on; world.lastAmr = ''; return json(route, 200, { ok: true, on: body.p_on }); }
     if (p === '/rest/v1/profiles') { if (method === 'PATCH') Object.assign(world.profile, body); return method === 'GET' ? json(route, 200, (req.headers().accept ?? '').includes('vnd.pgrst.object') ? world.profile : [world.profile]) : json(route, 204); }
     if (p === '/rest/v1/rpc/accept_store_invites') return json(route, 200, []);
+    // her private preview token (the editor shows her site at its own address); none: the model's page as before
+    if (p === '/rest/v1/rpc/my_store_preview') return json(route, 200, world.previewToken ?? null);
     if (p === '/auth/v1/otp') return json(route, 200, {});
     if (p === '/auth/v1/verify') { if (body.token !== '123456') return json(route, 403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' }); if (world.atlas) world.atlas.state = 'in'; world.lastAmr = 'otp'; return json(route, 200, session('otp', userOf(world))); }
     if (p === '/functions/v1/atlas') {
@@ -1539,6 +1541,39 @@ await test('booking pages (MINUIT): « Réserver » and « Mon rendez-vous » ar
   assert.equal(await page.locator('p.eyebrow').evaluate((n) => getComputedStyle(n).display), 'none');
   await page.goto(SHOP);
   await page.waitForFunction(() => [...document.querySelectorAll('.strip span')].some((s) => s.textContent === 'Salé'), null, { timeout: 30000 });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('editor and « Aperçu »: her site at its OWN address (prepared as online), her draft drawn on it — never the model page alone', async () => {
+  const w = withModel(world(), 'soyeuse'); w.previewToken = 'tok' + 'a1'.repeat(15);
+  w.stores[0].fiche.store.name = 'Biche Brune'; w.stores[0].fiche.store.city = 'Dakar';
+  w.stores[0].fiche.store.site = { b: { btnBg: '#911638', btnText: '#FFFFFF' } };
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  const SHOP = 'https://boutique-test.store.jehre.com/', asked = [];
+  // her address as the store server prepares it in edit mode: her store's name on the scripts, no saved store in the page
+  await ctx.route(`${SHOP}**`, async (route) => {
+    const u = new URL(route.request().url()); asked.push(u.pathname + u.search);
+    const rest = u.pathname.replace(/^\//, '');
+    let html = await (await route.fetch({ url: `https://kreeative.xyz/concepts/soyeuse/${rest}` })).text();
+    html = html.replace(/data-store="[a-z0-9-]+"/g, 'data-store="boutique-test" data-model="soyeuse"').replace('<head>', `<head><base href="https://kreeative.xyz/concepts/soyeuse/${rest}">`);
+    return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+  });
+  await page.goto(`${BASE}/admin/editeur/`);
+  const want = `${SHOP}?apercu=${w.previewToken}&edition=1&modele=soyeuse`;
+  await page.waitForFunction((u) => document.querySelector('iframe[title="Votre site"]')?.getAttribute('src') === u, want, { timeout: 30000 });
+  const site = page.frameLocator('iframe[title="Votre site"]');
+  // the page answered to HER store: the sections came back, her name, her city and her buttons are on it
+  await page.getByRole('complementary', { name: 'Sections de la page' }).getByRole('list').first().waitFor({ timeout: 60000 });
+  await site.getByText('Biche Brune').first().waitFor({ timeout: 30000 });
+  await site.getByText(/Dakar/).first().waitFor();
+  assert.equal(await site.locator('a.hero__btn, .btn').first().evaluate((n) => getComputedStyle(n).backgroundColor), 'rgb(145, 22, 56)');
+  await page.screenshot({ path: `${SHOTS}23h-editeur-son-adresse.png` });
+  // « Aperçu »: the same address, as her clients will see it
+  await page.getByRole('button', { name: 'Aperçu' }).click();
+  await page.waitForFunction((u) => document.querySelector('iframe[title="Aperçu de votre site"]')?.getAttribute('src') === u, want, { timeout: 30000 });
+  await page.frameLocator('iframe[title="Aperçu de votre site"]').getByText('Biche Brune').first().waitFor({ timeout: 30000 });
+  await page.screenshot({ path: `${SHOTS}23i-apercu-son-adresse.png` });
+  assert.ok(asked.every((a) => a.includes('apercu=') && a.includes('edition=1')), asked.join(' '));
   assert.deepEqual(errors, []); await ctx.close();
 });
 

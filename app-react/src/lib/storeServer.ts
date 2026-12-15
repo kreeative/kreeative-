@@ -166,6 +166,10 @@ export function withStudioStore(html: string | null, row: StoreRow): string | nu
     show (the old simple store). */
 export async function siteOf(slug: string): Promise<string | null> {
   if (await hasStudioSite(slug)) return STUDIO;
+  return modelOf(slug);
+}
+/** The model of her store (the one she bought, the founder's model stores, a client's own site), Studio aside. */
+export async function modelOf(slug: string): Promise<string | null> {
   return (await boughtModel(slug)) || (MODEL_NAMES[slug] || CLIENT_SITES[slug] ? slug : null);
 }
 
@@ -195,9 +199,14 @@ function ornamentOf(word: string, model: string): boolean {
   return pua;
 }
 
-/** The model's (or her made-to-measure site's) page at `rest`, with her store in it. Null when it cannot be read. */
-export async function modelPage(model: string, rest: string, row: StoreRow, canonical: string): Promise<string | null> {
+/** The model's (or her made-to-measure site's) page at `rest`, with her store in it. Null when it cannot be read.
+ *  `edit`: the page the editor and « Aperçu » show (her address, ?apercu=<token>&edition=1): prepared exactly as her
+ *  site online, except what her draft decides — her name, city and country are drawn by the connector from the draft
+ *  the editor sends (not written here from the saved store), the saved store is not put in the page, and a page never
+ *  leaves for the payment. One way to draw her site: what the editor shows is what her clients will see. */
+export async function modelPage(model: string, rest: string, row: StoreRow, canonical: string, opts: { edit?: boolean } = {}): Promise<string | null> {
   const client = !!CLIENT_SITES[model];
+  const edit = !!opts.edit;
   const clean = String(rest || '').replace(/^\/+/, '').replace(/\.\.+/g, '');
   if (clean && !/^[a-z0-9-]+(?:\/[a-z0-9-]+)*\/?$/i.test(clean)) return null;
   const asked = clean && !clean.endsWith('/') ? clean + '/' : clean;
@@ -231,7 +240,7 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   if (!client && MODEL_NAMES[model]) html = html.replace(/(<script\b[^>]*jeere-connect\.js[^>]*?)(\s+data-model="[^"]*")?(\s*(?:defer)?\s*>)/gi, (_all, a: string, _m: string, b: string) => a + ' data-model="' + model + '"' + b);
   // her published store comes with the page (the connector draws it at once), and the page waits hidden until her
   // texts and photos are in it, so the model's own never show for a moment (at most 1,5 s, then shown anyway)
-  if (!client && isObj(row.fiche)) {
+  if (!client && !edit && isObj(row.fiche)) {
     html = html.replace(/<head(\s[^>]*)?>/i, (h) => h + '\n<style>html.jeere-wait body{opacity:0}</style><script>document.documentElement.classList.add("jeere-wait");setTimeout(function(){document.documentElement.classList.remove("jeere-wait")},1500);window.__JEHRE_STORE__=' + jsonScript({ slug: row.slug, fiche: row.fiche }) + ';</script>');
   }
   // the model's checkout script names the model's demo store (var SLUG = '<model>'): her orders must reach HER
@@ -241,7 +250,7 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   // it): the model's own order page cannot ask for it, so her buyers go to the Jehre checkout, which does
   const pay = isObj(row.fiche) && isObj(row.fiche.store) && isObj(row.fiche.store.pay) ? row.fiche.store.pay : {};
   const needsCapture = ['orange', 'mtn', 'moov', 'wavePhone'].some((k) => typeof pay[k] === 'string' && /\d{8}/.test(pay[k] as string));
-  if (!client && needsCapture && html.includes(ck)) {
+  if (!client && !edit && needsCapture && html.includes(ck)) {
     html = html.split('src="' + ck + '"').join('data-off="' + ck + '"');
     html = html.replace(/<head(\s[^>]*)?>/i, (h) => h + '\n<style>body{visibility:hidden}</style><script>(function(){var n=0;(function go(){var c=window.JeereConnect;'
       + 'if(c&&c.checkoutUrl){var u=c.checkoutUrl().replace(/&retour=[^&]*/,"")+(c.checkoutUrl().indexOf("?")>0?"&":"?")+"retour="+encodeURIComponent(location.origin+"/");location.replace(u);return}'
@@ -275,7 +284,7 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
     html = html.replace('</head>', '<link rel="canonical" href="' + textEsc(u) + '">\n<meta property="og:url" content="' + textEsc(u) + '">\n<meta property="og:type" content="website">\n</head>');
   }
   html = html.replace(/<meta name="robots" content="noindex, nofollow">/, '<meta name="robots" content="' + (row.preview ? 'noindex' : 'index, follow') + '">');
-  if (client) return html;   // a site made for her already carries her name and her city
+  if (client || edit) return html;   // a site made for her already carries her name and her city
   // her name and city in place of the model's; without a name, her address (never the model's own name on her shop)
   const st = storeOf(row);
   const name = String(st.name || (row.slug !== model ? row.slug : '') || '').trim().slice(0, 40);

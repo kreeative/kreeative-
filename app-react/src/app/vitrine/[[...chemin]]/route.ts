@@ -1,4 +1,4 @@
-import { catalogueResponse, fetchPreview, fetchRow, JEHRE_HOST, modelPage, ownOrigin, SHOP_HOST, siteOf, STUDIO, studioPage, studioRedirect, studioRedirects, withStudioStore } from '@/lib/storeServer';
+import { catalogueResponse, fetchPreview, fetchRow, JEHRE_HOST, MODEL_NAMES, modelOf, modelPage, ownOrigin, SHOP_HOST, siteOf, STUDIO, studioPage, studioRedirect, studioRedirects, withStudioStore } from '@/lib/storeServer';
 
 /* A store's own address: <slug>.store.jehre.com, or her domain once verified (étape 3: the work of the current site's
    api/store.js for these hosts). The current site's project, which holds those domains, passes each request here
@@ -46,6 +46,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ chemin?:
   // the cart and the payment stay on Jehre's address (her site's buttons already send there)
   const flow = /^(panier|paiement|confirmation)(?:\/|$)/.exec(rest);
   if (flow) return go('https://jehre.com/b/' + row.slug + '/' + flow[1] + '/' + qs, 307);
+
+  // the editor and « Aperçu » (?apercu=<token>&edition=1, her private token only): her model's page prepared as her
+  // site online, her draft drawn on it by the connector (lib/storeServer modelPage, edit). The model is the one the
+  // editor works on (?modele=), else hers; never her Studio site (it has its own editor).
+  if (row.preview && u.searchParams.get('edition') === '1') {
+    const asked = (u.searchParams.get('modele') || '').toLowerCase();
+    const model = MODEL_NAMES[asked] ? asked : await modelOf(row.slug);
+    const html = model ? await modelPage(model, rest, row, ownOrigin(row), { edit: true }) : null;
+    return html ? page(html, 'private, no-store') : unreachable();
+  }
 
   const site = await siteOf(row.slug);
   if (!site) return go('https://jehre.com/b/' + row.slug + '/', 302);
