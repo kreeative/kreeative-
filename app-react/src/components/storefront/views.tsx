@@ -1,6 +1,7 @@
 import type { ReactNode, RefObject } from 'react';
 import { NB, plural, type Form, type Journey, type Line, type Model } from '@/lib/storefront';
 import { Ico, Media, Price, Stepper } from './parts';
+import type { ProofBox } from './StoreFront';
 
 /* The cart and the checkout, in Jehre's design: her name at the top, her photos, the order in a few steps. */
 
@@ -87,9 +88,9 @@ function MiniLine({ m, l }: { m: Model; l: Line }) {
 interface CheckoutProps {
   m: Model; j: Journey; go: Go; nav: Nav; form: Form; setField: (k: keyof Form, v: string) => void; zoneErr: boolean;
   onOrder: () => void; ordering: boolean; onWa: (anchor: HTMLElement | null) => void; promo: ReactNode;
-  phoneRef: RefObject<HTMLInputElement | null>; communeRef: RefObject<HTMLSelectElement | null>;
+  phoneRef: RefObject<HTMLInputElement | null>; communeRef: RefObject<HTMLSelectElement | null>; proof: ProofBox | null;
 }
-export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrder, ordering, onWa, promo, phoneRef, communeRef }: CheckoutProps) {
+export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrder, ordering, onWa, promo, phoneRef, communeRef, proof }: CheckoutProps) {
   const uid = 'jst1-';
   if (!j.lines.length) {
     return (
@@ -119,7 +120,7 @@ export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrde
   </>) : null;
   const fee = !j.zone ? <span className="jst-muted">{j.needZone ? 'À choisir' : 'À confirmer'}</span> : j.zone.fee === 0 ? <span>Offerte</span> : <Price m={m} n={j.zone.fee} />;
   const cod = !!j.pay && j.pay.key === 'cod';
-  const label = cod ? 'Confirmer la commande' : 'Commander · ' + m.money.price(j.total);
+  const label = proof ? 'Envoyer ma commande' : cod ? 'Confirmer la commande' : 'Commander · ' + m.money.price(j.total);
   return (
     <div className="jst-wrap">
       <div className="jst-page-head"><h1 className="jst-title">Paiement</h1></div>
@@ -148,6 +149,20 @@ export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrde
                   </button>
                 );
               })}</div>
+              {proof && <div className="jb-proof" id="jb-proof">
+                <p className="jst-proof-amt"><span>{proof.rest > 0 ? 'Acompte' : 'À payer'} par {proof.label}</span><b>{m.money.price(proof.amount)}</b></p>
+                {proof.rest > 0 && <p className="jb-proof__note">{'Le reste, ' + m.money.price(proof.rest) + ', se paie à la livraison.'}</p>}
+                <ol className="jb-proof__steps">
+                  <li><p>Envoyez le montant à ce numéro</p>
+                    <div className="jb-proof__num"><b>{proof.number}</b><button className="jb-btn jb-btn--ghost" type="button" onClick={proof.copy}>{proof.copied ? 'Copié' : 'Copier'}</button></div></li>
+                  <li><p>Ajoutez la capture du transfert</p>
+                    <label className={'jb-proof__drop' + (proof.file ? ' has-file' : '')}>
+                      <input type="file" accept="image/*" data-jb="proof-file" onChange={(e) => { proof.pick(e.target.files?.[0]); e.target.value = ''; }} />
+                      {proof.file ? <><img src={proof.file} alt="Votre capture" /><span>Changer la capture</span></> : <span><Ico name="plus" />Ajouter la capture</span>}
+                    </label></li>
+                </ol>
+                {proof.err && <p className="jb-payerr" role="alert">{proof.err}</p>}
+              </div>}
             </section>
           </>}
         </div>
@@ -161,7 +176,7 @@ export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrde
           </dl>
           {!noPay && <>
             {promo}
-            <button type="button" className="jst-btn jst-btn--rainbow jst-btn--block" data-jst-action="order" disabled={ordering} aria-busy={ordering || undefined} onClick={() => onOrder()}>
+            <button type="button" className="jst-btn jst-btn--rainbow jst-btn--block" data-jst-action="order" data-jb={proof ? 'proof-send' : undefined} disabled={ordering || (!!proof && !proof.file)} aria-busy={ordering || undefined} onClick={() => onOrder()}>
               <span>{ordering ? 'Envoi…' : label}</span>
             </button>
           </>}

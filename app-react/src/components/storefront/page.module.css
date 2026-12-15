@@ -100,3 +100,10 @@
 .page :global(.jb-promo), .page :global(.jb-promo__row) { min-width: 0; }
 .page :global(.jb-promo__in) { width: 0; flex: 1 1 0; }
 .page :global(.jb-promo__msg:empty) { display: none; }
+/* the capture, right under the payment methods */
+.page :global(.jst-block .jb-proof) { margin-top: 4px; padding: 16px; border-radius: 16px; background: #F6F6F4; }
+.page :global(.jst-proof-amt) { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0; font-size: 14px; color: #6B6B6B; }
+.page :global(.jst-proof-amt b) { font-size: 20px; font-weight: 600; color: #111111; font-variant-numeric: tabular-nums; }
+.page :global(.jst-block .jb-proof__steps) { margin: 14px 0 0; }
+.page :global(.jst-block .jb-proof__num) { background: #FFFFFF; }
+.page :global(.jst-block .jb-proof .jb-payerr) { margin-top: 12px; }
