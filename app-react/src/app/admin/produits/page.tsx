@@ -213,7 +213,7 @@ function ProductsPage() {
           </>}
 
       {draft ? (
-        <Sheet title={draft.id ? 'Modifier le produit' : 'Nouveau produit'} sub={store.published ? 'Visible dans votre boutique dès l’enregistrement.' : 'Visible quand votre boutique sera en ligne.'} onClose={close} expandable>
+        <Sheet title={draft.id ? 'Modifier le produit' : 'Nouveau produit'} sub={store.published ? 'Visible dans votre boutique dès l’enregistrement.' : 'Visible quand votre boutique sera en ligne.'} onClose={close} expandable defaultFull>
             <form className={styles.block} style={{ gap: 'var(--sp-4)' }} onSubmit={save} noValidate>
               <div className={styles.block}>
                 <span className={styles.label}>Photos <span className={styles.muted}>· {draft.photos.length} sur {MAX_PHOTOS}</span></span>
