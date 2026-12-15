@@ -1,56 +1,38 @@
-import type { CSSProperties, ReactNode } from 'react';
-import { ICONS, artInner, srcsetOf, tileStyle, type IconName, type Model, type Product } from '@/lib/storefront';
+import type { ReactNode } from 'react';
+import { ICONS, srcsetOf, type IconName, type Model, type Product } from '@/lib/storefront';
 
-/* The small pieces of the store's markup, the same elements and classes as the current site's render.js. */
+/* The small pieces of the cart and the checkout. */
 
 export function Ico({ name, cls }: { name: IconName; cls?: string }) {
   return <svg className={'jst-ico' + (cls ? ' ' + cls : '')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: ICONS[name] }} />;
 }
 
-/** « 14 500 FCFA », or « Prix à venir » */
-export function Price({ m, n, cls }: { m: Model; n: number | null; cls?: string }) {
-  if (typeof n !== 'number') return <span className={'jst-price is-empty' + (cls ? ' ' + cls : '')}>Prix à venir</span>;
-  return <span className={'jst-price' + (cls ? ' ' + cls : '')}><span className="jst-price-n">{m.money.amount(n)}</span>{' '}<span className="jst-price-c">{m.money.short}</span></span>;
+/** « 14 500 FCFA » */
+export function Price({ m, n }: { m: Model; n: number }) {
+  return <span className="jst-price">{m.money.price(n)}</span>;
 }
 
-/** A product's picture: her photo, else its example photo, else the illustration on a tile of its colour. */
-export function Media({ m, p, cls, extra }: { m: Model; p: Product; cls?: string; extra?: ReactNode }) {
+/** Her product photo, else a plain grey square with a bag. */
+export function Media({ p, cls, extra }: { p: Product; cls?: string; extra?: ReactNode }) {
   const set = p.image ? srcsetOf(p.image) : '';
   return (
-    <div className={'jst-tile' + (p.image ? ' has-photo' : '') + (cls ? ' ' + cls : '')} style={tileStyle(p.color, m.vivid) as CSSProperties}>
+    <div className={'jst-tile' + (cls ? ' ' + cls : '')}>
       {p.image
-        ? <img src={p.image} srcSet={set || undefined} sizes={set ? '(min-width: 768px) 30vw, 50vw' : undefined} alt={p.alt || p.name || (p.photo ? p.photo.alt : '')}
-            data-demo-photo={p.photo?.id || undefined} style={p.photo?.focus ? { objectPosition: p.photo.focus } : undefined} loading="lazy" decoding="async" />
-        : <svg className="jst-art" viewBox="0 0 200 250" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" dangerouslySetInnerHTML={{ __html: artInner(p.art, p.color) }} />}
+        ? <img src={p.image} srcSet={set || undefined} sizes={set ? '120px' : undefined} alt={p.alt || p.name} loading="lazy" decoding="async" />
+        : <Ico name="bag" cls="jst-tile-ico" />}
       {extra}
     </div>
   );
 }
 
-export const pname = (p: Product): ReactNode => (p.name ? p.name : <span className="jst-muted-inline">Produit sans nom</span>);
-
-interface BtnProps { label: string; size?: string; block?: boolean; icon?: IconName; arrow?: boolean; cls?: string; onClick?: () => void }
-/** The store's button (render.js btn). */
-export function Btn({ label, size, block, icon, arrow, cls, onClick }: BtnProps) {
-  const className = 'jst-btn' + (size ? ' jst-btn--' + size : '') + (block ? ' jst-btn--block' : '') + (cls ? ' ' + cls : '');
-  const inner = <>{icon && <Ico name={icon} />}<span className="jst-btn-label">{label || 'Découvrir'}</span>{arrow && <Ico name="arrow" cls="jst-btn-arrow" />}</>;
-  return <button type="button" className={className} onClick={onClick}>{inner}</button>;
-}
-
-export function Stepper({ n, label, size, onDelta }: { n: number; label: string; size?: string; onDelta: (d: number) => void }) {
+export function Stepper({ n, onDelta }: { n: number; onDelta: (d: number) => void }) {
   return (
-    <div className={'jst-stepper' + (size ? ' jst-stepper--' + size : '')} role="group" aria-label={label}>
+    <div className="jst-stepper" role="group" aria-label="Quantité">
       <button type="button" className="jst-step" aria-label="Diminuer la quantité" disabled={n <= 1} onClick={() => onDelta(-1)}><Ico name="minus" /></button>
       <span className="jst-step-n" aria-live="polite">{n}</span>
       <button type="button" className="jst-step" aria-label="Augmenter la quantité" disabled={n >= 20} onClick={() => onDelta(1)}><Ico name="plus" /></button>
     </div>
   );
-}
-
-export function PayChips({ m }: { m: Model }) {
-  return m.payments.length
-    ? <ul className="jst-chips">{m.payments.map((p) => <li key={p.key} className="jst-chip">{p.label}</li>)}</ul>
-    : <p className="jst-footer-muted">Aucun moyen de paiement activé pour l’instant.</p>;
 }
 
 /** The Jehre cloud (a simplified trace of the hand-drawn mark), for « Propulsé par Jehre » and the page's states. */

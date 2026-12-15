@@ -11,8 +11,6 @@
    space, a field in focus its black outline */
 .page :where(dl) { margin: 1em 0; }
 .page :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visible { outline: 3px solid #111111; outline-offset: 2px; }
-/* the server's phone layout: a wide screen waits for the computer layout instead of a flash of the phone one */
-@media (min-width: 768px) { .page :global(.jb-ssr[data-device="phone"]) { visibility: hidden; } }
 
 /* loading, not found, offline */
 .page :global(.jb-state) { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 48px 22px; min-height: 70vh; }
@@ -21,14 +19,16 @@
 .page :global(.jb-cloud) { width: 84px; height: auto; color: #111111; }
 .page :global(.jb-actions) { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
 .page :global(.jb-btn) {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 14px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 20px; border-radius: 999px;
   border: 1.5px solid transparent; font: 500 15px/1.2 inherit; font-family: inherit; text-decoration: none; cursor: pointer; max-width: 100%;
 }
-.page :global(.jb-btn--primary) { background: #111111; color: #FFFFFF; }
-.page :global(.jb-btn--primary:hover) { background: #333333; }
-.page :global(.jb-btn--ghost) { background: #FFFFFF; color: #111111; border-color: rgba(17, 17, 17, .22); }
+.page :global(.jb-btn--primary) { border: 1.5px solid transparent; color: #5B3EF0; font-weight: 600; border-radius: 999px;
+  background-color: #FFFFFF; background-image: var(--rainbow-ink), linear-gradient(#FFFFFF, #FFFFFF), var(--rainbow-edge);
+  background-size: 90px 100%, 100% 100%, 100% 100%; background-repeat: repeat-x, no-repeat, no-repeat; background-origin: border-box;
+  -webkit-background-clip: text, padding-box, border-box; background-clip: text, padding-box, border-box; -webkit-text-fill-color: transparent; }
+.page :global(.jb-btn--primary) svg { color: #5B3EF0; }
+.page :global(.jb-btn--ghost) { background: #FFFFFF; color: #111111; border-color: rgba(17, 17, 17, .12); }
 .page :global(.jb-btn--ghost:hover) { border-color: #111111; }
-.page :global(.jb-btn--wa) { background: #111111; color: #FFFFFF; }
 .page :global(.jb-btn) svg { width: 18px; height: 18px; flex: none; }
 .page :global(.jb-code) { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #F5F5F3; padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; color: #111111; }
 
@@ -41,17 +41,6 @@
 .page :global(.jb-badge:hover) { border-color: #111111; }
 .page :global(.jb-badge) svg { width: 24px; height: 18px; flex: none; }
 .page:global(.jb-nobadge) :global(.jst-powered) { display: none !important; }
-
-/* Ordering for real: the order goes to the shop */
-.page :global(.jb-order) {
-  position: sticky; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; justify-content: space-between;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: #111111; color: #FFFFFF; font-size: 14.5px; line-height: 1.45;
-}
-.page :global(.jb-order) p { margin: 0; flex: 1 1 16em; min-width: 0; }
-.page :global(.jb-order .jb-btn) { background: #FFFFFF; color: #111111; flex: 0 0 auto; }
-.page :global(.jb-order .jb-btn:hover) { background: #EBEBE8; }
-.page :global(.jb-order) :focus-visible { outline-color: #FFFFFF; }
-@media (max-width: 480px) { .page :global(.jb-order .jb-btn) { flex: 1 1 100%; } }
 
 /* The order sent: an honest confirmation */
 .page :global(.jb-sheet) { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: rgba(17, 17, 17, .55); padding: 0; }
@@ -67,7 +56,7 @@
 .page :global(.jb-sheet .jb-btn) { flex: 1 1 12em; }
 
 /* « Aperçu privé »: the link shows a store not yet online */
-.page :global(.jb-preview) { margin: 0; padding: 10px 16px; background: #111111; color: #FFFFFF; font-size: 14px; line-height: 1.45; text-align: center; }
+.page :global(.jb-preview) { margin: 0; padding: 10px 16px; background: #F6F6F4; color: #6B6B6B; font-size: 14px; line-height: 1.45; text-align: center; }
 
 /* the card typed in the cart (Stripe Payment Element) */
 .page :global(.jb-sheet__card--pay) { width: min(520px, 100%); max-height: 92vh; overflow: auto; }
@@ -75,10 +64,12 @@
 .page :global(.jb-payerr) { margin: 8px 0 0; color: #B42318; font-size: 14px; }
 
 /* the promo code of the checkout: a field and « Appliquer », above the order button */
-.page :global(.jb-promo) { display: grid; gap: 6px; margin: 4px 0 14px; }
-.page :global(.jb-promo) label { font: 500 13px/1.3 Poppins, system-ui, sans-serif; }
+.page :global(.jb-promo) { display: grid; gap: 6px; }
+.page :global(.jb-promo) label { font: 400 13px/1.3 Poppins, system-ui, sans-serif; color: #6B6B6B; }
 .page :global(.jb-promo__row) { display: flex; gap: 8px; }
-.page :global(.jb-promo__row .jst-input) { flex: 1; min-width: 0; text-transform: uppercase; }
+.page :global(.jb-promo__in) { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid rgba(17, 17, 17, .12); border-radius: 999px; background: #FFFFFF; font: inherit; text-transform: uppercase; }
+.page :global(.jb-promo__in:focus) { outline: none; border-color: #111111; }
+.page :global(.jb-promo__row .jb-btn) { min-height: 44px; }
 .page :global(.jb-promo__row .jb-btn) { flex: none; }
 .page :global(.jb-promo__msg) { margin: 0; min-height: 1em; font: 400 12.5px/1.4 Poppins, system-ui, sans-serif; color: #555; }
 
@@ -104,5 +95,8 @@
 .page :global(.jb-proof__drop img) { width: 40px; height: 52px; object-fit: cover; border-radius: 6px; background: #F5F5F3; }
 .page :global(.jb-proof .jb-actions) { gap: 8px; }
 .page :global(.jb-proof .jb-actions .jb-btn) { flex: 1 1 100%; min-height: 50px; }
-.page :global(.jb-proof .jb-btn--primary[disabled]) { background: #EDEDEB; color: #A3A3A3; opacity: 1; cursor: not-allowed; }
+.page :global(.jb-proof .jb-btn--primary[disabled]) { opacity: .45; cursor: not-allowed; }
 .page :global(.jb-proof .jb-actions .jb-btn--ghost) { border-color: transparent; color: #6E6E6E; }
+.page :global(.jb-promo), .page :global(.jb-promo__row) { min-width: 0; }
+.page :global(.jb-promo__in) { width: 0; flex: 1 1 0; }
+.page :global(.jb-promo__msg:empty) { display: none; }

@@ -1,12 +1,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { NB as NBSP, PAYMENTS, buildModel, proofNumber, hrefOf, journey, normalize, storeVars, type Cart, type Form, type StoreRow } from '@/lib/storefront';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { NB as NBSP, PAYMENTS, buildModel, proofNumber, hrefOf, journey, normalize, type Cart, type Form, type StoreRow } from '@/lib/storefront';
 import { SUPABASE_KEY, SUPABASE_URL } from '@/lib/supabase';
-import { Announcements, CheckoutHeader, Footer, Header, type Go } from './chrome';
 import { Cloud, Ico, WaIcon } from './parts';
-import { CartView, CheckoutView } from './views';
+import { CartView, CheckoutView, Header, type Go } from './views';
 import storeStyles from './store.module.css';
 import pageStyles from './page.module.css';
 
@@ -23,7 +22,7 @@ import pageStyles from './page.module.css';
 const FN = `${SUPABASE_URL}/functions/v1/`;
 type Page = 'cart' | 'checkout';
 interface Promo { code: string; discount: number }
-interface Memory { cart: Cart; cleared: boolean; form: Form; promo: Promo | null; card: boolean; ordered: boolean; device?: 'phone' | 'desktop' }
+interface Memory { cart: Cart; form: Form; promo: Promo | null; card: boolean; ordered: boolean }
 // the tab's cart, kept while she goes from the cart to the checkout and back (a reload starts again, as before)
 const MEMORY: Record<string, Memory> = {};
 const freshForm = (): Form => ({ first: '', phone: '', commune: '', address: '', pay: '' });
@@ -102,15 +101,10 @@ export function StoreFront({ row, page, fromSite }: Props) {
   const preview = row.preview === true;
   const cfg = useMemo(() => normalize(row.fiche), [row.fiche]);
   const mem = MEMORY[slug];
-  const [device, setDevice] = useState<'phone' | 'desktop'>(mem?.device ?? 'phone');
-  const [mounted, setMounted] = useState(false);
   const [cart, setCartState] = useState<Cart>(fromSite ?? mem?.cart ?? {});
-  const [cleared, setCleared] = useState<boolean>(fromSite ? !Object.keys(fromSite).length : mem?.cleared ?? false);
   const [form, setForm] = useState<Form>(mem?.form ?? freshForm());
   const [promo, setPromo] = useState<Promo | null>(mem?.promo ?? null);
   const [card, setCard] = useState<boolean>(mem?.card ?? false);
-  const [menu, setMenu] = useState(false);
-  const [peek, setPeek] = useState(false);
   const [zoneErr, setZoneErr] = useState(false);
   const [ordering, setOrdering] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -119,20 +113,18 @@ export function StoreFront({ row, page, fromSite }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const communeRef = useRef<HTMLSelectElement>(null);
-  const orderRef = useRef<HTMLButtonElement>(null);
   const [focusZone, setFocusZone] = useState(0);
 
-  const m = useMemo(() => buildModel(cfg, device), [cfg, device]);
-  const j = useMemo(() => journey(m, cart, cleared, form, page), [m, cart, cleared, form, page]);
-  const { vars, data } = useMemo(() => storeVars(m), [m]);
+  const m = useMemo(() => buildModel(cfg), [cfg]);
+  const j = useMemo(() => journey(m, cart, form, page), [m, cart, form, page]);
 
   // what the tab keeps: the cart as the page normalised it (the product shown in an empty cart included, as before)
   useEffect(() => {
     // once the order is placed, the cart is empty for the next page (this one stays as it is, under the message)
-    MEMORY[slug] = { cart: ordered.current ? {} : j.cart, cleared: page === 'cart' ? cleared : false, form, promo, card, ordered: ordered.current, device };
-  }, [slug, j.cart, cleared, form, promo, card, device, page]);
+    MEMORY[slug] = { cart: ordered.current ? {} : j.cart, form, promo, card, ordered: ordered.current };
+  }, [slug, j.cart, form, promo, card]);
 
-  const go: Go = useCallback((p, id) => hrefOf(row, m, p, id), [row, m]);
+  const go: Go = useCallback((p, id) => hrefOf(row, p, id), [row]);
 
   /* ------------------------------------------------------------ the seller's own site (?retour=), her trackers */
 
@@ -144,7 +136,6 @@ export function StoreFront({ row, page, fromSite }: Props) {
   }, [slug]);
 
   const nav = useCallback((p: 'home' | 'cart' | 'checkout') => {
-    setMenu(false);
     if (p === 'home') { window.location.href = siteBack() || go('home'); return; }
     router.push(go(p));
   }, [go, router, siteBack]);
@@ -167,12 +158,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
     });
     return { lines, total };
   };
-  const zonesB = () => {
-    let out: { name: string; fee: number }[] = [];
-    cfg.sections.forEach((s) => { if (!out.length && s.type === 'delivery' && Array.isArray(s.settings.zones)) out = s.settings.zones as { name: string; fee: number }[]; });
-    if (cfg.store.pickup?.on === true) out = out.concat([{ name: 'Retrait en boutique', fee: 0 }]);
-    return out;
-  };
+  const zonesB = () => m.zones;
   const orderMessage = () => {
     const o = orderLines();
     const f = form;
@@ -249,7 +235,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
         const num = ' n°' + SP + o.number;
         const text = 'Commande' + num;
         ordered.current = true;
-        MEMORY[slug] = { cart: {}, cleared: false, form, promo, card, ordered: true, device };
+        MEMORY[slug] = { cart: {}, form, promo, card, ordered: true };
         const full0 = waLink(msg.text.replace(/\n\(Commande depuis/, '\nCommande' + num + '\n(Commande depuis'));
         if (proof) {
           msgSheet(text + ' envoyée' + SP + '!', 'La boutique a reçu votre commande et la capture de votre paiement. Elle vérifie le paiement, puis vous contacte au ' + f.phone + '.',
@@ -267,7 +253,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
         if (link) {
           if (wa) { try { wa.opener = null; wa.location.href = full; } catch { wa = null; } }
           msgSheet(text + ' envoyée' + SP + '!', 'La boutique l’a reçue. ' + (wa ? 'WhatsApp s’est ouvert avec votre commande : appuyez sur « Envoyer » pour discuter avec elle.' : 'Envoyez-la aussi sur WhatsApp pour discuter avec elle.') + ' Elle vous contacte au ' + f.phone + ' pour la livraison et le paiement.',
-            <a className="jb-btn jb-btn--wa" href={full} target="_blank" rel="noopener" data-jb="wa-send"><WaIcon />Ouvrir WhatsApp</a>);
+            <a className="jb-btn jb-btn--primary" href={full} target="_blank" rel="noopener" data-jb="wa-send"><WaIcon />Ouvrir WhatsApp</a>);
         } else {
           msgSheet(text + ' envoyée' + SP + '!', 'La boutique l’a reçue. Elle vous contacte au ' + f.phone + ' pour confirmer la livraison et le paiement.' + (f.email ? ' Un récapitulatif part à ' + f.email + '.' : ''));
         }
@@ -324,15 +310,13 @@ export function StoreFront({ row, page, fromSite }: Props) {
         done();
         const link = waLink(orderMessage().text);
         msgSheet('Le paiement par carte n’a pas pu s’ouvrir', (err instanceof Error && err.message ? err.message + ' ' : '') + (link ? 'Vous pouvez envoyer votre commande sur WhatsApp à la place.' : 'Réessayez dans un instant.'),
-          link ? <a className="jb-btn jb-btn--wa" href={link} target="_blank" rel="noopener"><WaIcon />Commander sur WhatsApp</a> : null);
+          link ? <a className="jb-btn jb-btn--primary" href={link} target="_blank" rel="noopener"><WaIcon />Commander sur WhatsApp</a> : null);
       });
   };
   const cardSheet = (pi: Record<string, unknown>, order: Record<string, unknown>, done: () => void) => loadStripeJs().then((StripeJs) => {
     const stripe = StripeJs(pi.publishableKey as string, { stripeAccount: pi.account, locale: 'fr' });
-    const css = getComputedStyle(rootRef.current || document.body);
-    const accent = (css.getPropertyValue('--jst-accent') || css.getPropertyValue('--accent') || '').trim() || '#141414';
-    const font = (css.fontFamily || 'system-ui').split(',')[0]!.replace(/["']/g, '').trim();
-    const elements = stripe.elements({ clientSecret: pi.clientSecret, appearance: { theme: 'stripe', variables: { colorPrimary: accent, colorText: '#141414', fontFamily: font + ', system-ui, sans-serif', borderRadius: '12px' } } });
+    const elements = stripe.elements({ clientSecret: pi.clientSecret, fonts: [{ cssSrc: 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500&display=swap' }],
+      appearance: { theme: 'stripe', variables: { colorPrimary: '#111111', colorText: '#111111', fontFamily: 'Poppins, system-ui, sans-serif', borderRadius: '14px' } } });
     setSheet({ kind: 'pay', amount: (Number(pi.amount) || 0) / m.money.minor, number: String(order.number), stripe, elements, err: '', busy: false });
     done();
   });
@@ -351,7 +335,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
     s.stripe.confirmPayment({ elements: s.elements, confirmParams: { return_url: back }, redirect: 'if_required' }).then((r) => {
       if (r.error) { setSheet({ ...s, busy: false, err: r.error.message || 'Le paiement n’a pas abouti.' }); return; }
       ordered.current = true;
-      MEMORY[slug] = { cart: {}, cleared: false, form, promo, card, ordered: true, device };
+      MEMORY[slug] = { cart: {}, form, promo, card, ordered: true };
       msgSheet('Vérification du paiement…', 'Un instant : nous confirmons votre paiement auprès de Stripe.');
       confirmPaid(s.number, 2000, 4, ' n°' + SP + s.number);
     });
@@ -431,16 +415,6 @@ export function StoreFront({ row, page, fromSite }: Props) {
   /* ------------------------------------------------------------ once the page is in the browser */
 
   useEffect(() => {
-    setMounted(true);
-    const deviceFor = (): 'phone' | 'desktop' => (window.innerWidth >= 768 ? 'desktop' : 'phone');
-    setDevice(deviceFor());
-    let t = 0;
-    const onResize = () => { window.clearTimeout(t); t = window.setTimeout(() => setDevice(deviceFor()), 150); };
-    window.addEventListener('resize', onResize);
-    return () => { window.removeEventListener('resize', onResize); window.clearTimeout(t); };
-  }, []);
-
-  useEffect(() => {
     const search = location.search;
     let clean = search;
     // ?retour=<page of her own site> (Jehre Connect): only her own sites, kept for this store in this tab
@@ -463,7 +437,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
     if (pm) {
       const n = pm[2] ? ' n°' + SP + pm[2] : '';
       if (pm[1] === 'ok') {
-        MEMORY[slug] = { ...(MEMORY[slug] ?? { cleared: false, form: freshForm(), promo: null, card: false, ordered: false }), cart: {} } as Memory;
+        MEMORY[slug] = { ...(MEMORY[slug] ?? { form: freshForm(), promo: null, card: false, ordered: false }), cart: {} } as Memory;
         // « payée » only once Stripe says so (the server reads the session): a link alone proves nothing
         msgSheet('Vérification du paiement…', 'Un instant : nous confirmons votre paiement auprès de Stripe.');
         if (pm[2]) confirmPaid(Number(pm[2]) || 0, 2500, 3, n); else msgSheet('Merci' + SP + '!', 'La boutique vous contacte pour la suite.');
@@ -526,14 +500,14 @@ export function StoreFront({ row, page, fromSite }: Props) {
     };
     ph.addEventListener('change', onChange);
     return () => ph.removeEventListener('change', onChange);
-  }, [preview, slug, page, j.lines.length, m.payments.length]);
+  }, [preview, slug, page, j.lines.length]);
 
-  // Escape closes the phone menu, then a sheet; a sheet takes the focus on its title
+  // Escape closes a sheet; a sheet takes the focus on its title
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key !== 'Escape') return; if (sheet) setSheet(null); else if (menu) setMenu(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && sheet) setSheet(null); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [menu, sheet]);
+  }, [sheet]);
   useEffect(() => { if (sheet) document.getElementById('jb-sheet-t')?.focus(); }, [sheet?.kind, sheet && 'title' in sheet ? sheet.title : '']);
 
   // the store's own links: the cart and the checkout open here without reloading (the cart follows), « Retour à la
@@ -547,13 +521,12 @@ export function StoreFront({ row, page, fromSite }: Props) {
       return;
     }
     const href = a.getAttribute('href') || '';
-    if (href.startsWith('/b/')) { e.preventDefault(); setMenu(false); router.push(href); }
+    if (href.startsWith('/b/')) { e.preventDefault(); router.push(href); }
   };
 
   /* ------------------------------------------------------------ the page */
 
   const badgeOn = typeof row.badge === 'boolean' ? row.badge : row.show_badge !== false;
-  const n = waNumber();
   const promoBox = page === 'checkout' && !preview ? <PromoBox key="promo" promo={promo} price={(x) => m.money.plain(m.money.round(x))} apply={(code, msg) => {
     if (!code) { setPromo(null); msg(''); return; }
     msg('Vérification…');
@@ -575,7 +548,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
             {sheet.lines.length > 0 && <ul>{sheet.lines.map((l, i) => <li key={i}><span>{l.qty + ' × ' + l.name}</span><b>{m.money.plain(l.amount)}</b></li>)}
               {sheet.fee ? <li><span>{'Livraison' + (sheet.commune ? ' · ' + sheet.commune : '')}</span><b>{m.money.plain(sheet.fee)}</b></li> : null}
               <li><span><b>Total</b></span><b>{m.money.plain(sheet.total)}</b></li></ul>}
-            <div className="jb-actions">{link && <a className="jb-btn jb-btn--wa" href={link} target="_blank" rel="noopener" data-jb="wa-send"><WaIcon />Ouvrir WhatsApp</a>}
+            <div className="jb-actions">{link && <a className="jb-btn jb-btn--primary" href={link} target="_blank" rel="noopener" data-jb="wa-send"><WaIcon />Ouvrir WhatsApp</a>}
               <button className="jb-btn jb-btn--ghost" type="button" data-jb="sheet-close" onClick={() => setSheet(null)}>Revenir à la boutique</button></div>
           </div>
         );
@@ -598,33 +571,25 @@ export function StoreFront({ row, page, fromSite }: Props) {
       {sheet.kind === 'pay' && <div className="jb-sheet__card jb-sheet__card--pay"><h2 id="jb-sheet-t" tabIndex={-1}>Payer {m.money.plain(sheet.amount)}</h2>
         <p>Commande n°{SP}{sheet.number} · paiement sécurisé par Stripe. La boutique ne voit jamais votre numéro de carte.</p>
         <form id="jb-payform" noValidate onSubmit={(e) => { e.preventDefault(); submitCard(); }}><div id="jb-payel" className="jb-payel" /><p className="jb-payerr" id="jb-payerr" role="alert" hidden={!sheet.err}>{sheet.err}</p>
-          <div className="jb-actions"><button className="jb-btn" type="submit" id="jb-paybtn" disabled={sheet.busy} aria-busy={sheet.busy || undefined}>Payer {m.money.plain(sheet.amount)}</button>
+          <div className="jb-actions"><button className="jb-btn jb-btn--primary" type="submit" id="jb-paybtn" disabled={sheet.busy} aria-busy={sheet.busy || undefined}>Payer {m.money.plain(sheet.amount)}</button>
             <button className="jb-btn jb-btn--ghost" type="button" data-jb="sheet-close" onClick={() => setSheet(null)}>Annuler</button></div></form></div>}
     </div>
   ) : null;
 
   return (
     <div className={pageStyles.page + ' jb' + (badgeOn ? '' : ' jb-nobadge')}>
-      <link rel="stylesheet" href={m.fontUrl} precedence="default" />
       <main id="jb-main" className="jb-main" aria-busy="false">
-        {preview && <p id="jb-preview" className="jb-preview" role="note">{frB(row.published ? 'Aperçu privé : ce lien montre la boutique telle qu’elle est maintenant.' : 'Aperçu privé : cette boutique n’est pas encore en ligne. Seules les personnes qui ont ce lien la voient.')}</p>}
-        <div id="jb-store" ref={rootRef} className={storeStyles.root + ' jst jb-store' + (mounted ? '' : ' jb-ssr')} {...data} data-page={page} style={vars as CSSProperties} onClick={onRootClick}>
-          {page === 'cart'
-            ? <><Announcements m={m} /><Header m={m} go={go} count={j.count} page="cart" menu={menu} setMenu={setMenu} sectionTypes={cfg.sections.filter((s) => s.enabled).map((s) => s.type)} onWa={() => onWa(null)} /></>
-            : <CheckoutHeader m={m} go={go} />}
+        {preview && <p id="jb-preview" className="jb-preview" role="note">{frB(row.published ? 'Aperçu privé.' : 'Aperçu privé : cette boutique n’est pas encore en ligne.')}</p>}
+        <div id="jb-store" ref={rootRef} className={storeStyles.root + ' jst jb-store'} data-page={page} onClick={onRootClick}>
+          <Header m={m} go={go} count={j.count} />
           <main className={'jst-main jst-main--' + page}>
             {page === 'cart'
               ? <CartView m={m} j={j} go={go} nav={nav} setQty={(id, d) => setCartState({ ...j.cart, [id]: Math.min(20, Math.max(1, Math.round(Number(j.cart[id]) || 1) + d)) })}
-                  remove={(id) => { const next = { ...j.cart }; delete next[id]; setCartState(next); if (!Object.keys(next).length) setCleared(true); }} />
-              : <CheckoutView m={m} j={j} go={go} nav={nav} form={form} setField={setField} zoneErr={zoneErr} peek={peek} setPeek={setPeek} onOrder={onOrder} ordering={ordering}
-                  onWa={onWa} promo={promoBox} phoneRef={phoneRef} communeRef={communeRef} orderRef={orderRef} />}
+                  remove={(id) => { const next = { ...j.cart }; delete next[id]; setCartState(next); }} />
+              : <CheckoutView m={m} j={j} go={go} nav={nav} form={form} setField={setField} zoneErr={zoneErr} onOrder={onOrder} ordering={ordering}
+                  onWa={onWa} promo={promoBox} phoneRef={phoneRef} communeRef={communeRef} />}
           </main>
-          <Footer m={m} go={go} />
           {toast && <div className="jst-toast-dock"><p key={toast.n} className="jst-toast" role="status" style={{ top: toast.top }}><Ico name="chat" /><span>{toast.text}</span></p></div>}
-        </div>
-        <div className="jb-order" id="jb-order" role="note">
-          <p>{frB(card ? 'Payez par carte bancaire (Visa, Mastercard, depuis n’importe quel pays) au moment de commander, ou envoyez votre commande sur WhatsApp.' : n ? 'Commandez ici : la boutique reçoit votre commande, et WhatsApp s’ouvre pour discuter avec elle. Vous payez avec la boutique (mobile money ou à la livraison).' : 'Commandez ici : la boutique reçoit votre commande et vous appelle pour la livraison. Vous payez avec elle (mobile money ou à la livraison).')}</p>
-          {n && <a className="jb-btn" href={mounted ? waLink(orderMessage().text) : waLink('')} target="_blank" rel="noopener" data-jb="wa-order"><WaIcon />Commander sur WhatsApp</a>}
         </div>
         {badgeOn && <div className="jb-badge-row" id="jb-badge-row"><a className="jb-badge" href="https://jehre.com/?utm_source=badge" target="_blank" rel="noopener"><Cloud cls="jb-badge__m" /><span>Fait avec Jehre</span></a></div>}
       </main>
@@ -641,7 +606,7 @@ function PromoBox({ promo, price, apply }: { promo: Promo | null; price: (n: num
     <div id="jb-promo" className="jb-promo">
       <label htmlFor="jb-promo-in">Code promo</label>
       <div className="jb-promo__row">
-        <input ref={input} id="jb-promo-in" className="jst-input" type="text" autoComplete="off" autoCapitalize="characters" maxLength={24} placeholder="Votre code" defaultValue={promo ? promo.code : ''} />
+        <input ref={input} id="jb-promo-in" className="jb-promo__in" type="text" autoComplete="off" autoCapitalize="characters" maxLength={24} placeholder="Votre code" defaultValue={promo ? promo.code : ''} />
         <button type="button" className="jb-btn jb-btn--ghost" data-jb="promo" onClick={() => apply(String(input.current?.value || '').toUpperCase().replace(/[^A-Z0-9-]/g, ''), setMsg)}>Appliquer</button>
       </div>
       <p className="jb-promo__msg" role="status">{msg}</p>

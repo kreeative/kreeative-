@@ -130,8 +130,7 @@ await test('the cart from ?panier=: her products only, the quantities, the param
   // the way back goes to her own site
   assert.equal(await page.locator('.jst-back').getAttribute('href'), 'https://boutique-test.store.jehre.com/');
   assert.equal(await page.locator('.jst-line-name').first().getAttribute('href'), 'https://boutique-test.store.jehre.com/produits/p1');
-  // the dark note, and « Fait avec Jehre »
-  assert.match(await page.locator('#jb-order').textContent(), /Commandez ici : la boutique reçoit votre commande et vous appelle/);
+  // « Fait avec Jehre »
   await page.locator('#jb-badge-row').waitFor();
   await page.screenshot({ path: `${SHOTS}300-panier.png`, fullPage: true });
   assert.deepEqual(errors, []); await ctx.close();
@@ -155,7 +154,6 @@ await test('+ / − / Retirer, then the empty cart', async () => {
   assert.equal(await page.locator('.jst-line').count(), 1);
   await page.locator('.jst-line').getByRole('button', { name: 'Retirer' }).click();
   await page.getByText('Votre panier est vide').waitFor();
-  await page.getByText('Parcourez la boutique et ajoutez vos coups de cœur.').waitFor();
   await page.screenshot({ path: `${SHOTS}301-panier-vide.png` });
   assert.deepEqual(errors, []); await ctx.close();
 });
@@ -179,7 +177,7 @@ await test('the checkout: the cart follows, the commune is asked first, then the
   assert.equal(await page.locator('.jst-co-summary .jst-mini-q').textContent(), '2');
   assert.equal(await page.title(), 'Commande · Boutique Test');
   const pay = page.locator('[data-jst-action="order"]');
-  assert.match((await pay.textContent()).replace(/\s/g, ' '), /Payer 24 000 FCFA \+ livraison/);
+  assert.match((await pay.textContent()).replace(/\s/g, ' '), /Commander · 24 000 FCFA/);
   await pay.click();
   await page.locator('.jst-error').waitFor();
   assert.match(await page.locator('.jst-error').textContent(), /Choisissez votre commune/);
@@ -187,7 +185,7 @@ await test('the checkout: the cart follows, the commune is asked first, then the
   await page.screenshot({ path: `${SHOTS}302-paiement-commune.png` });
   await page.locator('select[data-jst-field="commune"]').selectOption('Abobo');
   assert.equal(await page.locator('.jst-error').count(), 0);
-  assert.match((await pay.textContent()).replace(/\s/g, ' '), /Payer 26 500 FCFA/);
+  assert.match((await pay.textContent()).replace(/\s/g, ' '), /Commander · 26 500 FCFA/);
   await pay.click();
   await page.getByRole('heading', { name: 'Il manque vos coordonnées' }).waitFor();
   assert.equal(fnCalls(w, 'orders', 'place').length, 0, 'nothing is sent without a name and a phone');
@@ -205,12 +203,13 @@ await test('WhatsApp: the order written out, recorded by `orders`, then WhatsApp
   await page.goto(`${BASE}/b/boutique-wa/paiement/?panier=p1:1,p3:2`);
   await page.locator('.jst-co-summary .jst-mini').first().waitFor();
   await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
-  await page.getByLabel('Prénom').fill('Awa');
-  await page.getByLabel('Numéro WhatsApp').fill('07 08 09 10 11');
-  await page.getByLabel('Numéro WhatsApp').blur();
+  await page.getByLabel('Nom', { exact: true }).fill('Awa');
+  await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+  await page.getByLabel('Téléphone WhatsApp').blur();
   await page.getByRole('radio', { name: /Orange Money/ }).click();
-  // the note under the page carries the order too
-  const bar = await page.locator('#jb-order a').getAttribute('href');
+  // « Commander sur WhatsApp » opens WhatsApp with the order written out
+  await page.locator('[data-jst-action="wa"]').click();
+  const bar = (await page.evaluate(() => window.__opened)).find((u) => u.startsWith('https://wa.me/'));
   assert.match(bar, /^https:\/\/wa\.me\/2250707123456\?text=/);
   const text = decodeURIComponent(bar.split('?text=')[1]);
   assert.equal(text, [
@@ -243,9 +242,8 @@ await test('WhatsApp: the order written out, recorded by `orders`, then WhatsApp
 
 await test('a store without a WhatsApp number: « Commander sur WhatsApp » says what it does', async () => {
   const { page, ctx, errors } = await open({});
-  await page.goto(`${BASE}/b/boutique-test/paiement/`);
+  await page.goto(`${BASE}/b/boutique-test/paiement/?panier=p1:1`);
   await page.locator('.jst-co-summary .jst-mini').first().waitFor();
-  assert.equal(await page.locator('#jb-order a').count(), 0);
   await page.locator('[data-jst-action="wa"]').click();
   await page.locator('.jst-toast').waitFor();
   assert.match(await page.locator('.jst-toast').textContent(), /ce bouton ouvre WhatsApp/);
@@ -277,11 +275,11 @@ await test('the card: `payments` available, the order recorded, then the card fo
   };
   const { page, ctx, errors } = await open(w);
   await page.goto(`${BASE}/b/boutique-carte/paiement/?panier=p1:1`);
-  await page.getByText('Payez par carte bancaire').waitFor();
+  await page.getByRole('radio', { name: /Carte bancaire/ }).waitFor();
   assert.deepEqual(fnCalls(w, 'payments', 'available')[0].body, { action: 'available', slug: 'boutique-carte' });
   await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
-  await page.getByLabel('Prénom').fill('Fatou');
-  await page.getByLabel('Numéro WhatsApp').fill('0102030405');
+  await page.getByLabel('Nom', { exact: true }).fill('Fatou');
+  await page.getByLabel('Téléphone WhatsApp').fill('0102030405');
   await page.getByRole('radio', { name: /Carte bancaire/ }).click();
   await page.locator('[data-jst-action="order"]').click();
   await page.getByRole('heading', { name: 'Le paiement par carte n’a pas pu s’ouvrir' }).waitFor();
@@ -336,8 +334,8 @@ async function toCheckout(page, slug, pay) {
   await page.goto(`${BASE}/b/${slug}/paiement/?panier=p1:1,p3:2`);
   await page.locator('.jst-co-summary .jst-mini').first().waitFor();
   await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
-  await page.getByLabel('Prénom').fill('Awa');
-  await page.getByLabel('Numéro WhatsApp').fill('07 08 09 10 11');
+  await page.getByLabel('Nom', { exact: true }).fill('Awa');
+  await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
   await page.getByRole('radio', { name: new RegExp(pay) }).click();
 }
 
