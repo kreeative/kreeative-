@@ -123,14 +123,14 @@ export const daysLeft = (v?: string | null): number => (v ? Math.max(0, Math.cei
    days after the payment, and her withdrawals (Wave, Orange Money, MTN, Moov, PayPal, Interac). Read through
    my_earnings(); a withdrawal is asked through request_referral_payout(), which takes all that is available. */
 export const MODEL_RATE = 0.10, SITE_RATE = 0.15;
-/* The tiers (migration jeere_ambassadeur_paliers): his share grows with what his clients paid this quarter (in cents of
-   $ CA; francs count at 425 F for 1 $ CA). Kept the next quarter with `keep` sales, else one step down. */
+/* The tiers (migration jeere_ambassadeur_paliers): his share grows once what his clients paid reaches `from` (cents of
+   $ CA; francs count at 425 F for 1 $ CA). Kept each quarter with `keep` sales, else one step down. */
 export type TierId = 'etoile' | 'comete' | 'soleil';
 export interface TierInfo { id: TierId; name: string; icon: 'star' | 'sparkle' | 'sun'; model: number; site: number; from: number; keep: number }
 export const TIERS: TierInfo[] = [
   { id: 'etoile', name: 'Étoile', icon: 'star', model: 0.10, site: 0.15, from: 0, keep: 0 },
-  { id: 'comete', name: 'Comète', icon: 'sparkle', model: 0.15, site: 0.20, from: 300000, keep: 6 },
-  { id: 'soleil', name: 'Soleil', icon: 'sun', model: 0.20, site: 0.25, from: 900000, keep: 3 },
+  { id: 'comete', name: 'Comète', icon: 'sparkle', model: 0.15, site: 0.20, from: 100000, keep: 6 },
+  { id: 'soleil', name: 'Soleil', icon: 'sun', model: 0.20, site: 0.25, from: 300000, keep: 3 },
 ];
 export const XOF_PER_CAD = 425;
 export const tierOf = (id?: string | null): TierInfo => TIERS.find((t) => t.id === id) ?? TIERS[0]!;

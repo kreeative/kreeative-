@@ -4302,7 +4302,7 @@ const friends = () => [
 ];
 
 await test('parrainage: her tier (Étoile, Comète, Soleil): its rates, the bar to the next one, the sales that keep it', async () => {
-  const w = world({ referrals: friends(), tier: { tier: 'comete', sales: 1, value: 450000, quarterEnd: '2027-01-01T00:00:00+00:00' } });
+  const w = world({ referrals: friends(), tier: { tier: 'comete', sales: 1, value: 150000, quarterEnd: '2027-01-01T00:00:00+00:00' } });
   const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/parrainage/`);
   const card = page.getByLabel('Mon palier', { exact: true });
@@ -4310,7 +4310,7 @@ await test('parrainage: her tier (Étoile, Comète, Soleil): its rates, the bar 
   const text = (await card.innerText()).replace(/\s+/g, ' ');
   assert.match(text, /Mon palier Comète Jusqu’à 25 %/);
   assert.match(text, /Étoile 10 % · 15 % Comète 15 % · 20 % Soleil 20 % · 25 %/);
-  assert.match(text, /Encore 1 912 500 F de ventes d’ici le 31 déc\. pour Soleil/);
+  assert.match(text, /Encore 637 500 F de ventes pour Soleil/);
   assert.match(text, /Pour garder Comète : 1\/6 ventes ce trimestre/);
   assert.match((await page.getByLabel('Mon lien', { exact: true }).innerText()).replace(/\s+/g, ' '), /Modèle : 15 % · Site sur mesure : 20 %/);
   await card.screenshot({ path: `${SHOTS}/parrain-palier.png` });

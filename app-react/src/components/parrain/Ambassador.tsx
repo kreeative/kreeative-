@@ -220,7 +220,6 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
 
   // his tier: Étoile, Comète, Soleil; the bar to the next one, and what keeps his own next quarter
   const cur = main.currency;
-  const until = tier?.quarterEnd ? shortDate(new Date(Date.parse(tier.quarterEnd) - 864e5).toISOString()) : '';
   const tierCard = (
     <section className={styles.tierCard} aria-label="Mon palier" data-t={t.id}>
       <div className={styles.tierHead}>
@@ -238,7 +237,7 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
       {up ? (
         <div className={styles.goal}>
           <span className={styles.goalBar} data-light><i style={{ width: `${Math.min(100, Math.round(((tier?.value ?? 0) / up.from) * 100))}%` }} /></span>
-          <small>Encore {creditMoney(fromCad(Math.max(0, up.from - (tier?.value ?? 0)), cur), cur)} de ventes{until ? ` d’ici le ${until}` : ''} pour {up.name}</small>
+          <small>Encore {creditMoney(fromCad(Math.max(0, up.from - (tier?.value ?? 0)), cur), cur)} de ventes pour {up.name}</small>
         </div>
       ) : <p className={styles.tierNote}>Tu es au sommet.</p>}
       {t.keep ? <p className={styles.tierNote}>Pour garder {t.name} : <b>{Math.min(tier?.sales ?? 0, t.keep)}/{t.keep}</b> ventes ce trimestre</p> : null}
