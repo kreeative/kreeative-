@@ -8,11 +8,8 @@
 .remove { flex: none; display: grid; place-items: center; width: 40px; height: 44px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .remove:hover { color: #B42318; }
 .values { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
-.values li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 99px; background: var(--lilac, #EBC9F4); font: 500 13px/1 var(--font); }
-.values li:nth-child(4n+2) { background: var(--blue, #D9F1F8); }
-.values li:nth-child(4n+3) { background: var(--mint, #CDEFD3); }
-.values li:nth-child(4n+4) { background: var(--sun, #FBE7B5); }
-.values button { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; line-height: 0; border-radius: 50%; border: 0; background: var(--white); color: var(--ink); cursor: pointer; }
+.values li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 99px; background: #FFFFFF; border: 1px solid var(--line, rgba(17,17,17,.12)); font: 500 13px/1 var(--font); }
+.values button { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; line-height: 0; border-radius: 50%; border: 0; background: #F1F1EF; color: var(--ink); cursor: pointer; }
 .values button svg { display: block; margin: 0; }
 .add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
 .add > button { margin-top: 26px; }
