@@ -3762,7 +3762,15 @@ await test('promo codes, abandoned carts, pickup in the shop, WhatsApp button, t
   await page.getByRole('button', { name: 'Mettre en pause' }).click();
   await page.getByRole('button', { name: 'Réactiver' }).waitFor();
   assert.equal(w.promos[0].active, false);
-  // abandoned carts: one tap to WhatsApp with the cart written out
+  // abandoned carts come from the Croissance plan: on Essentiel, the offer and example carts, nothing read
+  await page.goto(`${BASE}/admin/paniers/`); await h1(page, 'Paniers abandonnés');
+  await page.getByText('À partir de la formule Croissance').waitFor();
+  await page.getByText('Aperçu · paniers d’exemple').waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Relancer sur WhatsApp' }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Voir les formules' }).getAttribute('href'), '/admin/abonnement/');
+  await page.screenshot({ path: `${SHOTS}137-paniers-essentiel.png` });
+  // on Croissance: one tap to WhatsApp with the cart written out
+  w.stores[0].plan = 'croissance';
   await page.goto(`${BASE}/admin/paniers/`); await h1(page, 'Paniers abandonnés');
   const wa = page.getByRole('link', { name: 'Relancer sur WhatsApp' });
   const href = await wa.getAttribute('href');
