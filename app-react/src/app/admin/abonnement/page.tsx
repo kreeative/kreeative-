@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { approxNote, useZone, zprice } from '@/lib/zone';
 import { useAdmin } from '@/components/admin/AdminContext';
+import { TISHE } from '@/lib/tishe';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -20,7 +21,7 @@ const until = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat
 /** The plan of ONE store (a subscription is for a store, not for the account), paid by card at Stripe. */
 export default function PlanPage() {
   const z = useZone();
-  const { store, reload } = useAdmin();
+  const { store, reload, tishe } = useAdmin();
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState<{ tone: 'ok' | 'info'; text: string } | null>(null);
@@ -39,6 +40,34 @@ export default function PlanPage() {
     void syncPlans().then(async (r) => { await reload(); setMessage(r.ok ? { tone: 'ok', text: 'Votre formule est active.' } : { tone: 'info', text: 'Paiement reçu. Votre formule sera active dans un instant : rechargez la page.' }); });
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The Ivory Sukundu (a store hosted outside Jehre): its plan, read only
+  if (tishe.on) {
+    const mine = planOf(TISHE.plan);
+    return (
+      <>
+        <PageHead title="Abonnement" sub={`${TISHE.name} · formule ${mine.name}`} />
+        <ul className={styles.plans}>
+          {PLANS.map((p) => (
+            <li key={p.id} className={styles.plan} data-mine={p.id === mine.id ? '' : undefined}>
+              <div className={styles.head}><h2>{p.name}</h2>{p.id === mine.id ? <span className={styles.chip}>Votre formule</span> : null}</div>
+              <p className={styles.for}>{p.forWho}</p>
+              <p className={styles.price}><b>{zprice(z, p.month, p.cad)}</b><span> / mois</span></p>
+              <ul className={styles.facts}>
+                <li><Icon name="check" size={16} />{p.orders === null ? 'Commandes illimitées' : `Jusqu’à ${p.orders} commandes par mois`}</li>
+                <li><Icon name="check" size={16} />{p.fee ? `${p.fee}${NB}% par vente en ligne` : 'Aucune commission Jehre'}</li>
+                {p.live ? <li><Icon name="check" size={16} />En direct : qui visite votre boutique</li> : null}
+              </ul>
+            </li>
+          ))}
+        </ul>
+        {approxNote(z) ? <p className={styles.note}>{approxNote(z)}</p> : null}
+        <section className={styles.all}>
+          <h2>Dans toutes les formules</h2>
+          <ul>{PLAN_FEATURES.map((f) => <li key={f}><Icon name="check" size={16} />{f}</li>)}</ul>
+        </section>
+      </>
+    );
+  }
   if (!store) return <><PageHead title="Abonnement" /><Empty icon="store" title="Pas encore de boutique" action={<ButtonLink href="/admin/modeles/">Voir les modèles</ButtonLink>}>Un abonnement vaut pour une boutique : choisissez d’abord un modèle.</Empty></>;
 
   const current = planOf(store.plan);

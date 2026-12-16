@@ -17,6 +17,8 @@ export const TISHE = {
   thumb: 'https://jehre.com/studio/sites/thumbs/live--the-ivory-sukundu.webp',
   icon: 'https://www.theivorysukundu.com/apple-touch-icon.png?v=3',
   owner: 'hello@theivorysukundu.com',
+  /** its Jehre plan (Abonnement), shown in its dashboard */
+  plan: 'essentiel',
 };
 const API = 'https://www.theivorysukundu.com/api/admin';
 const K_ON = 'jeere-ext', K_AUTH = 'jeere-tishe-auth';

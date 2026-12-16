@@ -71,6 +71,7 @@ const TISHE_NAV: NavItem[] = [
   { href: '/admin/le-site/', label: 'Le site', icon: 'edit', group: 'Boutique en ligne', more: true },
   { href: '/admin/bandeau/', label: 'Bandeau et soldes', icon: 'text', more: true },
   { href: '/admin/livraison/', label: 'Livraison', icon: 'truck', group: 'Réglages', more: true },
+  { href: '/admin/abonnement/', label: 'Abonnement', icon: 'star', more: true },
   { href: '/admin/parametres/', label: 'Paramètres', icon: 'gear', more: true },
 ];
 

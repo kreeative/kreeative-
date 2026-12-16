@@ -4140,6 +4140,21 @@ const atlasWorld = (role = 'fondatrice', state = 'in') => world({ atlas: { state
     { id: 'u3', email: 'nouvelle@exemple.com', firstName: '', createdAt: ago(5), lastSignIn: ago(5), verified: false, suspended: false, stores: [], purchases: [] },
   ] } });
 
+await test('The Ivory Sukundu: Abonnement shows its plan, Essentiel, read only', async () => {
+  const w = world({ founder: true, tishe: { orders: [] } });
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.addInitScript(() => window.localStorage.setItem('jeere-ext', 'tishe'));
+  await page.goto(`${BASE}/admin/abonnement/`);
+  await page.getByRole('heading', { name: 'Abonnement', level: 1 }).waitFor();
+  await page.getByText('The Ivory Sukundu · formule Essentiel').waitFor();
+  const mine = page.locator('li[data-mine]');
+  assert.equal(await mine.count(), 1);
+  assert.match(await mine.textContent(), /Essentiel.*Votre formule/);
+  assert.equal(await page.getByRole('button', { name: /Choisir/ }).count(), 0, 'nothing to buy here');
+  await page.screenshot({ path: `${SHOTS}tishe-abonnement.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('atlas: the e-mail code comes first, then the overview', async () => {
   const w = atlasWorld('fondatrice', 'code');
   const { page, ctx, errors } = await open(browser, DESK, w);
