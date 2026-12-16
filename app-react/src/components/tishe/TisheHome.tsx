@@ -88,7 +88,7 @@ function Home({ preview }: { preview?: ReactNode }) {
         <Link className={home.todayBtn} href={toOrder ? '/admin/commandes/?statut=new' : '/admin/commandes/'}><Icon name="receipt" size={18} />Voir les commandes</Link>
       </section>
 
-      <SalesCard points={all} format={dollars} note="$ CA, Shopify compris" />
+      <SalesCard points={all} format={dollars} note="$ CA" />
 
       <section className={`${plate.plate} ${home.orders}`}>
         <div className={admin.cardHead}><h2>Dernières commandes</h2><Link href="/admin/commandes/">Tout voir</Link></div>

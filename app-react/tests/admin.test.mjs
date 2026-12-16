@@ -4030,7 +4030,7 @@ await test('a partner of The Ivory Sukundu without a store of her own opens on i
   // one sales card: its periods, a smooth curve (no bars), the old Shopify store counted (« $ CA, Shopify compris »)
   const sales = page.getByRole('region', { name: /Vos ventes/ });
   await sales.getByRole('button', { name: '6 derniers mois' }).click();
-  await sales.getByText('$ CA, Shopify compris').waitFor();
+  await sales.getByText('$ CA', { exact: true }).waitFor();
   assert.equal(await sales.locator('svg path').count(), 2, 'a curve and its shade');
   await sales.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}197-tishe-courbe.png` });
