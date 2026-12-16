@@ -75,6 +75,8 @@ export default function EditorPage() {
   const [previewing, setPreviewing] = useState(false);
   const [dragged, setDragged] = useState<number | null>(null);
   const [unfolded, setUnfolded] = useState<number[]>([]);
+  // a section with many texts: « N autres textes » shows them all in the tree (the panel shows only the one clicked)
+  const [longOpen, setLongOpen] = useState<number[]>([]);
   const [query, setQuery] = useState('');
   const [zoom, setZoom] = useState(1);
   const [leftOpen, setLeftOpen] = useState(true);
@@ -254,7 +256,7 @@ export default function EditorPage() {
   const undo = () => { const d = latest.current, prev = past[past.length - 1]; if (!d || !prev) return; lastEdit.current = { at: 0, tag: '' }; setPast(past.slice(0, -1)); setFuture([d, ...future]); setDraft(prev); clear(); };
   const redo = () => { const d = latest.current, next = future[0]; if (!d || !next) return; lastEdit.current = { at: 0, tag: '' }; setFuture(future.slice(1)); setPast([...past, d]); setDraft(next); clear(); };
 
-  const goPage = (p: string) => { if (p !== path) { setPath(p); setMap(null); setPicked(null); setFocus(''); setSel(''); } };
+  const goPage = (p: string) => { if (p !== path) { setPath(p); setMap(null); setPicked(null); setFocus(''); setSel(''); setLongOpen([]); } };
   /** « Enregistrer » on a site online: her changes go into its draft; her clients still see the published site. */
   async function keepDraft(): Promise<boolean> {
     if (!draft || !store || !origin) return false;
@@ -480,11 +482,11 @@ export default function EditorPage() {
                     const words = inside.filter((x) => x.kind === 't' || x.kind === 'c'), pics = inside.filter((x) => x.kind === 'i'), cases = inside.filter((x) => x.kind === 'p');
                     return (
                     <ul className={styles.leaves}>
-                      {words.slice(0, 5).map((x) => {
+                      {(longOpen.includes(s.n) ? words : words.slice(0, 5)).map((x) => {
                         const said = siteValue(draft, x.kind === 'c' ? 'c' : 't', x.key) ?? x.text;
                         return <li key={x.key}><button type="button" className={styles.leaf} data-on={focus === x.key ? '' : undefined} onClick={() => openItem(x)}><Icon name="edit" size={14} /><span>{x.role}{said ? <i> – {said}</i> : null}</span></button></li>;
                       })}
-                      {words.length > 5 ? <li><button type="button" className={styles.leaf} onClick={() => openSection(s)}><Icon name="edit" size={14} /><span>{words.length - 5} autres textes</span></button></li> : null}
+                      {words.length > 5 && !longOpen.includes(s.n) ? <li><button type="button" className={styles.leaf} onClick={() => setLongOpen((l) => [...l, s.n])}><Icon name="edit" size={14} /><span>{words.length - 5} autres textes</span></button></li> : null}
                       {pics.length ? <li><button type="button" className={styles.leaf} onClick={() => openItem(pics[0]!)}><Icon name="image" size={14} /><span>{pics.length > 1 ? `${pics.length} images` : 'Image'}</span></button></li> : null}
                       {cases.length ? <li><button type="button" className={styles.leaf} onClick={() => openItem(cases[0]!)}><Icon name="tag" size={14} /><span>{cases.length > 1 ? `${cases.length} produits` : 'Produit'}</span></button></li> : null}
                     </ul>
@@ -612,16 +614,16 @@ function Inspector({ page, section, items, fiche, userId, focus, pages, onEdit, 
   const cases = caseItems.filter((x) => !x.auto), autoCases = caseItems.length > 0 && !cases.length;
   const look = sectionLook(fiche, section.key);
   // long lists stay short until she asks for the rest; what she clicked on the site is always shown
-  const [allTexts, setAllTexts] = useState(false);
   const [allCases, setAllCases] = useState(false);
   const [chosen, setChosen] = useState('');
   useEffect(() => { if (images.some((x) => x.key === focus)) setChosen(focus); }, [focus]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const TEXTS = 6, CASES = 4;
-  const textsShown = allTexts || texts.length <= TEXTS || texts.slice(TEXTS).some((x) => x.key === focus) ? texts : texts.slice(0, TEXTS);
+  const CASES = 4;
   const casesShown = allCases || cases.length <= CASES || cases.slice(CASES).some((x) => x.key === focus) ? cases : cases.slice(0, CASES);
   const picked = images.find((x) => x.key === chosen) ?? images[0];
   const imageName = (i: number) => IMAGE_NAMES[i] ?? `Image ${i + 1}`;
-  const onText = texts.find((x) => x.key === focus && x.kind === 't');
+  // only the text she clicked (on the site or in the list on the left) is shown here, never all of them
+  const focused = texts.find((x) => x.key === focus);
+  const onText = focused && focused.kind === 't' ? focused : undefined;
   const cats = categoriesOf(fiche), source = sectionSource(fiche, section.key);
   const logo = typeof fiche.store?.logo === 'string' ? fiche.store.logo : '';
   return (
@@ -629,18 +631,12 @@ function Inspector({ page, section, items, fiche, userId, focus, pages, onEdit, 
       {bare ? null : <h3 className={styles.group3}>Contenu</h3>}
       {section.name === 'En-tête' ? <BrandPick fiche={fiche} logo={logo} userId={userId} onLogo={onLogo} onBrand={onBrand} /> : null}
       {!items.length && !bare ? <p className={styles.hint}>{section.fixed ? 'Votre nom et votre logo viennent de vos paramètres.' : 'Cette section n’a pas de texte ni de photo à changer.'}</p> : null}
-      {texts.length ? (
-        <section className={styles.block} aria-label="Textes">
-          <h3>Textes{texts.length > 1 ? <span> · {texts.length}</span> : null}</h3>
-          {textsShown.map((x) => {
-            const kind = x.kind === 'c' ? 'c' : 't';
-            const own = siteValue(fiche, kind, x.key);
-            const value = own ?? x.text;
-            return <TextRow key={x.key} siteKey={x.key} label={fieldLabel(x, texts)} long={!!x.long} value={value} onChange={(v) => onEdit(kind, x.key, v.trim() ? v : null)} />;
-          })}
-          {textsShown.length < texts.length ? <button type="button" className={styles.more} onClick={() => setAllTexts(true)}>Afficher les {texts.length - textsShown.length} autres textes</button> : null}
-        </section>
-      ) : null}
+      {focused ? (() => {
+        const kind = focused.kind === 'c' ? 'c' : 't', own = siteValue(fiche, kind, focused.key);
+        return <section className={styles.block} aria-label="Texte">
+          <TextRow key={focused.key} siteKey={focused.key} label={fieldLabel(focused, texts)} long={!!focused.long} value={own ?? focused.text} onChange={(v) => onEdit(kind, focused.key, v.trim() ? v : null)} />
+        </section>;
+      })() : texts.length && !bare ? <p className={styles.hint}>Cliquez sur un texte du site pour le changer.</p> : null}
       {onText ? <TextStyle item={onText} fiche={fiche} pages={pages} link={siteValue(fiche, 'k', onText.key) ?? ''} onLook={(patch, tag) => onTextLook(onText.key, patch, tag)} onLink={(v) => onEdit('k', onText.key, v)} /> : null}
       {images.length ? (
         <section className={styles.block} aria-label="Images">

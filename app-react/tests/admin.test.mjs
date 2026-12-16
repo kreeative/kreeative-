@@ -972,11 +972,20 @@ await test('editor: a bar, the sections, HER model in the middle, the inspector;
   await left.getByRole('button', { name: 'Grande bannière', exact: true }).click();
   const right = page.getByRole('complementary', { name: 'Contenu : Grande bannière' });
   assert.equal(Math.round((await right.boundingBox()).width), 300);
-  const title = right.getByRole('textbox').first();
+  // only the text she clicks is shown on the right, never the list of all of them
+  await right.getByText('Cliquez sur un texte du site pour le changer.').waitFor();
+  const one = right.getByRole('region', { name: 'Texte', exact: true });
+  assert.equal(await one.count(), 0, 'no list of every text of the section');
+  const leaf = (re) => left.locator('ol > li ul button').filter({ hasText: re }).first();
+  await left.getByRole('button', { name: 'Déplier Grande bannière' }).click();
+  await left.locator('ol > li ul button').first().click();
+  assert.equal(await one.getByRole('textbox').count(), 1, 'one text: the one clicked');
+  const title = one.getByRole('textbox').first();
   assert.ok((await title.inputValue()).length > 0, 'the field starts with the model’s own text');
   await title.fill('Collection Test 2027');
   await site.getByText('Collection Test 2027').first().waitFor({ timeout: 15000 });
   assert.equal(await right.getByRole('button', { name: 'Remettre le texte du modèle' }).count(), 0, 'no « Remettre le texte du modèle » under the texts');
+  await leaf(/^Titre/).click();
   assert.equal(await right.getByLabel('Titre', { exact: true }).inputValue(), 'Collection Harmattan', 'two lines of a title read as two words');
   // pictures: a clean card (miniature, plain name, « Remplacer »), never the model's own notes
   const media = right.getByRole('region', { name: 'Images' });
@@ -998,8 +1007,7 @@ await test('editor: a bar, the sections, HER model in the middle, the inspector;
   assert.equal(await save.isDisabled(), true, 'undone: nothing left to publish');
   await page.getByRole('button', { name: 'Rétablir' }).click();
   await site.getByText('Collection Test 2027').first().waitFor({ timeout: 15000 });
-  // the tree: a section unfolds on its elements; one of them opens its field
-  await left.getByRole('button', { name: 'Déplier Grande bannière' }).click();
+  // the tree: a section unfolds on its elements (already unfolded above); one of them opens its field
   const leaves = await left.locator('ol > li ul button').allInnerTexts();
   assert.ok(leaves.some((x) => x.startsWith('Titre – Collection Harmattan')), leaves.join(' | ')); assert.ok(leaves.includes('2 images'), 'the pictures of a section are one line of the tree, not one line each');
   // a click on the site opens the field of what was clicked
@@ -1311,6 +1319,8 @@ await test('editor, the real tools: add a section, duplicate and delete it, wher
   await left.getByRole('button', { name: 'Grande bannière', exact: true }).click();
   const right = page.getByRole('complementary', { name: 'Contenu : Grande bannière' });
   // a title emptied stays empty while she types (it does not jump back to the model's words), and the site follows
+  await left.getByRole('button', { name: 'Déplier Grande bannière' }).click();
+  await left.locator('ol > li ul button').filter({ hasText: /^Titre/ }).first().click();
   const ttl = right.getByLabel('Titre', { exact: true });
   await ttl.fill(''); await page.waitForTimeout(200);
   assert.equal(await ttl.inputValue(), '');
@@ -1566,7 +1576,10 @@ await test('editor and « Aperçu »: her site at its OWN address (prepared as o
   await page.getByRole('complementary', { name: 'Sections de la page' }).getByRole('list').first().waitFor({ timeout: 60000 });
   await site.getByText('Biche Brune').first().waitFor({ timeout: 30000 });
   await site.getByText(/Dakar/).first().waitFor();
-  assert.equal(await site.locator('a.hero__btn, .btn').first().evaluate((n) => getComputedStyle(n).backgroundColor), 'rgb(145, 22, 56)');
+  // (read once the button's own colour fade has ended)
+  let btnBg = '';
+  for (let i = 0; i < 40 && btnBg !== 'rgb(145, 22, 56)'; i++) { btnBg = await site.locator('a.hero__btn, .btn').first().evaluate((n) => getComputedStyle(n).backgroundColor); if (btnBg !== 'rgb(145, 22, 56)') await page.waitForTimeout(100); }
+  assert.equal(btnBg, 'rgb(145, 22, 56)');
   await page.screenshot({ path: `${SHOTS}23h-editeur-son-adresse.png` });
   // « Aperçu »: the same address, as her clients will see it
   await page.getByRole('button', { name: 'Aperçu' }).click();
@@ -1978,7 +1991,8 @@ await test('from payment to a live site: the model bought is in the account at o
   const left = page.getByRole('complementary', { name: 'Sections de la page' });
   await left.getByRole('list').first().waitFor({ timeout: 60000 });
   // a draft: « Enregistrer » keeps it without putting anything online
-  await left.getByRole('button', { name: 'Grande bannière', exact: true }).click();
+  await left.getByRole('button', { name: 'Déplier Grande bannière' }).click();
+  await left.locator('ol > li ul button').first().click();
   await page.getByRole('complementary', { name: 'Contenu : Grande bannière' }).getByRole('textbox').first().fill('Ma première collection');
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await page.getByText('Brouillon enregistré. Votre site n’est pas encore en ligne.').waitFor();
@@ -2085,10 +2099,9 @@ await test('editor, the fixes: a button shown as drawn, fields with clear names,
   assert.equal(await right.getByRole('button', { name: 'Plein' }).getAttribute('aria-pressed'), 'true');
   assert.equal(await right.getByRole('button', { name: 'Arrondi' }).getAttribute('aria-pressed'), 'true');
   await right.getByText('Couleur du bouton').waitFor();
-  // every text field of the section has its own name (« Bouton – Découvrir la boutique »)
-  const labels = await right.getByRole('region', { name: 'Textes' }).locator('label').allInnerTexts();
-  assert.ok(labels.length > 1); assert.equal(new Set(labels).size, labels.length, `labels: ${labels.join(' | ')}`);
-  assert.ok(labels.some((l) => /^Bouton – /.test(l)), labels.join(' | '));
+  // the text clicked has a clear name (« Bouton – Découvrir la boutique »), alone on the right
+  const labels = await right.getByRole('region', { name: 'Texte', exact: true }).locator('label').allInnerTexts();
+  assert.equal(labels.length, 1); assert.match(labels[0], /^Bouton – /);
   // two products of the same name: both are choices, and the second is kept by its own id
   await site.locator('[data-jeere-product]').first().scrollIntoViewIfNeeded();
   await site.locator('[data-jeere-product]').first().locator('[data-jeere-name]').click({ force: true });
@@ -2174,7 +2187,7 @@ const many = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, name
 
 await test('the draft of a site online: « Enregistrer » keeps it in Jehre (her clients see no change), it opens again on another device, « Publier » puts it online with the products changed meanwhile, « Annuler le brouillon » erases it', async () => {
   const w = withModel(world(), 'michou'), id = w.stores[0].id;
-  const banner = async (page) => { const left = page.getByRole('complementary', { name: 'Sections de la page' }); await left.getByRole('list').first().waitFor({ timeout: 60000 }); await left.getByRole('button', { name: 'Grande bannière', exact: true }).click(); return page.getByRole('complementary', { name: 'Contenu : Grande bannière' }).getByRole('textbox').first(); };
+  const banner = async (page) => { const left = page.getByRole('complementary', { name: 'Sections de la page' }); await left.getByRole('list').first().waitFor({ timeout: 60000 }); await left.getByRole('button', { name: 'Déplier Grande bannière' }).click(); await left.locator('ol > li ul button').first().click(); return page.getByRole('complementary', { name: 'Contenu : Grande bannière' }).getByRole('textbox').first(); };
   let { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/editeur/`);
   const site = () => page.frameLocator('iframe[title="Votre site"]');
@@ -3242,16 +3255,22 @@ await test('a title with its own small line (MICHOU « Hauts » / « t-shirts lo
   const site = page.frameLocator('iframe[title="Votre site"]');
   await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
   const left = page.getByRole('complementary', { name: 'Sections de la page' });
-  await left.getByRole('button', { name: 'Campagne', exact: true }).click();
+  // the texts of the section, all of them in the tree on the left; the one clicked opens alone on the right
+  await left.getByRole('button', { name: 'Déplier Campagne' }).click();
+  const more = left.locator('ol > li ul button').filter({ hasText: /autres textes$/ });
+  if (await more.count()) await more.first().click();
+  const leaves = left.locator('ol > li ul button');
+  const said = (await leaves.allInnerTexts()).map((t) => t.replace(/^[^–]*– /, '').trim());
+  for (const v of ['Hauts', 't-shirts lourds et délavés', 'Bas', 'jorts et pantalons larges']) assert.ok(said.includes(v), `« ${v} » is a text of its own: ${said.join(' | ')}`);
+  assert.equal(said.some((v) => /Hautst-shirts|Hauts ?t-shirts/.test(v)), false, 'never the two glued together');
   const right = page.getByRole('complementary', { name: 'Contenu : Campagne' });
-  await right.waitFor();
-  const values = await right.locator('input:not([type=file]):not([type=checkbox]), textarea').evaluateAll((xs) => xs.map((x) => x.value));
-  for (const v of ['Hauts', 't-shirts lourds et délavés', 'Bas', 'jorts et pantalons larges']) assert.ok(values.includes(v), `« ${v} » is a text of its own: ${values.join(' | ')}`);
-  assert.equal(values.some((v) => /Hautst-shirts|Hauts ?t-shirts/.test(v)), false, 'never the two glued together');
-  const title = right.locator('input:not([type=file]):not([type=checkbox]), textarea').nth(values.indexOf('Hauts'));
-  await title.fill('Tops');
-  const line = right.locator('input:not([type=file]):not([type=checkbox]), textarea').nth(values.indexOf('t-shirts lourds et délavés'));
-  await line.fill('coton épais, coupe large');
+  const field = right.getByRole('region', { name: 'Texte', exact: true }).getByRole('textbox');
+  await leaves.nth(said.indexOf('Hauts')).click();
+  await right.getByLabel(/– Hauts$/).waitFor();
+  await field.fill('Tops');
+  await leaves.nth(said.indexOf('t-shirts lourds et délavés')).click();
+  await right.getByLabel(/– t-shirts lourds et délavés$/).waitFor();
+  await field.fill('coton épais, coupe large');
   await page.waitForTimeout(500);
   const span = site.locator('.edito a span').first();
   assert.deepEqual(await span.evaluate((n) => [n.firstChild.nodeValue.trim(), n.querySelector('small').textContent]), ['Tops', 'coton épais, coupe large']);
@@ -3306,7 +3325,7 @@ await test('Branding on a phone: one calm line per colour, one open at a time, r
   assert.equal(await logoCard.getByLabel('Aperçu du logo').count(), 0);
   assert.equal(await logoCard.locator('img').count(), 1);
   for (const n of ['Remplacer : Votre logo', 'Recadrer : Votre logo', 'Retirer : Votre logo']) await logoCard.getByRole('button', { name: n }).waitFor();
-  await logoCard.getByLabel('Hauteur dans l’en-tête').waitFor();
+  await logoCard.getByRole('textbox', { name: 'Hauteur dans l’en-tête' }).waitFor();
   const inside = await logoCard.evaluate((c) => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll('button')].every((e) => { const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }); });
   assert.equal(inside, true, 'the logo buttons stay inside the card');
   await page.screenshot({ path: `${SHOTS}115-branding-logo-telephone.png` });

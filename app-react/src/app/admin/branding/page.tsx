@@ -5,7 +5,7 @@ import { useAdmin } from '@/components/admin/AdminContext';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { useSave } from '@/components/admin/useSave';
 import { Button, ButtonLink } from '@/components/ui/Button';
-import { Field } from '@/components/ui/Field';
+import { NumberField } from '@/components/ui/NumberField';
 import { FontPicker, useSiteFonts } from '@/components/ui/FontPicker';
 import { MODEL_FONTS } from '@/lib/fonts';
 import { Icon } from '@/components/ui/Icon';
@@ -67,7 +67,8 @@ export default function BrandingPage() {
           <section className={styles.card} aria-label="Logo">
             <h2><Icon name="image" size={18} />Logo</h2>
             <PhotoField name="Votre logo" src={logo} own={!!logo} userId={account.userId} onChange={setLogo} logo />
-            <Field label="Hauteur dans l’en-tête" unit="px" inputMode="numeric" placeholder="42" value={b.logoH ? String(b.logoH) : ''} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, '')); set({ logoH: n >= 16 && n <= 120 ? n : undefined }); }} />
+            {/* typed freely (« 4 » then « 42 »), kept between 16 and 120 px when she leaves the box */}
+            <NumberField label="Hauteur dans l’en-tête" placeholder="42" value={b.logoH} min={16} max={120} step={2} onChange={(n) => set({ logoH: n })} />
           </section>
 
           <ColorPalette value={MODEL_COLORS[modelSlug || site?.key || ''] ?? []}><section className={styles.card} aria-label="Couleurs">
