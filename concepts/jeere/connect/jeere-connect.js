@@ -1101,6 +1101,12 @@
       c.setAttribute('data-cat', catSlug(name) || 'autres');
       if (name && shown.indexOf(name) === -1) shown.push(name);
     });
+    // in the order of her collections (Collections, store.cats); a name not listed there comes after them
+    var order = isObj(fiche.store) && Array.isArray(fiche.store.cats) ? fiche.store.cats.map(function (x) { return String(x || '').trim().toLowerCase(); }) : [];
+    if (order.length) {
+      var rank = function (n) { var i = order.indexOf(n.toLowerCase()); return i < 0 ? order.length : i; };
+      shown = shown.map(function (n, i) { return [n, i]; }).sort(function (x, y) { return rank(x[0]) - rank(y[0]) || x[1] - y[1]; }).map(function (x) { return x[0]; });
+    }
     // how many of HER products each filter shows (a model's button with a <sup> keeps its count up to date)
     var howMany = function (slug) { return $$('[data-jeere-product][data-cat]').filter(function (c) { return !c.hasAttribute('data-jeere-hid') && cat[c.getAttribute('data-jeere-product')] !== undefined && (!slug || c.getAttribute('data-cat') === slug); }).length; };
     var named = function (b, name) {
@@ -1892,6 +1898,109 @@
     try { css += brandFonts(b); } catch (e) { /* the model's own fonts stay */ }
     st.textContent = css;
   }
+  /* Her colours for the model's own (« Couleurs du modèle », store.site.b.pal: the model's colour → hers): the model's
+   * style sheets are read again with each colour she changed replaced by hers, wherever it is used (backgrounds,
+   * lines, words), and its shades (a paler pink, a lighter line) take her colour's hue too, keeping their own
+   * lightness. A key « --paper » / « --bg » is the model's page background: only that one setting changes (its white
+   * is also the words of its buttons, which stay as they are). */
+  var palKey = '', palText = {}, palOn = false;
+  function colOf(v) {
+    var m = /^#([0-9a-f]{3,8})$/i.exec(v), x;
+    if (m) {
+      x = m[1];
+      if (x.length === 3 || x.length === 4) x = x.split('').map(function (c) { return c + c; }).join('');
+      if (x.length !== 6 && x.length !== 8) return null;
+      return [parseInt(x.slice(0, 2), 16), parseInt(x.slice(2, 4), 16), parseInt(x.slice(4, 6), 16), x.length === 8 ? parseInt(x.slice(6, 8), 16) / 255 : 1];
+    }
+    m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(v);
+    if (!m) return null;
+    var a = m[4] == null ? 1 : /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+    return [+m[1], +m[2], +m[3], a];
+  }
+  function toHsl(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0, d = mx - mn;
+    if (d) {
+      s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+      h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h *= 60;
+    }
+    return [h, s, l];
+  }
+  function fromHsl(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    var q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    var f = function (t) { t = ((t % 360) + 360) % 360 / 360; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; };
+    return [f(h + 120), f(h), f(h - 120)].map(function (v) { return Math.round(v * 255); });
+  }
+  function colStr(c, a) {
+    if (a < 1) return 'rgba(' + c[0] + ', ' + c[1] + ', ' + c[2] + ', ' + Math.round(a * 1000) / 1000 + ')';
+    return '#' + c.slice(0, 3).map(function (v) { var x = Math.max(0, Math.min(255, v)).toString(16); return x.length < 2 ? '0' + x : x; }).join('');
+  }
+  var chroma = function (c) { return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]); };
+  // one colour of the model's sheet: hers if it is one she changed, or a shade of it; else as it is
+  function palColor(v, pal) {
+    var c = colOf(v);
+    if (!c) return v;
+    for (var i = 0; i < pal.length; i++) {
+      var f = pal[i][0];
+      if (Math.abs(c[0] - f[0]) <= 2 && Math.abs(c[1] - f[1]) <= 2 && Math.abs(c[2] - f[2]) <= 2) return pal[i][1] ? colStr(pal[i][1], c[3]) : v;
+    }
+    if (chroma(c) < 10) return v;                     // a white, a grey, a black: only her exact colour changes it
+    var hc = toHsl(c), best = null, bd = 1e9;
+    pal.forEach(function (e) {
+      if (chroma(e[0]) < 20) return;
+      var hf = toHsl(e[0]), dh = Math.abs(hc[0] - hf[0]); dh = Math.min(dh, 360 - dh);
+      if (dh > 40) return;
+      var d = dh / 40 + Math.abs(hc[2] - hf[2]) * 3;
+      if (d < bd) { bd = d; best = e; }
+    });
+    if (!best || !best[1]) return v;                  // nearest to a colour she kept: kept
+    var hf = toHsl(best[0]), ht = toHsl(best[1]);
+    var s = chroma(best[1]) < 10 ? 0 : Math.max(0, Math.min(1, hc[1] * (hf[1] ? ht[1] / hf[1] : 1)));
+    return colStr(fromHsl(hc[0] + ht[0] - hf[0], s, hc[2]), c[3]);
+  }
+  function palSheet(text, href, pal, vars) {
+    // the sheet's own addresses (its fonts, its pictures) stay right once it is written in the page
+    text = text.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, function (m, q, u) {
+      if (/^(data:|[a-z]+:|\/\/|#)/i.test(u)) return m;
+      try { return 'url(' + q + new URL(u, href).href + q + ')'; } catch (e) { return m; }
+    });
+    // only in the settings of a rule (between its braces), never in its selector (#id)
+    return text.replace(/\{([^{}]*)\}/g, function (m, body) {
+      body = body.replace(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g, function (v) { return palColor(v, pal); });
+      // her page background last: it is hers as she chose it
+      return '{' + body.replace(/(--[\w-]+)(\s*:\s*)([^;}]+)/g, function (d, name, sep) { return vars.hasOwnProperty(name) ? name + sep + vars[name] : d; }) + '}';
+    });
+  }
+  function applyPalette(b) {
+    var raw = isObj(b) && isObj(b.pal) ? b.pal : {}, pal = [], vars = {};
+    Object.keys(raw).forEach(function (k) {
+      if (!hexColor(raw[k])) return;
+      if (/^--(paper|bg)$/.test(k)) { vars[k] = raw[k]; return; }
+      // a colour she kept is written as itself: a shade goes with the nearest of the model's colours, changed or not
+      if (hexColor(k)) pal.push([colOf(k), k.toLowerCase() === raw[k].toLowerCase() ? null : colOf(raw[k])]);
+    });
+    var key = JSON.stringify([pal, vars]);
+    if (key === palKey) return;
+    palKey = key;
+    var on = pal.some(function (e) { return e[1]; }) || Object.keys(vars).length > 0;
+    var links = $$('link[rel~="stylesheet"]').filter(function (l) { return l.href && !/fonts\.googleapis|\/connect\//.test(l.href) && /\.css$/i.test(l.href.split(/[?#]/)[0]); });
+    links.forEach(function (l) {
+      var href = l.href, nx = l.nextElementSibling, st = nx && nx.getAttribute && nx.getAttribute('data-jeere-pal') === href ? nx : null;
+      if (!on) { if (st) st.textContent = ''; l.disabled = false; return; }
+      var put = function (text) {
+        if (palKey !== key) return;
+        if (!st) { st = document.createElement('style'); st.setAttribute('data-jeere-pal', href); l.parentNode.insertBefore(st, l.nextSibling); }
+        st.textContent = palSheet(text, href, pal, vars);
+        l.disabled = true;
+        palOn = true;
+        setTimeout(fitAll, 0);
+      };
+      if (palText.hasOwnProperty(href)) put(palText[href]);
+      else fetch(href, { credentials: 'omit' }).then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); }).then(function (t) { palText[href] = t; put(t); }).catch(function () { /* the model's colours stay */ });
+    });
+    if (!on && palOn) { palOn = false; setTimeout(fitAll, 0); }
+  }
   // A line made of pieces side by side (« Cils | Ongles | Sourcils »), in a row that never goes to the next line: with
   // her own, longer words, the pieces squeeze and break each in its own way on a phone. They go to the next line whole,
   // still centred as the model draws them.
@@ -2125,7 +2234,7 @@
   }
   function readOn() {
     $$('[data-jeere-cf]').forEach(function (el) { el.style.color = el.getAttribute('data-jeere-cf'); el.removeAttribute('data-jeere-cf'); });
-    if (!brandBg) return;
+    if (!brandBg && !palOn) return;
     // every word of the page: the model's texts and also what Jehre writes in them (a product's name and price, the
     // booking list, the cart's count…); not her own added sections nor the demo band
     $$(READ_SEL).forEach(function (el) {
@@ -2148,7 +2257,10 @@
       var op = 1;
       for (var o = el; o && o !== document.documentElement; o = o.parentElement) op *= parseFloat(window.getComputedStyle(o).opacity) || 1;
       var seen = function (c) { return [0, 1, 2].map(function (i) { return c[i] * op + bg[i] * (1 - op); }); };
-      if (!bg || bg.join() !== brandBg.join() || contrast(seen(fg), bg) >= (big ? 3 : 4.5)) return;
+      // on her background: as the rule for reading asks; elsewhere, with her colours for the model's: words that
+      // can no longer be read at all (dark on what she made dark)
+      var mine = brandBg && bg && bg.join() === brandBg.join();
+      if (!bg || (!mine && !palOn) || contrast(seen(fg), bg) >= (mine ? (big ? 3 : 4.5) : 2)) return;
       el.setAttribute('data-jeere-cf', el.style.color || '');
       el.style.color = contrast([255, 255, 255], bg) >= contrast([17, 17, 17], bg) ? '#FFFFFF' : '#111111';
     });
@@ -2196,6 +2308,7 @@
     var site = isObj(fiche.store) && isObj(fiche.store.site) ? fiche.store.site : {};
     var t = isObj(site.t) ? site.t : {}, im = isObj(site.i) ? site.i : {}, cc = isObj(site.c) ? site.c : {}, ll = isObj(site.l) ? site.l : {};
     try { applyBrand(site.b); } catch (e) { /* the model's own look stays */ }
+    try { applyPalette(site.b); } catch (e) { /* the model's own colours stay */ }
     var xx = isObj(site.x) ? site.x : {}, ff = isObj(site.f) ? site.f : {}, kk = isObj(site.k) ? site.k : {};
     var gfont = isObj(site.g) && typeof site.g.font === 'string' && FONTS.hasOwnProperty(site.g.font) ? site.g.font : '';
     try { drawAdded(isObj(site.a) ? site.a[pagePath()] : null, fiche); } catch (e) { /* the page keeps the model's sections */ }
