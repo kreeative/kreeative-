@@ -190,6 +190,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               {NAV.filter((n) => n.more).map((n) => (n.ext ? <a key={n.href} role="menuitem" href={n.href} {...(n.blank ? { target: '_blank', rel: 'noopener' } : {})} className={styles.moreItem}><Icon name={n.icon} size={18} />{n.label}</a> : <Link key={n.href} role="menuitem" href={n.href} className={styles.moreItem}><Icon name={n.icon} size={18} />{n.label}</Link>))}
               <Link role="menuitem" href={MY_ACCOUNT}><Icon name="user" size={18} />Mon compte</Link>
               <button role="menuitem" type="button" onClick={() => void logout()}><Icon name="logout" size={18} />Se déconnecter</button>
+              <span className={styles.menuCloseRow}><button type="button" className={styles.menuClose} aria-label="Fermer le menu"><Icon name="close" size={22} /></button></span>
             </div>
           </>) : null}
         </div>

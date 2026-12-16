@@ -370,7 +370,7 @@ const results = [];
 async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
   try { await fn(); results.push(['ok', name]); console.log('  ✓', name); }
-  catch (e) { results.push(['FAIL', name]); console.log('  ✗', name, '\n   ', String(e.message).split('\n').slice(0, 6).join(' / ')); }
+  catch (e) { results.push(['FAIL', name]); console.log('  ✗', name, '\n   ', String(e.message).split('\n').slice(0, 6).join(' / '), process.env.STACK ? e.stack : ''); }
 }
 const browser = await chromium.launch();
 { // a capture like the one a client sends: the receipt of an Orange Money transfer
@@ -795,7 +795,7 @@ await test('the product window opens full page (Kelly: « que la page s’ouvre 
   const menu = await page.getByRole('menu').boundingBox();
   assert.equal(Math.round(menu.width), 390); assert.equal(Math.round(menu.y + menu.height), 844);
   await page.screenshot({ path: `${SHOTS}33-plus-tiroir.png` });
-  await page.mouse.click(195, 120);                                          // a tap on the dimmed page closes it
+  await page.mouse.click(195, 20);                                           // a tap on the dimmed page closes it
   await page.getByRole('menu').waitFor({ state: 'detached' });
   assert.deepEqual(errors, []); await ctx.close();
 });
@@ -2829,8 +2829,11 @@ await test('floating menu and motion: the menu closes on a choice, Échap and a 
   assert.equal(await me.getAttribute('aria-expanded'), 'true');
   await o.page.keyboard.press('Escape'); await o.page.getByRole('menu').waitFor({ state: 'detached' });
   assert.equal(await me.evaluate((b) => b === document.activeElement), true);
+  // the round cross at the bottom closes it too
+  await me.click(); await o.page.getByRole('menu').waitFor(); await o.page.waitForTimeout(400);
+  await o.page.getByRole('button', { name: 'Fermer le menu' }).click(); await o.page.getByRole('menu').waitFor({ state: 'detached' });
   await me.click(); await o.page.getByRole('menu').waitFor();
-  await o.page.mouse.click(195, 60); await o.page.getByRole('menu').waitFor({ state: 'detached' });
+  await o.page.mouse.click(195, 20); await o.page.getByRole('menu').waitFor({ state: 'detached' });
   assert.equal(await me.getAttribute('aria-expanded'), 'false');
   await o.page.getByRole('button', { name: /Plus/ }).click(); await o.page.getByRole('menu').waitFor();
   await o.page.getByRole('menuitem', { name: 'Paiements' }).click();
