@@ -93,7 +93,9 @@ async function currentUser(req: Request): Promise<User | null> {
   const r = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: { apikey: PUBLISHABLE, Authorization: 'Bearer ' + token } });
   if (!r.ok) return null;
   const u = await r.json().catch(() => null);
-  return u && typeof u.id === 'string' ? { id: u.id, email: String(u.email ?? '').toLowerCase() } : null;
+  // the allow-lists (site_editors, site_clients) go by e-mail: only an address she proved is hers counts
+  if (!u || typeof u.id !== 'string' || !u.email_confirmed_at) return null;
+  return { id: u.id, email: String(u.email ?? '').toLowerCase() };
 }
 function adminHeaders(): Record<string, string> {
   const h: Record<string, string> = { apikey: SECRET };
