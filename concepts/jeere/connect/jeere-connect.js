@@ -977,11 +977,13 @@
       return editableText(el);
     });
   }
+  function designClass(el) { return String(el.getAttribute('class') || '').replace(/(^|\s)jeere-hl(?=\s|$)/g, ' ').trim(); }
   function editableText(el) {
     var t = (el.textContent || '').trim();
     if (!t || t.length > 800) return false;
     // a child with a class of its own is a piece of the design (a logo's name and its line): edited apart
-    for (var i = 0; i < el.children.length; i++) if (!INLINE[el.children[i].tagName] || el.children[i].children.length || (el.children[i].tagName !== 'BR' && el.children[i].className)) return false;
+    // (the editor's own outline, jeere-hl, is not a class of the design: a text keeps its number while it is outlined)
+    for (var i = 0; i < el.children.length; i++) if (!INLINE[el.children[i].tagName] || el.children[i].children.length || (el.children[i].tagName !== 'BR' && designClass(el.children[i]))) return false;
     return true;
   }
   function ownNodes(el) { return Array.prototype.filter.call(el.childNodes, function (n) { return n.nodeType === 3 && n.nodeValue.replace(/\s+/g, '').length > 0; }); }
