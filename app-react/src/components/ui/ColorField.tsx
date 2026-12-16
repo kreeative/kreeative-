@@ -120,7 +120,7 @@ function Swatch({ v, name, on, pick }: { v: string; name: string; on: boolean; p
 /** A colour of her site, as one calm line: its name, the colour in use, and a chevron. Touched, it unfolds (and the
  *  other colour fields of the page fold): the model's colours, a few base colours, « Personnaliser » for any colour,
  *  and her recent colours, once. A colour she makes with the picker is kept in her recent colours. */
-export function ColorField({ label, value, onChange, noneLabel = 'Couleur du modèle' }: { label: string; value: string; onChange: (v: string | undefined) => void; /** what « no colour of hers » is called (the Studio: « Aucune ») */ noneLabel?: string }) {
+export function ColorField({ label, value, onChange, noneLabel = 'Couleur du modèle', base: modelOwn }: { label: string; value: string; onChange: (v: string | undefined) => void; /** what « no colour of hers » is called (the Studio: « Aucune ») */ noneLabel?: string; /** the model's own colour, shown while she has none */ base?: string }) {
   const model = useContext(Palette), recent = useRecent();
   const [open, setOpen] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -143,7 +143,7 @@ export function ColorField({ label, value, onChange, noneLabel = 'Couleur du mod
   return (
     <div className={styles.control} data-open={open ? '' : undefined}>
       <button type="button" className={styles.row} aria-expanded={open} onClick={toggle} aria-label={`${label} : ${name}`}>
-        <i className={styles.dot} style={cur ? { background: cur } : undefined} data-none={cur ? undefined : ''} aria-hidden="true" />
+        <i className={styles.dot} style={cur || modelOwn ? { background: cur || modelOwn } : undefined} data-none={cur || modelOwn ? undefined : ''} aria-hidden="true" />
         <span className={styles.what}><span className={styles.caption}>{label}</span><b>{name}</b></span>
         <Icon name="down" size={16} />
       </button>

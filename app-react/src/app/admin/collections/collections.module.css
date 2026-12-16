@@ -1,0 +1,28 @@
+.page { display: grid; gap: var(--sp-4); max-width: 880px; }
+.add { display: flex; align-items: flex-end; gap: var(--sp-3); }
+.add > :first-child { flex: 1; min-width: 0; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.item { border-radius: 14px; box-shadow: 0 0 0 1px var(--line); }
+.row { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 4px; }
+.name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name small { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.name svg { margin-left: auto; flex: none; color: var(--muted); transition: transform .2s; }
+.item[data-open] .name svg { transform: rotate(180deg); }
+.tools { display: flex; flex: none; }
+.tools button:disabled { opacity: .3; cursor: default; }
+.rename { flex: 1; display: flex; align-items: flex-end; gap: 8px; padding: 6px; }
+.rename > :first-child { flex: 1; min-width: 0; }
+.products { list-style: none; margin: 0; padding: 4px 12px 12px; display: grid; gap: 2px; }
+.product { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 10px; cursor: pointer; }
+.product:hover { background: var(--grey-1); }
+.product input { width: 18px; height: 18px; accent-color: var(--ink); flex: none; }
+.product img, .product i { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: var(--grey-1); box-shadow: 0 0 0 1px var(--line); flex: none; }
+.product span { display: grid; min-width: 0; }
+.product b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product small { color: var(--muted); font-size: var(--fs-sm); }
+@media (max-width: 600px) {
+  .add { flex-direction: column; align-items: stretch; }
+  .row { flex-wrap: wrap; }
+  .tools { width: 100%; justify-content: flex-end; }
+}

@@ -9,6 +9,7 @@ import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button } from '@/components/ui/Button';
 import { moneyUnit } from '@/lib/format';
 import { CategoryPicker } from '@/components/ui/CategoryPicker';
+import { collectionsOf } from '@/lib/collections';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
@@ -86,7 +87,8 @@ function ProductsPage() {
   useEffect(() => { if (store?.id) void myStock(store.id).then(setStockMap); }, [store?.id]);
 
   const products = useMemo(() => (store ? productsOf(store) : []), [store]);
-  const categories = useMemo(() => [...new Set(products.map((p) => p.category).filter(Boolean))], [products]);
+  // her collections (Collections), an empty one too, in the order of her shop
+  const categories = useMemo(() => (store ? collectionsOf(store.fiche) : []), [store]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? products.filter((p) => `${p.name} ${p.category}`.toLowerCase().includes(q)) : products;

@@ -10,7 +10,7 @@ import { FontPicker, useSiteFonts } from '@/components/ui/FontPicker';
 import { MODEL_FONTS } from '@/lib/fonts';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
-import { brandOf, editorSite, METALS, metalGradient, MODEL_COLORS, MODEL_METAL, withBrand, type Brand } from '@/lib/models';
+import { brandOf, editorSite, METALS, metalGradient, MODEL_COLORS, MODEL_METAL, MODEL_PAGE, withBrand, withModelColor, type Brand } from '@/lib/models';
 import { ColorPalette } from '@/components/ui/ColorField';
 import type { Fiche } from '@/lib/stores';
 import { ColorField, PhotoField } from '../editeur/Extras';
@@ -54,6 +54,8 @@ export default function BrandingPage() {
   const radius = SHAPES.find(([v]) => v === b.shape)?.[2] || '12px';
   // a model drawn with a metallic effect: its metal can be changed, the effect stays
   const metal0 = MODEL_METAL[modelSlug || site?.key || ''] ?? '';
+  // the model's own colours, each one hers to change (its pink, its cream…): the whole site follows
+  const mkey = modelSlug || site?.key || '', own = MODEL_COLORS[mkey] ?? [], page = MODEL_PAGE[mkey];
   const sample = { borderRadius: radius, background: b.btnStyle === 'outline' ? 'transparent' : b.btnBg || '#111111', color: b.btnStyle === 'outline' ? b.btnBg || '#111111' : b.btnText || '#FFFFFF', border: `1.5px solid ${b.btnBg || '#111111'}` };
 
   return (
@@ -80,6 +82,18 @@ export default function BrandingPage() {
             <ColorField key={`mu${store.id}`} label="Textes secondaires" value={b.muted ?? ''} onChange={(v) => set({ muted: v })} />
             <ColorField key={`ac${store.id}`} label="Accent (liens)" value={b.accent ?? ''} onChange={(v) => set({ accent: v })} />
           </section></ColorPalette>
+
+          {own.length ? (
+            <ColorPalette value={MODEL_COLORS[mkey] ?? []}><section className={styles.card} aria-label="Couleurs du modèle">
+              <h2><Icon name="drop" size={18} />Couleurs du modèle</h2>
+              <p className={styles.hint}>Changez une couleur : tout le site suit, fonds compris.</p>
+              {page ? <ColorField key={`pg${store.id}`} label="Fond des pages" base={page[1]} value={b.pal?.[page[0]] ?? ''} onChange={(v) => set({ pal: withModelColor(b.pal, mkey, page[0], v) })} /> : null}
+              {own.map(([hex, name]) => {
+                const k = hex.toUpperCase(), mine = b.pal?.[k] && b.pal[k] !== k ? b.pal[k]! : '';
+                return <ColorField key={`pc${store.id}${k}`} label={name} base={k} value={mine} onChange={(v) => set({ pal: withModelColor(b.pal, mkey, k, v) })} />;
+              })}
+            </section></ColorPalette>
+          ) : null}
 
           {metal0 ? (
             <section className={styles.card} aria-label="Effet métal">

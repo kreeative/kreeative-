@@ -74,6 +74,20 @@ export const MODEL_COLORS: Record<string, [string, string][]> = {
   minuit: [['#0A0A0A', 'Noir'], ['#E3D9CC', 'Champagne'], ['#F3EFE9', 'Ivoire'], ['#161514', 'Charbon'], ['#A8A099', 'Gris']],
 };
 
+/** The model's page background: the setting of its style sheet that colours its pages, and its colour. */
+export const MODEL_PAGE: Record<string, [string, string]> = {
+  seve: ['--paper', '#FFFFFF'], soyeuse: ['--paper', '#FFFFFF'], michou: ['--paper', '#FFFFFF'], anse: ['--paper', '#FFFFFF'],
+  regard: ['--bg', '#FFFFFF'], vernie: ['--bg', '#F6F4F1'], minuit: ['--bg', '#0A0A0A'],
+};
+/** Her colour for one of the model's (« Couleurs du modèle »): every colour of the model is written (one she kept as
+ *  itself) so that the shades of each follow the right one; none changed, nothing is written. */
+export function withModelColor(pal: Record<string, string> | undefined, model: string, key: string, v: string | undefined): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  const page = MODEL_PAGE[model];
+  for (const [hex] of MODEL_COLORS[model] ?? []) { const k = hex.toUpperCase(); const cur = k === key ? v : pal?.[k]; out[k] = cur && cur.toUpperCase() !== k ? cur.toUpperCase() : k; }
+  if (page) { const cur = page[0] === key ? v : pal?.[page[0]]; if (cur && cur.toUpperCase() !== page[1]) out[page[0]] = cur.toUpperCase(); }
+  return Object.entries(out).some(([k, x]) => k !== x) ? out : undefined;
+}
 export const modelBySlug = (slug: string): Model | undefined => MODELS.find((m) => m.slug === slug);
 export const installPrice = (m: Model): number => m.install ?? INSTALL_PRICE;
 /** The picture of a model (640 × 400) and its real demo, both served by the live site. */
@@ -470,7 +484,7 @@ export function withSectionSource(fiche: Fiche, key: string, cat: string): Fiche
 export const categoriesOf = (fiche: Fiche): string[] => [...new Set((Array.isArray(fiche.products) ? fiche.products : []).map((x) => String(x.category ?? '').trim()).filter(Boolean))];
 
 /** Her brand, for the whole site: colours, buttons. Every value optional; none = the model's own. */
-export interface Brand { /** the metal of a model with a metallic effect (MINUIT): one colour, the shine is drawn from it */ metal?: string; btnBg?: string; btnText?: string; bg?: string; text?: string; muted?: string; accent?: string; shape?: 'square' | 'round' | 'pill'; btnStyle?: 'fill' | 'outline'; logoH?: number; /** fonts of lib/fonts.ts: titles, sub-titles, texts of the interface, paragraphs */ headFont?: string; subFont?: string; textFont?: string; paraFont?: string }
+export interface Brand { /** the metal of a model with a metallic effect (MINUIT): one colour, the shine is drawn from it */ metal?: string; btnBg?: string; btnText?: string; bg?: string; text?: string; muted?: string; accent?: string; shape?: 'square' | 'round' | 'pill'; btnStyle?: 'fill' | 'outline'; logoH?: number; /** fonts of lib/fonts.ts: titles, sub-titles, texts of the interface, paragraphs */ headFont?: string; subFont?: string; textFont?: string; paraFont?: string; /** her colours for the model's own (the model's colour → hers; one she kept is written as itself), and « --paper » / « --bg »: the model's page background */ pal?: Record<string, string> }
 /** The models drawn with a metallic effect, and their own metal (the colour its shine is made from). */
 export const MODEL_METAL: Record<string, string> = { minuit: '#C4BAAE' };
 export const METALS: [string, string][] = [['#C4BAAE', 'Champagne'], ['#D4AF37', 'Or'], ['#BFC1C6', 'Argent'], ['#C98B7E', 'Or rose'], ['#B07A45', 'Bronze']];

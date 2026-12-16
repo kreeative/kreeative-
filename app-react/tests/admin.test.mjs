@@ -2946,8 +2946,114 @@ await test('Branding, the metal (MINUIT): her metal in one tap (Or, Argent…) o
   // a model drawn without metal: no card
   const w2 = withModel(world(), 'soyeuse'); ({ page, ctx, errors } = await open(browser, DESK, w2));
   await page.goto(`${BASE}/admin/branding/`);
-  await page.getByRole('region', { name: 'Couleurs' }).waitFor();
+  await page.getByRole('region', { name: 'Couleurs', exact: true }).waitFor();
   assert.equal(await page.getByRole('region', { name: 'Effet métal' }).count(), 0);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('Branding, the colours of the model (SOYEUSE): her pale pink made blue turns the pink sections and the pale pinks of the site blue; the page background is hers too; saved in her store, « Couleur du modèle » brings the pink back', async () => {
+  const w = withModel(world(), 'soyeuse'); const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/branding/`);
+  const site = page.frameLocator('iframe[title="Aperçu de votre site"]');
+  await site.locator('.section--pink').first().waitFor({ timeout: 60000 });
+  const look = () => site.locator('body').evaluate(() => {
+    const bg = (s) => { const n = document.querySelector(s); return n ? getComputedStyle(n).backgroundColor : ''; };
+    return { pink: bg('.section--pink'), line: getComputedStyle(document.querySelector('.nav')).borderBottomColor, rose: getComputedStyle(document.querySelector('.logo small') || document.body).color, paper: getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() };
+  });
+  const before = await look();
+  assert.equal(before.pink, 'rgb(255, 220, 238)');
+  const card = page.getByRole('region', { name: 'Couleurs du modèle' });
+  // each colour of the model, with its name and its colour, and the background of its pages
+  assert.deepEqual(await card.getByRole('button', { name: /:/ }).evaluateAll((b) => b.map((x) => x.getAttribute('aria-label'))),
+    ['Fond des pages : Couleur du modèle', 'Rose pâle : Couleur du modèle', 'Rose : Couleur du modèle', 'Rose vif : Couleur du modèle', 'Framboise : Couleur du modèle', 'Encre : Couleur du modèle', 'Gris rosé : Couleur du modèle']);
+  await card.getByRole('button', { name: 'Rose pâle : Couleur du modèle' }).click();
+  await card.getByRole('group', { name: 'Rose pâle : couleurs de base' }).getByRole('button', { name: 'Bleu' }).click();
+  let now;
+  for (let t = Date.now(); Date.now() - t < 8000;) { await page.waitForTimeout(200); now = await look(); if (now.pink === 'rgb(30, 111, 224)') break; }
+  assert.equal(now.pink, 'rgb(30, 111, 224)', 'the pink sections are blue');
+  const [r, g, b] = now.line.match(/\d+/g).map(Number);
+  assert.ok(b > r && b > g && r > 200, `the pale pink line takes the blue too, as pale: ${now.line}`);
+  assert.equal(now.rose, before.rose, 'the raspberry she kept stays');
+  await page.screenshot({ path: `${SHOTS}229-branding-couleurs-modele.png` });
+  // the background of the pages
+  await card.getByRole('button', { name: 'Fond des pages : Couleur du modèle' }).click();
+  await card.getByRole('group', { name: 'Fond des pages : couleurs de base' }).getByRole('button', { name: 'Or' }).click();
+  for (let t = Date.now(); Date.now() - t < 5000;) { await page.waitForTimeout(200); now = await look(); if (now.paper === '#E8B931') break; }
+  assert.equal(now.paper, '#E8B931');
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await page.getByText(/C’est enregistré/).waitFor();
+  const saved = w.calls.filter((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH').pop();
+  assert.deepEqual(saved.body.fiche.store.site.b.pal, { '#FFDCEE': '#1E6FE0', '#FFAAD5': '#FFAAD5', '#FF7CBD': '#FF7CBD', '#C8156F': '#C8156F', '#2A2226': '#2A2226', '#9A8E94': '#9A8E94', '--paper': '#E8B931' });
+  // back to the model's pink and background: nothing of hers is left
+  await card.getByRole('button', { name: /^Rose pâle : / }).click();
+  await card.getByRole('group', { name: 'Rose pâle : couleurs du modèle' }).getByRole('button', { name: 'Couleur du modèle' }).click();
+  await card.getByRole('button', { name: /^Fond des pages : / }).click();
+  await card.getByRole('group', { name: 'Fond des pages : couleurs du modèle' }).getByRole('button', { name: 'Couleur du modèle' }).click();
+  for (let t = Date.now(); Date.now() - t < 5000;) { await page.waitForTimeout(200); now = await look(); if (now.pink === 'rgb(255, 220, 238)') break; }
+  assert.equal(now.pink, 'rgb(255, 220, 238)');
+  assert.equal(now.paper, '#ffffff');
+  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await page.waitForTimeout(800);
+  const back = w.calls.filter((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH').pop();
+  assert.equal(back.body.fiche.store.site?.b?.pal, undefined);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('Collections, apart from the products: her collections listed (an empty one too), added, products ticked in (one collection each), moved, renamed, removed (its products stay); the product sheet offers them', async () => {
+  const w = withModel(world(), 'soyeuse'); const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/`);
+  await page.getByRole('link', { name: 'Collections' }).first().click();
+  await page.waitForURL(/\/admin\/collections\/$/);
+  const list = page.getByRole('region', { name: 'Vos collections' });
+  const rows = () => list.locator('li[class*="item"] button[aria-expanded]').allInnerTexts();
+  assert.deepEqual((await rows()).map((t) => t.replace(/\s+/g, ' ').trim()), ['Corps 2 produits', 'Cheveux 1 produit'], 'the collections already on her products');
+  const last = () => w.calls.filter((c) => c.path === '/rest/v1/stores' && c.method === 'PATCH').pop().body.fiche;
+  // a new one, empty, at the end
+  await page.getByRole('textbox', { name: 'Nouvelle collection' }).fill('Perruques');
+  await page.getByRole('button', { name: 'Ajouter' }).click();
+  await list.getByRole('list', { name: 'Produits de Perruques' }).waitFor();
+  assert.deepEqual(last().store.cats, ['Corps', 'Cheveux', 'Perruques']);
+  // a product ticked in: it leaves « Corps »
+  const pr = list.getByRole('list', { name: 'Produits de Perruques' });
+  assert.equal(await pr.getByText('Dans Corps').count(), 2);
+  await pr.getByRole('checkbox', { name: /Savon noir/ }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll('input[type=checkbox]')].some((c) => c.checked));
+  await page.waitForFunction(() => document.body.innerText.includes('Perruques') && /Perruques\s*1 produit/.test(document.body.innerText));
+  assert.equal(last().products.find((p) => p.id === 'p2').category, 'Perruques');
+  assert.equal(JSON.stringify(last().products.map((p) => ({ ...p, category: undefined }))), JSON.stringify(w.stores[0].fiche.products.map((p) => ({ ...p, category: undefined }))), 'nothing else of her products changes');
+  await page.screenshot({ path: `${SHOTS}230-collections.png` });
+  // moved up twice: first in her shop
+  await list.getByRole('button', { name: 'Monter Perruques' }).click();
+  await page.waitForFunction(() => true); await page.waitForTimeout(300);
+  await list.getByRole('button', { name: 'Monter Perruques' }).click();
+  await page.waitForTimeout(400);
+  assert.deepEqual(last().store.cats, ['Perruques', 'Corps', 'Cheveux']);
+  assert.equal(await list.getByRole('button', { name: 'Monter Perruques' }).isDisabled(), true);
+  // renamed: on its product too
+  await list.getByRole('button', { name: 'Renommer Cheveux' }).click();
+  await list.getByRole('textbox', { name: 'Nouveau nom de Cheveux' }).fill('Soins cheveux');
+  await list.getByRole('button', { name: 'OK' }).click();
+  await list.getByRole('button', { name: /^Soins cheveux/ }).waitFor();
+  assert.deepEqual(last().store.cats, ['Perruques', 'Corps', 'Soins cheveux']);
+  assert.equal(last().products.find((p) => p.id === 'p3').category, 'Soins cheveux');
+  // removed: its product stays, without a collection
+  page.once('dialog', (d) => d.accept());
+  await list.getByRole('button', { name: 'Supprimer Soins cheveux' }).click();
+  await page.waitForTimeout(500);
+  assert.deepEqual(last().store.cats, ['Perruques', 'Corps']);
+  assert.equal(last().products.length, 3);
+  assert.equal(last().products.find((p) => p.id === 'p3').category, '');
+  // the product sheet offers her collections, in her order
+  await page.goto(`${BASE}/admin/produits/`);
+  await page.getByRole('button', { name: /Huile de coco/ }).first().click();
+  assert.deepEqual(await page.getByRole('group', { name: 'Catégorie' }).getByRole('button').allInnerTexts(), ['Perruques', 'Corps', 'Aucune', '+ Nouvelle']);
+  // on a phone: the page reads well, behind « Plus »
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/admin/collections/`);
+  await list.getByRole('button', { name: /^Perruques/ }).click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}230-collections-telephone.png` });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'nothing wider than the phone');
   assert.deepEqual(errors, []); await ctx.close();
 });
 
@@ -3315,7 +3421,7 @@ await test('Branding on a phone: one calm line per colour, one open at a time, r
   const w = withModel(world(), 'seve'); w.stores[0].fiche.store.logo = 'https://aezchxfvzfoqlvzchqyk.supabase.co/storage/v1/object/public/store-media/x/logo.webp'; const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.addInitScript(() => localStorage.setItem('jeere-recent-colors', JSON.stringify(['#A52A22'])));
   await page.goto(`${BASE}/admin/branding/`);
-  const colours = page.getByRole('region', { name: 'Couleurs' });
+  const colours = page.getByRole('region', { name: 'Couleurs', exact: true });
   await colours.waitFor();
   assert.equal(await colours.locator('[role=group]').count(), 0, 'every colour folded at first');
   await colours.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
