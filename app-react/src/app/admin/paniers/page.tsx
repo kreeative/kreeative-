@@ -51,7 +51,7 @@ export default function CartsPage() {
   if (!open) return (
     <>
       <PageHead title="Paniers abandonnés" sub="Les clientes qui ont donné leur numéro sans finir leur commande. Relancez-les en un geste." />
-      <div style={{ marginBottom: 'var(--sp-4)' }}><Notice tone="info" title="À partir de la formule Croissance" action={<ButtonLink variant="secondary" href="/admin/abonnement/">Voir les formules</ButtonLink>}>Retrouvez les clientes parties sans payer, et relancez-les sur WhatsApp.</Notice></div>
+      <div style={{ marginBottom: 'var(--sp-4)' }}><Notice tone="info" title="À partir de la formule Croissance" action={<ButtonLink variant="secondary" href="/admin/abonnement/">Voir les formules</ButtonLink>}>Retrouvez les clientes parties sans payer, et relancez-les.</Notice></div>
       <section className={styles.card} style={{ maxWidth: 1440 }} aria-label="Aperçu des paniers">
         <p className={styles.muted} style={{ margin: '0 0 12px', fontSize: 'var(--fs-xs)', letterSpacing: '.08em', textTransform: 'uppercase' }}>Aperçu · paniers d’exemple</p>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, opacity: 0.6 }} aria-hidden="true">
@@ -83,7 +83,7 @@ export default function CartsPage() {
                 <small className={styles.muted}>{c.cart.map((x) => `${x.qty} × ${x.name}`).join(', ')} · {money(c.total, c.currency)}</small>
                 <small className={styles.muted}>{new Date(c.updated_at).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })}{c.relaunched_at ? ' · relancée' : ''}</small>
               </span>
-              <ButtonLink variant={c.relaunched_at ? 'secondary' : 'primary'} href={link(c)} target="_blank" rel="noopener" onClick={() => void relaunched(c)}>Relancer sur WhatsApp</ButtonLink>
+              <ButtonLink variant={c.relaunched_at ? 'secondary' : 'primary'} href={link(c)} target="_blank" rel="noopener" onClick={() => void relaunched(c)}>Relancer</ButtonLink>
               <Button variant="secondary" onClick={() => void done(c)}>Traité</Button>
             </li>
           ))}

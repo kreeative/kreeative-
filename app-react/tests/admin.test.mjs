@@ -3766,13 +3766,13 @@ await test('promo codes, abandoned carts, pickup in the shop, WhatsApp button, t
   await page.goto(`${BASE}/admin/paniers/`); await h1(page, 'Paniers abandonnés');
   await page.getByText('À partir de la formule Croissance').waitFor();
   await page.getByText('Aperçu · paniers d’exemple').waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Relancer sur WhatsApp' }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Relancer', exact: true }).count(), 0);
   assert.equal(await page.getByRole('link', { name: 'Voir les formules' }).getAttribute('href'), '/admin/abonnement/');
   await page.screenshot({ path: `${SHOTS}137-paniers-essentiel.png` });
   // on Croissance: one tap to WhatsApp with the cart written out
   w.stores[0].plan = 'croissance';
   await page.goto(`${BASE}/admin/paniers/`); await h1(page, 'Paniers abandonnés');
-  const wa = page.getByRole('link', { name: 'Relancer sur WhatsApp' });
+  const wa = page.getByRole('link', { name: 'Relancer', exact: true });
   const href = await wa.getAttribute('href');
   assert.match(href, /^https:\/\/wa\.me\/2250708091011\?text=/);
   assert.match(decodeURIComponent(href), /2 × Beurre de karité brut/);

@@ -95,7 +95,7 @@ export const HELP: HelpItem[] = [
   { id: 'code-promo', theme: 'commandes', q: 'Créer un code promo', also: ['réduction', 'remise', 'soldes', 'coupon'],
     steps: ['Ouvrez Codes promo.', 'Le code (ex. BIENVENUE10), un pourcentage ou un montant.', 'Touchez « Créer le code ». La cliente le tape en commandant.'], action: { label: 'Ouvrir Codes promo', href: '/admin/promos/' } },
   { id: 'paniers', theme: 'commandes', q: 'Relancer une cliente qui n’a pas fini sa commande', also: ['panier abandonné', 'relance', 'commande pas finie'],
-    steps: ['Ouvrez Paniers abandonnés.', 'Touchez « Relancer sur WhatsApp » : le message est prêt.', 'Commande reprise ? Touchez « Traité ».'], action: { label: 'Ouvrir Paniers abandonnés', href: '/admin/paniers/' } },
+    steps: ['Ouvrez Paniers abandonnés.', 'Touchez « Relancer » : le message est prêt.', 'Commande reprise ? Touchez « Traité ».'], action: { label: 'Ouvrir Paniers abandonnés', href: '/admin/paniers/' } },
 
   /* ------------------------------------------------------------ Rendez-vous */
   { id: 'prestations', theme: 'rdv', q: 'Ajouter une prestation', also: ['service', 'soin', 'forfait', 'tarif d’une prestation'],
