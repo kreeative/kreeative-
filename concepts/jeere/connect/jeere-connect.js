@@ -1027,6 +1027,53 @@
     });
     return out;
   }
+  function editVideos() { return $$('video').filter(function (el) { return !skip(el); }); }
+  /* Lists (data-jeere-list on the container, data-jeere-item on each item: Pink Frame Studio's videos and its
+   * timeline of services): she adds items, copies of the last one, then changes what they say and show. */
+  var LIST_MAX = 12;
+  function listItems(L) { return Array.prototype.filter.call(L.children, function (c) { return c.hasAttribute('data-jeere-item') && !c.hasAttribute('data-jeere-more'); }); }
+  function drawLists(rr) {
+    var base = pagePath(), changed = false;
+    $$('[data-jeere-list]').forEach(function (L, n) {
+      var had = $$('[data-jeere-more]', L);
+      var want = Math.max(0, Math.min(LIST_MAX, parseInt(rr[base + '|r|' + n], 10) || 0));
+      if (had.length === want) return;
+      had.forEach(function (c) { c.parentNode.removeChild(c); });
+      var own = listItems(L), last = own[own.length - 1];
+      changed = true;
+      if (!last) return;
+      for (var i = 0; i < want; i++) {
+        var c = last.cloneNode(true);
+        c.setAttribute('data-jeere-more', n + '.' + i);
+        c.removeAttribute('id');
+        $$('[data-jeere-hers]', c).forEach(function (x) { x.removeAttribute('data-jeere-hers'); });
+        L.appendChild(c);
+      }
+    });
+    if (!changed) return;
+    try { document.dispatchEvent(new CustomEvent('jeere:lists')); } catch (e) { /* old browser */ }
+    try { window.dispatchEvent(new Event('resize')); } catch (e) { /* old browser */ }
+  }
+  // her video: hosted in Jehre's storage (store-videos), shown without the model's preview picture
+  var VIDEO_URL = SB_URL + '/storage/v1/object/public/store-videos/';
+  function applyVideo(x, url) {
+    var v = x.el;
+    if (!original[x.key]) original[x.key] = { src: v.getAttribute('src'), poster: v.getAttribute('poster'), preload: v.getAttribute('preload') };
+    var o = original[x.key];
+    if (typeof url === 'string' && url.indexOf(VIDEO_URL) === 0 && !/["'<>\s]/.test(url)) {
+      if (v.getAttribute('data-jeere-v') !== url) {
+        $$('source', v).forEach(function (s) { s.parentNode.removeChild(s); });
+        v.removeAttribute('poster'); v.setAttribute('preload', 'metadata');
+        v.setAttribute('src', url + '#t=0.1'); v.setAttribute('data-jeere-v', url);
+        try { v.load(); } catch (e) { /* plays when tapped */ }
+      }
+      v.setAttribute('data-jeere-hers', '');
+    } else if (v.hasAttribute('data-jeere-v')) {
+      v.removeAttribute('data-jeere-v'); v.removeAttribute('data-jeere-hers');
+      ['src', 'poster', 'preload'].forEach(function (a) { if (o[a] == null) v.removeAttribute(a); else v.setAttribute(a, o[a]); });
+      try { v.load(); } catch (e) { /* plays when tapped */ }
+    }
+  }
   function editImgs() { return $$('img').filter(function (el) { return !skip(el) && !(el.closest && el.closest('[data-jeere-logo-img]')); }); }
   // what she can change on this page, numbered in page order: texts (t), pictures (i), the category of a
   // service card (c); and what comes from elsewhere: a product card (p), the list of her services (s)
@@ -1142,8 +1189,19 @@
     });
   }
   function keyed() {
-    var base = pagePath(), out = [], nt = 0, nc = 0, seenBands = [];
+    var base = pagePath(), out = [], nt = 0, nc = 0, seenBands = [], mc = {};
+    // what sits in an item she added to a list (data-jeere-more="<list>.<n>") has numbers of its own, so the
+    // model's texts, photos and videos keep theirs
+    var moreKey = function (el, kind) {
+      var more = el.closest && el.closest('[data-jeere-more]');
+      if (!more) return '';
+      var mk = more.getAttribute('data-jeere-more') + kind;
+      mc[mk] = mc[mk] || 0;
+      return base + '|r' + more.getAttribute('data-jeere-more') + '|' + kind + '|' + (mc[mk]++);
+    };
     editTexts().forEach(function (el) {
+      var mt = moreKey(el, 't');
+      if (mt) { out.push({ el: el, kind: 't', key: mt }); return; }
       var card = cardOf(el), cat = card && /pill|cat|tag|badge/.test(String(el.className || ''));
       if (cat) out.push({ el: el, kind: 'c', key: base + '|c|' + (nc++), ref: card.getAttribute('data-jeere-book') || card.getAttribute('data-jeere-service') || '' });
       // « Modèle par Kreeative »: the designer's signature stays as it is (it keeps its number, so the other texts keep theirs)
@@ -1155,7 +1213,11 @@
       else if (isCard(el.closest('[data-jeere-product]'))) nt++;
       else out.push({ el: el, kind: 't', key: base + '|t|' + (nt++), own: ownNodes(el).length > 0 && stacked(el) });
     });
-    editImgs().forEach(function (el, n) { out.push({ el: el, kind: 'i', key: base + '|i|' + n }); });
+    var ni = 0, nv = 0;
+    editImgs().forEach(function (el) { out.push({ el: el, kind: 'i', key: moreKey(el, 'i') || base + '|i|' + (ni++) }); });
+    // her videos (store.site.v) and the lists she can add items to (store.site.r: how many she added)
+    editVideos().forEach(function (el) { out.push({ el: el, kind: 'v', key: moreKey(el, 'v') || base + '|v|' + (nv++) }); });
+    $$('[data-jeere-list]').forEach(function (el, n) { if (!skip(el)) out.push({ el: el, kind: 'r', key: base + '|r|' + n }); });
     // (the product of a product page is not a case: it is the product the page is opened for, chosen in Produits)
     var own = pageMain();
     $$('[data-jeere-product]').forEach(function (el) { var slot = el.getAttribute('data-jeere-slot-product') || el.getAttribute('data-jeere-product'); if (el !== own && !skip(el.parentElement || el)) out.push({ el: el, kind: 'p', key: base + '|p|' + slot, ref: slot }); });
@@ -1306,7 +1368,7 @@
     if (!editing || !parentOrigin) return;
     var all = sections(), base = pagePath();
     var items = keyed().map(function (x) {
-      return { key: x.key, kind: x.kind, ref: x.ref || '', auto: x.kind === 'p' && !!(x.el.closest && x.el.closest('[data-catalog]')), link: x.kind === 'i' && !!photoLink(x.el), label: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : label(x), text: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : x.own ? ownWords(x.el) : x.kind === 't' || x.kind === 'c' ? words(x.el) : '', role: x.kind === 'm' ? 'Bandeau défilant' : role(x), sec: secOf(x.el, all), src: x.kind === 'i' ? (x.el.currentSrc || x.el.src || '') : '',
+      return { key: x.key, kind: x.kind, ref: x.ref || '', auto: x.kind === 'p' && !!(x.el.closest && x.el.closest('[data-catalog]')), link: x.kind === 'i' && !!photoLink(x.el), label: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : x.kind === 'r' ? (x.el.getAttribute('data-jeere-list') || 'Liste') : x.kind === 'v' ? '' : label(x), more: x.kind === 'r' ? listItems(x.el).length : 0, poster: x.kind === 'v' ? (x.el.getAttribute('poster') || '') : '', text: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : x.own ? ownWords(x.el) : x.kind === 't' || x.kind === 'c' ? words(x.el) : '', role: x.kind === 'm' ? 'Bandeau défilant' : x.kind === 'v' ? 'Vidéo' : x.kind === 'r' ? 'Liste' : role(x), sec: secOf(x.el, all), src: x.kind === 'i' || x.kind === 'v' ? (x.el.getAttribute('data-jeere-v') || x.el.currentSrc || x.el.src || '') : '',
         tag: x.el.tagName.toLowerCase(), href: x.el.tagName === 'A' ? (x.el.getAttribute('data-jeere-k') || x.el.getAttribute('href') || '') : x.kind === 'i' && photoLink(x.el) ? (photoLink(x.el).getAttribute('data-jeere-href') || photoLink(x.el).getAttribute('href') || '') : '', size: x.kind === 't' || x.kind === 'c' ? Math.round(parseFloat(window.getComputedStyle(x.el).fontSize) || 0) : 0, fill: btnLook(x.el).fill, round: btnLook(x.el).round, long: x.kind === 't' && (x.el.textContent || '').length > 70, space: x.kind === 't' ? spacing(x.el) : null };
     });
     var secs = all.map(function (el, n) { var nm = secName(el, n, all); return { n: n, key: base + '|h|' + n, name: nm[0], icon: nm[1], fixed: el.tagName === 'HEADER' || el.tagName === 'FOOTER', demo: demoSec(el) }; });
@@ -1539,6 +1601,7 @@
       if (o.hide === true) { if (!row.hasAttribute('data-jeere-row')) row.setAttribute('data-jeere-row', row.style.display || ''); row.style.display = 'none'; }
       else if (row.hasAttribute('data-jeere-row')) { row.style.display = row.getAttribute('data-jeere-row'); row.removeAttribute('data-jeere-row'); }
     }
+    recenter(row.parentElement);
     if (el.tagName === 'A' || el.tagName === 'BUTTON') {
       var bare = false; try { bare = parseFloat(window.getComputedStyle(el).paddingLeft) < 6; } catch (e) { bare = false; }
       var fill = hexColor(o.fill) ? o.fill : '#111111', dark = parseInt(fill.slice(1, 3), 16) * 0.299 + parseInt(fill.slice(3, 5), 16) * 0.587 + parseInt(fill.slice(5, 7), 16) * 0.114 < 150;
@@ -1567,6 +1630,47 @@
     el.style.objectFit = o.fit === 'cover' || o.fit === 'contain' ? o.fit : was[0];
     el.style.objectPosition = x === null && y === null ? was[1] : (x === null ? 50 : x) + '% ' + (y === null ? 50 : y) + '%';
     hideEl(el, o.hide === true, was[2], was[3]);
+    // a photo that is the face of a tile in a row of tiles (a category: its photo and its name): « Supprimer » takes the
+    // whole tile away, and the others close the gap (a shop with fewer categories than the model)
+    var tile = tileOf(el);
+    if (tile !== el) {
+      if (o.hide === true) { if (!tile.hasAttribute('data-jeere-tile')) tile.setAttribute('data-jeere-tile', tile.style.display || ''); tile.style.display = 'none'; }
+      else if (tile.hasAttribute('data-jeere-tile')) { tile.style.display = tile.getAttribute('data-jeere-tile'); tile.removeAttribute('data-jeere-tile'); }
+    }
+  }
+  /* A row of links (a menu) from which she took one away: the rest sits in the middle, not against the left edge with
+   * a hole on the right. Auto margins centre it only while there is room (a menu wider than the screen still scrolls). */
+  function recenter(bar) {
+    if (!bar || !bar.children || bar.children.length < 2) return;
+    var kids = [].slice.call(bar.children);
+    if (!kids.every(function (k) { return k.tagName === 'A' || k.tagName === 'LI'; })) return;
+    kids.forEach(function (k) { if (k.hasAttribute('data-jeere-mx')) { var m = k.getAttribute('data-jeere-mx').split('|'); k.style.marginLeft = m[0]; k.style.marginRight = m[1] || ''; k.removeAttribute('data-jeere-mx'); } });
+    var gone = kids.some(function (k) { return k.style.display === 'none' && (k.hasAttribute('data-jeere-row') || k.hasAttribute('data-jeere-x') || k.hasAttribute('data-jeere-t')); });
+    if (!gone) return;
+    var shown = kids.filter(function (k) { try { return window.getComputedStyle(k).display !== 'none'; } catch (e) { return k.style.display !== 'none'; } });
+    if (!shown.length) return;
+    [shown[0], shown[shown.length - 1]].forEach(function (k, i) {
+      if (!k.hasAttribute('data-jeere-mx')) k.setAttribute('data-jeere-mx', k.style.marginLeft + '|' + k.style.marginRight);
+      if (i === 0) k.style.marginLeft = 'auto'; else k.style.marginRight = 'auto';
+    });
+    if (shown.length === 1) shown[0].style.marginRight = 'auto';
+  }
+  /* The tile of a photo: the closest box that holds this photo, no other picture, a short name at most, and that sits
+   * among at least two boxes like it (same tag and class). Else the photo itself. */
+  function tileOf(el) {
+    var cur = el;
+    for (var i = 0; i < 3; i++) {
+      var p = cur.parentElement;
+      if (!p || p === document.body || /^(SECTION|HEADER|FOOTER|MAIN|NAV|UL|OL|FORM|BODY)$/.test(p.tagName)) break;
+      if (p.querySelectorAll('img, video, iframe').length > 1 || p.querySelector('input, select, textarea, button')) break;
+      if ((p.textContent || '').replace(/\s+/g, ' ').trim().length > 60) break;
+      var par = p.parentElement, same = 0;
+      var cls = p.classList && p.classList[0];   // the first class only: « reveal is-in » comes and goes as she scrolls
+      if (par && cls) for (var k = 0; k < par.children.length; k++) { var c = par.children[k]; if (c.tagName === p.tagName && c.classList && c.classList[0] === cls) same++; }
+      if (same >= 2) return p;
+      cur = p;
+    }
+    return el;
   }
   // her products' categories (from the fiche shown), to find a product that has no card on this page
   var prodCat = {};
@@ -2250,6 +2354,8 @@
     var xx = isObj(site.x) ? site.x : {}, ff = isObj(site.f) ? site.f : {}, kk = isObj(site.k) ? site.k : {};
     var gfont = isObj(site.g) && typeof site.g.font === 'string' && FONTS.hasOwnProperty(site.g.font) ? site.g.font : '';
     try { drawAdded(isObj(site.a) ? site.a[pagePath()] : null, fiche); } catch (e) { /* the page keeps the model's sections */ }
+    try { drawLists(isObj(site.r) ? site.r : {}); } catch (e) { /* the lists keep the model's items */ }
+    var vv = isObj(site.v) ? site.v : {};
     try { applyCats(fiche); } catch (e) { /* the model's filters stay */ }
     try { applyLogo(fiche); } catch (e) { /* the model's name stays */ }
     // the sections she hides (in the editor they stay, greyed, so she can bring them back)
@@ -2262,7 +2368,8 @@
       el.style.opacity = ''; el.style.display = off ? 'none' : '';
     });
     keyed().forEach(function (x) {
-      if (x.kind === 'p' || x.kind === 's' || x.kind === 'm') return;
+      if (x.kind === 'p' || x.kind === 's' || x.kind === 'm' || x.kind === 'r') return;
+      if (x.kind === 'v') { try { applyVideo(x, vv[x.key]); } catch (e) { /* the model's video stays */ } return; }
       if (x.kind === 'c') {
         if (!original[x.key]) original[x.key] = x.el.innerHTML;
         if (typeof cc[x.key] === 'string') { x.el.textContent = cc[x.key]; x.el.setAttribute('data-jeere-hers', ''); } else { x.el.removeAttribute('data-jeere-hers'); if (preview) x.el.innerHTML = original[x.key]; }
@@ -2306,7 +2413,7 @@
     box.appendChild(go);
     first.parentNode.insertBefore(box, first);
   }
-  function markAll() { keyed().forEach(function (x) { x.el.setAttribute('data-jeere-pickable', x.kind); if (x.own) x.el.setAttribute('data-jeere-ownpick', ''); }); }
+  function markAll() { keyed().forEach(function (x) { if (x.kind !== 'r') x.el.setAttribute('data-jeere-pickable', x.kind); if (x.own) x.el.setAttribute('data-jeere-ownpick', ''); }); }
   function pickOn() {
     drawSel();
     if (editing) return;
@@ -2363,7 +2470,7 @@
       select(x.el);
       var big = x.el.getBoundingClientRect();
       try {
-        window.parent.postMessage({ jeerePick: { key: x.key, kind: x.kind, ref: x.ref || '', sec: secOf(x.el, sections()), value: x.kind === 'i' ? (x.el.currentSrc || x.el.src) : x.own ? ownWords(x.el) : plain(x.el.textContent || '').trim(),
+        window.parent.postMessage({ jeerePick: { key: x.key, kind: x.kind, ref: x.ref || '', sec: secOf(x.el, sections()), value: x.kind === 'i' ? (x.el.currentSrc || x.el.src) : x.kind === 'v' ? (x.el.getAttribute('data-jeere-v') || x.el.currentSrc || x.el.src) : x.own ? ownWords(x.el) : plain(x.el.textContent || '').trim(),
           tag: x.el.tagName.toLowerCase(), long: x.kind === 't' && ((x.el.textContent || '').length > 70 || big.height > 60) } }, parentOrigin || '*');
       } catch (err) { /* not in the editor */ }
     }, true);
