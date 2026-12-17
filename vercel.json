@@ -132,6 +132,16 @@
       "dest": "https://jehre-app.vercel.app/$1/$2"
     },
     {
+      "src": "^/catalogue/(jehre-catalogue-(?:xof|cad|usd|eur|mad)\\.pdf)$",
+      "has": [
+        {
+          "type": "host",
+          "value": "(jehre\\.com|www\\.jehre\\.com)"
+        }
+      ],
+      "dest": "https://jehre-app.vercel.app/catalogue/$1"
+    },
+    {
       "src": "^/(.*)$",
       "has": [
         {
