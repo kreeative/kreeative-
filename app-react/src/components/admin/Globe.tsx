@@ -36,8 +36,11 @@ export function Globe({ points, label = 'Globe des visiteurs de votre boutique' 
     let drag: { x: number; y: number; lon: number; lat: number } | null = null, raf = 0;
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw);
-      const box = cv.parentElement!.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
-      const size = Math.max(240, Math.min(box.width, 620));
+      // The room inside the card, padding left out: the old box size counted the padding, so on a phone the globe
+      // was wider than the card and slid against its right edge.
+      const host = cv.parentElement!, cs = getComputedStyle(host), dpr = Math.min(2, window.devicePixelRatio || 1);
+      const room = host.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      const size = Math.max(200, Math.min(Math.floor(room), 620));
       if (cv.width !== Math.round(size * dpr)) { cv.width = cv.height = Math.round(size * dpr); cv.style.width = cv.style.height = `${size}px`; }
       const g = cv.getContext('2d');
       if (!g) return;
@@ -83,5 +86,5 @@ export function Globe({ points, label = 'Globe des visiteurs de votre boutique' 
     return () => { cancelAnimationFrame(raf); cv.removeEventListener('pointerdown', down); cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', up); };
   }, []);
 
-  return <canvas ref={canvas} role="img" aria-label={label} style={{ display: 'block', margin: '0 auto', touchAction: 'none', cursor: 'grab' }} />;
+  return <canvas ref={canvas} role="img" aria-label={label} style={{ display: 'block', margin: '0 auto', maxWidth: '100%', touchAction: 'none', cursor: 'grab' }} />;
 }

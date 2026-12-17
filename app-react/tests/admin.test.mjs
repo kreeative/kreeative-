@@ -2922,6 +2922,10 @@ await test('partners: invite by e-mail, cancel an invitation, remove a partner; 
   assert.deepEqual((await page.getByRole('region', { name: 'Pays' }).locator('li').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ')), ['Côte d’Ivoire 30', 'Sénégal 8', 'Canada 3']);
   await page.screenshot({ path: `${SHOTS}83-en-direct.png` });
   await page.setViewportSize(PHONE); await page.waitForTimeout(300); await noOverflow(page);
+  // on a phone the globe sits inside its card, centred, never against an edge
+  const fit = await globe.evaluate((c) => { const a = c.getBoundingClientRect(), b = c.parentElement.getBoundingClientRect(); return { l: a.left - b.left, r: b.right - a.right }; });
+  assert.ok(fit.l >= 8 && fit.r >= 8 && Math.abs(fit.l - fit.r) <= 2, `globe centred in its card: ${JSON.stringify(fit)}`);
+  await globe.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}83-en-direct-phone.png` });
   assert.deepEqual(errors, []); await ctx.close();
 });
 
