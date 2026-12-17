@@ -1696,6 +1696,12 @@
     kids.forEach(function (k) { if (k.hasAttribute('data-jeere-mx')) { var m = k.getAttribute('data-jeere-mx').split('|'); k.style.marginLeft = m[0]; k.style.marginRight = m[1] || ''; k.removeAttribute('data-jeere-mx'); } });
     var gone = kids.some(function (k) { return k.style.display === 'none' && (k.hasAttribute('data-jeere-row') || k.hasAttribute('data-jeere-x') || k.hasAttribute('data-jeere-t')); });
     if (!gone) return;
+    // a row only: a list going down (the links of a footer, one under the other) keeps its own alignment
+    try {
+      var bs = window.getComputedStyle(bar);
+      var row = /flex/.test(bs.display) ? !/column/.test(bs.flexDirection) : /grid/.test(bs.display) ? (/column/.test(bs.gridAutoFlow) || bs.gridTemplateColumns.split(' ').length > 1) : false;
+      if (!row) return;
+    } catch (e) { return; }
     var shown = kids.filter(function (k) { try { return window.getComputedStyle(k).display !== 'none'; } catch (e) { return k.style.display !== 'none'; } });
     if (!shown.length) return;
     [shown[0], shown[shown.length - 1]].forEach(function (k, i) {
