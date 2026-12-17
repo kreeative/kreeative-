@@ -2600,6 +2600,14 @@
         'html,body,*{scrollbar-width:none!important}html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}'; document.head.appendChild(hide); } catch (e) { /* the band stays */ }
       try { var tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), tn; while ((tn = tw.nextNode())) if (/[Bb]outique de démonstration par/.test(tn.nodeValue)) tn.nodeValue = tn.nodeValue.replace(/[Bb]outique de démonstration par/g, 'Modèle par'); } catch (e) { /* the words stay */ }
     }
+    // SOYEUSE on a phone: the big photo of the banner first, her words and the button under it
+    try {
+      if (document.querySelector('.hero > .hero__img') && !document.getElementById('jeere-hero-css')) {
+        var hc = document.createElement('style'); hc.id = 'jeere-hero-css';
+        hc.textContent = '@media (max-width:900px){.hero>.hero__img{order:-1}.hero{padding-bottom:44px}}';
+        document.head.appendChild(hc);
+      }
+    } catch (e) { /* the model's order */ }
     // Her address opened by the editor or « Aperçu » (?apercu=<token>&edition=1): a link to another page of her site
     // keeps these words, so the next page is still the editor's (her draft on it), even when her store is not online yet
     try {
