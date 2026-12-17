@@ -364,8 +364,9 @@
       // her choices: « p1 » (an older choice, every page) then « <page>|p1 » (this page only), which wins
       Object.keys(map).forEach(function (k) { if (k.indexOf('|') < 0) own[k] = map[k]; });
       Object.keys(map).forEach(function (k) { var i = k.lastIndexOf('|'); if (i > 0 && k.slice(0, i) === base) own[k.slice(i + 1)] = map[k]; });
-      sections().forEach(function (sec, n) {
-        var cat = isObj(q[base + '|h|' + n]) ? str(q[base + '|h|' + n].cat).trim() : '';
+      var all0 = sections(), sk0 = secKeys(all0, base);
+      all0.forEach(function (sec, n) {
+        var cat = isObj(q[sk0[n]]) ? str(q[sk0[n]].cat).trim() : '';
         if (!cat) return;
         var prods = (Array.isArray(fiche.products) ? fiche.products : []).filter(function (p) { return p && p.id && String(p.category || '').trim() === cat; });
         $$('[data-jeere-product]', sec).filter(outsideLines).forEach(function (el, i) {
@@ -1188,8 +1189,38 @@
       tr.style.animation = still ? 'none' : 'jeere-band ' + Math.max(6, Math.round((shift || 1200) / pace)) + 's linear infinite';
     });
   }
+  /* The menu at the top (the page's header) and the foot of the page (its footer) are ONE thing on the whole site:
+   * what she changes there (a text, a link she hides, its colour, a photo) is kept once and shows on every page. Their
+   * keys do not carry the page (« *h|t|a2 », « *f|i|img0 ») and each tag is counted on its own: a page whose menu has
+   * another kind of element at one place (ANSE: « Panier » is a button, « Retour à la boutique » a link) does not take
+   * what she wrote for the other. What she had written on one page before (« /|t|4 ») is read as hers until she saves
+   * again (old). The menu may also be a <nav> of its own next to the header (SOYEUSE): « *n|… ». A header, a footer
+   * or a nav inside a section, an article or the page's main part belongs to that page. */
+  function chromeOf(el) {
+    var c = el && el.closest ? el.closest('header, footer, nav') : null, top = null;
+    while (c) { top = c; c = c.parentElement ? c.parentElement.closest('header, footer, nav') : null; }
+    if (!top || skip(top) || (top.parentElement && top.parentElement.closest('main, section, article, .strip'))) return '';
+    return top.tagName === 'HEADER' ? '*h' : top.tagName === 'FOOTER' ? '*f' : '*n';
+  }
+  function chromeKey(el, kind, cc) {
+    var r = chromeOf(el);
+    if (!r) return '';
+    var k = r + '|' + kind + '|' + el.tagName.toLowerCase();
+    cc[k] = cc[k] || 0;
+    return k + (cc[k]++);
+  }
+  // the key of each section of the page: « <page>|h|<n> », the header and the footer « *h|h|0 », « *f|h|0 » (every page)
+  function secKeys(all, base) {
+    var cc = {};
+    return all.map(function (el, n) {
+      var r = (el.tagName === 'HEADER' || el.tagName === 'FOOTER') ? chromeOf(el) : '';
+      if (!r) return base + '|h|' + n;
+      cc[r] = cc[r] || 0;
+      return r + '|h|' + (cc[r]++);
+    });
+  }
   function keyed() {
-    var base = pagePath(), out = [], nt = 0, nc = 0, seenBands = [], mc = {};
+    var base = pagePath(), out = [], nt = 0, nc = 0, seenBands = [], mc = {}, cc = {};
     // what sits in an item she added to a list (data-jeere-more="<list>.<n>") has numbers of its own, so the
     // model's texts, photos and videos keep theirs
     var moreKey = function (el, kind) {
@@ -1203,7 +1234,7 @@
       var mt = moreKey(el, 't');
       if (mt) { out.push({ el: el, kind: 't', key: mt }); return; }
       var card = cardOf(el), cat = card && /pill|cat|tag|badge/.test(String(el.className || ''));
-      if (cat) out.push({ el: el, kind: 'c', key: base + '|c|' + (nc++), ref: card.getAttribute('data-jeere-book') || card.getAttribute('data-jeere-service') || '' });
+      if (cat) { var ck = chromeKey(el, 'c', cc); out.push({ el: el, kind: 'c', key: ck || base + '|c|' + nc, old: ck ? base + '|c|' + nc : '', ref: card.getAttribute('data-jeere-book') || card.getAttribute('data-jeere-service') || '' }); nc++; }
       // « Modèle par Kreeative »: the designer's signature stays as it is (it keeps its number, so the other texts keep theirs)
       else if (credit(el)) nt++;
       // a scrolling band is ONE thing to edit: its moving pieces are not offered. They keep the numbers the model
@@ -1211,20 +1242,20 @@
       else if (el.closest && el.closest(MARQ)) { var band = el.closest(MARQ); if (seenBands.indexOf(band) === -1) { seenBands.push(band); nt += bandCount(band); } }
       // what a product card says comes from the product (the dashboard), not from here; numbers kept
       else if (isCard(el.closest('[data-jeere-product]'))) nt++;
-      else out.push({ el: el, kind: 't', key: base + '|t|' + (nt++), own: ownNodes(el).length > 0 && stacked(el) });
+      else { var tk = chromeKey(el, 't', cc); out.push({ el: el, kind: 't', key: tk || base + '|t|' + nt, old: tk ? base + '|t|' + nt : '', own: ownNodes(el).length > 0 && stacked(el) }); nt++; }
     });
     var ni = 0, nv = 0;
-    editImgs().forEach(function (el) { out.push({ el: el, kind: 'i', key: moreKey(el, 'i') || base + '|i|' + (ni++) }); });
+    editImgs().forEach(function (el) { var mi = moreKey(el, 'i'), ik = mi ? '' : chromeKey(el, 'i', cc); out.push({ el: el, kind: 'i', key: mi || ik || base + '|i|' + ni, old: ik ? base + '|i|' + ni : '' }); if (!mi) ni++; });
     // her videos (store.site.v) and the lists she can add items to (store.site.r: how many she added)
-    editVideos().forEach(function (el) { out.push({ el: el, kind: 'v', key: moreKey(el, 'v') || base + '|v|' + (nv++) }); });
+    editVideos().forEach(function (el) { var mv = moreKey(el, 'v'), vk = mv ? '' : chromeKey(el, 'v', cc); out.push({ el: el, kind: 'v', key: mv || vk || base + '|v|' + nv, old: vk ? base + '|v|' + nv : '' }); if (!mv) nv++; });
     $$('[data-jeere-list]').forEach(function (el, n) { if (!skip(el)) out.push({ el: el, kind: 'r', key: base + '|r|' + n }); });
     // (the product of a product page is not a case: it is the product the page is opened for, chosen in Produits)
     var own = pageMain();
     $$('[data-jeere-product]').forEach(function (el) { var slot = el.getAttribute('data-jeere-slot-product') || el.getAttribute('data-jeere-product'); if (el !== own && !skip(el.parentElement || el)) out.push({ el: el, kind: 'p', key: base + '|p|' + slot, ref: slot }); });
     $$('[data-jeere-services]').forEach(function (el, n) { out.push({ el: el, kind: 's', key: base + '|s|' + n }); });
     marquees().forEach(function (el, n) { out.push({ el: el, kind: 'm', key: base + '|m|' + n }); });
-    ownTexts().forEach(function (el, n) { out.push({ el: el, kind: 't', key: base + '|o|' + n, own: true }); });
-    stackedLines(editTexts()).forEach(function (el, n) { out.push({ el: el, kind: 't', key: base + '|w|' + n }); });
+    ownTexts().forEach(function (el, n) { var ok = chromeKey(el, 'o', cc); out.push({ el: el, kind: 't', key: ok || base + '|o|' + n, old: ok ? base + '|o|' + n : '', own: true }); });
+    stackedLines(editTexts()).forEach(function (el, n) { var wk = chromeKey(el, 'w', cc); out.push({ el: el, kind: 't', key: wk || base + '|w|' + n, old: wk ? base + '|w|' + n : '' }); });
     return out;
   }
   // the sections of the page, in order: the header, each <section>, the footer (as in the simple editor's list)
@@ -1251,6 +1282,20 @@
     return !!(el.matches && (el.matches('.avis, .avis-band, .reviews, .temoignages') || el.querySelector('.avis__note-exemple, .avis__grid')));
   }
   function secHidden(v, el) { return v === 'show' ? false : typeof v === 'string' ? true : demoSec(el); }
+  /* The newsletter (SOYEUSE: « La lettre », in the foot of the page) sends nothing yet: on a seller's store it is not
+   * shown until she asks for it (store.site.h['*news'] = 'show'), on every page at once. The editor lists it after the
+   * footer as « Newsletter », with the eye to show it and the bin to remove it. The model's own demo keeps it. */
+  var NEWS_KEY = '*news', NEWS_N = 900;
+  function newsBlocks() {
+    var out = [];
+    $$('[data-news], .foot__news, [data-jeere-news], .newsletter').forEach(function (el) {
+      var box = el.tagName === 'FORM' ? (el.closest('.foot__news, [data-jeere-news], .newsletter') || el.parentElement) : el;
+      if (box && out.indexOf(box) === -1 && !out.some(function (o) { return o.contains(box); })) out.push(box);
+    });
+    return out;
+  }
+  function newsDefaultOff() { return !MODEL_NAMES[viewing || slug]; }
+  function newsHidden(v) { return v === 'show' ? false : typeof v === 'string' ? true : newsDefaultOff(); }
   function secOf(el, all) { for (var i = 0; i < all.length; i++) if (all[i].contains(el)) return i; return -1; }
   function role(x) {
     if (x.kind === 'i') return 'Photo';
@@ -1371,7 +1416,10 @@
       return { key: x.key, kind: x.kind, ref: x.ref || '', auto: x.kind === 'p' && !!(x.el.closest && x.el.closest('[data-catalog]')), link: x.kind === 'i' && !!photoLink(x.el), label: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : x.kind === 'r' ? (x.el.getAttribute('data-jeere-list') || 'Liste') : x.kind === 'v' ? '' : label(x), more: x.kind === 'r' ? listItems(x.el).length : 0, poster: x.kind === 'v' ? (x.el.getAttribute('poster') || '') : '', text: x.kind === 'm' ? (x.el.getAttribute('data-jeere-mt') || '') : x.own ? ownWords(x.el) : x.kind === 't' || x.kind === 'c' ? words(x.el) : '', role: x.kind === 'm' ? 'Bandeau défilant' : x.kind === 'v' ? 'Vidéo' : x.kind === 'r' ? 'Liste' : role(x), sec: secOf(x.el, all), src: x.kind === 'i' || x.kind === 'v' ? (x.el.getAttribute('data-jeere-v') || x.el.currentSrc || x.el.src || '') : '',
         tag: x.el.tagName.toLowerCase(), href: x.el.tagName === 'A' ? (x.el.getAttribute('data-jeere-k') || x.el.getAttribute('href') || '') : x.kind === 'i' && photoLink(x.el) ? (photoLink(x.el).getAttribute('data-jeere-href') || photoLink(x.el).getAttribute('href') || '') : '', size: x.kind === 't' || x.kind === 'c' ? Math.round(parseFloat(window.getComputedStyle(x.el).fontSize) || 0) : 0, fill: btnLook(x.el).fill, round: btnLook(x.el).round, long: x.kind === 't' && (x.el.textContent || '').length > 70, space: x.kind === 't' ? spacing(x.el) : null };
     });
-    var secs = all.map(function (el, n) { var nm = secName(el, n, all); return { n: n, key: base + '|h|' + n, name: nm[0], icon: nm[1], fixed: el.tagName === 'HEADER' || el.tagName === 'FOOTER', demo: demoSec(el) }; });
+    var sk = secKeys(all, base);
+    var secs = all.map(function (el, n) { var nm = secName(el, n, all); return { n: n, key: sk[n], name: nm[0], icon: nm[1], fixed: el.tagName === 'HEADER' || el.tagName === 'FOOTER', demo: demoSec(el) }; });
+    // the newsletter: one line of its own, after the footer, with the eye and the bin (opt), hidden until she shows it
+    if (newsBlocks().length) secs.push({ n: NEWS_N, key: NEWS_KEY, name: 'Newsletter', icon: 'mail', fixed: true, opt: true, demo: newsDefaultOff() });
     try { if (editing) { markAll(); payNote(); } } catch (e) { /* marked at the next change */ }
     try { window.parent.postMessage({ jeereMap: { page: base, title: document.title, items: items, sections: secs } }, parentOrigin); } catch (e) { /* not in the editor */ }
   }
@@ -1531,8 +1579,9 @@
    * (numbers within bounds, three alignments, a #hex colour): nothing she types can reach the page as code. */
   function styleSections(all, base) {
     var num = function (v, max) { return typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null; };
-    sections().forEach(function (el, n) {
-      var o = isObj(all[base + '|h|' + n]) ? all[base + '|h|' + n] : null;
+    var secs = sections(), sk = secKeys(secs, base);
+    secs.forEach(function (el, n) {
+      var o = isObj(all[sk[n]]) ? all[sk[n]] : null;
       if (!o && !el.hasAttribute('data-jeere-look')) return;
       if (!el.hasAttribute('data-jeere-look')) el.setAttribute('data-jeere-look', JSON.stringify([el.style.paddingTop, el.style.paddingBottom, el.style.textAlign, el.style.backgroundColor, el.style.borderTop]));
       var was = []; try { was = JSON.parse(el.getAttribute('data-jeere-look')) || []; } catch (e) { was = []; }
@@ -2390,14 +2439,22 @@
     prodCat = {};
     (Array.isArray(fiche.products) ? fiche.products : []).forEach(function (p) { if (isObj(p) && typeof p.id === 'string' && typeof p.category === 'string' && p.category.trim()) prodCat[p.id] = p.category.trim(); });
     var site = isObj(fiche.store) && isObj(fiche.store.site) ? fiche.store.site : {};
-    var t = isObj(site.t) ? site.t : {}, im = isObj(site.i) ? site.i : {}, cc = isObj(site.c) ? site.c : {}, ll = isObj(site.l) ? site.l : {};
+    var cp = function (o) { return isObj(o) ? Object.assign({}, o) : {}; };
+    var t = cp(site.t), im = cp(site.i), cc = cp(site.c), ll = cp(site.l);
     try { applyBrand(site.b); } catch (e) { /* the model's own look stays */ }
     try { applyPalette(site.b); } catch (e) { /* the model's own colours stay */ }
-    var xx = isObj(site.x) ? site.x : {}, ff = isObj(site.f) ? site.f : {}, kk = isObj(site.k) ? site.k : {};
+    var xx = cp(site.x), ff = cp(site.f), kk = cp(site.k);
     var gfont = isObj(site.g) && typeof site.g.font === 'string' && FONTS.hasOwnProperty(site.g.font) ? site.g.font : '';
     try { drawAdded(isObj(site.a) ? site.a[pagePath()] : null, fiche); } catch (e) { /* the page keeps the model's sections */ }
     try { drawLists(isObj(site.r) ? site.r : {}); } catch (e) { /* the lists keep the model's items */ }
-    var vv = isObj(site.v) ? site.v : {};
+    var vv = cp(site.v);
+    // the menu and the foot of the page: what she wrote there on this page before they were one thing (old key), read
+    // as hers while nothing is written for the whole site
+    var adopt = function (x) {
+      if (!x.old) return;
+      [t, im, cc, xx, ff, kk, vv].forEach(function (m) { if (m[x.key] === undefined && m[x.old] !== undefined) m[x.key] = m[x.old]; });
+      if (x.kind === 'i') { var nl = x.key.replace('|i|', '|l|'), ol = x.old.replace('|i|', '|l|'); if (ll[nl] === undefined && ll[ol] !== undefined) ll[nl] = ll[ol]; }
+    };
     try { applyCats(fiche); } catch (e) { /* the model's filters stay */ }
     try { applyLogo(fiche); } catch (e) { /* the model's name stays */ }
     // the sections she hides (in the editor they stay, greyed, so she can bring them back)
@@ -2405,12 +2462,16 @@
     try { orderSections(isObj(site.o) && Array.isArray(site.o[base0]) ? site.o[base0] : null); } catch (e) { /* the model's own order stays */ }
     try { styleSections(isObj(site.s) ? site.s : {}, base0); } catch (e) { /* the model's own look stays */ }
     try { keyed(); applyBands(isObj(site.m) ? site.m : {}, base0); } catch (e) { /* the model's own band stays */ }
-    sections().forEach(function (el, n) {
-      var off = secHidden(hh[base0 + '|h|' + n], el);
+    var secs0 = sections(), sk0 = secKeys(secs0, base0);
+    secs0.forEach(function (el, n) {
+      var off = secHidden(hh[sk0[n]], el);
       el.style.opacity = ''; el.style.display = off ? 'none' : '';
     });
+    var newsOff = newsHidden(hh[NEWS_KEY]);
+    newsBlocks().forEach(function (el) { el.style.display = newsOff ? 'none' : ''; });
     keyed().forEach(function (x) {
       if (x.kind === 'p' || x.kind === 's' || x.kind === 'm' || x.kind === 'r') return;
+      try { adopt(x); } catch (e) { /* only what she wrote for the whole site */ }
       if (x.kind === 'v') { try { applyVideo(x, vv[x.key]); } catch (e) { /* the model's video stays */ } return; }
       if (x.kind === 'c') {
         if (!original[x.key]) original[x.key] = x.el.innerHTML;
@@ -2568,7 +2629,7 @@
         if (!/^https:\/\/((www\.|admin\.)?jehre\.com|jeere\.kreeative\.xyz|jehre-app\.vercel\.app)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(e.origin)) return;
         // the panel asks to show one: scrolled into view, outlined a moment
         if (isObj(e.data) && typeof e.data.jeereSection === 'number') {
-          var se = sections()[e.data.jeereSection];
+          var se = e.data.jeereSection === NEWS_N ? newsBlocks()[0] : sections()[e.data.jeereSection];
           if (se) { try { se.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (er) { se.scrollIntoView(); } se.classList.add('jeere-hl'); setTimeout(function () { se.classList.remove('jeere-hl'); }, 1400); }
           return;
         }
@@ -2578,7 +2639,8 @@
             var one = keyed().filter(function (k) { return k.key === want; })[0];
             if (one) hit = one.el;
             else if (want.indexOf('a:') === 0) hit = document.querySelector(attrSel('data-jeere-added', want.slice(2)));
-            else { var base1 = pagePath(); sections().forEach(function (el, n) { if (base1 + '|h|' + n === want) hit = el; }); }
+            else if (want === NEWS_KEY) hit = newsBlocks()[0] || null;
+            else { var all1 = sections(), sk1 = secKeys(all1, pagePath()); all1.forEach(function (el, n) { if (sk1[n] === want) hit = el; }); }
           }
           if (hit && hit !== selEl && e.data.show) { try { hit.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (er) { hit.scrollIntoView(); } }
           select(hit);
