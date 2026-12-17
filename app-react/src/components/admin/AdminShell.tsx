@@ -168,18 +168,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
               <Fragment key={n.href}>
                 {n.group ? <p className={styles.group}>{n.group}</p> : null}
                 {n.ext ? <a href={n.href} {...(n.blank ? { target: '_blank', rel: 'noopener' } : {})} className={[styles.item, n.more ? styles.more : ''].join(' ')}><Icon name={n.icon} size={18} /><span>{n.label}</span></a>
-                  : <Link href={n.href} className={[styles.item, on ? styles.on : '', n.more ? styles.more : ''].join(' ')} aria-current={on ? 'page' : undefined}><Icon name={n.icon} size={18}/><span>{n.label}</span></Link>}
+                  : <Link href={n.href} className={[styles.item, on ? styles.on : '', n.more ? styles.more : ''].join(' ')} aria-current={on ? 'page' : undefined}><Icon name={n.icon} size={18}/><span className={styles.tabWord}>{n.label}</span></Link>}
               </Fragment>
             );
           })}
           {/* on a phone, the fourth tab: her online store (her model, and from there the editor) */}
-          {(() => { const href = tishe.on ? '/admin/le-site/' : '/admin/modeles/'; const on = tishe.on ? /^\/admin\/le-site(\/|$)/.test(path) : /^\/admin\/(modeles|editeur)(\/|$)/.test(path); return <Link href={href} className={[styles.item, styles.tabOnly, on ? styles.on : ''].join(' ')} aria-current={on ? 'page' : undefined}><Icon name="store" size={18} /><span>Boutique</span></Link>; })()}
+          {(() => { const href = tishe.on ? '/admin/le-site/' : '/admin/modeles/'; const on = tishe.on ? /^\/admin\/le-site(\/|$)/.test(path) : /^\/admin\/(modeles|editeur)(\/|$)/.test(path); return <Link href={href} className={[styles.item, styles.tabOnly, on ? styles.on : ''].join(' ')} aria-current={on ? 'page' : undefined}><Icon name="store" size={18} /><span className={styles.tabWord}>Boutique</span></Link>; })()}
         </nav>
 
         <div className={styles.me} ref={me}>
           <button type="button" className={styles.meBtn} aria-expanded={menu && !leaving} aria-haspopup="menu" onClick={openAccount}>
             <span className={styles.avatar} aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : initial}</span>
-            <span className={styles.plus}><Icon name="menu" size={20} /><span>Plus</span></span>
+            <span className={styles.plus}><Icon name="menu" size={20} /><span className={styles.tabWord}>Plus</span></span>
             <span className={styles.meName}>{account.firstName || 'Mon compte'}</span>
             <span className={styles.chev}><Icon name="down" size={14} /></span>
           </button>
@@ -187,7 +187,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <div className={styles.menuScrim} data-leaving={leaving || undefined} onClick={closeMenu} aria-hidden="true" />
             <div className={styles.menu} ref={sheet} role="menu" data-leaving={leaving || undefined} onClick={(e) => { if ((e.target as Element).closest('a, button')) closeMenu(); }}>
               <span className={styles.menuHandle} aria-hidden="true" />
-              {NAV.filter((n) => n.more).map((n) => (n.ext ? <a key={n.href} role="menuitem" href={n.href} {...(n.blank ? { target: '_blank', rel: 'noopener' } : {})} className={styles.moreItem}><Icon name={n.icon} size={18} />{n.label}</a> : <Link key={n.href} role="menuitem" href={n.href} className={styles.moreItem}><Icon name={n.icon} size={18} />{n.label}</Link>))}
+              {/* on a phone the whole menu is here, the four tabs of the bar included; the page she is on wears the rainbow edge */}
+              {NAV.map((n) => {
+                const on = !n.ext && isOn(n.href);
+                return (
+                  <Fragment key={n.href}>
+                    {n.group ? <p className={styles.menuGroup} aria-hidden="true">{n.group}</p> : null}
+                    {n.ext ? <a role="menuitem" href={n.href} {...(n.blank ? { target: '_blank', rel: 'noopener' } : {})} className={styles.moreItem}><Icon name={n.icon} size={16} />{n.label}</a>
+                      : <Link role="menuitem" href={n.href} className={[styles.moreItem, on ? styles.menuOn : ''].join(' ')} aria-current={on ? 'page' : undefined}><Icon name={n.icon} size={16} />{n.label}</Link>}
+                  </Fragment>
+                );
+              })}
+              <p className={styles.menuGroup} aria-hidden="true">Compte</p>
               <Link role="menuitem" href={MY_ACCOUNT}><Icon name="user" size={18} />Mon compte</Link>
               <button role="menuitem" type="button" onClick={() => void logout()}><Icon name="logout" size={18} />Se déconnecter</button>
               <span className={styles.menuCloseRow}><button type="button" className={styles.menuClose} aria-label="Fermer le menu"><Icon name="close" size={22} /></button></span>

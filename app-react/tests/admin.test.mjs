@@ -795,7 +795,8 @@ await test('the product window opens full page (Kelly: « que la page s’ouvre 
   const menu = await page.getByRole('menu').boundingBox();
   assert.equal(Math.round(menu.width), 390); assert.equal(Math.round(menu.y + menu.height), 844);
   await page.screenshot({ path: `${SHOTS}33-plus-tiroir.png` });
-  await page.mouse.click(195, 20);                                           // a tap on the dimmed page closes it
+  assert.equal(Math.round(menu.y), 0, 'the whole screen');
+  await page.getByRole('button', { name: 'Fermer le menu' }).click();          // its round cross closes it
   await page.getByRole('menu').waitFor({ state: 'detached' });
   assert.deepEqual(errors, []); await ctx.close();
 });
@@ -2807,20 +2808,17 @@ await test('floating menu and motion: the menu closes on a choice, Échap and a 
   await o.page.keyboard.press('Escape');                                     // full page: Échap (or its cross) closes it
   await o.page.getByRole('dialog').waitFor({ state: 'detached' });
   await o.page.goto(`${BASE}/admin/`); await h1(o.page, 'Bonjour Kady');
-  // five tabs of exactly the same width, each an icon of 20 px over a word of 11 px; nothing is cut, even at 375 px
-  const tabs = () => o.page.evaluate(() => { const side = document.querySelector('aside'); const els = [...side.querySelectorAll('nav > a, nav + div > button')].filter((e) => getComputedStyle(e).display !== 'none'); return els.map((e) => { const r = e.getBoundingClientRect(), i = e.querySelector('svg').getBoundingClientRect(), t = [...e.querySelectorAll('span')].filter((x) => !x.children.length && x.textContent.trim() && getComputedStyle(x).display !== 'none').pop(); return [t.textContent.trim(), Math.round(r.width * 10) / 10, Math.round(i.width), getComputedStyle(t).fontSize, t.getBoundingClientRect().left, t.getBoundingClientRect().right]; }); });
-  const apart = (l) => l.every((x, i) => i === 0 || x[4] - l[i - 1][5] >= 6) && l[0][4] >= 16 && l[l.length - 1][5] <= innerW - 16;   // whole words, clear of each other and of the pill's edge
-  let innerW = 390;
+  // five tabs of exactly the same width, each an icon of 22 px alone: the words are only read aloud (they are in « Plus »)
+  const tabs = () => o.page.evaluate(() => { const side = document.querySelector('aside'); const els = [...side.querySelectorAll('nav > a, nav + div > button')].filter((e) => getComputedStyle(e).display !== 'none'); return els.map((e) => { const r = e.getBoundingClientRect(), i = e.querySelector('svg').getBoundingClientRect(), w = [...e.querySelectorAll('span')].filter((x) => !x.children.length && x.textContent.trim() && getComputedStyle(x).display !== 'none').pop(); return [w.textContent.trim(), Math.round(r.width * 10) / 10, Math.round(i.width), Math.round(w.getBoundingClientRect().width)]; }); });
   let five = await tabs();
   assert.deepEqual(five.map((x) => x[0]), ['Accueil', 'Commandes', 'Produits', 'Boutique', 'Plus']);
   assert.equal(new Set(five.map((x) => x[1])).size, 1, `five equal widths: ${five.map((x) => x[1])}`);
-  assert.deepEqual(five.map((x) => x.slice(2, 4)), Array(5).fill([20, '11px'])); assert.ok(apart(five), JSON.stringify(five));
-  assert.deepEqual(await o.page.locator('aside').evaluate((n) => { const c = getComputedStyle(n), b = getComputedStyle(n, '::before'); return [Math.round(n.getBoundingClientRect().height), c.borderRadius, c.zIndex, b.backdropFilter || b.webkitBackdropFilter]; }), [62, '28px', '50', 'blur(18px) saturate(1.6)']);
-  assert.equal(await o.page.locator('aside a[aria-current="page"]').evaluate((a) => getComputedStyle(a).fontWeight), '600');
+  assert.deepEqual(five.map((x) => x.slice(2)), Array(5).fill([22, 1]), 'an icon alone, the word hidden');
+  for (const n of ['Accueil', 'Commandes', 'Produits', 'Boutique']) await o.page.locator('aside').getByRole('link', { name: n, exact: true }).waitFor();
+  assert.deepEqual(await o.page.locator('aside').evaluate((n) => { const c = getComputedStyle(n), b = getComputedStyle(n, '::before'); return [Math.round(n.getBoundingClientRect().height), c.borderRadius, c.zIndex, b.backdropFilter || b.webkitBackdropFilter]; }), [58, '28px', '50', 'blur(18px) saturate(1.6)']);
   await o.page.screenshot({ path: `${SHOTS}45-barre-du-bas-5-onglets.png`, clip: { x: 0, y: 844 - 130, width: 390, height: 130 } });
   await o.page.setViewportSize({ width: 375, height: 667 }); await o.page.waitForTimeout(200);
-  five = await tabs();
-  innerW = 375; assert.equal(new Set(five.map((x) => x[1])).size, 1); assert.ok(apart(five), `no word is cut or touches another at 375 px: ${JSON.stringify(five)}`);
+  five = await tabs(); assert.equal(new Set(five.map((x) => x[1])).size, 1);
   await noOverflow(o.page);
   await o.page.setViewportSize(PHONE); await o.page.waitForTimeout(200);
   // Échap closes it and gives the focus back; a touch outside closes it; the button itself closes it
@@ -2832,8 +2830,17 @@ await test('floating menu and motion: the menu closes on a choice, Échap and a 
   // the round cross at the bottom closes it too
   await me.click(); await o.page.getByRole('menu').waitFor(); await o.page.waitForTimeout(400);
   await o.page.getByRole('button', { name: 'Fermer le menu' }).click(); await o.page.getByRole('menu').waitFor({ state: 'detached' });
-  await me.click(); await o.page.getByRole('menu').waitFor();
-  await o.page.mouse.click(195, 20); await o.page.getByRole('menu').waitFor({ state: 'detached' });
+  // the whole screen, on white, every page in it (the four tabs too), the page she is on with the rainbow edge
+  await me.click(); const menu = o.page.getByRole('menu'); await menu.waitFor(); await o.page.waitForTimeout(500);
+  assert.deepEqual(await menu.evaluate((m) => { const r = m.getBoundingClientRect(), c = getComputedStyle(m); return [r.x, r.y, r.width, r.height, c.backgroundImage, c.backgroundColor]; }), [0, 0, 390, 844, 'none', 'rgb(255, 255, 255)']);
+  const items = await menu.getByRole('menuitem').allInnerTexts();
+  for (const n of ['Accueil', 'Commandes', 'Produits', 'Collections', 'Éditeur', 'Paramètres', 'Mon compte', 'Se déconnecter']) assert.ok(items.includes(n), `${n} in the menu: ${items}`);
+  const here = menu.locator('[aria-current="page"]');
+  assert.equal(await here.innerText(), 'Accueil');
+  assert.match(await here.evaluate((a) => getComputedStyle(a).backgroundImage), /linear-gradient.*linear-gradient/, 'the rainbow edge on the page she is on');
+  assert.deepEqual(await menu.getByRole('menuitem', { name: 'Commandes' }).evaluate((a) => [getComputedStyle(a).fontSize, Math.round(a.getBoundingClientRect().height), Math.round(a.querySelector('svg').getBoundingClientRect().width), getComputedStyle(a).backgroundImage]), ['14px', 44, 16, 'none']);
+  await o.page.screenshot({ path: `${SHOTS}33-plus-plein-ecran.png` });
+  await o.page.getByRole('button', { name: 'Fermer le menu' }).click(); await menu.waitFor({ state: 'detached' });
   assert.equal(await me.getAttribute('aria-expanded'), 'false');
   await o.page.getByRole('button', { name: /Plus/ }).click(); await o.page.getByRole('menu').waitFor();
   await o.page.getByRole('menuitem', { name: 'Paiements' }).click();
