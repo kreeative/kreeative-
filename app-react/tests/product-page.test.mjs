@@ -180,7 +180,8 @@ for (const m of ['soyeuse', 'seve', 'michou', 'anse']) {
     assert.equal(map.page, '/produits/');
     const item = map.items.find((x) => x.kind === 't' && x.text && x.text.length > 12 && !/jaylah|claudia|samira|kreeative/i.test(x.text) && x.sec >= 1);
     assert.ok(item, 'a fixed text of the page');
-    assert.match(item.key, /^\/produits\/\|t\|\d+$/);
+    // a text of the product page itself, or of its footer: the footer's are shared by every page of the site
+    assert.match(item.key, /^(\/produits\/\|t\|\d+|\*[hfn]\|t\|[a-z0-9]+)$/);
     await ctx.close();
     // her change, published; two product addresses of the model (one of them not the page it is made from)
     const slug = 'm-' + m;

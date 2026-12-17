@@ -475,8 +475,8 @@ export default function EditorPage() {
                       : <button type="button" className={styles.grip} onKeyDown={(e) => onGripKey(e, s.n)} aria-label={`Déplacer ${s.name} (flèches haut et bas)`}><Icon name="grip" size={16} /></button>}
                     {inside.length ? <button type="button" className={styles.fold} aria-expanded={open} onClick={() => setUnfolded((u) => (open ? u.filter((n) => n !== s.n) : [...u, s.n]))} aria-label={open ? `Replier ${s.name}` : `Déplier ${s.name}`}><Icon name="chevron" size={14} /></button> : <span className={styles.fold} aria-hidden="true" />}
                     <button type="button" className={styles.rowMain} onClick={() => openSection(s)} aria-current={picked === s.n ? 'true' : undefined}>{s.name}</button>
-                    {s.fixed ? null : <button type="button" className={styles.eye} aria-pressed={!off} onClick={() => change((d) => withSectionHidden(d, s, !off))} aria-label={off ? `Afficher ${s.name}` : `Masquer ${s.name}`}><Icon name={off ? 'eyeOff' : 'eye'} size={14} /></button>}
-                    {s.fixed || off ? null : <button type="button" className={styles.eye} onClick={() => change((d) => withSectionHidden(d, s, true))} aria-label={`Supprimer ${s.name}`} title="Supprimer (elle reste dans la liste, grisée, pour la remettre)"><Icon name="trash" size={14} /></button>}
+                    {s.fixed && !s.opt ? null : <button type="button" className={styles.eye} aria-pressed={!off} onClick={() => change((d) => withSectionHidden(d, s, !off))} aria-label={off ? `Afficher ${s.name}` : `Masquer ${s.name}`}><Icon name={off ? 'eyeOff' : 'eye'} size={14} /></button>}
+                    {(s.fixed && !s.opt) || off ? null : <button type="button" className={styles.eye} onClick={() => change((d) => withSectionHidden(d, s, true))} aria-label={`Supprimer ${s.name}`} title="Supprimer (elle reste dans la liste, grisée, pour la remettre)"><Icon name="trash" size={14} /></button>}
                   </div>
                   {open ? (() => {
                     const words = inside.filter((x) => x.kind === 't' || x.kind === 'c'), pics = inside.filter((x) => x.kind === 'i'), cases = inside.filter((x) => x.kind === 'p');
@@ -630,7 +630,7 @@ function Inspector({ page, section, items, fiche, userId, focus, pages, onEdit, 
     <div className={styles.inspector}>
       {bare ? null : <h3 className={styles.group3}>Contenu</h3>}
       {section.name === 'En-tête' ? <BrandPick fiche={fiche} logo={logo} userId={userId} onLogo={onLogo} onBrand={onBrand} /> : null}
-      {!items.length && !bare ? <p className={styles.hint}>{section.fixed ? 'Votre nom et votre logo viennent de vos paramètres.' : 'Cette section n’a pas de texte ni de photo à changer.'}</p> : null}
+      {!items.length && !bare ? <p className={styles.hint}>{section.opt ? 'Elle s’affiche sur toutes les pages. L’œil la montre ou la cache.' : section.fixed ? 'Votre nom et votre logo viennent de vos paramètres.' : 'Cette section n’a pas de texte ni de photo à changer.'}</p> : null}
       {focused ? (() => {
         const kind = focused.kind === 'c' ? 'c' : 't', own = siteValue(fiche, kind, focused.key);
         return <section className={styles.block} aria-label="Texte">

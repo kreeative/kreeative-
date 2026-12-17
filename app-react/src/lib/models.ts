@@ -232,7 +232,8 @@ export interface SiteItem { key: string; kind: 't' | 'i' | 'c' | 'p' | 's' | 'm'
 /** The spacing of a text: letters (hundredths of its size), lines (% of its size), under it (px). */
 export interface TextSpace { ls: number; lh: number; mb: number }
 export const SPACE_BOUNDS = { ls: [-10, 50], lh: [70, 300], mb: [0, 200] } as const;
-export interface SiteSection { n: number; key: string; name: string; fixed: boolean; demo?: boolean }
+/** opt: a block of the page she can remove but not move (the newsletter): the eye and the bin, no handle */
+export interface SiteSection { n: number; key: string; name: string; fixed: boolean; demo?: boolean; opt?: boolean }
 export interface SiteMap { page: string; items: SiteItem[]; sections: SiteSection[] }
 export type SiteKind = 't' | 'i' | 'c' | 'h' | 'k' | 'l';
 
@@ -290,7 +291,7 @@ export function readSiteMap(data: unknown): SiteMap | null {
         // a text's spacing as drawn now (letters, lines, under it), kept only as whole numbers in bounds
         ...(readSpace(x.space) ? { space: readSpace(x.space) } : {}) })),
     sections: (m.sections as unknown[]).map((x) => bag(x)).filter((x) => typeof x.key === 'string' && typeof x.n === 'number')
-      .map((x) => ({ n: x.n as number, key: s(x.key), name: s(x.name) || 'Section', fixed: x.fixed === true, demo: x.demo === true })),
+      .map((x) => ({ n: x.n as number, key: s(x.key), name: s(x.name) || 'Section', fixed: x.fixed === true, demo: x.demo === true, ...(x.opt === true ? { opt: true } : {}) })),
   };
 }
 

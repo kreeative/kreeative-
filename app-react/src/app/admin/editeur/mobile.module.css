@@ -51,7 +51,7 @@
 @keyframes drawerIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .drawerHead { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 0 16px; }
 .drawerHead h2 { margin: 0; font: var(--w-title) var(--fs)/var(--lh) var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drawerBody { min-height: 0; display: grid; align-content: start; gap: 12px; padding: 8px 16px 16px; overflow-y: auto; overscroll-behavior: contain; }
+.drawerBody { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding: 8px 16px 16px; overflow-y: auto; overscroll-behavior: contain; }
 .error { position: fixed; z-index: 5; left: 12px; right: 12px; bottom: calc(var(--bar) + 2 * var(--gap) + env(safe-area-inset-bottom)); margin: 0; padding: 10px 14px; border-radius: 14px; background: var(--white); box-shadow: 0 0 0 1px var(--line), 0 10px 30px -16px rgba(17, 17, 17, .3); color: var(--muted); font-size: var(--fs-sm); }
 
 .hint { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh); }
@@ -60,7 +60,7 @@
 .reset { justify-self: start; padding: 0; border: 0; background: none; color: var(--muted); font: var(--w-ui) var(--fs-sm)/var(--lh) var(--font); cursor: pointer; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 
-.rows { list-style: none; margin: 0 -8px; padding: 0; display: grid; }
+.rows { list-style: none; margin: 0 -8px; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .row { display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 4px 0 0; border-radius: 12px; }
 .row[data-off] .rowMain { color: var(--faint); }
 .rowMain { flex: 1; min-width: 0; height: 44px; padding: 0 8px; border: 0; background: none; color: var(--ink); text-align: left; font: var(--w-ui) var(--fs)/var(--lh) var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }

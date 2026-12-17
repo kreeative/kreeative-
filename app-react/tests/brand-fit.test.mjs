@@ -20,7 +20,8 @@ const PORT = 3197, SB_PORT = 3198;
 const BASE = `http://localhost:${PORT}`;
 
 const LONG = 'EMAHAIRBOSS.CM', SHORT = 'AWA';
-const brandSite = { b: { bg: '#750E41', btnBg: '#750E41', shape: 'pill', btnText: '#111111', btnStyle: 'outline' } };
+// the newsletter shown (a seller's is hidden until she shows it): its button is measured below
+const brandSite = { b: { bg: '#750E41', btnBg: '#750E41', shape: 'pill', btnText: '#111111', btnStyle: 'outline' }, h: { '*news': 'show' } };
 const fiche = (name, site = brandSite) => ({ version: 3, store: { name, model: 'soyeuse', city: 'Yaoundé', site }, products: [] });
 const STORES = { 'ema-test': fiche(LONG), 'awa-test': fiche(SHORT, {}) };
 // every designer model, with a long name: her name everywhere the model wrote its own (never the model's)

@@ -160,7 +160,10 @@ export function MobileEditor(p: MobileEditorProps) {
           return (
             <li key={s.key} className={styles.row} data-off={off ? '' : undefined}>
               <button type="button" className={styles.rowMain} onClick={() => setSel(s.key)}>{s.name}</button>
-              {s.fixed ? null : <>
+              {s.opt ? <>
+                <button type="button" className={styles.mini} aria-pressed={!off} onClick={() => change((d) => withSectionHidden(d, s, !off))} aria-label={off ? `Afficher ${s.name}` : `Masquer ${s.name}`}><Icon name={off ? 'eyeOff' : 'eye'} size={16} /></button>
+                {off ? null : <button type="button" className={styles.mini} onClick={() => change((d) => withSectionHidden(d, s, true))} aria-label={`Supprimer ${s.name}`}><Icon name="trash" size={16} /></button>}
+              </> : s.fixed ? null : <>
                 <button type="button" className={styles.mini} disabled={at <= 0} onClick={() => p.moveSection(s.n, at - 1)} aria-label={`Monter ${s.name}`}><Icon name="up" size={16} /></button>
                 <button type="button" className={styles.mini} disabled={at >= movable.length - 1} onClick={() => p.moveSection(s.n, at + 1)} aria-label={`Descendre ${s.name}`}><Icon name="downArrow" size={16} /></button>
                 <button type="button" className={styles.mini} aria-pressed={!off} onClick={() => change((d) => withSectionHidden(d, s, !off))} aria-label={off ? `Afficher ${s.name}` : `Masquer ${s.name}`}><Icon name={off ? 'eyeOff' : 'eye'} size={16} /></button>
