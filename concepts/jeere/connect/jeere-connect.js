@@ -1601,6 +1601,7 @@
       if (o.hide === true) { if (!row.hasAttribute('data-jeere-row')) row.setAttribute('data-jeere-row', row.style.display || ''); row.style.display = 'none'; }
       else if (row.hasAttribute('data-jeere-row')) { row.style.display = row.getAttribute('data-jeere-row'); row.removeAttribute('data-jeere-row'); }
     }
+    recenter(row.parentElement);
     if (el.tagName === 'A' || el.tagName === 'BUTTON') {
       var bare = false; try { bare = parseFloat(window.getComputedStyle(el).paddingLeft) < 6; } catch (e) { bare = false; }
       var fill = hexColor(o.fill) ? o.fill : '#111111', dark = parseInt(fill.slice(1, 3), 16) * 0.299 + parseInt(fill.slice(3, 5), 16) * 0.587 + parseInt(fill.slice(5, 7), 16) * 0.114 < 150;
@@ -1629,6 +1630,47 @@
     el.style.objectFit = o.fit === 'cover' || o.fit === 'contain' ? o.fit : was[0];
     el.style.objectPosition = x === null && y === null ? was[1] : (x === null ? 50 : x) + '% ' + (y === null ? 50 : y) + '%';
     hideEl(el, o.hide === true, was[2], was[3]);
+    // a photo that is the face of a tile in a row of tiles (a category: its photo and its name): « Supprimer » takes the
+    // whole tile away, and the others close the gap (a shop with fewer categories than the model)
+    var tile = tileOf(el);
+    if (tile !== el) {
+      if (o.hide === true) { if (!tile.hasAttribute('data-jeere-tile')) tile.setAttribute('data-jeere-tile', tile.style.display || ''); tile.style.display = 'none'; }
+      else if (tile.hasAttribute('data-jeere-tile')) { tile.style.display = tile.getAttribute('data-jeere-tile'); tile.removeAttribute('data-jeere-tile'); }
+    }
+  }
+  /* A row of links (a menu) from which she took one away: the rest sits in the middle, not against the left edge with
+   * a hole on the right. Auto margins centre it only while there is room (a menu wider than the screen still scrolls). */
+  function recenter(bar) {
+    if (!bar || !bar.children || bar.children.length < 2) return;
+    var kids = [].slice.call(bar.children);
+    if (!kids.every(function (k) { return k.tagName === 'A' || k.tagName === 'LI'; })) return;
+    kids.forEach(function (k) { if (k.hasAttribute('data-jeere-mx')) { var m = k.getAttribute('data-jeere-mx').split('|'); k.style.marginLeft = m[0]; k.style.marginRight = m[1] || ''; k.removeAttribute('data-jeere-mx'); } });
+    var gone = kids.some(function (k) { return k.style.display === 'none' && (k.hasAttribute('data-jeere-row') || k.hasAttribute('data-jeere-x') || k.hasAttribute('data-jeere-t')); });
+    if (!gone) return;
+    var shown = kids.filter(function (k) { try { return window.getComputedStyle(k).display !== 'none'; } catch (e) { return k.style.display !== 'none'; } });
+    if (!shown.length) return;
+    [shown[0], shown[shown.length - 1]].forEach(function (k, i) {
+      if (!k.hasAttribute('data-jeere-mx')) k.setAttribute('data-jeere-mx', k.style.marginLeft + '|' + k.style.marginRight);
+      if (i === 0) k.style.marginLeft = 'auto'; else k.style.marginRight = 'auto';
+    });
+    if (shown.length === 1) shown[0].style.marginRight = 'auto';
+  }
+  /* The tile of a photo: the closest box that holds this photo, no other picture, a short name at most, and that sits
+   * among at least two boxes like it (same tag and class). Else the photo itself. */
+  function tileOf(el) {
+    var cur = el;
+    for (var i = 0; i < 3; i++) {
+      var p = cur.parentElement;
+      if (!p || p === document.body || /^(SECTION|HEADER|FOOTER|MAIN|NAV|UL|OL|FORM|BODY)$/.test(p.tagName)) break;
+      if (p.querySelectorAll('img, video, iframe').length > 1 || p.querySelector('input, select, textarea, button')) break;
+      if ((p.textContent || '').replace(/\s+/g, ' ').trim().length > 60) break;
+      var par = p.parentElement, same = 0;
+      var cls = p.classList && p.classList[0];   // the first class only: « reveal is-in » comes and goes as she scrolls
+      if (par && cls) for (var k = 0; k < par.children.length; k++) { var c = par.children[k]; if (c.tagName === p.tagName && c.classList && c.classList[0] === cls) same++; }
+      if (same >= 2) return p;
+      cur = p;
+    }
+    return el;
   }
   // her products' categories (from the fiche shown), to find a product that has no card on this page
   var prodCat = {};
