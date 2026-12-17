@@ -650,6 +650,98 @@ await test('products: options and variants (a wig in 16 or 20 inches, black or h
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('options: a wig with Taille AND Closure (values typed, never Entered) makes every variant; saved options come back in one tap; the « Options » page', async () => {
+  const w = world(); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/produits/`); await h1(page, 'Produits');
+  const sheet = page.getByRole('dialog');
+  // an option with a name and no value is never dropped in silence
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await sheet.getByLabel('Nom du produit').fill('Perruque Rama');
+  await sheet.getByLabel('Prix', { exact: true }).fill('30000');
+  await sheet.getByRole('button', { name: 'Ajouter des options' }).click();
+  await sheet.getByLabel('Option 1', { exact: true }).fill('Taille');
+  await sheet.getByLabel('Valeurs de Taille').fill('16, 20');                  // typed, not Entered
+  await sheet.getByRole('button', { name: 'Ajouter une option' }).click();
+  await sheet.getByRole('list', { name: 'Choix de Taille' }).getByText('20').waitFor();
+  await sheet.getByLabel('Option 2', { exact: true }).fill('Closure');
+  await sheet.getByRole('button', { name: 'Ajouter le produit' }).click();
+  await sheet.getByText('Ajoutez au moins une valeur à « Closure », ou retirez cette option.').waitFor();
+  assert.equal(w.stores[0].fiche.products.some((p) => p.name === 'Perruque Rama'), false, 'nothing saved without its closures');
+  await sheet.getByLabel('Valeurs de Closure').fill('4x4, 5x5');               // typed, not Entered: kept all the same
+  await sheet.getByRole('button', { name: 'Ajouter le produit' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  const rama = w.stores[0].fiche.products.find((p) => p.name === 'Perruque Rama');
+  assert.deepEqual(rama.options, [{ name: 'Taille', values: ['16', '20'] }, { name: 'Closure', values: ['4x4', '5x5'] }]);
+  assert.deepEqual(rama.variants.map((v) => [v.values.join(' · '), v.price]), [['16 · 4x4', 30000], ['16 · 5x5', 30000], ['20 · 4x4', 30000], ['20 · 5x5', 30000]]);
+  // opened again: every combination, each with its own price
+  await page.getByText('Perruque Rama').click();
+  await sheet.getByText('4 variantes').waitFor();
+  await sheet.getByLabel('Prix de 20 · 5x5').fill('42000');
+  await sheet.getByRole('button', { name: 'Enregistrer' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  assert.equal(w.stores[0].fiche.products.find((p) => p.name === 'Perruque Rama').variants[3].price, 42000);
+  assert.deepEqual(w.stores[0].fiche.store.opts, [{ name: 'Taille', values: ['16', '20'] }, { name: 'Closure', values: ['4x4', '5x5'] }], 'her options are kept for the next products');
+  // the next wig: her options are offered, one tap each, with all their values
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await sheet.getByLabel('Nom du produit').fill('Perruque Ama');
+  await sheet.getByLabel('Prix', { exact: true }).fill('28000');
+  const mine = sheet.getByRole('group', { name: 'Vos options' });
+  await sheet.getByRole('button', { name: 'Ajouter des options' }).scrollIntoViewIfNeeded(); await page.waitForTimeout(250);
+  await page.screenshot({ path: `${SHOTS}15e0-produit-vos-options.png` });
+  await mine.getByRole('button', { name: 'Ajouter Taille : 16, 20' }).click();
+  await mine.getByRole('button', { name: 'Ajouter Closure : 4x4, 5x5' }).click();
+  assert.equal(await sheet.getByRole('group', { name: 'Vos options' }).count(), 0, 'both taken: nothing left to offer');
+  await sheet.getByText('4 variantes').waitFor();
+  await sheet.getByRole('list', { name: 'Choix de Closure' }).getByRole('button', { name: 'Retirer 5x5' }).click();
+  await sheet.getByText('2 variantes').waitFor();
+  await sheet.getByLabel('Option 1', { exact: true }).scrollIntoViewIfNeeded(); await page.waitForTimeout(250);
+  await page.screenshot({ path: `${SHOTS}15e-produit-options-enregistrees.png` });
+  await sheet.getByRole('button', { name: 'Ajouter le produit' }).click();
+  await sheet.waitFor({ state: 'detached' });
+  const ama = w.stores[0].fiche.products.find((p) => p.name === 'Perruque Ama');
+  assert.deepEqual(ama.variants.map((v) => v.values.join(' · ')), ['16 · 4x4', '20 · 4x4']);
+  // a name she types that is a saved option brings its values
+  await page.getByRole('button', { name: 'Ajouter un produit' }).click();
+  await sheet.getByRole('button', { name: 'Ajouter des options' }).click();
+  await sheet.getByLabel('Option 1', { exact: true }).fill('closure');
+  await sheet.getByRole('list', { name: 'Choix de Closure' }).getByText('5x5').waitFor();
+  await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' });
+  // « Options »: in the menu; her options, their values, the products that use them; changes are for the next products
+  await page.getByRole('button', { name: /Plus/ }).click();
+  await page.getByRole('menuitem', { name: 'Options' }).click();
+  await h1(page, 'Options');
+  const closure = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Closure/ }) });
+  await closure.getByText('2 valeurs · 2 produits').waitFor();
+  await page.getByRole('button', { name: /^Closure/ }).click();
+  await page.getByRole('list', { name: 'Produits avec Closure' }).getByText('Perruque Rama').waitFor();
+  await page.getByLabel('Ajouter à Closure').fill('13x4');
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).last().click();
+  await page.getByRole('list', { name: 'Valeurs de Closure' }).getByText('13x4').waitFor();
+  await page.getByRole('list', { name: 'Valeurs de Closure' }).getByRole('button', { name: 'Retirer 5x5' }).click();
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Valeurs de Closure"]')?.innerText.includes('5x5'));
+  assert.deepEqual(w.stores[0].fiche.store.opts.find((o) => o.name === 'Closure').values, ['4x4', '13x4']);
+  assert.deepEqual(w.stores[0].fiche.products.find((p) => p.name === 'Perruque Rama').options[1].values, ['4x4', '5x5'], 'a product already made keeps its options');
+  await page.getByLabel('Nouvelle option').fill('Densité');
+  await page.getByLabel('Ses valeurs').fill('150 %, 180 %');
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).first().click();
+  await page.getByRole('button', { name: /^Densité/ }).getByText('2 valeurs').waitFor();
+  await page.getByRole('button', { name: 'Renommer Densité' }).click();
+  await page.getByLabel('Nouveau nom de Densité').fill('Densité de la perruque');
+  await page.getByRole('button', { name: 'OK' }).click();
+  await page.getByRole('button', { name: /^Densité de la perruque/ }).waitFor();
+  assert.deepEqual(w.stores[0].fiche.store.opts.map((o) => o.name), ['Taille', 'Closure', 'Densité de la perruque']);
+  await page.getByRole('button', { name: /^Closure/ }).click(); await page.waitForTimeout(250);
+  await page.getByRole('heading', { name: 'Vos options' }).scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, -90)); await page.waitForTimeout(250);
+  await page.screenshot({ path: `${SHOTS}15f-page-options.png` });
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Supprimer Densité de la perruque' }).click();
+  await page.waitForFunction(() => !document.querySelector('main').innerText.includes('Densité de la perruque'));
+  await noOverflow(page);
+  await page.setViewportSize(DESK); await page.waitForTimeout(300); await noOverflow(page);
+  await page.screenshot({ path: `${SHOTS}15g-page-options-ordinateur.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('products: a store changed elsewhere meanwhile is not overwritten', async () => {
   const w = world(); const { page, ctx } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/produits/`); await h1(page, 'Produits');

@@ -28,3 +28,10 @@
 .chip[data-kind='out'][aria-pressed='true'] { background: #FBDAD7; border-color: #F3B4AE; color: #8A1C13; }
 .chip[data-kind='hide'][aria-pressed='true'] { background: #E9E9E6; border-color: #DADAD6; color: var(--ink); }
 @media (max-width: 380px) { .add { grid-template-columns: 1fr; } .add > button { margin-top: 0; } }
+/* her saved options (page « Options »): one tap adds one, with all its values */
+.saved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.saved > span { width: 100%; }
+.savedChip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; max-width: 100%; padding: 0 12px 0 10px; border-radius: 99px; border: 1px solid rgba(17, 17, 17, .1); background: var(--white); color: var(--ink); font: 500 12.5px/1 var(--font); cursor: pointer; }
+.savedChip b { font-weight: 600; }
+.savedChip small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.savedChip:active { transform: scale(.97); }

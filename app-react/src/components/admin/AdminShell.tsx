@@ -42,6 +42,7 @@ const SHOP: NavItem[] = [
   { href: '/admin/commandes/', label: 'Commandes', icon: 'receipt' },
   { href: '/admin/produits/', label: 'Produits', icon: 'tag' },
   { href: '/admin/collections/', label: 'Collections', icon: 'layers', more: true },
+  { href: '/admin/options/', label: 'Options', icon: 'gridCells', more: true },
   { href: '/admin/en-direct/', label: 'En direct', icon: 'eye', more: true },
   { href: '/admin/clients/', label: 'Clients', icon: 'users', more: true },
   { href: '/admin/promos/', label: 'Codes promo', icon: 'discount', more: true },

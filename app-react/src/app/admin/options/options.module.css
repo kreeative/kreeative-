@@ -1,0 +1,26 @@
+/* « Options »: built like Collections (its list and rows), with the values as small chips */
+.add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: start; gap: var(--sp-3); }
+.add > button { margin-top: 26px; }
+.body { display: grid; gap: 12px; padding: 4px 14px 14px; }
+.values { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.values li { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 6px 0 12px; border-radius: 99px; background: var(--white); border: 1px solid var(--line); font: 500 13px/1 var(--font); }
+.values button { display: grid; place-items: center; flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 0; background: var(--grey-1); color: var(--ink); cursor: pointer; }
+.more { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.used { display: grid; gap: 6px; }
+.used ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.used li { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); font-size: var(--fs-sm); }
+.used img, .used i { width: 28px; height: 28px; border-radius: 6px; object-fit: cover; background: var(--grey-1); flex: none; }
+.used b { font-weight: 500; }
+.note { margin: var(--sp-3) 0 0; color: var(--muted); font-size: var(--fs-xs); }
+@media (max-width: 600px) {
+  .add { grid-template-columns: 1fr; }
+  .add > button { margin-top: 0; }
+}
+/* a phone: the name and its two tools on one line, the count under the name */
+@media (max-width: 600px) {
+  .row { flex-wrap: nowrap !important; }
+  .row > span { width: auto !important; }
+  .row > button { flex-wrap: wrap; row-gap: 2px; }
+  .row > button svg { order: 1; }
+  .row > button small { order: 2; width: 100%; }
+}

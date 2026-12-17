@@ -17,10 +17,11 @@ import { Sheet } from '@/components/ui/Sheet';
 import { clip } from '@/lib/account';
 import { money, plural } from '@/lib/format';
 import { UPLOAD_ERROR, uploadPhoto } from '@/lib/media';
-import { newProductId, productPhoto, productsOf, saveProducts, type Product } from '@/lib/stores';
+import { newProductId, productPhoto, productsOf, saveFiche, type Fiche, type Product } from '@/lib/stores';
 import { myStock, setStock } from '@/lib/stock';
-import { VariantEditor } from '@/components/admin/VariantEditor';
-import { cleanOptions, lowestPrice, variantKey, variantsOf, type ProductOption, type Variant } from '@/lib/variants';
+import { VariantEditor, type VariantEditorHandle } from '@/components/admin/VariantEditor';
+import { rememberOptions, savedOptions } from '@/lib/optionLibrary';
+import { cleanOptions, lowestPrice, syncVariants, variantKey, variantsOf, type ProductOption, type Variant } from '@/lib/variants';
 import styles from '../admin.module.css';
 
 const BADGES: { id: string; label: string }[] = [{ id: '', label: 'Aucune' }, { id: 'best', label: 'Meilleure vente' }, { id: 'new', label: 'Nouveau' }, { id: 'promo', label: 'Promo' }];
@@ -74,6 +75,7 @@ function ProductsPage() {
     return () => { on = false; window.clearTimeout(timer); };
   }, [booking, store?.id, back]);
   const file = useRef<HTMLInputElement>(null);
+  const editor = useRef<VariantEditorHandle>(null);
   const [uploading, setUploading] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const [query, setQuery] = useState('');
@@ -118,10 +120,11 @@ function ProductsPage() {
   if (!store) return (<><PageHead title="Produits" /><Empty icon="tag" title="Pas encore de boutique">Créez votre boutique pour y ajouter vos produits.</Empty></>);
   const canEdit = store.role === 'owner' || store.role === 'agency' || store.role === 'editor';
 
-  async function write(next: Product[]) {
+  // her products; the options of the one she saves join her saved options (page « Options »)
+  async function write(next: Product[], options: ProductOption[] = []) {
     if (!store) return false;
     setBusy(true); setProblem('');
-    const r = await saveProducts(store, next);
+    const r = await saveFiche(store, rememberOptions({ ...(store.fiche as Fiche), products: next }, options));
     setBusy(false);
     if (r.ok) { replaceStore(r.store); return true; }
     setProblem(r.conflict ? 'conflict' : 'network');
@@ -157,16 +160,21 @@ function ProductsPage() {
     if (pieces !== null && (!Number.isFinite(pieces) || pieces > 1000000)) errs.stock = 'Un nombre de pièces, en chiffres.';
     setErrors(errs);
     if (Object.keys(errs).length) return;
-    const options = cleanOptions(draft.options);
-    const variants = options.length ? draft.variants.filter((v) => v.values.length === options.length) : [];
-    if (options.length && !variants.length) errs.options = 'Ajoutez au moins une valeur à chaque option.';
+    // an option is never dropped without a word: a name needs its values, values need a name
+    const typed = editor.current?.flush() ?? draft.options;          // the values she typed without Entrée count too
+    const lacking = typed.find((o) => o.name.trim() && !o.values.length);
+    if (lacking) errs.options = `Ajoutez au moins une valeur à « ${lacking.name.trim()} », ou retirez cette option.`;
+    else if (typed.some((o) => !o.name.trim() && o.values.length)) errs.options = 'Donnez un nom à chaque option.';
+    const options = cleanOptions(typed);
+    const variants = options.length ? syncVariants(options, draft.variants, price) : [];
+    if (!errs.options && options.length && !variants.length) errs.options = 'Ajoutez au moins une valeur à chaque option.';
     if (Object.keys(errs).length) { setErrors(errs); return; }
     const fields = { name, price: variants.length ? lowestPrice(variants, price) : price, options: variants.length ? options : undefined, variants: variants.length ? variants : undefined, category: clip(draft.category, 40), description: draft.description.trim().slice(0, 2000), badge: draft.badge, available: !draft.out, ...(draft.changed ? { images: draft.photos, image: draft.photos[0] ?? null, ...(draft.photos.length ? {} : { photo: null }) } : {}) };
     const id = draft.id ?? newProductId(products);
     const next = draft.id
       ? products.map((p) => (p.id === draft.id ? { ...p, ...fields } : p))          // every other field of the product is kept
       : [...products, { id, image: null, photo: null, ...fields }];
-    if (!(await write(next))) return;
+    if (!(await write(next, variants.length ? options : []))) return;
     // the pieces in stock: of the product, or of each of its variants (`<product>--<variant>`)
     const wanted: [string, number | null][] = variants.length
       ? variants.map((v) => [variantKey(id, v.id), (draft.vstock[v.id] ?? '') === '' ? null : Number(draft.vstock[v.id])])
@@ -244,7 +252,7 @@ function ProductsPage() {
                 <label className={styles.label} htmlFor="product-desc">Description <span className={styles.muted}>facultatif</span></label>
                 <textarea id="product-desc" className={styles.textarea} maxLength={2000} value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
               </div>
-              <VariantEditor options={draft.options} variants={draft.variants} stock={draft.vstock} unit={moneyUnit((store?.fiche?.store as { currency?: string } | undefined)?.currency)}
+              <VariantEditor ref={editor} options={draft.options} variants={draft.variants} stock={draft.vstock} saved={savedOptions(store.fiche as Fiche)} unit={moneyUnit((store?.fiche?.store as { currency?: string } | undefined)?.currency)}
                 basePrice={Number(draft.price.replace(/[^\d]/g, '')) || 0}
                 onChange={(options, variants) => { setDraft((d) => (d ? { ...d, options, variants } : d)); setErrors(({ options: _o, ...rest }) => rest); }}
                 onStock={(vid, v) => setDraft((d) => (d ? { ...d, vstock: { ...d.vstock, [vid]: v } } : d))} />

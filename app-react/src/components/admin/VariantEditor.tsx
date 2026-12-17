@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type KeyboardEvent } from 'react';
+import { forwardRef, useImperativeHandle, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
 import { Icon } from '@/components/ui/Icon';
@@ -9,21 +9,53 @@ import styles from './VariantEditor.module.css';
 
 /* « Options » in a product's sheet: her options (Taille, Couleur, Longueur, Poids… any name), their values, then one
    line per combination with its price, its pieces in stock, « Rupture » and « Masquer ». */
-export function VariantEditor({ options, variants, stock, basePrice, unit, onChange, onStock }: {
+/** `flush()`: the values she typed without Entrée become values (the sheet calls it as it saves) */
+export interface VariantEditorHandle { flush: () => ProductOption[] }
+
+export const VariantEditor = forwardRef<VariantEditorHandle, {
   options: ProductOption[]; variants: Variant[]; stock: Record<string, string>; basePrice: number; unit: string;
+  /** her saved options (page « Options »): one tap adds one with all its values */
+  saved?: ProductOption[];
   onChange: (options: ProductOption[], variants: Variant[]) => void; onStock: (variantId: string, value: string) => void;
-}) {
+}>(function VariantEditor({ options, variants, stock, basePrice, unit, saved = [], onChange, onStock }, ref) {
   // what she is typing for each option, before it becomes a value
   const [typing, setTyping] = useState<Record<number, string>>({});
   const set = (next: ProductOption[]) => {
     const kept = cleanOptions(next);
     onChange(next, kept.length ? syncVariants(kept, variants, basePrice) : []);
   };
+  // what she typed in each « Valeurs » field, joined to its option's values (nothing she wrote is lost)
+  const withTyped = (list: ProductOption[]) => list.map((o, k) => {
+    const words = (typing[k] ?? '').split(/[,;\n]/).map((w) => w.trim()).filter(Boolean);
+    return words.length ? { ...o, values: [...o.values, ...words.filter((w) => !o.values.includes(w))].slice(0, MAX_VALUES) } : o;
+  });
+  const flush = () => {
+    const next = withTyped(options);
+    if (Object.values(typing).some((t) => t.trim())) { set(next); setTyping({}); }
+    return next;
+  };
+  useImperativeHandle(ref, () => ({ flush }));
   const addValue = (i: number) => {
     const words = (typing[i] ?? '').split(/[,;\n]/).map((w) => w.trim()).filter(Boolean);
     if (!words.length) return;
     set(options.map((o, k) => (k === i ? { ...o, values: [...o.values, ...words.filter((w) => !o.values.includes(w))].slice(0, MAX_VALUES) } : o)));
     setTyping((t) => ({ ...t, [i]: '' }));
+  };
+  // a saved option not yet on this product, added with all its values (she takes away the ones she does not sell)
+  const same = (a: string, b: string) => a.trim().toLocaleLowerCase('fr') === b.trim().toLocaleLowerCase('fr');
+  const offer = saved.filter((o) => !options.some((x) => same(x.name, o.name)));
+  const useSaved = (o: ProductOption) => {
+    const blank = options.findIndex((x) => !x.name.trim() && !x.values.length);
+    const next = blank >= 0 ? options.map((x, k) => (k === blank ? { name: o.name, values: o.values.slice(0, MAX_VALUES) } : x)) : [...options, { name: o.name, values: o.values.slice(0, MAX_VALUES) }];
+    set(withTyped(next).slice(0, MAX_OPTIONS)); setTyping({});
+  };
+  // a name she writes that is one of her saved options: its values come with it
+  const rename = (i: number, name: string) => {
+    // only while its values are none, or still those of the saved option it was (she has not chosen her own yet)
+    const o = options[i], was = o ? saved.find((x) => same(x.name, o.name)) : undefined;
+    const untouched = !!o && !(typing[i] ?? '').trim() && (!o.values.length || (!!was && was.values.join('|') === o.values.join('|')));
+    const hit = untouched ? saved.find((x) => same(x.name, name)) : undefined;
+    set(options.map((x, k) => (k !== i ? x : hit ? { name: hit.name, values: hit.values.slice(0, MAX_VALUES) } : { ...x, name })));
   };
   const onKey = (i: number) => (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addValue(i); } };
   const patch = (id: string, p: Partial<Variant>) => onChange(options, variants.map((v) => (v.id === id ? { ...v, ...p } : v)));
@@ -35,7 +67,7 @@ export function VariantEditor({ options, variants, stock, basePrice, unit, onCha
         <div key={i} className={styles.option}>
           <div className={styles.optionHead}>
             <Field label={`Option ${i + 1}`} value={o.name} maxLength={30} placeholder="Taille" list="jehre-option-names"
-              onChange={(e) => set(options.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))} />
+              onChange={(e) => rename(i, e.target.value)} />
             <button type="button" className={styles.remove} aria-label={`Retirer l’option ${o.name || i + 1}`} onClick={() => set(options.filter((_, k) => k !== i))}><Icon name="trash" size={16} /></button>
           </div>
           {o.values.length ? (
@@ -52,9 +84,20 @@ export function VariantEditor({ options, variants, stock, basePrice, unit, onCha
           </div>
         </div>
       ))}
-      <datalist id="jehre-option-names">{OPTION_NAMES.map((n) => <option key={n} value={n} />)}</datalist>
+      <datalist id="jehre-option-names">{[...saved.map((o) => o.name), ...OPTION_NAMES.filter((n) => !saved.some((o) => same(o.name, n)))].map((n) => <option key={n} value={n} />)}</datalist>
+      {offer.length && options.filter((o) => o.name.trim() || o.values.length).length < MAX_OPTIONS ? (
+        <div className={styles.saved} role="group" aria-label="Vos options">
+          <span className={styles.muted}>Vos options</span>
+          {offer.map((o) => (
+            <button key={o.name} type="button" className={styles.savedChip} onClick={() => useSaved(o)} aria-label={`Ajouter ${o.name} : ${o.values.join(', ')}`}>
+              <Icon name="plus" size={14} /><b>{o.name}</b><small>{o.values.slice(0, 3).join(', ')}{o.values.length > 3 ? '…' : ''}</small>
+            </button>
+          ))}
+        </div>
+      ) : null}
       {options.length < MAX_OPTIONS ? (
-        <Button variant="secondary" icon="plus" onClick={() => set([...options, { name: options.some((o) => o.name === 'Taille') ? '' : 'Taille', values: [] }])}>
+        <Button variant="secondary" icon="plus" onClick={() => { const name = options.some((o) => same(o.name, 'Taille')) ? '' : 'Taille', hit = name ? saved.find((x) => same(x.name, name)) : undefined;
+          set([...withTyped(options), { name, values: hit ? hit.values.slice(0, MAX_VALUES) : [] }]); setTyping({}); }}>
           {options.length ? 'Ajouter une option' : 'Ajouter des options'}
         </Button>
       ) : null}
@@ -93,4 +136,4 @@ export function VariantEditor({ options, variants, stock, basePrice, unit, onCha
       ) : null}
     </div>
   );
-}
+});
