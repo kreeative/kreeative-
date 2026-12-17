@@ -1655,6 +1655,48 @@
     });
     if (shown.length === 1) shown[0].style.marginRight = 'auto';
   }
+  /* A cut-out picture on a round (SOYEUSE's categories: an object without background over a pink circle). Her own
+   * photo with a background would show as a box over the circle: it fills the circle instead, cropped round. A photo
+   * without a background (a PNG cut out) stays as the model shows it. */
+  var roundSeen = {};   // picture address → true (has a background) / false (cut out), once read
+  function roundIfOpaque(el, hers) {
+    var ring = el.parentElement;
+    if (!ring || !/(^|\s)cat__rond(\s|$)/.test(ring.className || '')) return;
+    var src = el.getAttribute('src') || '';
+    // the grey « add your photo » square of a category without a photo: round like the others
+    if (el.hasAttribute('data-jeere-plain') || /^data:image\/svg/.test(src)) { hers = true; roundSeen[src] = true; }
+    var undo = function () { if (el.hasAttribute('data-jeere-round')) { el.setAttribute('style', el.getAttribute('data-jeere-round')); el.removeAttribute('data-jeere-round'); } };
+    var apply = function (opaque) {
+      if ((el.getAttribute('src') || '') !== src) return;
+      if (!opaque) { undo(); return; }
+      if (!el.hasAttribute('data-jeere-round')) el.setAttribute('data-jeere-round', el.getAttribute('style') || '');
+      el.style.left = '0'; el.style.bottom = '0'; el.style.top = '0'; el.style.width = '100%'; el.style.height = '100%';
+      el.style.transform = 'none'; el.style.objectFit = el.style.objectFit || 'cover'; el.style.borderRadius = '50%'; el.style.filter = 'none';
+    };
+    if (!hers) { undo(); return; }
+    if (roundSeen.hasOwnProperty(src)) { apply(roundSeen[src]); return; }
+    var probe = new Image();
+    probe.crossOrigin = 'anonymous';
+    // unreadable (no CORS): almost every photo has a background, so it is rounded
+    probe.onerror = function () { roundSeen[src] = true; apply(true); };
+    probe.onload = function () {
+      var opaque = true;
+      try {
+        var c = document.createElement('canvas'), w = 24, h = 24;
+        c.width = w; c.height = h;
+        var g = c.getContext('2d');
+        g.drawImage(probe, 0, 0, w, h);
+        var d = g.getImageData(0, 0, w, h).data;
+        // the four corners and the middle of three edges: a cut-out has see-through edges
+        var pts = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1], [w >> 1, 0], [0, h >> 1], [w - 1, h >> 1]], clear = 0;
+        pts.forEach(function (p) { if (d[(p[1] * w + p[0]) * 4 + 3] < 200) clear++; });
+        opaque = clear < 3;
+      } catch (e) { opaque = true; }
+      roundSeen[src] = opaque;
+      apply(opaque);
+    };
+    probe.src = src + (src.indexOf('?') < 0 ? '?' : '&') + 'jr=1';
+  }
   /* The tile of a photo: the closest box that holds this photo, no other picture, a short name at most, and that sits
    * among at least two boxes like it (same tag and class). Else the photo itself. */
   function tileOf(el) {
@@ -2398,6 +2440,7 @@
         // a product's photo comes from her product (render): the model's own picture is not put back over it
         else if (preview && original[x.key].src && !(x.el.hasAttribute('data-jeere-photo') && x.el.closest && x.el.closest('[data-jeere-product]'))) { x.el.src = original[x.key].src; if (original[x.key].srcset) x.el.setAttribute('srcset', original[x.key].srcset); }
         try { frameImg(x.el, ff[x.key]); } catch (e) { /* the model's own framing stays */ }
+        try { roundIfOpaque(x.el, !!v || /\/storage\/v1\/object\/public\//.test(x.el.currentSrc || x.el.src || '')); } catch (e) { /* the model's own shape stays */ }
       }
     });
   }
