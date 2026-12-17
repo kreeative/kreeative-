@@ -1567,6 +1567,30 @@
     el.style.objectFit = o.fit === 'cover' || o.fit === 'contain' ? o.fit : was[0];
     el.style.objectPosition = x === null && y === null ? was[1] : (x === null ? 50 : x) + '% ' + (y === null ? 50 : y) + '%';
     hideEl(el, o.hide === true, was[2], was[3]);
+    // a photo that is the face of a tile in a row of tiles (a category: its photo and its name): « Supprimer » takes the
+    // whole tile away, and the others close the gap (a shop with fewer categories than the model)
+    var tile = tileOf(el);
+    if (tile !== el) {
+      if (o.hide === true) { if (!tile.hasAttribute('data-jeere-tile')) tile.setAttribute('data-jeere-tile', tile.style.display || ''); tile.style.display = 'none'; }
+      else if (tile.hasAttribute('data-jeere-tile')) { tile.style.display = tile.getAttribute('data-jeere-tile'); tile.removeAttribute('data-jeere-tile'); }
+    }
+  }
+  /* The tile of a photo: the closest box that holds this photo, no other picture, a short name at most, and that sits
+   * among at least two boxes like it (same tag and class). Else the photo itself. */
+  function tileOf(el) {
+    var cur = el;
+    for (var i = 0; i < 3; i++) {
+      var p = cur.parentElement;
+      if (!p || p === document.body || /^(SECTION|HEADER|FOOTER|MAIN|NAV|UL|OL|FORM|BODY)$/.test(p.tagName)) break;
+      if (p.querySelectorAll('img, video, iframe').length > 1 || p.querySelector('input, select, textarea, button')) break;
+      if ((p.textContent || '').replace(/\s+/g, ' ').trim().length > 60) break;
+      var par = p.parentElement, same = 0;
+      var cls = p.classList && p.classList[0];   // the first class only: « reveal is-in » comes and goes as she scrolls
+      if (par && cls) for (var k = 0; k < par.children.length; k++) { var c = par.children[k]; if (c.tagName === p.tagName && c.classList && c.classList[0] === cls) same++; }
+      if (same >= 2) return p;
+      cur = p;
+    }
+    return el;
   }
   // her products' categories (from the fiche shown), to find a product that has no card on this page
   var prodCat = {};
