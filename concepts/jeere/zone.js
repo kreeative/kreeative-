@@ -20,7 +20,7 @@
   var PLAN = { essentiel: [3500, 9], croissance: [7500, 19], pro: [15000, 39], business: [30000, 75], entreprise: [60000, 149] };
   // [FCFA, $ CA, FCFA before, $ CA before] (the two « before » prices only during an offer, shown struck through)
   var MODEL = {
-    seve: [50000, 119.99], soyeuse: [50000, 119.99], michou: [100000, 239.99], anse: [300000, 729.99], guillemot: [300000, 729.99],
+    seve: [90000, 219.99], soyeuse: [50000, 119.99], michou: [100000, 239.99], anse: [300000, 729.99], guillemot: [300000, 729.99],
     regard: [50000, 119.99], vernie: [50000, 119.99], minuit: [50000, 119.99]
   };
   var ONE = { install: [100000, 249.99], 'install-extra': [5000, 11.99], option: [25000, 59.99] };
