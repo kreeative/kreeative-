@@ -125,7 +125,7 @@ export const daysLeft = (v?: string | null): number => (v ? Math.max(0, Math.cei
 export const MODEL_RATE = 0.10, SITE_RATE = 0.15;
 /* The tiers (migration jeere_ambassadeur_paliers): his share grows once what his clients paid reaches `from` (cents of
    $ CA; francs count at 425 F for 1 $ CA). Kept each quarter with `keep` sales, else one step down. */
-export type TierId = 'etoile' | 'comete' | 'soleil';
+export type TierId = 'etoile' | 'comete' | 'soleil' | 'speciale';
 export interface TierInfo { id: TierId; name: string; icon: 'star' | 'sparkle' | 'sun'; model: number; site: number; from: number; keep: number }
 export const TIERS: TierInfo[] = [
   { id: 'etoile', name: 'Étoile', icon: 'star', model: 0.10, site: 0.15, from: 0, keep: 0 },
@@ -133,7 +133,9 @@ export const TIERS: TierInfo[] = [
   { id: 'soleil', name: 'Soleil', icon: 'sun', model: 0.20, site: 0.25, from: 300000, keep: 3 },
 ];
 export const XOF_PER_CAD = 425;
-export const tierOf = (id?: string | null): TierInfo => TIERS.find((t) => t.id === id) ?? TIERS[0]!;
+/** La fondatrice : ambassadrice « Spéciale », 100 % de toutes ses ventes (hors paliers). */
+export const SPECIAL: TierInfo = { id: 'speciale', name: 'Spéciale', icon: 'sun', model: 1, site: 1, from: 0, keep: 0 };
+export const tierOf = (id?: string | null): TierInfo => (id === 'speciale' ? SPECIAL : TIERS.find((t) => t.id === id) ?? TIERS[0]!);
 export const pct = (r: number) => `${Math.round(r * 100)}\u00a0%`;
 /** An amount in cents of $ CA, in his currency (cents of $ CA, or francs). */
 export const fromCad = (cents: number, currency: string) => (currency === 'cad' ? cents : Math.round((cents * XOF_PER_CAD) / 100));

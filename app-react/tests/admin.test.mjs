@@ -4705,6 +4705,26 @@ await test('parrainage: her tier (Étoile, Comète, Soleil): its rates, the bar 
   await ctx.close();
 });
 
+await test('parrainage: the founder is « Spéciale »: 100 %, her real sales as balance, no withdrawal', async () => {
+  const w = world({ referrals: [], tier: { tier: 'speciale', sales: 4, value: 0, quarterEnd: '2027-01-01T00:00:00+00:00' },
+    earnings: { special: true, payouts: [],
+      balances: [{ currency: 'xof', pending: 0, available: 115000, requested: 0, paid: 0 }, { currency: 'cad', pending: 0, available: 11998, requested: 0, paid: 0 }],
+      earnings: [{ id: 'm1', kind: 'modele', client: 'Biche Brune', label: 'Soyeuse', amount: 75000, currency: 'xof', status: 'disponible', availableAt: ago(48), createdAt: ago(48), cancelReason: null }] } });
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/parrainage/`);
+  const card = page.getByLabel('Mon palier', { exact: true });
+  await card.waitFor();
+  assert.match((await card.innerText()).replace(/\s+/g, ' '), /Mon palier Spéciale 100 % 4 sites vendus · 100 % pour moi/);
+  const money = page.getByLabel('Mon argent', { exact: true });
+  await page.waitForFunction(() => /165 992 F|165 991 F/.test(document.querySelector('[data-testid=balance]')?.textContent.replace(/\s/g, ' ') ?? ''));
+  const m = (await money.innerText()).replace(/\s+/g, ' ');
+  assert.match(m, /Mes ventes/); assert.match(m, /119,98 \$ CA/); assert.match(m, /Toutes mes ventes de sites · dont 119,98 \$ CA/);
+  assert.equal(await money.getByRole('button', { name: /Retirer/ }).count(), 0);
+  await page.screenshot({ path: `${SHOTS}/parrain-speciale.png` });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await test('parrainage: her link (share, copy, QR code), her figures, a card per friend with five steps; a card opens her dated steps and « Relancer » on WhatsApp', async () => {
   const w = world({ referrals: friends() });
   const { page, ctx, errors } = await open(browser, DESK, w);

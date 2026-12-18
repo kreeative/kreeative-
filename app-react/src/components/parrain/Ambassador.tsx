@@ -110,6 +110,16 @@ export function SacLoader({ label = 'Un instant…', full }: { label?: string; f
 /** His tier: Étoile, Comète, Soleil; the bar to the next one, and what keeps his own next quarter (home and profile). */
 export function TierCard({ tier, currency: cur }: { tier: MyTier | null; currency: string }) {
   const t = tierOf(tier?.tier), up = TIERS[TIERS.indexOf(t) + 1];
+  if (t.id === 'speciale') return (
+    <section className={styles.tierCard} aria-label="Mon palier" data-t="soleil">
+      <div className={styles.tierHead}>
+        <span className={styles.tierIcon} aria-hidden="true"><Icon name={t.icon} size={20} /></span>
+        <span className={styles.tierName}><small>Mon palier</small><b>{t.name}</b></span>
+        <em className={styles.tierMax}>{pct(1)}</em>
+      </div>
+      <p className={styles.tierNote}><b>{tier?.sales ?? 0}</b> sites vendus · 100 % pour moi</p>
+    </section>
+  );
   return (
     <section className={styles.tierCard} aria-label="Mon palier" data-t={t.id}>
       <div className={styles.tierHead}>
@@ -186,12 +196,14 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
   const going = list.filter((r) => r.status === 'inscrite' || r.status === 'achete');
   const sum = (k: keyof Omit<Balance, 'currency'>) => balances.filter((b) => b[k] > 0).map((b) => creditMoney(b[k], b.currency)).join(' · ') || creditMoney(0, balances[0]!.currency);
   const asked = balances.find((b) => b.requested > 0);
-  const ready = balances.find((b) => b.requested === 0 && b.available >= payoutMin(b.currency));
+  const special = tier?.tier === 'speciale';
+  const ready = special ? undefined : balances.find((b) => b.requested === 0 && b.available >= payoutMin(b.currency));
   const low = payoutMin(main.currency);
-  const short = !asked && main.available > 0 && main.available < low;
+  const short = !special && !asked && main.available > 0 && main.available < low;
   const all = lines(money);
   const t = tierOf(tier?.tier);
-  const big = balances.filter((b) => b.available > 0).length > 1 ? sum('available') : creditMoney(counted, main.currency);
+  const allF = balances.reduce((n, b) => n + (b.currency === 'cad' ? fromCad(b.available, 'xof') : b.available), 0);
+  const big = special ? creditMoney(allF, 'xof') : balances.filter((b) => b.available > 0).length > 1 ? sum('available') : creditMoney(counted, main.currency);
 
   // her friends now, the latest move first (the feed on the right)
   const lastAt = (r: Referral) => Math.max(...steps(r).map((x) => (x.at ? Date.parse(x.at) : 0)));
@@ -212,13 +224,13 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
   const moneyCard = (
     <section className={styles.money} aria-label="Mon argent">
       <div className={styles.moneyHead}>
-        <small>À retirer</small>
+        <small>{special ? 'Mes ventes' : 'À retirer'}</small>
         <button type="button" className={styles.eye} aria-label={hidden ? 'Afficher les montants' : 'Masquer les montants'} aria-pressed={hidden} onClick={toggleHidden}><Icon name={hidden ? 'eye' : 'eyeOff'} size={16} /></button>
       </div>
       <p className={styles.big} data-testid="balance">{hidden ? '•••••' : big}</p>
       <p className={styles.moneySub}>
         {asked ? <span className={styles.live}><i aria-hidden="true" />Retrait de {creditMoney(asked.requested, asked.currency)} en cours</span>
-          : balances.some((b) => b.pending > 0) ? `${hidden ? '•••' : sum('pending')} en attente` : 'Disponible 14 jours après l’achat'}
+          : special ? `Toutes mes ventes de sites${balances.some((b) => b.currency === 'cad' && b.available > 0) && !hidden ? ` · dont ${creditMoney(balances.find((b) => b.currency === 'cad')!.available, 'cad')}` : ''}` : balances.some((b) => b.pending > 0) ? `${hidden ? '•••' : sum('pending')} en attente` : 'Disponible 14 jours après l’achat'}
       </p>
       {short ? (
         <div className={styles.goal}>
@@ -226,12 +238,12 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
           <small>Encore {creditMoney(low - main.available, main.currency)} pour retirer</small>
         </div>
       ) : null}
-      <div className={styles.moneyFoot}>
+      {special ? null : <div className={styles.moneyFoot}>
         {asked
           ? <span className={styles.retirer} aria-label="Retrait en cours" data-off><Icon name="wallet" size={16} />En cours</span>
           : <button type="button" className={styles.retirer} disabled={!ready} aria-label={ready ? `Retirer ${creditMoney(ready.available, ready.currency)}` : 'Retirer'} onClick={() => ready && setWithdraw(ready)}><Icon name="wallet" size={16} />{ready && !hidden ? `Retirer ${creditMoney(ready.available, ready.currency)}` : 'Retirer'}</button>}
         <small>Par PayPal ou mobile money</small>
-      </div>
+      </div>}
     </section>
   );
   const gainsList = all.length ? (
