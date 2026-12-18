@@ -742,6 +742,8 @@
   }
   function galleries() {
     $$('[data-jeere-gallery]').forEach(function (g) { g.parentNode && g.parentNode.removeChild(g); });
+    // the box that held the big photo and its small ones together goes back to the big photo alone
+    $$('[data-jeere-gallery-box]').forEach(function (w) { while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w); w.parentNode.removeChild(w); });
     // the product of a product page: the page itself (MICHOU's <main>), or the first product of a page under /produits/
     var pages = $$('main[data-jeere-product], [data-jeere-product][data-jeere-page]');
     if (!pages.length && /\/produits?\/[^/]+\/?$/.test(location.pathname)) { var first = document.querySelector('[data-jeere-product]'); if (first) pages = [first]; }
@@ -771,8 +773,36 @@
         row.appendChild(b);
       });
       var holder = big.parentElement && big.parentElement !== page ? big.parentElement : big;
-      holder.parentNode.insertBefore(row, holder.nextSibling);
+      // in a grid or a row (the photo beside the words), the small photos would take a place of their own and push
+      // the words under the photo: the big photo and its small ones go in one box, which keeps the photo's place
+      if (/grid|flex/.test(window.getComputedStyle(holder.parentNode).display)) {
+        var box = document.createElement('div');
+        box.setAttribute('data-jeere-gallery-box', '');
+        box.style.minWidth = '0';
+        holder.parentNode.insertBefore(box, holder);
+        box.appendChild(holder);
+        box.appendChild(row);
+      } else holder.parentNode.insertBefore(row, holder.nextSibling);
     });
+    pdpColumns();
+  }
+  // a tablet: the photos on the left, the name, the price, the choices and the buttons on the right (the models put them
+  // one under the other below 900 px wide); a phone keeps them one under the other
+  function pdpColumns() {
+    $$('[data-jeere-pdp]').forEach(function (c) { c.removeAttribute('data-jeere-pdp'); });
+    var big = document.querySelector('img[data-jeere-photo]'), act = document.querySelector('[data-jeere-add]') || document.querySelector('[data-jeere-price]');
+    if (!big || !act || !(/\/produits?\/[^/]+\/?$/.test(location.pathname) || document.querySelector('main[data-jeere-product], [data-jeere-product][data-jeere-page]'))) return;
+    var c = big.parentElement; while (c && !c.contains(act)) c = c.parentElement;
+    if (!c || c === document.body || !/grid/.test(window.getComputedStyle(c).display)) return;
+    var kids = Array.prototype.filter.call(c.children, function (k) { return window.getComputedStyle(k).display !== 'none'; });
+    if (kids.length !== 2 || !kids[0].contains(big) || !kids[1].contains(act)) return;
+    c.setAttribute('data-jeere-pdp', '');
+    if (!document.getElementById('jeere-pdp-css')) {
+      var st = document.createElement('style'); st.id = 'jeere-pdp-css';
+      st.textContent = '@media (min-width:700px) and (max-width:1024px){[data-jeere-pdp]{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)!important;column-gap:clamp(24px,4vw,48px)!important;align-items:start!important}' +
+        '[data-jeere-pdp]>*{grid-column:auto!important;grid-row:auto!important;order:0!important;min-width:0}}';
+      document.head.appendChild(st);
+    }
   }
   function render() {
     var d = cartDetail();
