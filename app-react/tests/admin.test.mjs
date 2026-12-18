@@ -1532,6 +1532,8 @@ await test('editor, SOYEUSE: its logo is drawn with ornamental letters; the edit
   await mark.waitFor({ timeout: 60000 });
   await site.locator('[data-jeere-pickable]').first().waitFor({ timeout: 60000 });
   assert.match(await mark.evaluate((n) => n.textContent), /[-]/, 'the model draws its name with letters of its own');
+  // on a phone the banner's photo comes first: her name is under it, brought into view (its entrance played) first
+  await mark.evaluate((n) => n.scrollIntoView({ block: 'center' })); await page.waitForTimeout(1500);
   await mark.click();
   const tools = page.getByRole('navigation', { name: /^Outils : / });
   await tools.getByRole('button', { name: 'Modifier le texte' }).click();

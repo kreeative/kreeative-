@@ -108,3 +108,20 @@ section.orders { padding: var(--sp-5) var(--sp-6) var(--sp-3); }
 .shareBtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--ctl); border: 0; border-radius: var(--r); background: var(--white); box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--ink); font: 500 var(--fs)/1 var(--font); cursor: pointer; }
 .shareBtn:hover { background: rgba(17, 17, 17, .04); }
 .todayMain em { color: var(--muted); font: 400 var(--fs-sm)/1.4 var(--font); font-style: normal; }
+
+/* a tablet (an iPad upright, 1000 to 1199 px): the same phone, a little smaller, in a narrower column */
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .mainCol { container-type: inline-size; }
+  .layout { grid-template-columns: minmax(0, 1fr) 272px; }
+  section.preview { position: sticky; top: 24px; display: grid; gap: 10px; padding: 14px; }
+  .iphone { width: 225px; height: 460px; }
+  .device { transform: scale(.5); }
+  .previewActs { grid-template-columns: minmax(0, 1fr); }
+}
+/* « Aujourd'hui » in a narrow column (the tablet's, beside the phone): its words above, its button under them */
+@container (max-width: 520px) {
+  .today { grid-template-columns: minmax(0, 1fr) !important; }
+}
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .previewHead { flex-direction: column-reverse; gap: 6px; }
+}

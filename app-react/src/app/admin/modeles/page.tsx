@@ -11,9 +11,10 @@ import { Modal } from '@/components/ui/Modal';
 import { ChoiceCard } from '@/components/ui/ChoiceCard';
 import { money } from '@/lib/format';
 import { approxNote, useZone, zprice } from '@/lib/zone';
-import { CUSTOM_FROM, CUSTOM_SITES, INSTALL_CAD, INSTALL_EXTRA, INSTALL_EXTRA_CAD, MODELS, SHOP_OPTION_CAD, SHOP_OPTION_LATER_CAD, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_PRICE, askTeam, buyModel, installPrice, modelBySlug, modelPreview, modelThumb, withModel, type Model } from '@/lib/models';
+import { CUSTOM_FROM, CUSTOM_SITES, INSTALL_CAD, INSTALL_EXTRA, INSTALL_EXTRA_CAD, MODELS, SHOP_OPTION_CAD, SHOP_OPTION_LATER_CAD, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_PRICE, askTeam, buyModel, editorSite, installPrice, modelBySlug, modelPreview, modelThumb, withModel, type Model } from '@/lib/models';
 import { createStore, saveFiche, storeName, storeUrl } from '@/lib/stores';
 import { Icon } from '@/components/ui/Icon';
+import { SiteShot } from '@/components/admin/SiteShot';
 import { myReferralOffer, type ReferralOffer } from '@/lib/referral';
 import styles from './modeles.module.css';
 
@@ -98,8 +99,7 @@ export default function ModelsPage() {
         <div className={styles.mineWrap}>
         <section className={styles.mine} aria-label="Votre site">
           <a className={styles.mineShot} href={`/admin/editeur/?b=${store.id}`} aria-label="Modifier mon site">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={modelThumb(mineNow.slug)} alt="" width={640} height={400} decoding="async" />
+            <SiteShot url={url} published={!!store.published} draft={editorSite(store.slug, mineNow.slug)} slug={store.slug} fiche={store.fiche} thumb={modelThumb(mineNow.slug)} name={storeName(store)} />
           </a>
           <div className={styles.mineBody}>
             <p className={styles.mineState} data-on={store.published ? '' : undefined}><i aria-hidden="true" />{store.published ? 'En ligne' : 'Pas encore en ligne'}</p>
