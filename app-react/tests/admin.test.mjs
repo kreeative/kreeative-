@@ -912,7 +912,7 @@ await test('models: the seven designer models and the GUILLEMOT premium site, wi
     buttons: [...li.querySelectorAll('button, a:not(:has(img))')].map((x) => x.textContent),
   })));
   assert.deepEqual(seen.map((c) => [c.name, c.kind, c.price, c.was]), [
-    ['SÈVE', 'Soins et cosmétiques', '50 000 FCFA', ''], ['SOYEUSE', 'Perruques et tissages', '50 000 FCFA', ''],
+    ['SÈVE', 'Soins et cosmétiques', '90 000 FCFA', ''], ['SOYEUSE', 'Perruques et tissages', '50 000 FCFA', ''],
     ['MICHOU', 'Streetwear', '100 000 FCFA', ''], ['ANSE', 'Maroquinerie', '300 000 FCFA', ''],
     ['REGARD', 'Cils et sourcils · rendez-vous', '50 000 FCFA', ''], ['VERNIE', 'Ongles · rendez-vous', '50 000 FCFA', ''],
     ['MINUIT', 'Cils et ongles · rendez-vous', '50 000 FCFA', ''], ['GUILLEMOT', 'Restaurant gastronomique', '300 000 FCFA', '']]);
@@ -3981,6 +3981,39 @@ await test('home with her store in a phone on the right; pages use the width; Ab
   assert.deepEqual(o.errors, []); await o.ctx.close();
 });
 
+await test('a booking site without the option « vente de produits »: no Collections, Options nor Paniers abandonnés in the menu, their pages point to the option; with the option they are back', async () => {
+  const w = withModel(world(), 'regard');
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/`);
+  const nav = page.getByRole('navigation').first();
+  await nav.getByRole('link', { name: 'Rendez-vous' }).first().waitFor();
+  await page.waitForTimeout(1200);
+  for (const name of ['Collections', 'Options', 'Paniers abandonnés']) assert.equal(await page.locator(`nav a[href="/admin/${{ Collections: 'collections', Options: 'options', 'Paniers abandonnés': 'paniers' }[name]}/"]`).count(), 0, name + ' is not in the menu');
+  assert.ok(await page.locator('nav a[href="/admin/produits/"]').count() > 0, 'Produits stays: the option is bought there');
+  for (const path of ['collections', 'options', 'paniers']) {
+    await page.goto(`${BASE}/admin/${path}/`);
+    await page.getByText('Avec l’option vente de produits').waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Voir l’option' }).getAttribute('href'), '/admin/produits/');
+  }
+  await page.screenshot({ path: `${SHOTS}145-sans-option-collections.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+  // the option bought for her store: the three pages are back
+  const w2 = withModel(world(), 'regard'); w2.models = [...w2.models, { model: 'option-produits', store_id: w2.stores[0].id }];
+  const o = await open(browser, DESK, w2);
+  await o.page.goto(`${BASE}/admin/`);
+  await o.page.locator('nav a[href="/admin/collections/"]').first().waitFor({ state: 'attached' });
+  await o.page.goto(`${BASE}/admin/options/`);
+  await o.page.getByRole('heading', { level: 1, name: 'Options' }).waitFor();
+  await o.page.waitForTimeout(800);
+  assert.equal(await o.page.getByText('Avec l’option vente de produits').count(), 0);
+  assert.deepEqual(o.errors, []); await o.ctx.close();
+  // a shop (not a booking site): everything, as before
+  const w3 = withModel(world(), 'seve'); const s = await open(browser, DESK, w3);
+  await s.page.goto(`${BASE}/admin/`);
+  await s.page.locator('nav a[href="/admin/options/"]').first().waitFor({ state: 'attached' });
+  assert.deepEqual(s.errors, []); await s.ctx.close();
+});
+
 await test('wide settings pages: Paramètres, Paiements, Livraison, Associés, Domaine and Modèles use the screen; light glass cards; one focus ring', async () => {
   const w = withModel(world(), 'seve'); const { page, ctx, errors } = await open(browser, { width: 1600, height: 1000 }, w);
   const narrow = [];
@@ -5209,8 +5242,8 @@ await test('models: her friend’s offer, « −10 % offerts par <Nom>, jusqu’
   await page.getByText(/offerts par Awa Beauté/).waitFor();
   assert.match((await page.locator('main p', { hasText: 'offerts par Awa Beauté' }).innerText()).replace(/\s/g, ' '), /^−10 % offerts par Awa Beauté, jusqu’au \d+ \S+$/);
   const seve = page.locator('main ul > li').first();
-  assert.equal((await seve.locator('strong').innerText()).replace(/\s/g, ' '), '50 000 FCFA', 'the price stays as it is');
-  assert.equal((await seve.getByText(/^−10 % :/).innerText()).replace(/\s/g, ' '), '−10 % : 45 000 FCFA');
+  assert.equal((await seve.locator('strong').innerText()).replace(/\s/g, ' '), '90 000 FCFA', 'the price stays as it is');
+  assert.equal((await seve.getByText(/^−10 % :/).innerText()).replace(/\s/g, ' '), '−10 % : 81 000 FCFA');
   assert.equal((await page.locator('main ul > li').nth(2).getByText(/^−10 % :/).innerText()).replace(/\s/g, ' '), '−10 % : 90 000 FCFA', 'MICHOU');
   await page.waitForFunction(() => [...document.querySelectorAll('main ul > li img')].every((i) => i.complete), null, { timeout: 30000 });
   await page.screenshot({ path: `${SHOTS}p14-modeles-offre.png` });

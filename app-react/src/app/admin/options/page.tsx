@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useAdmin } from '@/components/admin/AdminContext';
+import { ShopGate } from '@/components/admin/ShopGate';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { useSave } from '@/components/admin/useSave';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -19,7 +20,8 @@ const words = (s: string) => s.split(/[,;\n]/).map((w) => w.trim()).filter(Boole
 /** « Options »: her options (Taille, Closure, Couleur…) and their values, written once and offered in every product
  *  sheet (one tap adds one with all its values). Each one shows the products that use it. A change here is for the
  *  next products: the ones already made keep their options, prices and stock. Every change is saved at once. */
-export default function OptionsPage() {
+export default function OptionsPage() { return <ShopGate title="Options" icon="gridCells"><OptionsPageBody /></ShopGate>; }
+function OptionsPageBody() {
   const { store } = useAdmin();
   const { busy, problem, write } = useSave();
   const [name, setName] = useState('');

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useAdmin } from '@/components/admin/AdminContext';
+import { ShopGate } from '@/components/admin/ShopGate';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Notice } from '@/components/ui/Notice';
@@ -23,7 +24,8 @@ const SAMPLE: Cart[] = [
 
 /** « Paniers abandonnés »: buyers who typed their phone at the checkout and did not order (kept by the `orders`
  *  function). She calls them back on WhatsApp with one tap; a cart that becomes an order leaves the list by itself. */
-export default function CartsPage() {
+export default function CartsPage() { return <ShopGate title="Paniers abandonnés" icon="bag"><CartsPageBody /></ShopGate>; }
+function CartsPageBody() {
   const { store } = useAdmin();
   const [list, setList] = useState<Cart[] | null>(null);
   const sid = store?.id ?? '';

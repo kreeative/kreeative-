@@ -54,7 +54,7 @@ export const CUSTOM_FROM = 300000;
 export const CUSTOM_FROM_CAD = 72999;
 
 export const MODELS: Model[] = [
-  { slug: 'seve', name: 'SÈVE', kind: 'Soins et cosmétiques', desc: 'Flacons sur fond crème, titres serif, filtres par catégorie.', price: 50000, cad: 11999 },
+  { slug: 'seve', name: 'SÈVE', kind: 'Soins et cosmétiques', desc: 'Flacons sur fond crème, titres serif, filtres par catégorie.', price: 90000, cad: 21999 },
   { slug: 'soyeuse', name: 'SOYEUSE', kind: 'Perruques et tissages', desc: 'Rose bonbon, logo à lettres ornées, mannequin en pied.', price: 50000, cad: 11999 },
   { slug: 'michou', name: 'MICHOU', kind: 'Streetwear', desc: 'Police machine à écrire, grandes photos, choix de taille sur la carte.', price: 100000, cad: 23999, tier: 'silver' },
   { slug: 'anse', name: 'ANSE', kind: 'Maroquinerie', desc: 'Chaque sac dans son cadre pastel, les anses qui s’en échappent.', price: 300000, installIncluded: true, cad: 72999, tier: 'gold' },

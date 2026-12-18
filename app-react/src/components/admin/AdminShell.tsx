@@ -14,6 +14,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { Icon, Logo, type IconName } from '@/components/ui/Icon';
 import { signOut } from '@/lib/account';
 import { modelBySlug, isBooking } from '@/lib/models';
+import { useShopOn } from '@/components/admin/ShopGate';
 import { storeIcon, storeName, storeUrl } from '@/lib/stores';
 import { useAdmin } from './AdminContext';
 import { TISHE } from '@/lib/tishe';
@@ -60,6 +61,9 @@ const SHOP: NavItem[] = [
   { href: HELP_PAGE, label: 'Aide', icon: 'help', more: true },
 ];
 
+// the pages for selling products, shown on a booking site only with the option
+const SELLING = ['/admin/collections/', '/admin/options/', '/admin/paniers/'];
+
 // The Ivory Sukundu: its own pages (its data stays on its site, ../../lib/tishe.ts)
 // its pages: its data stays on its site (../../lib/tishe.ts)
 const TISHE_NAV: NavItem[] = [
@@ -82,7 +86,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [founder, setFounder] = useState(false);
   useEffect(() => { let on = true; void sitesEditor(account.userId).then((x) => { if (on) setFounder(x); }); return () => { on = false; }; }, [account.userId]);
-  const NAV = useMemo(() => { const base = tishe.on ? TISHE_NAV : isBooking(store?.slug, model) ? [...RDV, ...SHOP.slice(1).map((n) => ({ ...n, more: true }))] : SHOP; return [...base, ...(founder ? [MY_SITES] : []), ...(atlas ? [ATLAS] : [])]; }, [model, store?.slug, tishe.on, founder, atlas]);
+  // a booking site without the option « vente de produits »: no Collections, Options nor Paniers abandonnés (Produits
+  // stays: the option is bought there)
+  const shopOn = useShopOn();
+  const NAV = useMemo(() => { const base = tishe.on ? TISHE_NAV : isBooking(store?.slug, model) ? [...RDV, ...SHOP.slice(1).filter((n) => shopOn === true || !SELLING.includes(n.href)).map((n) => ({ ...n, more: true }))] : SHOP; return [...base, ...(founder ? [MY_SITES] : []), ...(atlas ? [ATLAS] : [])]; }, [model, store?.slug, tishe.on, founder, atlas, shopOn]);
   // the stores of the switcher: hers, then The Ivory Sukundu for the founder and its partners
   const picks = [...stores.map((s) => ({ id: s.id, name: storeName(s) })), ...(tishe.allowed ? [{ id: 'ext:tishe', name: TISHE.name }] : [])];
   const pickId = tishe.on ? 'ext:tishe' : store?.id ?? '';

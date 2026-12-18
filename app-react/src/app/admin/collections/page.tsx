@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useAdmin } from '@/components/admin/AdminContext';
+import { ShopGate } from '@/components/admin/ShopGate';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { useSave } from '@/components/admin/useSave';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -16,7 +17,8 @@ import styles from './collections.module.css';
 /** « Collections »: her products put in order (« Perruques », « Tissages »…), apart from the product sheet. Each one
  *  is made, renamed, moved or removed here, and its products are ticked here; an empty one waits for its products.
  *  Their order is the order of the filters of her shop. Every change is saved at once. */
-export default function CollectionsPage() {
+export default function CollectionsPage() { return <ShopGate title="Collections" icon="layers"><CollectionsPageBody /></ShopGate>; }
+function CollectionsPageBody() {
   const { store } = useAdmin();
   const { busy, problem, write } = useSave();
   const [name, setName] = useState('');
