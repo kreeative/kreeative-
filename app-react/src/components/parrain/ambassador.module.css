@@ -286,3 +286,4 @@
 .toText { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .toText small { overflow-wrap: anywhere; }
 .change { flex: none; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(17, 17, 17, .12); background: var(--white); color: var(--ink); font: 500 13px/1 var(--font); cursor: pointer; }
+.big[data-special], .moneySub[data-special] { padding-right: 0; white-space: nowrap; }

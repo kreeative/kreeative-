@@ -4716,9 +4716,9 @@ await test('parrainage: the founder is « Spéciale »: 100 %, her real sales as
   await card.waitFor();
   assert.match((await card.innerText()).replace(/\s+/g, ' '), /Mon palier Spéciale 100 % 4 sites vendus · 100 % pour moi/);
   const money = page.getByLabel('Mon argent', { exact: true });
-  await page.waitForFunction(() => /165 992 F|165 991 F/.test(document.querySelector('[data-testid=balance]')?.textContent.replace(/\s/g, ' ') ?? ''));
+  await page.waitForFunction(() => /390,57 \$ CA/.test(document.querySelector('[data-testid=balance]')?.textContent.replace(/\s/g, ' ') ?? ''));
   const m = (await money.innerText()).replace(/\s+/g, ' ');
-  assert.match(m, /Mes ventes/); assert.match(m, /119,98 \$ CA/); assert.match(m, /Toutes mes ventes de sites · dont 119,98 \$ CA/);
+  assert.match(m, /Mes ventes/); assert.match(m, /Toutes mes ventes de sites · 165 99\d F/);
   assert.equal(await money.getByRole('button', { name: /Retirer/ }).count(), 0);
   await page.screenshot({ path: `${SHOTS}/parrain-speciale.png` });
   assert.deepEqual(errors, []);

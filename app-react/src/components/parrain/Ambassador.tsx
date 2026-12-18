@@ -10,7 +10,7 @@ import { Notice } from '@/components/ui/Notice';
 import { Sheet } from '@/components/ui/Sheet';
 import { Toast } from '@/components/ui/Toast';
 import { modelBySlug } from '@/lib/models';
-import { TIERS, creditMoney, daysLeft, fromCad, myTier, pct, tierOf, type MyTier, methodName, myEarnings, myAmbassador, myReferralCode, myReferrals, saveAmbassador, payoutMin, referralLink, requestPayout, shortDate, type Balance, type Earnings, type Referral, type ReferralStatus } from '@/lib/referral';
+import { TIERS, XOF_PER_CAD, creditMoney, daysLeft, fromCad, myTier, pct, tierOf, type MyTier, methodName, myEarnings, myAmbassador, myReferralCode, myReferrals, saveAmbassador, payoutMin, referralLink, requestPayout, shortDate, type Balance, type Earnings, type Referral, type ReferralStatus } from '@/lib/referral';
 import { PayoutPicker, payToError, type PayTo } from './PayoutPicker';
 import styles from './ambassador.module.css';
 
@@ -203,7 +203,8 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
   const all = lines(money);
   const t = tierOf(tier?.tier);
   const allF = balances.reduce((n, b) => n + (b.currency === 'cad' ? fromCad(b.available, 'xof') : b.available), 0);
-  const big = special ? creditMoney(allF, 'xof') : balances.filter((b) => b.available > 0).length > 1 ? sum('available') : creditMoney(counted, main.currency);
+  const allCad = balances.reduce((n, b) => n + (b.currency === 'cad' ? b.available : Math.round((b.available * 100) / XOF_PER_CAD)), 0);
+  const big = special ? creditMoney(allCad, 'cad') : balances.filter((b) => b.available > 0).length > 1 ? sum('available') : creditMoney(counted, main.currency);
 
   // her friends now, the latest move first (the feed on the right)
   const lastAt = (r: Referral) => Math.max(...steps(r).map((x) => (x.at ? Date.parse(x.at) : 0)));
@@ -227,10 +228,10 @@ export function Ambassador({ view = 'all' }: { view?: AmbassadorView }) {
         <small>{special ? 'Mes ventes' : 'À retirer'}</small>
         <button type="button" className={styles.eye} aria-label={hidden ? 'Afficher les montants' : 'Masquer les montants'} aria-pressed={hidden} onClick={toggleHidden}><Icon name={hidden ? 'eye' : 'eyeOff'} size={16} /></button>
       </div>
-      <p className={styles.big} data-testid="balance">{hidden ? '•••••' : big}</p>
-      <p className={styles.moneySub}>
+      <p className={styles.big} data-testid="balance" data-special={special ? "" : undefined}>{hidden ? '•••••' : big}</p>
+      <p className={styles.moneySub} data-special={special ? "" : undefined}>
         {asked ? <span className={styles.live}><i aria-hidden="true" />Retrait de {creditMoney(asked.requested, asked.currency)} en cours</span>
-          : special ? `Toutes mes ventes de sites${balances.some((b) => b.currency === 'cad' && b.available > 0) && !hidden ? ` · dont ${creditMoney(balances.find((b) => b.currency === 'cad')!.available, 'cad')}` : ''}` : balances.some((b) => b.pending > 0) ? `${hidden ? '•••' : sum('pending')} en attente` : 'Disponible 14 jours après l’achat'}
+          : special ? `Toutes mes ventes de sites${hidden ? '' : ` · ${creditMoney(allF, 'xof')}`}` : balances.some((b) => b.pending > 0) ? `${hidden ? '•••' : sum('pending')} en attente` : 'Disponible 14 jours après l’achat'}
       </p>
       {short ? (
         <div className={styles.goal}>
