@@ -1174,7 +1174,7 @@ await test('floating panels: the canvas runs under them, edge to edge; « Tout v
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('left panel: the tabs float on the canvas above the panel card, each its own little white card (no card behind them); the row slides, snaps, centres a clicked tab; ← →; the edges fade, not at the ends; no scroll bar, nothing spills', async () => {
+await test('left panel: the tabs float on the canvas above the panel card, each its own little white card (no card behind them); the chosen tab with its name, the others their icon: the five fit; ← →; no scroll bar, nothing spills', async () => {
   const w = world();
   const { page, ctx, errors } = await openEditor(w);
   const aside = left4(page), row = aside.getByRole('tablist');
@@ -1196,7 +1196,7 @@ await test('left panel: the tabs float on the canvas above the panel card, each 
   assert.ok(c.top.h / c.all.h <= 0.12, `the tabs' card is short (${(c.top.h / c.all.h * 100).toFixed(1)} %)`);
   assert.equal(c.bodyScroll, 'auto', 'the panel scrolls on its own');
   // each tab its own little card (white, a hairline edge, a light shadow), 30 px high; the chosen one black with white words (never blue)
-  const tabs = await row.getByRole('tab').evaluateAll((els) => els.map((b) => { const s = getComputedStyle(b); return { t: b.textContent, h: b.offsetHeight, bg: s.backgroundColor, shadow: s.boxShadow, r: parseFloat(s.borderTopLeftRadius), sel: b.getAttribute('aria-selected'), color: s.color }; }));
+  const tabs = await row.getByRole('tab').evaluateAll((els) => els.map((b) => { const s = getComputedStyle(b); return { t: b.getAttribute('aria-label') || b.textContent, h: b.offsetHeight, bg: s.backgroundColor, shadow: s.boxShadow, r: parseFloat(s.borderTopLeftRadius), sel: b.getAttribute('aria-selected'), color: s.color }; }));
   assert.deepEqual(tabs.map((x) => x.t), ['Pages', 'Calques', 'Insérer', 'Ressources', 'CMS']);
   for (const x of tabs) { assert.ok(x.h >= 28 && x.h <= 32, `${x.t}: 28-32 px (${x.h})`); assert.ok(x.r >= 6, `${x.t}: rounded`); }
   for (const x of tabs.filter((y) => y.sel === 'false')) { assert.equal(x.bg, 'rgb(255, 255, 255)', `${x.t}: its own white card`); assert.match(x.shadow, /0px 0px 0px (0\.5|1)px/, `${x.t}: its own hairline edge (${x.shadow})`); }
@@ -1208,43 +1208,21 @@ await test('left panel: the tabs float on the canvas above the panel card, each 
   assert.equal(pillBg, 'rgb(30, 30, 30)', 'the chosen pill is black');
   const st = () => row.evaluate((el) => ({ x: el.scrollLeft, max: el.scrollWidth - el.clientWidth, l: el.hasAttribute('data-fade-l'), r: el.hasAttribute('data-fade-r'), mask: getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage, bar: el.offsetHeight - el.clientHeight, sw: getComputedStyle(el).scrollbarWidth, snap: getComputedStyle(el).scrollSnapType }));
   let s = await st();
-  assert.ok(s.max > 20, 'the row is wider than its card: it slides');
-  assert.equal(s.bar, 0, 'no visible scroll bar'); assert.equal(s.sw, 'none'); assert.match(s.snap, /x mandatory/);
-  assert.match(s.mask, /linear-gradient/, 'the edges fade');
-  // at the start: no fade on the left, a fade on the right
-  await row.evaluate((el) => { el.scrollLeft = 0; });
-  await until(async () => { s = await st(); return !s.l && s.r; }, 'start: right fade only');
-  // the mouse drags the row
-  const rb = await row.boundingBox();
-  await page.mouse.move(rb.x + rb.width - 30, rb.y + rb.height / 2); await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(rb.x + rb.width - 30 - i * 12, rb.y + rb.height / 2);
-  await page.mouse.up();
-  await until(async () => (await st()).x > 20, 'a drag slides the row');
-  assert.equal(await aside.getByRole('tab', { selected: true }).textContent(), 'Calques', 'a drag is never a click');
-  // the middle: both edges fade
-  await row.evaluate((el) => { el.dataset.dragging = ''; el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; });
-  await until(async () => { s = await st(); return s.l && s.r; }, 'the middle: both edges fade');
-  await page.waitForTimeout(400);
+  assert.ok(s.max <= 1, 'the five tabs fit in the panel: nothing to slide');
+  assert.equal(s.bar, 0, 'no visible scroll bar'); assert.equal(s.sw, 'none');
+  assert.equal(await aside.getByRole('tab', { selected: true }).innerText(), 'Calques', 'the chosen tab shows its name');
+  assert.equal(await aside.getByRole('tab', { name: 'Ressources' }).innerText(), '', 'the others their icon');
   await page.screenshot({ path: `${C4}c4-onglets-milieu.png`, clip: { x: 0, y: 0, width: 320, height: 200 } });
-  await row.evaluate((el) => { delete el.dataset.dragging; });
-  // the wheel slides it too
-  await row.evaluate((el) => { el.scrollLeft = 0; });
-  await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2); await page.mouse.wheel(0, 120);
-  await until(async () => (await st()).x > 10, 'the wheel slides the row');
-  // a click on a far tab: chosen and brought to the middle; the end: no right fade
-  await aside.getByRole('tab', { name: 'CMS' }).click();
-  await aside.getByRole('tab', { name: 'CMS', selected: true }).waitFor();
-  await until(async () => { s = await st(); return Math.abs(s.x - s.max) < 2 && s.l && !s.r; }, 'CMS: the row at its end, left fade only');
-  await aside.getByRole('tab', { name: 'Ressources' }).click();
-  await until(async () => row.evaluate((el) => { const b = el.querySelector('[aria-selected="true"]'), c = b.offsetLeft + b.offsetWidth / 2 - el.scrollLeft; return Math.abs(c - el.clientWidth / 2) < 3 || Math.abs(el.scrollLeft - (el.scrollWidth - el.clientWidth)) < 2; }), 'Ressources in the middle');
   // ← → change the tab (and never move a selection on the canvas)
+  await aside.getByRole('tab', { name: 'Ressources' }).click();
+  await aside.getByRole('tab', { name: 'Ressources', selected: true }).waitFor();
+  assert.equal(await aside.getByRole('tab', { name: 'Ressources' }).innerText(), 'Ressources', 'a tab chosen shows its name');
   await aside.getByRole('tab', { name: 'Ressources' }).focus();
   await page.keyboard.press('ArrowLeft');
   await aside.getByRole('tab', { name: 'Insérer', selected: true }).waitFor();
-  await until(async () => (await page.evaluate(() => document.activeElement?.textContent)) === 'Insérer', 'the focus follows');
+  await until(async () => (await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'Insérer', 'the focus follows');
   await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
   await aside.getByRole('tab', { name: 'Pages', selected: true }).waitFor();
-  await until(async () => { s = await st(); return s.x < 2 && !s.l && s.r; }, 'Pages: at the start, right fade only');
   await page.keyboard.press('ArrowRight');
   await aside.getByRole('tab', { name: 'Calques', selected: true }).waitFor();
   assert.equal(await aside.getByRole('tab', { selected: true }).getAttribute('tabindex'), '0');
