@@ -7,7 +7,7 @@ import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { SaveBar } from '@/components/admin/SaveBar';
 import { AppSetup } from '@/components/admin/AppSetup';
 import { useSave } from '@/components/admin/useSave';
-import { Field, Select } from '@/components/ui/Field';
+import { Field, Select, TextArea } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
 import { Plate, plate } from '@/components/ui/Plate';
 import { listOrders, productsOf } from '@/lib/stores';
@@ -16,7 +16,7 @@ import { clip } from '@/lib/account';
 import { storeUrl } from '@/lib/stores';
 import styles from '../admin.module.css';
 
-interface Form { name: string; tagline: string; city: string; whatsapp: string; currency: string; pixel: string; ga4: string }
+interface Form { name: string; tagline: string; city: string; whatsapp: string; currency: string; pixel: string; ga4: string; returns: string }
 
 /* a file she downloads: her data are hers (orders, clients, products, the whole store) */
 function download(name: string, text: string, type: string) {
@@ -36,7 +36,7 @@ export default function SettingsPageSwitch() {
 function SettingsPage() {
   const { store } = useAdmin();
   const { busy, problem, saved, write } = useSave();
-  const [form, setForm] = useState<Form>({ name: '', tagline: '', city: '', whatsapp: '', currency: 'XOF', pixel: '', ga4: '' });
+  const [form, setForm] = useState<Form>({ name: '', tagline: '', city: '', whatsapp: '', currency: 'XOF', pixel: '', ga4: '', returns: '' });
   const [exporting, setExporting] = useState('');
   const [copied, setCopied] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -44,7 +44,7 @@ function SettingsPage() {
 
   useEffect(() => {
     const s = store?.fiche.store ?? {};
-    setForm({ name: s.name ?? '', tagline: s.tagline ?? '', city: s.city ?? '', whatsapp: s.whatsapp ?? '', currency: typeof s.currency === 'string' && CURRENCIES.some(([c]) => c === s.currency) ? s.currency : 'XOF' , pixel: String(((s as Record<string, unknown>).tracking as Record<string, unknown> | undefined)?.metaPixel ?? ''), ga4: String(((s as Record<string, unknown>).tracking as Record<string, unknown> | undefined)?.ga4 ?? '') });
+    setForm({ name: s.name ?? '', tagline: s.tagline ?? '', city: s.city ?? '', whatsapp: s.whatsapp ?? '', currency: typeof s.currency === 'string' && CURRENCIES.some(([c]) => c === s.currency) ? s.currency : 'XOF' , pixel: String(((s as Record<string, unknown>).tracking as Record<string, unknown> | undefined)?.metaPixel ?? ''), ga4: String(((s as Record<string, unknown>).tracking as Record<string, unknown> | undefined)?.ga4 ?? ''), returns: String((s as Record<string, unknown>).returns ?? '') });
     setErrors({}); setDirty(false);
   }, [store]);
 
@@ -66,6 +66,8 @@ function SettingsPage() {
     setErrors(errs);
     if (Object.keys(errs).length) return;
     const next: Record<string, unknown> = { ...(store.fiche.store ?? {}), name, tagline: clip(form.tagline, 80), city: clip(form.city, 40), whatsapp: wa, currency: form.currency };
+    const returns = form.returns.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 8000);
+    if (returns) next.returns = returns; else delete next.returns;
     if (pixel || ga4) next.tracking = { ...(pixel ? { metaPixel: pixel } : {}), ...(ga4 ? { ga4 } : {}) }; else delete next.tracking;
     if (await write({ ...store.fiche, store: next })) setDirty(false);
   }
@@ -93,6 +95,10 @@ function SettingsPage() {
         <Plate aria-label="WhatsApp">
           <Field label="Numéro WhatsApp" optional type="tel" inputMode="tel" placeholder="+225 07 07 12 34 56" value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)} error={errors.whatsapp}
             hint="Celui où vos clientes vous écrivent et où arrivent vos commandes." />
+        </Plate>
+        <Plate aria-label="Politique de retours">
+          <TextArea label="Politique de retours et remboursement" optional rows={8} maxLength={8000} placeholder="Échange sous 24 heures après réception, article neuf et non porté…" value={form.returns} onChange={(e) => set('returns', e.target.value)} />
+          <p className={styles.muted} style={{ margin: 0 }}>Elle s’affiche sur la page Mentions légales de votre site.</p>
         </Plate>
         <section className={plate.stack} aria-label="Publicité">
           <h2 className={plate.title}>Publicité</h2>

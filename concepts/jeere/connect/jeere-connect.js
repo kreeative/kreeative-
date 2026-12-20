@@ -1546,6 +1546,57 @@
     shownCity = city && city !== MODEL_CITY ? city : '';
     shownCountry = city && city !== MODEL_CITY ? country : '';
   }
+  /* Her legal page. The model's page (main.legal) speaks of a fictive demo shop: on her store it is replaced by her
+   * own page: her shop and how to reach her, her returns policy (store.returns, written in Paramètres), her data. The
+   * model's texts are hidden, not removed (every text keeps its number for the editor). Her policy is plain text: a
+   * line starting with « • » or « - » is a list item, a short line without final punctuation is a heading. */
+  function legal(fiche) {
+    var main = document.querySelector('main.legal');
+    if (!main) return;
+    var s = isObj(fiche.store) ? fiche.store : {};
+    var name = str(s.name).trim() || 'La boutique', city = str(s.city).trim(), wa = str(s.whatsapp).replace(/[^\d+]/g, '');
+    var returns = str(s.returns).replace(/\r/g, '').trim();
+    var old = main.querySelector('[data-jeere-legal]');
+    if (old) old.parentNode.removeChild(old);
+    var h1 = main.querySelector('h1'), h2 = main.querySelector('h2'), p0 = main.querySelector('p:not(.legal__date)'), ul0 = main.querySelector('ul');
+    var box = document.createElement('div');
+    box.setAttribute('data-jeere-legal', '');
+    var add = function (tag, text, like) {
+      var n = document.createElement(tag);
+      if (like && like.className) n.className = like.className;
+      n.textContent = text; box.appendChild(n); return n;
+    };
+    add('h1', 'Mentions légales et retours', h1);
+    add('h2', 'La boutique', h2);
+    add('p', name + (city ? ' · ' + city : '') + (wa ? ' · WhatsApp ' + (wa.charAt(0) === '+' ? wa : '+' + wa) : '') + '.', p0);
+    add('p', 'Site de vente en ligne créé avec Jehre (jehre.com), qui l’héberge. Les produits sont vendus par la boutique.', p0);
+    if (returns) {
+      add('h2', 'Retours et remboursement', h2).id = 'retours';
+      var list = null;
+      returns.split('\n').forEach(function (line) {
+        var t = line.trim();
+        if (!t) { list = null; return; }
+        if (/^[•\-–]\s*/.test(t)) {
+          if (!list) { list = document.createElement('ul'); if (ul0 && ul0.className) list.className = ul0.className; box.appendChild(list); }
+          var li = document.createElement('li'); li.textContent = t.replace(/^[•\-–]\s*/, ''); list.appendChild(li); return;
+        }
+        list = null;
+        if (t.length <= 70 && !/[.:;!?…»)]$/.test(t)) { var h = add('h3', t, null); h.style.margin = '1.4em 0 .4em'; h.style.fontSize = '1.05em'; return; }
+        add('p', t, p0);
+      });
+    }
+    add('h2', 'Vos données', h2);
+    add('p', 'Votre panier est gardé dans votre navigateur, sans cookie publicitaire. Les informations de votre commande (nom, téléphone, adresse) servent seulement à la préparer et à la livrer.', p0);
+    Array.prototype.forEach.call(main.children, function (n) { if (n !== box) n.style.display = 'none'; });
+    main.appendChild(box);
+    // a model whose page sits close to the edge of a small phone (MICHOU: 14 px): her text keeps 16 px at least
+    if (!document.getElementById('jeere-legal-css')) {
+      var css = document.createElement('style'); css.id = 'jeere-legal-css';
+      css.textContent = '@media (max-width:420px){[data-jeere-legal]{padding-inline:4px}}';
+      document.head.appendChild(css);
+    }
+    if (location.hash === '#retours' && returns) { var r = document.getElementById('retours'); if (r) r.scrollIntoView(); }
+  }
   function brand(fiche) {
     var name = isObj(fiche.store) ? str(fiche.store.name).trim() : '', model = modelName(fiche);
     brandName = name && model ? name : '';
@@ -1555,6 +1606,7 @@
     // the model's note to the sellers who use it (« À lire avant d'utiliser ce modèle », on its legal page) is not for
     // her clients: hidden on her store (hidden, not removed: every text keeps its number)
     if (model && plainOn()) $$('.legal__alerte').forEach(function (n) { n.style.display = 'none'; });
+    if (model && plainOn() && !inEditor) { try { legal(fiche); } catch (e) { /* the model's page stays */ } }
     if (!name || !model) return;
     $$('.concept, .concept-bar').forEach(function (n) { n.remove(); });
     var re = new RegExp('(^|[^\\wÀ-ÿ])' + model + '(?![\\wÀ-ÿ])', 'g');
