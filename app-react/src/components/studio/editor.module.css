@@ -569,3 +569,40 @@
 .productBtn > span { flex: none; }
 .productBtn > small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--jk-ink-3); font: 400 var(--jk-fs-label)/1 var(--st-font); text-align: right; }
 .productHint { padding: 2px 0; }
+
+/* ------------------------------------------------------------ every screen (chantier responsive) */
+/* the left tabs: the chosen one with its name, the others their icon alone (the five fit in the panel) */
+.tabs button[data-icon] { display: inline-flex; align-items: center; gap: 6px; }
+.tabs button[data-icon]:not([aria-selected="true"]) { padding: 0 9px; }
+/* the top bar's words go first when the room runs out (no word over another) */
+.barBtn { gap: 6px; }
+@media (max-width: 1279px) { .lbl { display: none; } .barBtn { width: var(--jk-h); padding: 0 !important; justify-content: center; } }
+
+/* under 1024 px (tablet, phone): the canvas takes the whole screen; « Pages et calques » and « Style » open over it */
+@media (max-width: 1023px) {
+  .shell { --pl: 0px; --pr: 0px; }
+  /* (an absolute child of the grid is placed in its area: the whole grid here) */
+  .left, .right { grid-column: 1 / -1; grid-row: 1 / -1; position: absolute; z-index: 8; top: var(--pt); bottom: 0; width: min(320px, calc(100% - 20px)); }
+  .left { left: 0; transform: translateX(calc(-100% - 20px)); opacity: 0; pointer-events: none; }
+  .right { right: 0; transform: translateX(calc(100% + 20px)); opacity: 0; pointer-events: none; box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 10px 30px rgba(0, 0, 0, .12); }
+  .leftBody { box-shadow: 0 0 0 var(--jk-hair) rgba(0, 0, 0, .09), 0 10px 30px rgba(0, 0, 0, .12); }
+  .shell[data-drawer="left"] .left, .shell[data-drawer="right"] .right { transform: none; opacity: 1; pointer-events: auto; }
+  .bar { gap: 6px; }
+}
+/* a phone: « Style » comes from the bottom, the bar keeps the essentials */
+@media (max-width: 767px) {
+  .bar { margin: 8px 8px 0; padding: 0 6px; height: 48px; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .shell { --pt: 56px; }
+  .right { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(58dvh, 560px); margin: 0; border-radius: 18px 18px 0 0; transform: translateY(calc(100% + 20px)); }
+  .left { width: calc(100% - 20px); }
+  .status, .sep, .name { display: none; }
+  .barMid { gap: 0; }
+  .barRight { gap: 2px; }
+  .publish { padding: 0 12px !important; }
+  .toolbar { bottom: 10px; max-width: calc(100% - 16px); }
+}
+/* a finger: room to touch (36 px at least) */
+@media (pointer: coarse) {
+  .tabs button { height: 36px; }
+  .tool { min-width: 36px; min-height: 36px; }
+}

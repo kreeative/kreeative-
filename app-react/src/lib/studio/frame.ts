@@ -435,7 +435,47 @@ function snapMove(r, tg){
 
 /* ------------------------------------------------------------ a press: tell the editor; then, if what is under it is selected, a drag can begin */
 var drag = null, drawing = null;
+/* a finger (a phone, a tablet): a tap chooses (or inserts with a tool), one finger moves the canvas, two pinch to zoom;
+   a finger never drags an element (the « Style » panel places it) */
+var fingers = {}, tap = null;
+function nFingers(){ return Object.keys(fingers).length; }
 addEventListener('pointerdown', function(e){
+  if (e.pointerType !== 'touch') return;
+  if (editing && q(editing) && q(editing).contains(e.target)) return;
+  if (e.target.getAttribute && e.target.getAttribute('data-handle')) return;
+  e.stopImmediatePropagation();
+  fingers[e.pointerId] = { sx: e.screenX, sy: e.screenY, cx: e.clientX, cy: e.clientY };
+  tap = nFingers() === 1 ? { e: e, pid: e.pointerId, sx: e.screenX, sy: e.screenY, moved: false } : (tap && (tap.moved = true), tap);
+}, true);
+addEventListener('pointermove', function(e){
+  var f = fingers[e.pointerId];
+  if (e.pointerType !== 'touch' || !f) return;
+  e.stopImmediatePropagation();
+  var ids = Object.keys(fingers);
+  if (ids.length === 1) {
+    if (tap && !tap.moved && Math.abs(e.screenX - tap.sx) + Math.abs(e.screenY - tap.sy) < 8) return;
+    if (tap) tap.moved = true;
+    post({ t: 'wheel', dx: f.sx - e.screenX, dy: f.sy - e.screenY, ctrl: false, x: 0, y: 0 });
+  } else {
+    var o = fingers[ids[0] == e.pointerId ? ids[1] : ids[0]];
+    var d0 = Math.hypot(f.cx - o.cx, f.cy - o.cy), d1 = Math.hypot(e.clientX - o.cx, e.clientY - o.cy);
+    if (d0 > 0 && d1 > 0) post({ t: 'wheel', dx: 0, dy: -300 * Math.log(d1 / d0), ctrl: true, x: (e.clientX + o.cx) / 2 + scrollX, y: (e.clientY + o.cy) / 2 + scrollY });
+  }
+  f.sx = e.screenX; f.sy = e.screenY; f.cx = e.clientX; f.cy = e.clientY;
+}, true);
+function fingerUp(e){
+  if (e.pointerType !== 'touch' || !fingers[e.pointerId]) return;
+  e.stopImmediatePropagation();
+  delete fingers[e.pointerId];
+  if (nFingers()) return;
+  var t = tap; tap = null;
+  if (!t || t.moved || e.type === 'pointercancel') return;
+  press(t.e);
+  if (drawing) drawEnd(e); else if (drag) dragEnd(e);
+}
+addEventListener('pointerup', fingerUp, true);
+addEventListener('pointercancel', fingerUp, true);
+function press(e){
   if (editing && q(editing) && q(editing).contains(e.target)) return;
   var h = e.target.getAttribute && e.target.getAttribute('data-handle');
   if (h === 'rot') { startRotate(e); return; }
@@ -460,7 +500,8 @@ addEventListener('pointerdown', function(e){
   post(down);
   if (tool !== 'select' || e.button !== 0) return;
   drag = { x: e.clientX, y: e.clientY, path: path, pid: e.pointerId, on: false };
-});
+}
+addEventListener('pointerdown', press);
 /* the pointer, for the others editing the site with her (chantier 9): at most 25 a second */
 var ptrAt = 0;
 addEventListener('pointermove', function(e){ var now = Date.now(); if (now - ptrAt > 40) { ptrAt = now; post({ t: 'ptr', x: Math.round(e.clientX + scrollX), y: Math.round(e.clientY + scrollY) }); } }, true);
@@ -937,7 +978,7 @@ export function frameDoc(minH: number): string {
   return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
     + '<link id="__fonts" rel="stylesheet" href="">'
     + '<style id="__css"></style>'
-    + `<style>[data-type="page"]{min-height:${minH}px!important}html,body{overflow:hidden}[data-type="stack"]:empty,[data-type="grid"]:empty,[data-type="frame"]:empty{outline:1px dashed #C8C8C8;outline-offset:-1px}[contenteditable]{caret-color:#3657FF}[data-type="embed"]{overflow:hidden}[data-ov-target]{outline:1px dashed #8A8A8A;outline-offset:2px}`
+    + `<style>[data-type="page"]{min-height:${minH}px!important}html,body{overflow:hidden;touch-action:none}[data-type="stack"]:empty,[data-type="grid"]:empty,[data-type="frame"]:empty{outline:1px dashed #C8C8C8;outline-offset:-1px}[contenteditable]{caret-color:#3657FF}[data-type="embed"]{overflow:hidden}[data-ov-target]{outline:1px dashed #8A8A8A;outline-offset:2px}`
     + '#__studio [data-handle]:hover{background:#3657FF!important}'
     + '@keyframes s-in{from{opacity:0;transform:scale(.98)}}@keyframes s-fade{from{opacity:0}}@keyframes s-grow-x{from{transform:scaleX(0)}}@keyframes s-grow-y{from{transform:scaleY(0)}}'
     + '@media (prefers-reduced-motion:reduce){@keyframes s-in{from{opacity:0}}@keyframes s-grow-x{from{opacity:0}}@keyframes s-grow-y{from{opacity:0}}}</style>'

@@ -36,7 +36,7 @@ export function AccessGate({ state, retry }: { state: Access | 'loading'; retry:
   return <Gate text="Le Studio n’a pas pu s’ouvrir. Vérifiez votre connexion."><Button variant="secondary" icon="refresh" onClick={retry}>Réessayer</Button></Gate>;
 }
 
-/** Under 1024 px: one short screen. */
+/** 1024 px and more (read once the page is in the browser: null before) */
 export function useWide(): boolean | null {
   const [wide, setWide] = useState<boolean | null>(null);
   useEffect(() => {
@@ -47,6 +47,15 @@ export function useWide(): boolean | null {
   }, []);
   return wide;
 }
-export function SmallScreen() {
-  return <Gate text="Le Studio s’utilise sur ordinateur."><ButtonLink variant="secondary" href="/admin/" icon="back">Mon tableau de bord</ButtonLink></Gate>;
+/** the screen: « phone » under 768 px, « tablet » under 1024 px, else « desk » (the Studio works on all three) */
+export type Screen = 'phone' | 'tablet' | 'desk';
+export function useScreen(): Screen {
+  const read = (): Screen => (typeof window === 'undefined' ? 'desk' : window.innerWidth < 768 ? 'phone' : window.innerWidth < 1024 ? 'tablet' : 'desk');
+  const [s, setS] = useState<Screen>(read);
+  useEffect(() => {
+    const on = () => setS(read());
+    on(); window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return s;
 }

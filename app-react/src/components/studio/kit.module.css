@@ -191,3 +191,4 @@ textarea.input { height: auto; min-height: 64px; padding: 7px 8px; line-height: 
 .pins > button:focus-visible { outline: 1.5px solid var(--jk-focus); outline-offset: 0; }
 /* a click with the mouse never leaves a box around a button; the keyboard keeps its discreet ring (:focus-visible) */
 .root button:focus:not(:focus-visible), :global(.jk-noflash) button:focus:not(:focus-visible) { outline: none; }
+@media (pointer: coarse) { .iconbtn { width: 36px; height: 36px; } }

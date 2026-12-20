@@ -7,9 +7,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { reduced, usePill } from '@/lib/motion';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import e from './editor.module.css';
 
-export type SwipeTab<K extends string> = { key: K; label: string };
+/** with an icon, a tab not chosen shows its icon alone (its name in a tooltip): the five fit in the panel */
+export type SwipeTab<K extends string> = { key: K; label: string; icon?: IconName };
 
 export function SwipeTabs<K extends string>({ tabs, value, onChange, label }: { tabs: readonly SwipeTab<K>[]; value: K; onChange: (k: K) => void; label: string }) {
   const row = useRef<HTMLDivElement>(null);
@@ -112,7 +114,8 @@ export function SwipeTabs<K extends string>({ tabs, value, onChange, label }: { 
         <span data-pill="" className={e.tabPill} aria-hidden="true" />
         {tabs.map((t) => (
           <button key={t.key} type="button" role="tab" data-tab={t.key} aria-selected={value === t.key} tabIndex={value === t.key ? 0 : -1}
-            onClick={() => choose(t.key)} onDragStart={(ev) => ev.preventDefault()}>{t.label}</button>
+            aria-label={t.icon ? t.label : undefined} title={t.icon && value !== t.key ? t.label : undefined} data-icon={t.icon ? '' : undefined}
+            onClick={() => choose(t.key)} onDragStart={(ev) => ev.preventDefault()}>{t.icon ? <Icon name={t.icon} size={15} /> : null}{t.icon && value !== t.key ? null : <span>{t.label}</span>}</button>
         ))}
       </div>
     </div>

@@ -31,7 +31,7 @@ import {
 import { Avatars, CommentsPanel, followPage, RemoteLayer, ShareSheet, threadsOf, useLive, type Draft } from './Collab';
 import { AgentPanel } from './Agent';
 import cl from './collab.module.css';
-import { AccessGate, Gate, SmallScreen, useStudioAccess, useWide } from './Gate';
+import { AccessGate, Gate, useScreen, useStudioAccess, useWide } from './Gate';
 import { Canvas, X, type FrameApi, type FrameMsg, type Rect } from './Canvas';
 import { Layers } from './Layers';
 import { Inspector, type AlignHow } from './Inspector';
@@ -109,7 +109,7 @@ const CLIP_KEY = 'jehre-studio-clipboard';
 const RULERS_KEY = 'jehre-studio-rulers';
 const NO_GUIDES: Guides = { x: [], y: [] };
 /** the left panel's tabs, each in its own pill of the short card above the panel */
-const LEFT_TABS = [{ key: 'pages', label: 'Pages' }, { key: 'layers', label: 'Calques' }, { key: 'insert', label: 'Insérer' }, { key: 'res', label: 'Ressources' }, { key: 'cms', label: 'CMS' }] as const;
+const LEFT_TABS = [{ key: 'pages', label: 'Pages', icon: 'pages' }, { key: 'layers', label: 'Calques', icon: 'layers' }, { key: 'insert', label: 'Insérer', icon: 'plus' }, { key: 'res', label: 'Ressources', icon: 'template' }, { key: 'cms', label: 'CMS', icon: 'gridCells' }] as const;
 /** a link to a file sent here (a PDF): its name, opened in a new tab */
 const fileLink = (doc: SiteDoc, url: string, name: string): StudioNode => {
   const n = makeNode('text', doc.nodes, { name: 'Lien du fichier', text: (name.replace(/\.pdf$/i, '') || 'Télécharger').slice(0, 80), href: url, newTab: true });
@@ -131,7 +131,6 @@ export function Editor({ id }: { id: string }) {
     void siteRole(id).then((r) => { if (on) setRole(r ?? (access === 'in' ? 'equipe' : null)); });
     return () => { on = false; };
   }, [access, id]);
-  if (wide === false) return <SmallScreen />;
   const invited = access === 'denied' && (role === 'editeur' || role === 'lecteur');
   if (access !== 'in' && !invited) return <AccessGate state={access === 'denied' && role === 'loading' ? 'loading' : access} retry={retry} />;
   if (wide === null || role === 'loading' || !role) return null;
@@ -174,7 +173,15 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   const [selRaw, setSel] = useState<string[]>([]);
   const setPage = useCallback((id: string) => { setPageWanted(id); setSel([]); }, []);
   const sel = useMemo(() => selRaw.filter((i) => doc.nodes[i]), [selRaw, doc]);
-  const [bp, setBp] = useState<Breakpoint>('base');
+  /* the screen she works on: under 1024 px the panels open over the canvas (« drawer »), on a phone « Style » is a
+     drawer from the bottom and the canvas shows the phone size, on a tablet the tablet size */
+  const screen = useScreen();
+  const narrow = screen !== 'desk';
+  const [drawer, setDrawer] = useState<'' | 'left' | 'right'>('');
+  /* under 1024 px: an element chosen (on the canvas or in « Calques ») opens « Style » */
+  const selNow = sel.join(',');
+  useEffect(() => { if (narrow && selNow) setDrawer('right'); }, [narrow, selNow]);
+  const [bp, setBp] = useState<Breakpoint>(() => (typeof window === 'undefined' ? 'base' : window.innerWidth < 768 ? 'phone' : window.innerWidth < 1024 ? 'tablet' : 'base'));
   const [tool, setTool] = useState<Tool>('select');
   const [left, setLeft] = useState<'pages' | 'layers' | 'insert' | 'res' | 'cms'>('layers');
   /* « CMS »: the collection open in its full panel */
@@ -739,7 +746,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
     animateView(nz, { x: c.x - (c.x - p.x) * (nz / z), y: c.y - (c.y - p.y) * (nz / z) });
   }, [animateView]);
   /* the room between the floating panels (the shell's --pl, --pr, --pt) */
-  const roomOf = () => { const el = shell.current; const cs = el ? getComputedStyle(el) : null; return { L: parseFloat(cs?.getPropertyValue('--pl') ?? '') || 284, R: parseFloat(cs?.getPropertyValue('--pr') ?? '') || 300, T: parseFloat(cs?.getPropertyValue('--pt') ?? '') || 62, W: window.innerWidth, H: window.innerHeight }; };
+  const roomOf = () => { const el = shell.current; const cs = el ? getComputedStyle(el) : null; const num = (k: string, d: number) => { const v = parseFloat(cs?.getPropertyValue(k) ?? ''); return Number.isFinite(v) ? v : d; }; return { L: num('--pl', 284), R: num('--pr', 300), T: num('--pt', 62), W: window.innerWidth, H: window.innerHeight }; };
   /** a zoom (50, 100, 200 %): the selection stays in the middle between the panels (else the middle stays) */
   const zoomTo = useCallback((z: number) => {
     const { L, R, T, W, H } = roomOf();
@@ -1058,11 +1065,12 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   };
 
   return (
-    <div ref={shell} className={`${kit.root} ${e.shell}`} data-m="" data-bare={bare || undefined} data-preview={pv.open || undefined}>
+    <div ref={shell} className={`${kit.root} ${e.shell}`} data-m="" data-bare={bare || undefined} data-preview={pv.open || undefined} data-screen={screen} data-drawer={(narrow && drawer) || undefined}>
       <Tooltips root={shell} />
       <header className={e.bar} inert={pv.open || undefined} aria-hidden={pv.open || undefined}>
         <div className={e.barLeft}>
           <a href="/studio/" className={e.home} aria-label="Les sites" title="Les sites"><Logo height={22} rainbow /></a>
+          {narrow ? <IconBtn icon="layers" label="Pages et calques" pressed={drawer === 'left'} onClick={() => setDrawer((d) => (d === 'left' ? '' : 'left'))} /> : null}
           <span className={e.sep} />
           <input className={e.name} aria-label="Nom du site" value={meta.name} maxLength={80} spellCheck={false} readOnly={readOnly}
             onChange={(ev) => setMeta((m) => ({ ...m, name: ev.target.value }))} onBlur={() => { if (!meta.name.trim()) setMeta((m) => ({ ...m, name: saved.current.name })); }}
@@ -1085,13 +1093,24 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
           ) : null}
         </div>
         <div className={e.barRight}>
-          <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => setSheet('entries')}><Icon name="mail" size={14} />Entrées</button>
-          <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => setSheet('versions')}><Icon name="refresh" size={14} />Versions</button>
-          <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => setSheet('stats')}><Icon name="chart" size={14} />Statistiques</button>
-          <button type="button" className={`${kit.btn} ${kit.btnGhost}`} onClick={() => preview()}><Icon name="eye" size={14} />Aperçu</button>
-          <IconBtn icon="users" label="Partager" onClick={() => setSheet('share')} />
+          {screen === 'phone' ? (
+            <ActionMenu label="Plus" items={[
+              { label: 'Entrées', icon: 'mail', onSelect: () => setSheet('entries') },
+              { label: 'Versions', icon: 'refresh', onSelect: () => setSheet('versions') },
+              { label: 'Statistiques', icon: 'chart', onSelect: () => setSheet('stats') },
+              { label: 'Partager', icon: 'users', onSelect: () => setSheet('share') },
+            ]} />
+          ) : (
+            <>
+              <button type="button" className={`${kit.btn} ${kit.btnGhost} ${e.barBtn}`} aria-label="Entrées" title="Entrées" onClick={() => setSheet('entries')}><Icon name="mail" size={14} /><span className={e.lbl}>Entrées</span></button>
+              <button type="button" className={`${kit.btn} ${kit.btnGhost} ${e.barBtn}`} aria-label="Versions" title="Versions" onClick={() => setSheet('versions')}><Icon name="refresh" size={14} /><span className={e.lbl}>Versions</span></button>
+              <button type="button" className={`${kit.btn} ${kit.btnGhost} ${e.barBtn}`} aria-label="Statistiques" title="Statistiques" onClick={() => setSheet('stats')}><Icon name="chart" size={14} /><span className={e.lbl}>Statistiques</span></button>
+            </>
+          )}
+          <button type="button" className={`${kit.btn} ${kit.btnGhost} ${e.barBtn}`} aria-label="Aperçu" title="Aperçu" onClick={() => preview()}><Icon name="eye" size={14} /><span className={e.lbl}>Aperçu</span></button>
+          {screen === 'phone' ? null : <IconBtn icon="users" label="Partager" onClick={() => setSheet('share')} />}
           {readOnly ? null : <Button className={e.publish} onClick={() => setSheet('publish')}>Publier</Button>}
-          <IconBtn icon="help" label="Raccourcis" kbd="?" onClick={() => setSheet('help')} />
+          {narrow ? <IconBtn icon="brush" label="Style" pressed={drawer === 'right'} onClick={() => setDrawer((d) => (d === 'right' ? '' : 'right'))} /> : <IconBtn icon="help" label="Raccourcis" kbd="?" onClick={() => setSheet('help')} />}
         </div>
       </header>
 
@@ -1111,7 +1130,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
       </aside>
 
       <Canvas doc={canvasDoc} mark={missing} pageId={pageId} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
-        onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { setMenu(null); setDraft(null); setOpenThread(null); if (tool === 'comment') return; if (!insertHere()) setSel([]); }} data={data}
+        onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { setMenu(null); setDrawer(''); setDraft(null); setOpenThread(null); if (tool === 'comment') return; if (!insertHere()) setSel([]); }} data={data}
         play={play} show={shown} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []} rulers={rulers} siteId={id} guides={doc.guides ?? NO_GUIDES} onGuides={(g) => change((d) => setGuides(d, g))} alt={alt} apiRef={apiRef} selBox={selBox}
         onPointer={live.pointer}
         overlay={<RemoteLayer live={live} doc={doc} pageId={pageId} bp={bp} apiRef={apiRef} threads={threads} open={openThread} setOpen={setOpenThread} draft={draft} setDraft={setDraft}

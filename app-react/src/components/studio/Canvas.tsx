@@ -172,8 +172,10 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
     const cs = getComputedStyle(el);
     const L = parseFloat(cs.getPropertyValue('--pl')) || 0, R = parseFloat(cs.getPropertyValue('--pr')) || 0, T = parseFloat(cs.getPropertyValue('--pt')) || 0;
     const avail = r.width - L - R;
-    const z1 = Math.round(Math.max(0.05, Math.min(1, (avail - 60) / TOTAL_W)) * 1000) / 1000;
-    const p1 = { x: L + (avail - TOTAL_W * z1) / 2, y: T + 56 };
+    /* under 1024 px (a tablet, a phone): the size being edited alone, as wide as the screen allows */
+    const one = r.width < 1024 ? BREAKPOINTS.find((x) => x.id === latest.current.bp) : undefined;
+    const z1 = one ? Math.round(Math.max(0.05, Math.min(1, (avail - 24) / one.width)) * 1000) / 1000 : Math.round(Math.max(0.05, Math.min(1, (avail - 60) / TOTAL_W)) * 1000) / 1000;
+    const p1 = one ? { x: L + (avail - one.width * z1) / 2 - X[one.id] * z1, y: T + 40 } : { x: L + (avail - TOTAL_W * z1) / 2, y: T + 56 };
     stopFit.current();
     if (!animate) { setZoom(z1); setPan(p1); return; }
     const { zoom: z0, pan: p0 } = latest.current;
@@ -184,6 +186,12 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   }, [setZoom, setPan]);
   fitRef.current = () => fit(true);
   useEffect(() => { fit(false); }, [fit]);
+  /* under 1024 px, another size chosen: the canvas goes to it */
+  const firstBp = useRef(true);
+  useEffect(() => {
+    if (firstBp.current) { firstBp.current = false; return; }
+    if ((area.current?.getBoundingClientRect().width ?? 1024) < 1024) fit(true);
+  }, [bp, fit]);
   /* the zoom's figure: shown while the zoom changes, gone 600 ms after it stops */
   const [zoomTip, setZoomTip] = useState(false);
   const firstZoom = useRef(true);
@@ -253,8 +261,40 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
 
   /* a rectangle drawn on the grey canvas: the elements inside it (in the size it covers most); a click: nothing */
   const [marq, setMarq] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  /* a finger on the grey canvas: one moves the canvas, two pinch to zoom, a tap empties the selection */
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const touch = (ev: React.PointerEvent<HTMLDivElement>) => {
+    stopTween('view');
+    const el = area.current!, id = ev.pointerId, t = fingers.current;
+    try { el.setPointerCapture(id); } catch { /* gone */ }
+    t.set(id, { x: ev.clientX, y: ev.clientY });
+    let moved = t.size > 1;
+    const x0 = ev.clientX, y0 = ev.clientY;
+    const move = (m: PointerEvent) => {
+      if (m.pointerId !== id) return;
+      const prev = t.get(id); if (!prev) return;
+      if (!moved && Math.abs(m.clientX - x0) + Math.abs(m.clientY - y0) < 8) return;
+      moved = true;
+      const other = [...t.entries()].find(([k]) => k !== id)?.[1];
+      if (other) {
+        const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(m.clientX - other.x, m.clientY - other.y);
+        const r = el.getBoundingClientRect();
+        if (d0 > 0) zoomAt(d1 / d0, (m.clientX + other.x) / 2 - r.left, (m.clientY + other.y) / 2 - r.top);
+      } else setPan((p) => ({ x: p.x + m.clientX - prev.x, y: p.y + m.clientY - prev.y }));
+      t.set(id, { x: m.clientX, y: m.clientY });
+    };
+    const up = (m: PointerEvent) => {
+      if (m.pointerId !== id) return;
+      t.delete(id);
+      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+      if (!moved && !t.size) onBackground();
+    };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  };
   const background = (ev: React.PointerEvent<HTMLDivElement>) => {
-    if (ev.target !== ev.currentTarget || tool === 'hand' || ev.button !== 0) return;
+    if (ev.target !== ev.currentTarget) return;
+    if (ev.pointerType === 'touch') { ev.preventDefault(); touch(ev); return; }
+    if (tool === 'hand' || ev.button !== 0) return;
     if (tool !== 'select') { onBackground(); return; }
     ev.preventDefault();   // no text of the frames selected by the drag
     const ar = area.current!.getBoundingClientRect();

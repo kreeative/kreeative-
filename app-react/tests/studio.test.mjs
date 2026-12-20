@@ -81,7 +81,7 @@ const world = (over = {}) => ({
 });
 
 async function open(browser, viewport, w, { logged = true } = {}) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: viewport.width < 1024, isMobile: viewport.width < 768 });
   // the live room (chantier 9): answered here, alone (nothing reaches the real service)
   await simulateRealtime(ctx, realtimeHub());
   if (logged) await ctx.addInitScript((s) => { try { window.localStorage.setItem('sb-aezchxfvzfoqlvzchqyk-auth-token', JSON.stringify(s)); } catch { /* the sandboxed frames of the canvas have no storage */ } }, session());
@@ -512,19 +512,88 @@ await test('publish: her address, the sentence, then the full page (text, media 
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('the shortcuts sheet; under 1024 px, one short screen', async () => {
+await test('the shortcuts sheet', async () => {
   const w = world();
   const { page, ctx, errors } = await openEditor(w);
   await page.getByRole('button', { name: 'Raccourcis' }).click();
   const sheet = page.getByRole('dialog', { name: 'Raccourcis' });
   await sheet.getByText('Mettre dans une stack').waitFor();
   await sheet.getByText('Ctrl Maj Z').waitFor();
-  await ctx.close();
-  const o = await open(browser, { width: 820, height: 1000 }, world());
-  await o.page.goto(`${BASE}/studio/${SITE}/`);
-  await o.page.getByText('Le Studio s’utilise sur ordinateur.').waitFor();
-  assert.equal(await o.page.locator('iframe').count(), 0);
-  assert.deepEqual([...errors, ...o.errors], []); await o.ctx.close();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* the Studio on every screen: no sideways scroll, nothing of the top bar over another; the five left tabs in the
+   panel; under 1024 px the size being edited fills the screen, a tap chooses and opens « Style » (from the bottom on a
+   phone), « Pages et calques » opens over the canvas, a finger moves the canvas */
+const boxes = (page) => page.evaluate(() => {
+  const r = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, w: b.width }; };
+  const bar = document.querySelector('header'); const parts = [...bar.children].map((c) => [...c.children].filter((x) => getComputedStyle(x).display !== 'none' && x.getBoundingClientRect().width).map(r));
+  const flat = parts.flat().sort((a, b) => a.l - b.l);
+  let over = 0; for (let i = 1; i < flat.length; i++) if (flat[i].l < flat[i - 1].r - 1) over++;
+  const tabs = [...document.querySelectorAll('[role="tab"][data-tab]')].map(r); const row = document.querySelector('[role="tablist"][aria-label="Panneau de gauche"]');
+  return { over, scroll: document.documentElement.scrollWidth - innerWidth, barRight: Math.max(...flat.map((x) => x.r)), vw: innerWidth, tabsIn: row && getComputedStyle(row.closest('aside')).opacity !== '0' ? tabs.every((t) => t.l >= row.getBoundingClientRect().left - 1 && t.r <= row.getBoundingClientRect().right + 1) : null };
+});
+await test('every screen: 360, 390, 768, 1024, 1280, 1440 px: no sideways scroll, the top bar in one piece, the five tabs seen', async () => {
+  for (const [W, H] of [[360, 740], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1440, 900]]) {
+    const o = await open(browser, { width: W, height: H }, world());
+    await o.page.goto(`${BASE}/studio/${SITE}/`);
+    await o.page.locator('iframe[data-bp="base"]').waitFor();
+    await o.page.waitForTimeout(600);
+    const b = await boxes(o.page);
+    assert.equal(b.scroll, 0, `${W}: scroll`); assert.equal(b.over, 0, `${W}: top bar`); assert.ok(b.barRight <= b.vw, `${W}: bar`);
+    if (W >= 1024) assert.equal(b.tabsIn, true, `${W}: tabs`);
+    assert.deepEqual(o.errors, []); await o.ctx.close();
+  }
+});
+await test('a phone (390): the phone size fills the screen; a tap chooses and « Style » comes from the bottom; « Pages et calques »; « Plus »; a finger moves the canvas', async () => {
+  const o = await open(browser, { width: 390, height: 844 }, world());
+  const { page } = o;
+  await page.goto(`${BASE}/studio/${SITE}/`);
+  await frame(page, 'phone').getByRole('heading').first().waitFor();
+  await page.waitForTimeout(500);
+  const ph = await page.locator('iframe[data-bp="phone"]').boundingBox();
+  assert.ok(ph.x >= 0 && ph.x + ph.width <= 390 && ph.width > 320, `phone frame ${JSON.stringify(ph)}`);
+  const style = page.locator('aside[aria-label="Style"]');
+  await frame(page, 'phone').getByRole('heading').first().tap();
+  await page.waitForTimeout(700);
+  const sb = await style.boundingBox();
+  assert.ok(sb.y > 300 && Math.round(sb.width) === 390, `style ${JSON.stringify(sb)}`);
+  await style.getByText('Position').first().waitFor();
+  await page.screenshot({ path: `${SHOTS}studio-telephone-style.png` });
+  await page.getByRole('button', { name: 'Pages et calques' }).tap();
+  await page.waitForTimeout(600);
+  const left = page.locator('aside[aria-label="Pages et calques"]');
+  assert.ok((await left.boundingBox()).x >= 0);
+  await left.getByRole('tab', { name: 'Ressources' }).waitFor();
+  await page.getByRole('button', { name: 'Pages et calques' }).tap();
+  await page.locator('header').getByRole('button', { name: 'Plus' }).tap();
+  await page.getByRole('menuitem', { name: 'Entrées' }).waitFor();
+  await page.keyboard.press('Escape');
+  // one finger on the site moves the canvas (it never drags an element)
+  const before = await page.locator('[data-world]').getAttribute('style');
+  const cdp = await page.context().newCDPSession(page);
+  const pt = (x, y) => [{ x, y, id: 1 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(200, 600) });
+  for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(200, 600 - i * 30) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(300);
+  assert.notEqual(await page.locator('[data-world]').getAttribute('style'), before, 'the canvas moved');
+  assert.deepEqual(o.errors, []); await o.ctx.close();
+});
+await test('a tablet (820): the tablet size fills the screen; a tap opens « Style » on the side', async () => {
+  const o = await open(browser, { width: 820, height: 1180 }, world());
+  const { page } = o;
+  await page.goto(`${BASE}/studio/${SITE}/`);
+  await frame(page, 'tablet').getByRole('heading').first().waitFor();
+  await page.waitForTimeout(500);
+  const tb = await page.locator('iframe[data-bp="tablet"]').boundingBox();
+  assert.ok(tb.x >= 0 && tb.x + tb.width <= 820 && tb.width > 700, `tablet frame ${JSON.stringify(tb)}`);
+  await frame(page, 'tablet').getByRole('heading').first().tap();
+  await page.waitForTimeout(700);
+  const sb = await page.locator('aside[aria-label="Style"]').boundingBox();
+  assert.ok(sb.x > 400 && sb.x + sb.width <= 820, `style ${JSON.stringify(sb)}`);
+  await page.screenshot({ path: `${SHOTS}studio-tablette-style.png` });
+  assert.deepEqual(o.errors, []); await o.ctx.close();
 });
 
 /* ------------------------------------------------------------------ chantier 2: « Insérer », the Jehre blocks, guides */
