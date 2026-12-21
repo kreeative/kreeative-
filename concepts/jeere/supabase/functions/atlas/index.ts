@@ -11,6 +11,9 @@
 //                                                     stores (promo: still in its free month), its purchases, suspended or not
 //   { action: 'suspend', userId, on }               → admin+ · the account cannot sign in; its stores go offline (back with it)
 //   { action: 'plan', storeId, plan, endOffer? }    → admin+ · nothing charged by Stripe; endOffer ends the free month too
+//   { action: 'store', storeId }                    → support+ · a store's sheet: owner, plan, domain, orders, visits, versions
+//   { action: 'store_set', storeId, published?, name?, city?, whatsapp?, returns? } → admin+
+//   { action: 'store_restore', storeId, versionId } / { action: 'store_option', storeId } → admin+
 //   { action: 'installed', purchaseId, done }       → admin+ · the installation by the team is done (or not)
 //   { action: 'interac', userId, model, amount, storeId? } → admin+ · a model paid by Interac (in $ CA): written like a card
 //                                                     purchase (the model opens, and the first month comes with it)
@@ -396,6 +399,105 @@ Deno.serve(async (req) => {
       id: sent.id, dir: 'out', at: new Date().toISOString(), from_addr: from.replace(/^.*<|>$/g, ''), from_name: from.replace(/\s*<.*$/, ''), to_addr: [to], subject, box: 'envoyes', peer: to }]) });
     await log(email, 'courriel envoyé', to, { de: from.replace(/^.*<|>$/g, ''), objet: subject, ...(files.length ? { 'pièces jointes': files.map((f) => f.filename).join(', ') } : {}) });
     return json({ ok: true });
+  }
+
+  /* ------------------------------------------------------------- la fiche d'une boutique
+     store: everything the team needs to help her (support+). store_set: online / offline, her name, WhatsApp, city and
+     returns policy (admin+). store_restore: a version published before comes back (admin+; it becomes a new version).
+     store_option: the « vente de produits » option given for free (admin+; written like a purchase, amount 0). */
+  if (action === 'store' || action === 'store_set' || action === 'store_restore' || action === 'store_option') {
+    if (!need(action === 'store' ? 'support' : 'admin')) return no();
+    const id = str(b.storeId, 40);
+    if (!UUID.test(id)) return json({ ok: false, message: 'Boutique introuvable.' }, 400);
+    const st = (await rows<Obj>('stores?select=id,owner,slug,fiche,published,published_at,plan,plan_until,plan_promo,custom_domain,domain_status,domain_checked_at,created_at,updated_at,contact_email,project_status&id=eq.' + id))[0];
+    if (!st) return json({ ok: false, message: 'Boutique introuvable.' }, 404);
+    const fiche = isObj(st.fiche) ? st.fiche : {};
+    const sto = isObj(fiche.store) ? fiche.store : {};
+    const slug = String(st.slug);
+
+    if (action === 'store_set') {
+      const patch: Obj = {};
+      const changed: Obj = {};
+      if (typeof b.published === 'boolean' && b.published !== st.published) {
+        patch.published = b.published;
+        if (b.published) patch.published_at = new Date().toISOString();
+        changed['en ligne'] = b.published ? 'oui' : 'non';
+      }
+      const next: Obj = { ...sto };
+      const text = (k: string, max: number, label: string) => {
+        if (typeof b[k] !== 'string') return;
+        const v = String(b[k]).replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
+        if (v === String(sto[k] ?? '')) return;
+        if (v) next[k] = v; else delete next[k];
+        changed[label] = k === 'returns' ? (v ? v.length + ' caractères' : 'retirée') : v || '(vide)';
+      };
+      text('name', 80, 'nom'); text('city', 60, 'ville'); text('whatsapp', 30, 'WhatsApp'); text('returns', 8000, 'politique de retours');
+      if (typeof b.name === 'string' && !String(b.name).trim()) return json({ ok: false, message: 'La boutique a besoin d’un nom.' }, 400);
+      if (typeof b.whatsapp === 'string' && b.whatsapp.trim() && !/^\+?[0-9 ()-]{6,30}$/.test(b.whatsapp.trim())) return json({ ok: false, message: 'Le numéro WhatsApp : des chiffres, avec l’indicatif (par exemple +221 78 000 00 00).' }, 400);
+      if (Object.keys(changed).some((k) => k !== 'en ligne')) patch.fiche = { ...fiche, store: next };
+      if (!Object.keys(patch).length) return json({ ok: true, same: true });
+      const r = await svc('/rest/v1/stores?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(patch) });
+      if (!r.ok) return json({ ok: false, message: 'La boutique n’a pas pu être modifiée. Réessayez.' }, 500);
+      await log(email, 'boutique modifiée', slug, changed);
+      return json({ ok: true });
+    }
+
+    if (action === 'store_restore') {
+      const vid = Number(b.versionId);
+      if (!Number.isInteger(vid) || vid <= 0) return json({ ok: false, message: 'Version introuvable.' }, 400);
+      const v = (await rows<{ fiche: Obj; published_at: string }>('store_versions?select=fiche,published_at&id=eq.' + vid + '&store_id=eq.' + id))[0];
+      if (!v || !isObj(v.fiche)) return json({ ok: false, message: 'Version introuvable.' }, 404);
+      const r = await svc('/rest/v1/stores?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ fiche: v.fiche }) });
+      if (!r.ok) return json({ ok: false, message: 'La version n’a pas pu être remise. Réessayez.' }, 500);
+      await log(email, 'version remise', slug, { 'publiée le': v.published_at });
+      return json({ ok: true });
+    }
+
+    if (action === 'store_option') {
+      const has = await rows('model_purchases?select=id&model=eq.option-produits&store_id=eq.' + id);
+      if (has.length) return json({ ok: false, message: 'Cette boutique a déjà l’option vente de produits.' }, 409);
+      const ou = await svc('/auth/v1/admin/users/' + String(st.owner));
+      const owner = ou.ok ? await ou.json() as { email?: string } : {};
+      const r = await svc('/rest/v1/model_purchases', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({
+        session_id: 'offert:' + crypto.randomUUID(), user_id: st.owner, store_id: id, model: 'option-produits', amount: 0, currency: 'xof',
+        email: str(owner.email, 120), shop_name: str(sto.name || slug, 60), install: false,
+      }) });
+      if (!r.ok) return json({ ok: false, message: 'L’option n’a pas pu être ouverte. Réessayez.' }, 500);
+      await log(email, 'option vente de produits offerte', slug);
+      return json({ ok: true });
+    }
+
+    // action === 'store'
+    const since = (d: number) => encodeURIComponent(new Date(Date.now() - d * 864e5).toISOString());
+    const count = async (path: string) => { const r = await svc('/rest/v1/' + path, { method: 'HEAD', headers: { Prefer: 'count=exact', Range: '0-0' } }); return Number((r.headers.get('content-range') ?? '').split('/')[1]) || 0; };
+    const [ou, prof, orders, nOrders, v7, v30, carts, versions, installs, buys] = await Promise.all([
+      svc('/auth/v1/admin/users/' + String(st.owner)),
+      rows<{ first_name: string | null; phone: string | null }>('profiles?select=first_name,phone&id=eq.' + String(st.owner)),
+      rows<Obj>('orders?select=number,status,total,currency,payment_status,created_at,customer->>name&store_id=eq.' + id + '&order=created_at.desc&limit=5'),
+      count('orders?select=id&store_id=eq.' + id),
+      count('store_visits?select=id&store_id=eq.' + id + '&at=gte.' + since(7)),
+      count('store_visits?select=id&store_id=eq.' + id + '&at=gte.' + since(30)),
+      count('abandoned_carts?select=id&store_id=eq.' + id + '&recovered_at=is.null&order_id=is.null'),
+      rows<{ id: number; published_at: string }>('store_versions?select=id,published_at&store_id=eq.' + id + '&order=published_at.desc&limit=10'),
+      rows<Obj>('install_requests?select=created_at,model,paid_at,products_count,photos_ready,has_logo,wishes,links&store_id=eq.' + id + '&order=created_at.desc&limit=1'),
+      rows<Obj>('model_purchases?select=model,amount,currency,created_at,session_id,install,installed_at&store_id=eq.' + id + '&order=created_at.desc'),
+    ]);
+    const owner = ou.ok ? await ou.json() as Obj : {};
+    const products = Array.isArray(fiche.products) ? fiche.products.length : 0;
+    return json({
+      ok: true,
+      store: {
+        id, slug, name: str(sto.name, 80) || slug, city: str(sto.city, 60), whatsapp: str(sto.whatsapp, 30), model: str(sto.model, 30), currency: str(sto.currency, 6),
+        returns: typeof sto.returns === 'string' ? sto.returns : '', published: !!st.published, publishedAt: st.published_at, createdAt: st.created_at, updatedAt: st.updated_at,
+        plan: st.plan || 'gratuit', planUntil: st.plan_until, planPromo: st.plan_promo, domain: st.custom_domain, domainStatus: st.domain_status, domainCheckedAt: st.domain_checked_at,
+        contactEmail: st.contact_email, project: st.project_status, products,
+      },
+      owner: { id: st.owner, email: str(owner.email, 200), firstName: str(prof[0]?.first_name, 60), phone: str(prof[0]?.phone, 30), lastSignIn: owner.last_sign_in_at ?? null },
+      orders: { total: nOrders, last: orders },
+      visits: { week: v7, month: v30 }, carts, versions,
+      install: installs[0] ?? null,
+      purchases: buys.map((p) => ({ model: p.model, amount: p.amount, currency: p.currency, at: p.created_at, offered: String(p.session_id ?? '').startsWith('offert:'), interac: String(p.session_id ?? '').startsWith('interac:'), install: p.install, installedAt: p.installed_at })),
+    });
   }
 
   if (action === 'plan') {

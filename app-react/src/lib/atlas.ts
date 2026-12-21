@@ -49,3 +49,28 @@ export interface AtlasPayout {
   requestedAt: string; paidAt?: string | null; paidBy?: string | null; reference?: string | null; cancelReason?: string | null;
 }
 export interface AtlasLive { now: number; today: number; week: number; countries?: { country: string; n: number }[]; points: { lat?: number | null; lon?: number | null; city?: string | null; country?: string | null; at: string; path?: string | null; live?: boolean }[] }
+
+/** A store's sheet in Atlas (action « store »). */
+export interface AtlasStoreSheet {
+  store: {
+    id: string; slug: string; name: string; city: string; whatsapp: string; model: string; currency: string; returns: string; published: boolean;
+    publishedAt?: string | null; createdAt: string; updatedAt?: string | null; plan: string; planUntil?: string | null; planPromo?: string | null;
+    domain?: string | null; domainStatus?: string | null; domainCheckedAt?: string | null; contactEmail?: string | null; project?: string | null; products: number;
+  };
+  owner: { id: string; email: string; firstName: string; phone: string; lastSignIn?: string | null };
+  orders: { total: number; last: { number: number; status: string; total: number; currency: string; payment_status?: string | null; created_at: string; name?: string | null }[] };
+  visits: { week: number; month: number }; carts: number; versions: { id: number; published_at: string }[];
+  install: { created_at: string; model: string; paid_at?: string | null; products_count?: number | null; photos_ready?: boolean | null; has_logo?: boolean | null; wishes?: string | null; links?: string | null } | null;
+  purchases: { model: string; amount: number; currency: string; at: string; offered: boolean; interac: boolean; install: boolean; installedAt?: string | null }[];
+}
+
+/** Her dashboard exactly as she sees it, in a new tab of its own (src/lib/mirror.ts). Returns an error message, or ''. */
+export async function openMirror(userId: string, name = ''): Promise<string> {
+  const w = window.open('about:blank', '_blank');
+  const r = await atlas<{ tokenHash: string; email: string; name: string; canEdit: boolean }>('mirror', { userId });
+  if (!r.ok) { w?.close(); return r.message; }
+  const h = new URLSearchParams({ miroir: r.tokenHash, m: r.email, n: r.name || name, e: r.canEdit ? '1' : '0' });
+  const url = `${window.location.origin}/admin/#${h.toString()}`;
+  if (w) { w.opener = null; w.location.href = url; } else window.location.href = url;
+  return '';
+}

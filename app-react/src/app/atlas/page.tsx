@@ -10,7 +10,7 @@ import { Notice } from '@/components/ui/Notice';
 import { Globe } from '@/components/admin/Globe';
 import live from '../admin/en-direct/live.module.css';
 import { Toast } from '@/components/ui/Toast';
-import { atlas, can, ROLE_LABEL, ROLE_TEXT, type AtlasStore, type AtlasAccount, type AtlasAdmin, type AtlasLive, type AtlasLog, type AtlasPurchase, type AtlasRole } from '@/lib/atlas';
+import { atlas, can, openMirror, ROLE_LABEL, ROLE_TEXT, type AtlasStore, type AtlasAccount, type AtlasAdmin, type AtlasLive, type AtlasLog, type AtlasPurchase, type AtlasRole } from '@/lib/atlas';
 import { maskEmail, sendCode, verifyCode } from '@/lib/auth';
 import { money } from '@/lib/format';
 import { planOf, PLANS } from '@/lib/billing';
@@ -18,6 +18,7 @@ import { MODELS, SHOP_OPTION, SHOP_OPTION_CAD } from '@/lib/models';
 import styles from './atlas.module.css';
 import { MailTab } from './Mail';
 import { Referrals } from './Referrals';
+import { StoreSheet } from './Store';
 import { onAtlasHost } from '@/lib/security';
 
 type Tab = 'vue' | 'comptes' | 'boutiques' | 'achats' | 'parrainages' | 'courriels' | 'direct' | 'admins' | 'journal';
@@ -300,14 +301,10 @@ function Accounts({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
   if (!data) return <Loading error={error} retry={reload} />;
   // Her dashboard as she sees it, in a new tab of its own (src/lib/mirror.ts): read only; an admin may switch editing on there
   async function mirror(a: AtlasAccount) {
-    const w = window.open('about:blank', '_blank');
     setBusy(`m${a.id}`);
-    const r = await atlas<{ tokenHash: string; email: string; name: string; canEdit: boolean }>('mirror', { userId: a.id });
+    const err = await openMirror(a.id, a.firstName);
     setBusy('');
-    if (!r.ok) { w?.close(); onToast(r.message); return; }
-    const h = new URLSearchParams({ miroir: r.tokenHash, m: r.email, n: r.name || a.firstName || '', e: r.canEdit ? '1' : '0' });
-    const url = `${window.location.origin}/admin/#${h.toString()}`;
-    if (w) { w.opener = null; w.location.href = url; } else window.location.href = url;
+    if (err) onToast(err);
   }
   async function act(key: string, action: string, body: Record<string, unknown>, ok: string) {
     setBusy(key);
@@ -406,22 +403,47 @@ function InteracForm({ account: a, onToast, onDone }: { account: AtlasAccount; o
 function Stores({ role, onToast }: { role: AtlasRole; onToast: (m: string) => void }) {
   const { data, error, reload } = useAtlas<AtlasAccount[]>('accounts', (j) => (j.accounts as AtlasAccount[]) ?? []);
   const [busy, setBusy] = useState('');
+  const [q, setQ] = useState('');
+  const [f, setF] = useState<'toutes' | 'enligne' | 'horsligne' | 'payante' | 'domaine'>('toutes');
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => { window.scrollTo({ top: 0 }); }, [open]);
   if (!data) return <Loading error={error} retry={reload} />;
-  const all = data.flatMap((a) => a.stores.map((s) => ({ ...s, owner: a.email })));
+  const all = data.flatMap((a) => a.stores.map((s) => ({ ...s, owner: a.email, firstName: a.firstName })));
+  const planPick = (s: AtlasStore, label = planLabel(s)) => (can(role, 'admin') ? <Select label={label} options={PLAN_CHOICES.map((p) => p.name)} value={planName(s.plan)} disabled={busy === s.id}
+    onChange={(e) => { const p = PLAN_CHOICES.find((x) => x.name === e.target.value)?.id; if (p) void changePlan(s, p, onToast, reload, setBusy); }} />
+    : <span className={styles.pill}>{planOf(s.plan).name}</span>);
+  const sel = open ? all.find((s) => s.id === open) : null;
+  if (sel) return <StoreSheet storeId={sel.id} role={role} plan={planPick(sel, 'Formule')} onBack={() => setOpen(null)} onToast={onToast} onChanged={reload} />;
+  const t = q.trim().toLowerCase();
+  const list = all.filter((s) => {
+    if (t && !`${s.name} ${s.slug} ${s.owner} ${s.firstName} ${s.domain ?? ''}`.toLowerCase().includes(t)) return false;
+    if (f === 'enligne') return s.published;
+    if (f === 'horsligne') return !s.published;
+    if (f === 'payante') return paid(s);
+    if (f === 'domaine') return !!s.domain;
+    return true;
+  });
   return (
     <>
       <h1 className={styles.h1}>Boutiques <span className={styles.count}>{all.length}</span></h1>
+      <div className={styles.tools}>
+        <input className={styles.search} type="search" placeholder="Un nom, une adresse, un e-mail" aria-label="Rechercher une boutique" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className={styles.filters} role="group" aria-label="Filtrer les boutiques">
+          {([['toutes', 'Toutes'], ['enligne', 'En ligne'], ['horsligne', 'Hors ligne'], ['payante', 'Formule payante'], ['domaine', 'Avec domaine']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}
+        </div>
+      </div>
       <section className={styles.card}>
         <ul className={styles.rows}>
-          {all.map((s) => (
+          {list.map((s) => (
             <li key={s.id} className={styles.store}>
-              <span><b>{s.name}</b><small>{s.domain || `${s.slug}.store.jehre.com`} · {s.owner} · {s.published ? 'en ligne' : 'hors ligne'}{s.promo ? ` · mois offert jusqu’au ${day(s.until)}` : ''}</small></span>
-              {can(role, 'admin') ? <Select label={planLabel(s)} options={PLAN_CHOICES.map((p) => p.name)} value={planName(s.plan)} disabled={busy === s.id}
-                onChange={(e) => { const p = PLAN_CHOICES.find((x) => x.name === e.target.value)?.id; if (p) void changePlan(s, p, onToast, reload, setBusy); }} />
-                : <span className={styles.pill}>{planOf(s.plan).name}</span>}
+              <button type="button" className={styles.rowBtn} onClick={() => setOpen(s.id)} aria-label={`Ouvrir la fiche de ${s.name}`}>
+                <b>{s.name}</b><small>{s.domain || `${s.slug}.store.jehre.com`} · {s.owner} · {s.published ? 'en ligne' : 'hors ligne'}{s.promo ? ` · mois offert jusqu’au ${day(s.until)}` : ''}</small>
+              </button>
+              {planPick(s)}
             </li>
           ))}
         </ul>
+        {!list.length ? <p className={styles.muted}>Aucune boutique ici.</p> : null}
       </section>
     </>
   );

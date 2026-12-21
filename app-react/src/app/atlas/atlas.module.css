@@ -127,3 +127,20 @@
 /* Parrainages: two e-mails side by side, then « Ajouter » */
 .addRow.pair { grid-template-columns: 1fr 1fr auto; }
 @media (max-width: 640px) { .addRow.pair { grid-template-columns: 1fr; } }
+
+/* the sheet of a store: back to the list, its name and state, facts in two columns */
+.back { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--muted); font: 500 var(--fs-sm)/1 var(--font); cursor: pointer; }
+.back:hover { color: var(--ink); }
+.sheetHead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.sheetHead > div { min-width: 0; display: grid; gap: 4px; }
+.sheetHead .muted { overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr); gap: 8px var(--sp-4); margin: 0; font-size: var(--fs-sm); }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.pre { white-space: pre-wrap; }
+.rowBtn { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.rowBtn b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowBtn small { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .facts dd { margin-bottom: 8px; } }
+.planBox { display: grid; gap: 6px; max-width: 320px; }
+@media (max-width: 640px) { .kpis { grid-template-columns: 1fr 1fr; } .kpi { padding: var(--sp-3) var(--sp-4); } .kpi b { font-size: 22px; } }
