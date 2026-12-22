@@ -32,7 +32,7 @@ import pp from './paint.module.css';
 export type Upload = (f: File, kind: 'image' | 'video' | 'file') => Promise<string | null>;
 export type AlignHow = 'left' | 'hcenter' | 'right' | 'top' | 'vcenter' | 'bottom' | 'hdist' | 'vdist';
 
-const SIZE_MODES = [{ value: 'fixed', label: 'Fixe · px' }, { value: 'relative', label: 'Relative · %' }, { value: 'fill', label: 'Remplir' }, { value: 'fit', label: 'Ajuster · auto' }];
+const SIZE_MODES = [{ value: 'fixed', label: 'Fixe' }, { value: 'relative', label: 'En %' }, { value: 'fill', label: 'Toute la place' }, { value: 'fit', label: 'Selon le contenu' }];
 const TAGS = [{ value: 'h1', label: 'Titre 1 (h1)' }, { value: 'h2', label: 'Titre 2 (h2)' }, { value: 'h3', label: 'Titre 3 (h3)' }, { value: 'h4', label: 'Titre 4 (h4)' }, { value: 'h5', label: 'Titre 5 (h5)' }, { value: 'h6', label: 'Titre 6 (h6)' }, { value: 'p', label: 'Paragraphe (p)' }];
 const BOX_TAGS = [{ value: 'div', label: 'Bloc (div)' }, { value: 'section', label: 'Section (section)' }, { value: 'header', label: 'En-tête (header)' }, { value: 'footer', label: 'Pied de page (footer)' },
   { value: 'nav', label: 'Menu (nav)' }, { value: 'main', label: 'Principal (main)' }, { value: 'article', label: 'Article (article)' }, { value: 'button', label: 'Bouton (button)' }, { value: 'a', label: 'Lien (a)' }];
@@ -165,7 +165,7 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
             <Pick label="Position" value={s.position ?? 'relative'} onChange={(v) => {
               const p = v as Style['position'];
               set(p === 'relative' ? { position: undefined, left: undefined, top: undefined, right: undefined, bottom: undefined, pin: undefined } : { position: p, left: s.left ?? 0, top: s.top ?? 0 });
-            }} options={[{ value: 'relative', label: 'Dans le flux' }, { value: 'absolute', label: 'Absolue' }, { value: 'fixed', label: 'Fixe à l’écran' }, { value: 'sticky', label: 'Collante' }]} />
+            }} options={[{ value: 'relative', label: 'Normal' }, { value: 'absolute', label: 'Libre' }, { value: 'fixed', label: 'Fixe à l’écran' }, { value: 'sticky', label: 'Collante' }]} />
           </Row>
           {placed ? <PinRows s={s} set={set} over={over} /> : null}
           <Row label="Aligner">
@@ -183,7 +183,7 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
               </div>
             </Row>
           ) : null}
-          {!free ? <p className={kit.hint}>Aligner : pour un élément placé (Absolue).</p> : null}
+          {!free ? <p className={kit.hint}>Aligner : pour un élément libre.</p> : null}
           <Row label="Visible" over={over('visible')}><Switch label="Visible à cette taille" on={s.visible !== false} onChange={(v) => set({ visible: v ? undefined : false })} /></Row>
         </Group>
       ) : null}
@@ -349,7 +349,7 @@ export function Inspector({ doc, sel, bp, setBp, change, data, select, pageId, o
           <p className={kit.hint}>Son HTML et son CSS, en lecture seule.</p>
         </Group>
       ) : null}
-      {parent && ps?.layout === 'none' && parent.type !== 'page' && !s.position ? <p className={e.nothing}>Astuce : dans un cadre, « Absolue » place l’élément librement.</p> : null}
+      {parent && ps?.layout === 'none' && parent.type !== 'page' && !s.position ? <p className={e.nothing}>Astuce : dans un cadre, « Libre » place l’élément où vous voulez.</p> : null}
     </div>
   );
 }

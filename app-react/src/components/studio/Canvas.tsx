@@ -77,11 +77,14 @@ interface Props {
   overlay?: ReactNode;
   /** the pointer on the canvas, in its pixels (null: gone) */
   onPointer?: (p: { x: number; y: number } | null) => void;
+  /** « Une taille »: only the size being edited, as big as the canvas allows (always so under 1024 px) */
+  solo?: boolean;
 }
 
 /** The grey canvas: the three sizes side by side (Ordinateur 1200, Tablette 810, Téléphone 390), each in its own
  *  sandboxed iframe, panned and zoomed together; its rulers and guides; a rectangle drawn on it selects. */
-export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, show, rulers, guides, onGuides, alt, apiRef, selBox, mark, overlay, onPointer }: Props) {
+export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom, pan, setPan, onFrame, editReq, hover, fitRef, onBackground, children, data, play = false, hold, show, rulers, guides, onGuides, alt, apiRef, selBox, mark, overlay, onPointer, solo = false }: Props) {
+  const soloRef = useRef(solo); soloRef.current = solo;
   const area = useRef<HTMLDivElement>(null);
   const frames = useRef<Partial<Record<Breakpoint, HTMLIFrameElement | null>>>({});
   const ready = useRef<Set<Breakpoint>>(new Set());
@@ -173,7 +176,7 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
     const L = parseFloat(cs.getPropertyValue('--pl')) || 0, R = parseFloat(cs.getPropertyValue('--pr')) || 0, T = parseFloat(cs.getPropertyValue('--pt')) || 0;
     const avail = r.width - L - R;
     /* under 1024 px (a tablet, a phone): the size being edited alone, as wide as the screen allows */
-    const one = r.width < 1024 ? BREAKPOINTS.find((x) => x.id === latest.current.bp) : undefined;
+    const one = r.width < 1024 || soloRef.current ? BREAKPOINTS.find((x) => x.id === latest.current.bp) : undefined;
     const z1 = one ? Math.round(Math.max(0.05, Math.min(1, (avail - 24) / one.width)) * 1000) / 1000 : Math.round(Math.max(0.05, Math.min(1, (avail - 60) / TOTAL_W)) * 1000) / 1000;
     const p1 = one ? { x: L + (avail - one.width * z1) / 2 - X[one.id] * z1, y: T + 40 } : { x: L + (avail - TOTAL_W * z1) / 2, y: T + 56 };
     stopFit.current();
@@ -190,8 +193,8 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
   const firstBp = useRef(true);
   useEffect(() => {
     if (firstBp.current) { firstBp.current = false; return; }
-    if ((area.current?.getBoundingClientRect().width ?? 1024) < 1024) fit(true);
-  }, [bp, fit]);
+    if ((area.current?.getBoundingClientRect().width ?? 1024) < 1024 || soloRef.current) fit(true);
+  }, [bp, fit, solo]);
   /* the zoom's figure: shown while the zoom changes, gone 600 ms after it stops */
   const [zoomTip, setZoomTip] = useState(false);
   const firstZoom = useRef(true);
@@ -373,7 +376,7 @@ export function Canvas({ doc, pageId, sel, scope, bp, setBp, tool, zoom, setZoom
       onDragOver={(ev) => { if (ev.dataTransfer.types.includes('Files')) ev.preventDefault(); }} onDrop={(ev) => ev.preventDefault()}>
       <div className={e.world} data-world="" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, ['--z' as string]: zoom }} onPointerDown={background}>
         {BREAKPOINTS.map((b) => (
-          <section key={b.id} className={e.board} style={{ left: X[b.id], width: b.width }} data-active={bp === b.id || undefined}>
+          <section key={b.id} className={e.board} style={{ left: X[b.id], width: b.width, ...(solo && bp !== b.id ? { visibility: 'hidden' as const } : {}) }} data-active={bp === b.id || undefined}>
             <button type="button" className={e.boardLabel} style={{ fontSize: 12 / zoom, top: -26 / zoom, height: 22 / zoom }} onClick={() => setBp(b.id)} aria-pressed={bp === b.id}>
               {b.label} <span>{b.width}</span>
             </button>

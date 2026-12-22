@@ -1134,7 +1134,7 @@ test('format 6: the interactive blocks (widget, part) are kept; a version 5 docu
   assert.ok(Object.values(doc.nodes).some((n) => n.widget?.kind === 'form') && Object.values(doc.nodes).some((n) => n.part === 'slide'));
 });
 
-test('a form: its fields (labels tied to them, required, kinds), its button, the honeypot, its message, the site id; WhatsApp from her number; no e-mail call while FORM_MAIL is off', () => {
+test('a form: its fields (labels tied to them, required, kinds), its button, the honeypot, its message, the site id; WhatsApp from her number; « Recevoir par e-mail » asks for the e-mail (FORM_MAIL on)', () => {
   let { doc, out } = inserted(['form']);
   const f = out.form;
   const fields = [...f.widget.fields, W.makeField('select', f.widget.fields), W.makeField('checkbox', [...f.widget.fields, { id: 'f5' }]), W.makeField('radio', [{ id: 'f5' }, { id: 'f6' }, { id: 'f1' }, { id: 'f2' }, { id: 'f3' }, { id: 'f4' }], { required: true }), W.makeField('date', [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }, { id: 'f4' }, { id: 'f5' }, { id: 'f6' }, { id: 'f7' }]), W.makeField('file', [{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }, { id: 'f4' }, { id: 'f5' }, { id: 'f6' }, { id: 'f7' }, { id: 'f8' }])];
@@ -1143,8 +1143,8 @@ test('a form: its fields (labels tied to them, required, kinds), its button, the
   doc = D.updateNode(doc, f.id, { widget: { ...f.widget, fields: [...fields, { id: '<x>', kind: 'text', label: 'junk' }, { id: 'zz', kind: 'script', label: 'x' }], wa: true, waText: 'Bonjour Awa !', mail: true } });
   const html = R.renderPage(doc, { title: 'Awa', data: STORE6, site: SITE6 });
   const body = bodyOf(html);
-  assert.match(body, new RegExp(`<form class="n${f.id}" data-wf="${f.id}" novalidate data-name="Contact" data-page="/" data-ok="Merci ! Votre message est bien arrivé\\." data-err="Envoi impossible\\. Réessayez\\." data-site="${SITE6}" data-wa="https://wa\\.me/2250707070707" data-wa-text="Bonjour Awa !">`));
-  assert.doesNotMatch(body, /data-mail/, 'FORM_MAIL is off: no e-mail is asked');
+  assert.match(body, new RegExp(`<form class="n${f.id}" data-wf="${f.id}" novalidate data-name="Contact" data-page="/" data-ok="Merci ! Votre message est bien arrivé\\." data-err="Envoi impossible\\. Réessayez\\." data-site="${SITE6}" data-wa="https://wa\\.me/2250707070707" data-wa-text="Bonjour Awa !" data-mail="">`));
+  assert.match(body, / data-mail=""/, 'FORM_MAIL is on: the e-mail is asked');
   assert.match(body, /<label for="f\w+-f1">Nom<span aria-hidden="true"> \*<\/span><\/label><input id="f\w+-f1" name="f1" type="text" maxlength="200" placeholder="Votre nom" required aria-describedby="f\w+-f1-e">/);
   assert.match(body, /type="email" autocomplete="email"/); assert.match(body, /type="tel" autocomplete="tel"/);
   assert.match(body, /<textarea id="f\w+-f4" name="f4" rows="4" maxlength="5000"/);
@@ -1257,9 +1257,9 @@ test('embeds: Calendly and « Intégration » only from known hosts (https, sand
   assert.doesNotMatch(bad, /evil|<script>alert/);
 });
 
-test('« Insérer › Sections »: each of the 14 inserts real nodes (a section, short French placeholders, her store\'s data), sized for tablet and phone, valid HTML and CSS', () => {
-  assert.equal(B.SECTION_ITEMS.length, 14);
-  assert.deepEqual(B.SECTION_ITEMS.map((x) => x.label), ['Héros centré', 'Héros et photo', 'Héros plein écran', 'Produits en vedette', 'Nos prestations', 'Témoignages', 'FAQ', 'Galerie', 'Contact', 'Newsletter', 'Pied de page', 'Bandeau promo', 'À propos', 'Chiffres']);
+test('« Insérer › Sections »: each of the 17 inserts real nodes (a section, short French placeholders, her store\'s data), sized for tablet and phone, valid HTML and CSS', () => {
+  assert.equal(B.SECTION_ITEMS.length, 17);
+  assert.deepEqual(B.SECTION_ITEMS.map((x) => x.label), ['Héros centré', 'Héros et photo', 'Héros plein écran', 'Produits en vedette', 'Nos prestations', 'Témoignages', 'FAQ', 'Galerie', 'Avant / après', 'Packs', 'Vidéos courtes', 'Contact', 'Newsletter', 'Pied de page', 'Bandeau promo', 'À propos', 'Chiffres']);
   for (const it of B.SECTION_ITEMS) {
     const made = B.build(it.id, {}, STORE6);
     assert.ok(made.length > 1 || it.id === 'promoBand', it.id);

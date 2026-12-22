@@ -12,7 +12,8 @@ import pageStyles from './page.module.css';
 /* jehre.com/b/<boutique>/panier/ and /paiement/: the store's cart and checkout, as the current site's b/b.js runs
    them around render.js. The order really leaves here:
    - every payment but the card: the `orders` function records it (prices from the published fiche), the shop gets
-     it in her dashboard and by e-mail, then WhatsApp opens with the order written out (when she gave a number);
+     it in her dashboard and by e-mail; the buyer stays here until the confirmation (never sent to WhatsApp to order:
+     WhatsApp is only « Une question ? » and, once the order is recorded, « Envoyer mon reçu sur WhatsApp »);
    - the card (a seller who connected Stripe): `orders` records it, then `payments` opens Stripe's card form in a
      sheet (Payment Element), or Stripe's own page; back here with ?paiement=ok|annule&commande=<n>;
    - the promo code is checked by `orders` (action 'promo'), a buyer who typed her phone and left is kept ('draft').
@@ -63,7 +64,6 @@ function loadStripeJs(): Promise<StripeCtor> {
 
 type Sheet =
   | { kind: 'msg'; title: string; text: string; actions?: ReactNode }
-  | { kind: 'sent'; text: string; lines: { name: string; qty: number; amount: number }[]; total: number; fee: number; commune: string }
   | { kind: 'pay'; amount: number; number: string; stripe: StripeObj; elements: StripeElements; err: string; busy: boolean };
 /** a transfer to her number (Orange Money, MTN MoMo, Moov Money, Wave without a link): asked right in the page */
 export interface ProofBox { label: string; number: string; amount: number; rest: number; file: string; err: string; copied: boolean; pick: (f: File | undefined) => void; copy: () => void }
@@ -186,7 +186,6 @@ export function StoreFront({ row, page, fromSite }: Props) {
   /* ------------------------------------------------------------ the sheets */
 
   const msgSheet = (title: string, text: string, actions?: ReactNode) => setSheet({ kind: 'msg', title, text, actions });
-  const sentSheet = (msg: ReturnType<typeof orderMessage>) => setSheet({ kind: 'sent', text: msg.text, lines: msg.lines, total: msg.total, fee: msg.fee, commune: msg.commune });
   const closeSheet = (fromBack: boolean) => {
     if (fromBack && ordered.current && siteBack()) { window.location.href = siteBack(); return; }
     setSheet(null);
@@ -212,20 +211,21 @@ export function StoreFront({ row, page, fromSite }: Props) {
 
   /* ------------------------------------------------------------ placing the order */
 
+  /** once the order is recorded: her receipt, to send to the store on WhatsApp if she wants (never needed to order) */
+  const receiptLink = (msg: ReturnType<typeof orderMessage>, num: string): string =>
+    waLink(msg.text.replace(/^Bonjour (.*), je voudrais commander :/, 'Bonjour $1, voici le reçu de ma commande' + num + ' :').replace(/\n\(Commande depuis/, '\nCommande' + num + '\n(Commande depuis'));
+  const receiptBtn = (href: string) => (href ? <a className="jb-btn jb-btn--ghost" href={href} target="_blank" rel="noopener" data-jb="wa-receipt"><WaIcon />Envoyer mon reçu sur WhatsApp</a> : null);
+
   const placeOrder = (proof = '') => {
     const f = form;
     const c = j.cart;
     const msg = orderMessage();
-    const link = waLink(msg.text);
-    if (preview || !slug) { sentSheet(msg); if (link) { try { window.open(link, '_blank', 'noopener'); } catch { /* the sheet's button */ } } return; }
+    if (preview || !slug) { msgSheet('Commande enregistrée' + SP + '!', 'Aperçu' + SP + ': dans votre boutique, la commande est enregistrée ici, puis elle apparaît dans votre tableau de bord.'); return; }
     if (!Object.keys(c).length) { msgSheet('Votre panier est vide', 'Ajoutez un produit avant de commander.'); return; }
     if (!String(f.first || '').trim() || String(f.phone || '').replace(/\D/g, '').length < 8) {
       msgSheet('Il manque vos coordonnées', 'Écrivez votre nom et votre numéro de téléphone : la boutique vous appelle pour la livraison.');
       return;
     }
-    // opened now, while the click still counts (a window opened after the answer would be blocked)
-    let wa: Window | null = null;
-    if (link && !proof) { try { wa = window.open('', '_blank'); } catch { wa = null; } }
     setOrdering(true);
     fn('orders', { action: 'place', slug, cart: c, payment: PAYMENTS.find((x) => x.key === f.pay)?.label ?? '', source: siteBack() ? 'site' : 'boutique', promo: promo ? promo.code : '', ...(proof ? { proof } : {}),
       customer: { name: f.first, phone: f.phone, email: f.email || '', commune: f.commune || '', address: f.address || '' } })
@@ -237,35 +237,24 @@ export function StoreFront({ row, page, fromSite }: Props) {
         const text = 'Commande' + num;
         ordered.current = true;
         MEMORY[slug] = { cart: {}, form, promo, card, ordered: true };
-        const full0 = waLink(msg.text.replace(/\n\(Commande depuis/, '\nCommande' + num + '\n(Commande depuis'));
+        const receipt = receiptLink(msg, num);
+        const mail = f.email ? ' Un récapitulatif part à ' + f.email + '.' : '';
         if (proof) {
-          msgSheet(text + ' envoyée' + SP + '!', 'La boutique a reçu votre commande et la capture de votre paiement. Elle vérifie le paiement, puis vous contacte au ' + f.phone + '.',
-            full0 ? <a className="jb-btn jb-btn--ghost" href={full0} target="_blank" rel="noopener"><WaIcon />Écrire à la boutique</a> : null);
+          msgSheet(text + ' enregistrée' + SP + '!', 'La boutique a reçu votre commande et la capture de votre paiement. Elle vérifie le paiement, puis vous contacte au ' + f.phone + '.' + mail, receiptBtn(receipt));
           return;
         }
         const deposit = Number(o.deposit) || 0, total = Number(o.total) || 0;
         const how = payHow(f.pay, deposit > 0 ? deposit : total, o.number as string, deposit > 0 ? total - deposit : 0);
-        const full = waLink(msg.text.replace(/\n\(Commande depuis/, '\nCommande' + num + '\n(Commande depuis'));
-        if (how) {
-          if (wa) { try { wa.close(); } catch { /* ignore */ } }
-          msgSheet(text + ' enregistrée' + SP + '!', how.text, <>{how.actions}{link && <a className="jb-btn jb-btn--ghost" href={full} target="_blank" rel="noopener"><WaIcon />Écrire à la boutique</a>}</>);
-          return;
-        }
-        if (link) {
-          if (wa) { try { wa.opener = null; wa.location.href = full; } catch { wa = null; } }
-          msgSheet(text + ' envoyée' + SP + '!', 'La boutique l’a reçue. ' + (wa ? 'WhatsApp s’est ouvert avec votre commande : appuyez sur « Envoyer » pour discuter avec elle.' : 'Envoyez-la aussi sur WhatsApp pour discuter avec elle.') + ' Elle vous contacte au ' + f.phone + ' pour la livraison et le paiement.',
-            <a className="jb-btn jb-btn--primary" href={full} target="_blank" rel="noopener" data-jb="wa-send"><WaIcon />Ouvrir WhatsApp</a>);
-        } else {
-          msgSheet(text + ' envoyée' + SP + '!', 'La boutique l’a reçue. Elle vous contacte au ' + f.phone + ' pour confirmer la livraison et le paiement.' + (f.email ? ' Un récapitulatif part à ' + f.email + '.' : ''));
-        }
+        if (how) { msgSheet(text + ' enregistrée' + SP + '!', how.text + mail, <>{how.actions}{receiptBtn(receipt)}</>); return; }
+        msgSheet(text + ' enregistrée' + SP + '!', 'La boutique l’a reçue. Elle vous contacte au ' + f.phone + ' pour la livraison.' + mail, receiptBtn(receipt));
       })
       .catch((err: unknown) => {
         setOrdering(false);
-        if (wa) { try { wa.close(); } catch { /* ignore */ } }
-        // with a capture, the order leaves here or not at all (never on WhatsApp without it)
-        if (proof) { setProof((x) => ({ ...x, err: (err instanceof Error && err.message ? err.message : 'La commande n’est pas partie.') + ' Réessayez dans un instant.' })); return; }
-        if (link) { sentSheet(msg); return; }
-        msgSheet('La commande n’est pas partie', (err instanceof Error && err.message ? err.message + ' ' : '') + 'Réessayez dans un instant.');
+        const why = err instanceof Error && err.message ? err.message : 'La commande n’est pas partie.';
+        // the order leaves here or not at all (never on WhatsApp instead)
+        if (proof) { setProof((x) => ({ ...x, err: why + ' Réessayez dans un instant.' })); return; }
+        msgSheet('La commande n’est pas partie', why + ' Vos informations sont gardées : réessayez dans un instant.',
+          <button className="jb-btn jb-btn--primary" type="button" onClick={() => { setSheet(null); placeOrder(); }}>Réessayer</button>);
       });
   };
 
@@ -309,9 +298,8 @@ export function StoreFront({ row, page, fromSite }: Props) {
       })
       .catch((err: unknown) => {
         done();
-        const link = waLink(orderMessage().text);
-        msgSheet('Le paiement par carte n’a pas pu s’ouvrir', (err instanceof Error && err.message ? err.message + ' ' : '') + (link ? 'Vous pouvez envoyer votre commande sur WhatsApp à la place.' : 'Réessayez dans un instant.'),
-          link ? <a className="jb-btn jb-btn--primary" href={link} target="_blank" rel="noopener"><WaIcon />Commander sur WhatsApp</a> : null);
+        msgSheet('Le paiement par carte n’a pas pu s’ouvrir', (err instanceof Error && err.message ? err.message + ' ' : '') + 'Réessayez, ou choisissez un autre moyen de paiement.',
+          <button className="jb-btn jb-btn--primary" type="button" onClick={() => { setSheet(null); payByCard(); }}>Réessayer</button>);
       });
   };
   const cardSheet = (pi: Record<string, unknown>, order: Record<string, unknown>, done: () => void) => loadStripeJs().then((StripeJs) => {
@@ -395,11 +383,11 @@ export function StoreFront({ row, page, fromSite }: Props) {
   };
   useEffect(() => { if (!toast) return; const t = window.setTimeout(() => setToast(null), 3200); return () => window.clearTimeout(t); }, [toast]);
 
+  // « Une question ? »: a question to the store, in a new tab; the checkout stays open (never the order itself)
   const onWa = (anchor: HTMLElement | null) => {
-    const l2 = waLink(orderLines().lines.length ? orderMessage().text : frB('Bonjour ' + (cfg.store.name || '') + ', j’ai une question :'));
+    const l2 = waLink(frB('Bonjour ' + (cfg.store.name || '') + ', j’ai une question :'));
     if (l2) { try { window.open(l2, '_blank', 'noopener'); } catch { /* ignore */ } return; }
-    // no number: the store engine's own note (as on the current site)
-    showToast(anchor, 'Aperçu' + NBSP + ': dans votre boutique, ce bouton ouvre WhatsApp avec la commande prête à envoyer.');
+    showToast(anchor, 'Aperçu' + NBSP + ': dans votre boutique, ce lien ouvre WhatsApp pour poser une question.');
   };
 
   const setField = (k: keyof Form, v: string) => {
@@ -537,19 +525,6 @@ export function StoreFront({ row, page, fromSite }: Props) {
     <div className="jb-sheet" id="jb-sheet" role="dialog" aria-modal="true" aria-labelledby="jb-sheet-t" onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
       {sheet.kind === 'msg' && <div className="jb-sheet__card"><h2 id="jb-sheet-t" tabIndex={-1}>{sheet.title}</h2><p>{frB(sheet.text)}</p>
         <div className="jb-actions">{sheet.actions}<button className="jb-btn jb-btn--ghost" type="button" data-jb="sheet-close" onClick={() => closeSheet(true)}>Revenir à la boutique</button></div></div>}
-      {sheet.kind === 'sent' && (() => {
-        const link = waLink(sheet.text);
-        return (
-          <div className="jb-sheet__card"><h2 id="jb-sheet-t" tabIndex={-1}>{link ? 'Envoyez votre commande sur WhatsApp' : 'Contactez la boutique'}</h2>
-            <p>{frB(link ? 'WhatsApp s’ouvre avec votre commande déjà écrite : appuyez sur « Envoyer ». La boutique vous répond pour confirmer la livraison et le paiement. Rien n’a été payé ici.' : 'Cette boutique n’a pas encore de numéro WhatsApp : votre commande n’a pas été envoyée.')}</p>
-            {sheet.lines.length > 0 && <ul>{sheet.lines.map((l, i) => <li key={i}><span>{l.qty + ' × ' + l.name}</span><b>{m.money.plain(l.amount)}</b></li>)}
-              {sheet.fee ? <li><span>{'Livraison' + (sheet.commune ? ' · ' + sheet.commune : '')}</span><b>{m.money.plain(sheet.fee)}</b></li> : null}
-              <li><span><b>Total</b></span><b>{m.money.plain(sheet.total)}</b></li></ul>}
-            <div className="jb-actions">{link && <a className="jb-btn jb-btn--primary" href={link} target="_blank" rel="noopener" data-jb="wa-send"><WaIcon />Ouvrir WhatsApp</a>}
-              <button className="jb-btn jb-btn--ghost" type="button" data-jb="sheet-close" onClick={() => setSheet(null)}>Revenir à la boutique</button></div>
-          </div>
-        );
-      })()}
       {sheet.kind === 'pay' && <div className="jb-sheet__card jb-sheet__card--pay"><h2 id="jb-sheet-t" tabIndex={-1}>Payer {m.money.plain(sheet.amount)}</h2>
         <p>Commande n°{SP}{sheet.number} · paiement sécurisé par Stripe. La boutique ne voit jamais votre numéro de carte.</p>
         <form id="jb-payform" noValidate onSubmit={(e) => { e.preventDefault(); submitCard(); }}><div id="jb-payel" className="jb-payel" /><p className="jb-payerr" id="jb-payerr" role="alert" hidden={!sheet.err}>{sheet.err}</p>
