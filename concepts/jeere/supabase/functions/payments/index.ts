@@ -377,6 +377,10 @@ Deno.serve(async (req: Request) => {
     if (fee > 0) items.push({ quantity: 1, price_data: { currency: curOf(o), unit_amount: fee, product_data: { name: 'Livraison' } } });
     const total = Math.round(Number(o.total) || 0);
     if (!items.length || total <= 0) return json({ ok: false, code: 'empty', message: 'Le panier est vide.' }, 400);
+    // a promo code: the lines carry the full prices, the order its reduced total. The buyer pays the order's total
+    // (the webhook and « confirm » accept that amount only), on one line.
+    const sum = items.reduce((n, i) => n + Number(i.quantity) * Number((i.price_data as Obj).unit_amount), 0);
+    if (sum !== total) items.splice(0, items.length, { quantity: 1, price_data: { currency: curOf(o), unit_amount: total, product_data: { name: 'Commande n° ' + o.number + (Number(o.discount) > 0 ? ' (réduction incluse)' : '') } } });
     // back to the store: its own page (or the seller's site, when the order came from it)
     const want = str(b.returnUrl, 300);
     const host = (/^https:\/\/([a-z0-9.-]+)(\/[^\s]*)?$/i.exec(want) || [])[1]?.toLowerCase() ?? '';
