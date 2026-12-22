@@ -320,6 +320,99 @@ check('.vercelignore : le code serveur et les règles de la base ne sont pas pub
   assert.doesNotMatch(JSON.stringify(JSON.parse(readFileSync(new URL('vercel.json', ROOT), 'utf8')).functions), /supabase/);
 });
 
+/* ------------------------------------------------------------------ audit monétisation (22 décembre 2026) */
+const shop = (fiche = {}) => ({ id: STORE, slug: 'awa-beaute', owner: OWNER, published: true, contact_email: 'boutique@exemple.com', notifications: {}, fiche: { store: { name: 'Awa Beauté', ...(fiche.store ?? {}) }, products: [{ id: 'p1', name: 'Robe', price: 5000 }] } });
+const PROMO = 'cccccccc-2222-4333-8444-555555555555';
+
+check('orders : un code promo à usage unique ne passe qu’une fois, même avec deux commandes en même temps', async () => {
+  let left = 1;
+  const w = world({ rpc: { jeere_use_promo: ({ p_delta }) => { if (p_delta < 0) { left++; return true; } if (left <= 0) return false; left--; return true; } } });
+  w.tables.stores = [shop()];
+  w.tables.store_promos = [{ id: PROMO, store_id: STORE, code: 'UNEFOIS', kind: 'percent', value: 10, active: true, max_uses: 1, uses: 0 }];
+  const h = await load('orders', {});
+  const one = () => post(h, { action: 'place', slug: 'awa-beaute', cart: { p1: 1 }, promo: 'UNEFOIS', customer: { name: 'Awa', phone: '+225 07 00 00 00 0' + Math.floor(Math.random() * 9) } }).then((r) => r.json());
+  const [a, b] = await Promise.all([one(), one()]);
+  assert.deepEqual([a.ok, b.ok].sort(), [false, true], JSON.stringify([a, b]));
+  assert.equal([a, b].find((x) => !x.ok).code, 'promo');
+  assert.equal(w.inserts.filter((x) => x.t === 'orders').length, 1, 'une seule commande enregistrée');
+  assert.equal(w.patches.filter((x) => x.t === 'store_promos').length, 0, 'le compteur ne se change plus par lecture puis écriture');
+});
+
+check('orders : la commande non enregistrée rend l’utilisation du code', async () => {
+  const calls = [];
+  const w = world({ rpc: { jeere_use_promo: (b) => { calls.push(b.p_delta); return true; } } });
+  w.tables.stores = [shop()];
+  w.tables.store_promos = [{ id: PROMO, store_id: STORE, code: 'NOEL', kind: 'percent', value: 10, active: true, max_uses: 5, uses: 0 }];
+  const h = await load('orders', {});
+  const real = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => { const u = new URL(typeof input === 'string' ? input : input.url); if (u.pathname === '/rest/v1/orders' && String(init.method).toUpperCase() === 'POST') return new Response('{}', { status: 500 }); return real(input, init); };
+  try {
+    const r = await (await post(h, { action: 'place', slug: 'awa-beaute', cart: { p1: 1 }, promo: 'NOEL', customer: { name: 'Awa', phone: '+225 07 00 00 00 01' } })).json();
+    assert.equal(r.ok, false);
+    assert.deepEqual(calls, [1, -1], 'pris puis rendu');
+  } finally { globalThis.fetch = real; }
+});
+
+check('orders : l’option produits se lit sur le modèle ACHETÉ, jamais sur la fiche (une fiche réécrite ne la contourne pas)', async () => {
+  const w = world({ rpc: { store_model: () => 'regard' } });
+  w.tables.stores = [shop({ store: { model: 'seve' } })];
+  w.tables.model_purchases = [];
+  const h = await load('orders', {});
+  const r = await (await post(h, { action: 'place', slug: 'awa-beaute', cart: { p1: 1 }, customer: { name: 'Awa', phone: '+225 07 00 00 00 02' } })).json();
+  assert.equal(r.ok, false); assert.equal(r.code, 'products_off');
+  assert.equal(w.inserts.filter((x) => x.t === 'orders').length, 0);
+});
+
+check('billing : un remboursement complet ou un litige retire le modèle et annule le gain de parrainage ; un remboursement partiel non', async () => {
+  const w = world({ stripe: (url) => (url.pathname === '/v1/checkout/sessions' && url.searchParams.get('payment_intent') === 'pi_1' ? j({ data: [{ id: 'cs_model_1' }] }) : j({}, 404)) });
+  const h = await load('billing', { STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_BILLING_WEBHOOK_SECRET: 'whsec_bill' });
+  const ev = (type, o) => JSON.stringify({ type, data: { object: o } });
+  const send = (p) => post(h, p, { 'Stripe-Signature': stripeSig('whsec_bill', p) });
+  // partial: nothing taken back
+  assert.equal((await send(ev('charge.refunded', { id: 'ch_1', payment_intent: 'pi_1', refunded: false, amount_refunded: 1000 }))).status, 200);
+  assert.equal(w.patches.length, 0);
+  // full refund
+  assert.equal((await send(ev('charge.refunded', { id: 'ch_1', payment_intent: 'pi_1', refunded: true }))).status, 200);
+  const mp = w.patches.find((x) => x.t === 'model_purchases');
+  assert.ok(mp && /session_id=eq\.cs_model_1/.test(mp.q) && /revoked_at=is\.null/.test(mp.q) && mp.d.revoked_reason === 'rembourse', JSON.stringify(w.patches));
+  const re = w.patches.find((x) => x.t === 'referral_earnings');
+  assert.ok(re && re.d.status === 'annule' && /status=in\.\(en_attente,disponible\)/.test(decodeURIComponent(re.q)));
+  // a dispute
+  w.patches.length = 0;
+  assert.equal((await send(ev('charge.dispute.created', { id: 'dp_1', payment_intent: 'pi_1' }))).status, 200);
+  assert.equal(w.patches.find((x) => x.t === 'model_purchases').d.revoked_reason, 'litige');
+  // unsigned, or signed with another secret: refused, nothing changed
+  w.patches.length = 0;
+  assert.ok((await post(h, ev('charge.dispute.created', { payment_intent: 'pi_1' }))).status >= 400);
+  const forged = ev('charge.dispute.created', { payment_intent: 'pi_1' });
+  assert.equal((await post(h, forged, { 'Stripe-Signature': stripeSig('whsec_autre', forged) })).status, 400);
+  assert.equal(w.patches.length, 0);
+});
+
+check('handoff : un membre de l’équipe Jehre n’obtient pas de lien (le code e-mail d’Atlas ne se contourne pas)', async () => {
+  const w = world({ user: { id: OWNER, email: 'equipe@jehre.com' } });
+  w.tables.jehre_admins = [{ email: 'equipe@jehre.com', role: 'support' }];
+  w.tables.session_handoffs = [];
+  const h = await load('handoff', {});
+  const r = await post(h, { action: 'create' }, { Authorization: 'Bearer session-mot-de-passe' });
+  assert.equal(r.status, 403);
+  assert.equal(w.inserts.filter((x) => x.t === 'session_handoffs').length, 0);
+  // a seller still gets one
+  const w2 = world({ user: { id: OWNER, email: 'vendeuse@exemple.com' } });
+  w2.tables.jehre_admins = []; w2.tables.session_handoffs = [];
+  const r2 = await (await post(h, { action: 'create' }, { Authorization: 'Bearer session' })).json();
+  assert.equal(r2.ok, true, JSON.stringify(r2));
+});
+
+check('atlas : « Voir son compte » (miroir, une vraie session de la vendeuse) réservé aux admins ; la liste des parrainages au support', async () => {
+  const src = readFileSync(new URL('atlas/index.ts', FN), 'utf8');
+  const mirror = src.slice(src.indexOf("if (action === 'mirror')"), src.indexOf("if (action === 'mirror')") + 300);
+  assert.match(mirror, /if \(!need\('admin'\)\) return no\(\);/);
+  const refs = src.slice(src.indexOf("if (action === 'referrals')"), src.indexOf("if (action === 'referrals')") + 120);
+  assert.match(refs, /if \(!need\('support'\)\) return no\(\);/);
+  assert.match(readFileSync(new URL('../src/app/atlas/page.tsx', import.meta.url), 'utf8'), /can\(role, 'admin'\) && a\.email\.toLowerCase\(\) !== me && !a\.suspended \? <Button variant="secondary" icon="eye"[^>]*onClick=\{\(\) => void mirror\(a\)\}/);
+});
+
 /* ------------------------------------------------------------------ run */
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 let failed = 0;

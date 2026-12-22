@@ -356,7 +356,7 @@ function Accounts({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
                   {a.purchases.length ? <p className={styles.muted}>Achats : {a.purchases.map((p) => `${modelName(p.model)} (${money(p.amount, p.currency || 'XOF')}${p.method === 'interac' ? ' par Interac' : ''}, ${day(p.at)})`).join(' · ')}</p> : null}
                   {interac === a.id ? <InteracForm account={a} onToast={onToast} onDone={() => { setInterac(null); reload(); }} /> : null}
                   <div className={styles.acts}>
-                    {can(role, 'support') && a.email.toLowerCase() !== me && !a.suspended ? <Button variant="secondary" icon="eye" busy={busy === `m${a.id}`} onClick={() => void mirror(a)}>Voir son compte</Button> : null}
+                    {can(role, 'admin') && a.email.toLowerCase() !== me && !a.suspended ? <Button variant="secondary" icon="eye" busy={busy === `m${a.id}`} onClick={() => void mirror(a)}>Voir son compte</Button> : null}
                     {can(role, 'admin') && interac !== a.id ? <Button variant="secondary" icon="wallet" onClick={() => setInterac(a.id)}>Enregistrer un paiement Interac</Button> : null}
                     {can(role, 'support') ? <Button variant="secondary" icon="lock" busy={busy === `r${a.id}`} onClick={() => void act(`r${a.id}`, 'reset', { email: a.email }, `Lien de mot de passe envoyé à ${a.email}.`)}>Envoyer un lien de mot de passe</Button> : null}
                     {can(role, 'admin') && a.email.toLowerCase() !== me ? (a.suspended

@@ -46,6 +46,10 @@ Deno.serve(async (req: Request) => {
     const u = ur.ok ? await ur.json() : null;
     if (!u || typeof u.id !== 'string') return json({ ok: false, code: 'login' }, 401);
     if (!u.email) return json({ ok: false, code: 'no_email' }, 409); // a phone-only account signs in again in the app
+    // a member of the Jehre team never gets a pass here: it would turn a session opened with a password into one that
+    // looks opened by a code received by e-mail (Atlas asks for that code)
+    const team = await db('jehre_admins?select=email&email=ilike.' + encodeURIComponent(String(u.email).replace(/[%_*]/g, ''))).then((r) => (r.ok ? r.json() : [{}])).catch(() => [{}]) as Obj[];
+    if (team.length) return json({ ok: false, code: 'team' }, 403);
     // a few live passes per account, the old ones swept
     await db('session_handoffs?expires_at=lt.' + encodeURIComponent(new Date(now.getTime() - 86400000).toISOString()), { method: 'DELETE' });
     const live = await db('session_handoffs?select=code_hash&user_id=eq.' + u.id + '&used_at=is.null&expires_at=gt.' + encodeURIComponent(now.toISOString())).then((r) => (r.ok ? r.json() : [])) as Obj[];
