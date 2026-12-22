@@ -1,0 +1,43 @@
+# Jehre app (app-react): build, then the E2E suite and its reference captures, on every pull request.
+# Supabase is answered by the tests themselves (tests/e2e/fixtures.mjs): no secret, no real data.
+# When a test fails, the captures (expected / actual / diff) are uploaded for a quick look.
+name: E2E app
+on:
+  pull_request:
+    paths:
+      - 'app-react/**'
+      - 'concepts/jeere/connect/**'
+      - '.github/workflows/e2e.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app-react
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app-react/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e
+      - name: Captures des tests en échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-captures
+          path: |
+            app-react/test-results/
+            app-react/playwright-report/
+          retention-days: 14
