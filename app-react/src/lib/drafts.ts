@@ -46,20 +46,33 @@ export async function loadDraft(storeId: string): Promise<Draft | null> {
   } catch { return null; }
 }
 
-/** Keeps her draft online (the site her clients see does not change). */
-export async function saveDraft(storeId: string, fiche: Fiche, base: Fiche): Promise<Draft | null> {
+export type DraftResult = { ok: true; draft: Draft } | { ok: false; conflict: boolean; theirs: Draft | null };
+
+/** Keeps her draft online (the site her clients see does not change). `known`: the draft this editor opened or saved
+ *  last (null: there was none). Written only on top of that one: a draft saved meanwhile elsewhere (another device, a
+ *  partner) is never overwritten in silence; it comes back in `theirs`. */
+export async function saveDraft(storeId: string, fiche: Fiche, base: Fiche, known: Draft | null): Promise<DraftResult> {
+  const cols = 'fiche, base, updated_at';
   try {
-    const { data, error } = await supabase().from('store_drafts').upsert({ store_id: storeId, fiche, base, updated_at: new Date().toISOString() }, { onConflict: 'store_id' }).select('fiche, base, updated_at');
-    if (error || !Array.isArray(data) || !data[0]) return null;
-    const r = data[0] as Draft;
-    return { fiche: r.fiche, base: r.base, updated_at: String(r.updated_at ?? '') };
-  } catch { return null; }
+    const values = { fiche, base, updated_at: new Date().toISOString() };
+    const { data, error } = known
+      ? await supabase().from('store_drafts').update(values).eq('store_id', storeId).eq('updated_at', known.updated_at).select(cols)
+      : await supabase().from('store_drafts').insert({ store_id: storeId, ...values }).select(cols);
+    if (error && error.code !== '23505') return { ok: false, conflict: false, theirs: null };   // 23505: there is one already
+    const r = Array.isArray(data) ? data[0] as Draft | undefined : undefined;
+    if (r) return { ok: true, draft: { fiche: r.fiche, base: r.base, updated_at: String(r.updated_at ?? '') } };
+    return { ok: false, conflict: true, theirs: await loadDraft(storeId) };
+  } catch { return { ok: false, conflict: false, theirs: null }; }
 }
 
-/** Removes the draft (published, or cancelled). */
-export async function dropDraft(storeId: string): Promise<boolean> {
+/** Two drafts of the same site in one: hers, with what the other one changed elsewhere on the site. */
+export const joinDrafts = (known: Draft | null, origin: Fiche, mine: Fiche, theirs: Draft): Fiche => merge3(known?.fiche ?? origin, mine, theirs.fiche) as Fiche;
+
+/** Removes the draft (cancelled; or published: `known` only, so a draft saved meanwhile elsewhere stays). */
+export async function dropDraft(storeId: string, known?: Draft | null): Promise<boolean> {
   try {
-    const { error } = await supabase().from('store_drafts').delete().eq('store_id', storeId);
+    const q = supabase().from('store_drafts').delete().eq('store_id', storeId);
+    const { error } = await (known ? q.eq('updated_at', known.updated_at) : q);
     return !error;
   } catch { return false; }
 }

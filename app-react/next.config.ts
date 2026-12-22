@@ -10,6 +10,8 @@ const config: NextConfig = {
   skipTrailingSlashRedirect: true,      // an address of the current site is passed on as it was asked
   reactStrictMode: true,
   poweredByHeader: false,
+  // the pages and scripts of the frozen models (lib/frozenModels) go with the server code that reads them
+  outputFileTracingIncludes: { '/vitrine/**': ['./public/modeles/**/*.html', './public/modeles/**/*.js'] },
   // Every address this app does not own yet (the home page, a public store /b/<boutique>/ with its cart and its
   // payment, the store engine's files in /creer/, the legal pages…) is answered by the current site, as it is.
   // A page moves here by being written here: its address then stops falling back. Nothing changes for visitors.
@@ -33,6 +35,15 @@ const config: NextConfig = {
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), browsing-topics=()' },
+      ],
+    },
+    // the frozen models: named by their content, so kept for good; read by the stores' own addresses (the fonts too)
+    {
+      source: '/modeles/:model/:hash([0-9a-f]{12})/:path*',
+      headers: [
+        { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+        { key: 'Access-Control-Allow-Origin', value: '*' },
+        { key: 'X-Robots-Tag', value: 'noindex' },
       ],
     },
     // her dashboard, Atlas, her account, her referrals and the Studio are never shown inside another site (a hidden frame

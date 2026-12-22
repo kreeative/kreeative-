@@ -21,7 +21,8 @@ const SHOTS = new URL('./shots/', import.meta.url).pathname;
 mkdirSync(SHOTS, { recursive: true });
 const DIR = new URL('../../concepts/jeere/connect/', import.meta.url);
 const FILES = { 'jeere-connect.js': readFileSync(new URL('jeere-connect.js', DIR), 'utf8'), 'jeere-booking.js': readFileSync(new URL('jeere-booking.js', DIR), 'utf8'), 'jeere-booking.css': readFileSync(new URL('jeere-booking.css', DIR), 'utf8') };
-const PORT = 3195, SB_PORT = 3196;
+const SLOT = Number(process.env.SLOT ?? 0) * 10;   // SLOT=1, 2…: several runs side by side
+const PORT = 3195 + SLOT, SB_PORT = 3196 + SLOT;
 const BASE = `http://localhost:${PORT}`;
 
 const DARK = '#750E41', DARK_RGB = '117,14,65';
@@ -87,6 +88,8 @@ async function context(width) {
   });
   await ctx.route('https://jehre.com/api/**', (route) => route.fulfill({ status: 204, body: '' }));
   await ctx.route('https://aezchxfvzfoqlvzchqyk.supabase.co/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  // the frozen models' own files (https://admin.jehre.com/modeles/…), as online: from this app
+  await ctx.route('https://admin.jehre.com/modeles/**', async (route) => { const r = await fetch(BASE + new URL(route.request().url()).pathname); await route.fulfill({ status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) }).catch(() => {}); });
   await ctx.route(/^https:\/\/[a-z0-9-]+\.store\.jehre\.com\//, async (route) => {
     const u = new URL(route.request().url());
     const r = await fetch(`${BASE}/vitrine${u.pathname}${u.search ? u.search + '&' : '?'}hote=${u.hostname}`, { redirect: 'manual' });

@@ -2,15 +2,17 @@
    api/store.js, api/catalogue.js and api/sitemap.js, unchanged in what it does).
 
    A store's address is <slug>.store.jehre.com, or her own domain once verified. It shows the designer model her
-   account bought (rpc store_model), or the site made to measure for her (CLIENT_SITES): the model's page, read from
-   the Kreeative site, with her store in it. The model's scripts read HER store (data-store), its pictures and styles
-   stay on the Kreeative site, its page links stay on her address; the demo band goes, the model's name and city become
+   account bought, in the frozen copy she bought (lib/frozenModels: the designer may change the model, her store does
+   not move), or the site made to measure for her (CLIENT_SITES, read from the Kreeative site): the model's page with
+   her store in it. The model's scripts read HER store (data-store), its pictures and styles stay with the copy, its
+   page links stay on her address; the demo band goes, the model's name and city become
    hers. Never an element taken out of the model's page: her changes are numbered in page order (incident Sleekslay).
    jehre.com/b/<slug>/ sends to that address; the cart and the payment stay on jehre.com/b/<slug>/panier|paiement/. */
 
 import { studioFiche } from './studio/jehre';
 import { checkRedirects, resolveRedirect, type RedirectRule } from './studio/redirects';
 import { PRODUCT_PAGE } from './productPage';
+import { frozenBase, frozenFile, isFrozen, latestFrozen } from './frozenModels';
 
 export const SB_URL = process.env.JEERE_SB_URL || 'https://aezchxfvzfoqlvzchqyk.supabase.co';
 const SB_KEY = process.env.JEERE_SB_KEY || 'sb_publishable_w0gqMepSQZn-DWRboBOR1w_rh6-jg_w';
@@ -22,7 +24,7 @@ export const SHOP_HOST = /^([a-z0-9][a-z0-9-]{1,38}[a-z0-9])\.store\.jehre\.com$
 /** Jehre's own hosts: never a store's own domain. */
 export const JEHRE_HOST = /^(jehre\.com|www\.jehre\.com|jeere\.kreeative\.xyz|kreeative\.xyz|localhost|127\.0\.0\.1)$|\.kreeative\.xyz$|\.vercel\.app$/;
 
-const MODEL_ORIGIN = 'https://kreeative.xyz/concepts/';
+const MODEL_ORIGIN = process.env.JEERE_MODEL_SOURCE || 'https://kreeative.xyz/concepts/';
 /** Her country from her WhatsApp number's code (the countries of the sign-up form). */
 const DIAL_COUNTRY: Record<string, string> = { '225': 'Côte d’Ivoire', '221': 'Sénégal', '223': 'Mali', '226': 'Burkina Faso', '228': 'Togo', '229': 'Bénin', '227': 'Niger', '224': 'Guinée', '237': 'Cameroun', '243': 'RD Congo', '242': 'Congo', '241': 'Gabon', '212': 'Maroc', '1': 'Canada', '33': 'France', '32': 'Belgique' };
 export const MODEL_NAMES: Record<string, string> = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
@@ -105,16 +107,28 @@ export async function fetchPreview(slug: string, token: string): Promise<Got> {
   }
 }
 
-/** The model her account paid for (public.store_model), or null. */
-async function boughtModel(slug: string): Promise<string | null> {
-  try {
-    const r = await fetch(SB_URL + '/rest/v1/rpc/store_model', {
-      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_slug: slug }), signal: AbortSignal.timeout(2500), cache: 'no-store',
-    });
-    const m = r.ok ? await r.json() : null;
-    return typeof m === 'string' && MODEL_NAMES[m] ? m : null;
-  } catch { return null; }
+/** What her address shows: `model` (a model, a client's own site, or STUDIO) and, for a model she bought, `hash`: the
+ *  frozen copy that is hers. No hash: read where it lives (the founder's model stores, the clients' own sites). */
+export type Site = { model: string; hash: string | null };
+
+/** The frozen copy of `model` this store has (public.store_model_version, table store_models). */
+async function pinOf(slug: string, model: string | null): Promise<Site | null> {
+  const r = await rpc('store_model_version', model ? { p_slug: slug, p_model: model } : { p_slug: slug });
+  if (!isObj(r) || typeof r.model !== 'string' || !MODEL_NAMES[r.model]) return null;
+  return isFrozen(r.model, r.hash) ? { model: r.model, hash: r.hash as string } : { model: r.model, hash: latestFrozen(r.model) };
+}
+/** The model her account paid for, in her copy; or null. */
+async function boughtModel(slug: string): Promise<Site | null> {
+  const pin = await pinOf(slug, null);
+  if (pin) return pin;
+  const m = await rpc('store_model', { p_slug: slug });
+  return typeof m === 'string' && MODEL_NAMES[m] ? { model: m, hash: latestFrozen(m) } : null;
+}
+/** A model opened by name in the editor: the founder's own model store reads it where it is drawn; any other store,
+ *  her copy, else (a model she tries before buying it) the last one, the one she would receive. */
+export async function modelNamed(slug: string, model: string): Promise<Site> {
+  if (slug === model) return { model, hash: null };
+  return (await pinOf(slug, model)) ?? { model, hash: latestFrozen(model) };
 }
 
 async function rpc(name: string, body: Record<string, unknown>): Promise<unknown> {
@@ -164,13 +178,13 @@ export function withStudioStore(html: string | null, row: StoreRow): string | nu
 /** What her address shows: her Studio site once published; else the model she bought; the founder's own model stores
     (their address IS the model's name) carry their model without a purchase; a client's own site. Null: no site to
     show (the old simple store). */
-export async function siteOf(slug: string): Promise<string | null> {
-  if (await hasStudioSite(slug)) return STUDIO;
+export async function siteOf(slug: string): Promise<Site | null> {
+  if (await hasStudioSite(slug)) return { model: STUDIO, hash: null };
   return modelOf(slug);
 }
 /** The model of her store (the one she bought, the founder's model stores, a client's own site), Studio aside. */
-export async function modelOf(slug: string): Promise<string | null> {
-  return (await boughtModel(slug)) || (MODEL_NAMES[slug] || CLIENT_SITES[slug] ? slug : null);
+export async function modelOf(slug: string): Promise<Site | null> {
+  return (await boughtModel(slug)) || (MODEL_NAMES[slug] || CLIENT_SITES[slug] ? { model: slug, hash: null } : null);
 }
 
 /** Her own address: her domain once verified, else <slug>.store.jehre.com. */
@@ -204,7 +218,7 @@ function ornamentOf(word: string, model: string): boolean {
  *  site online, except what her draft decides — her name, city and country are drawn by the connector from the draft
  *  the editor sends (not written here from the saved store), the saved store is not put in the page, and a page never
  *  leaves for the payment. One way to draw her site: what the editor shows is what her clients will see. */
-export async function modelPage(model: string, rest: string, row: StoreRow, canonical: string, opts: { edit?: boolean } = {}): Promise<string | null> {
+export async function modelPage({ model, hash }: Site, rest: string, row: StoreRow, canonical: string, opts: { edit?: boolean } = {}): Promise<string | null> {
   const client = !!CLIENT_SITES[model];
   const edit = !!opts.edit;
   const clean = String(rest || '').replace(/^\/+/, '').replace(/\.\.+/g, '');
@@ -214,21 +228,29 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   // (lib/productPage), so what she changed on « Produit » in the editor is on each of them. The product is the one
   // ?p= names (her cards add it), else the one the model's page of that address shows (told to the connector).
   const tpl = !client ? PRODUCT_PAGE[model] : undefined;
+  // where the model is read: her frozen copy, or (the founder's model stores, a client's own site) the Kreeative site
+  const base = hash ? frozenBase(model, hash) : MODEL_ORIGIN + model + '/';
+  const readPage = async (path: string): Promise<string | null> => {
+    if (hash) return frozenFile(model, hash, path + 'index.html');
+    try {
+      const r = await fetch(base + path, { signal: AbortSignal.timeout(4000), headers: { Accept: 'text/html' }, cache: 'no-store' });
+      return r.ok && /text\/html/.test(r.headers.get('content-type') || '') ? await r.text() : null;
+    } catch { return null; }
+  };
   let named = '';
   if (tpl && asked !== tpl && /^produits\/[a-z0-9-]+\/$/i.test(asked)) {
-    let a: Response;
-    try { a = await fetch(MODEL_ORIGIN + model + '/' + asked, { signal: AbortSignal.timeout(4000), headers: { Accept: 'text/html' }, cache: 'no-store' }); } catch { return null; }
-    if (!a.ok || !/text\/html/.test(a.headers.get('content-type') || '')) return null;
-    named = (/\bdata-jeere-product="([A-Za-z0-9_-]{1,64})"/.exec(await a.text()) || [])[1] || '';
+    const a = await readPage(asked);
+    if (a === null) return null;
+    named = (/\bdata-jeere-product="([A-Za-z0-9_-]{1,64})"/.exec(a) || [])[1] || '';
   }
-  const pageUrl = MODEL_ORIGIN + model + '/' + (named || (tpl && asked === tpl) ? tpl : asked);
-  let r: Response;
-  try { r = await fetch(pageUrl, { signal: AbortSignal.timeout(4000), headers: { Accept: 'text/html' }, cache: 'no-store' }); } catch { return null; }
-  if (!r.ok || !/text\/html/.test(r.headers.get('content-type') || '')) return null;
-  let html = await r.text();
+  const path = (named || (tpl && asked === tpl) ? tpl : asked) || '';
+  const pageUrl = base + path;
+  const read = await readPage(path);
+  if (read === null) return null;
+  let html = read;
   if (named) html = html.replace(/<head(\s[^>]*)?>/i, (h) => h + '\n<meta name="jeere-product" content="' + named + '">');
   const abs = (v: string) => { try { return new URL(v, pageUrl).href; } catch { return v; } };
-  // pictures, styles and scripts from the Kreeative site; page links stay relative (her address)
+  // pictures, styles and scripts from where the model is read; page links stay relative (her address)
   html = html.replace(/\b(src|href|poster)=("|')([^"']+)\2/g, (all, a: string, q: string, v: string) => (/^(?:[a-z]+:|\/\/|#|data:)/i.test(v) || !ASSET.test(v) ? all : a + '=' + q + abs(v) + q));
   html = html.replace(/\bsrcset=("|')([^"']+)\1/g, (_all, q: string, v: string) => 'srcset=' + q + v.split(',').map((part) => { const t = part.trim().split(/\s+/), first = t[0] || ''; return /^(?:[a-z]+:|\/\/|data:)/i.test(first) ? part : [abs(first)].concat(t.slice(1)).join(' '); }).join(', ') + q);
   // every page of her site reads her store (the booking pages of a model do not carry the script)
@@ -245,7 +267,7 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
   }
   // the model's checkout script names the model's demo store (var SLUG = '<model>'): her orders must reach HER
   // store, so the script is read here and given her name (served inline as a data: script, still deferred)
-  const ck = MODEL_ORIGIN + model + '/commande/commande.js';
+  const ck = base + 'commande/commande.js';
   // a transfer to her own number needs the capture of the transfer (the `orders` function refuses the order without
   // it): the model's own order page cannot ask for it, so her buyers go to the Jehre checkout, which does
   const pay = isObj(row.fiche) && isObj(row.fiche.store) && isObj(row.fiche.store.pay) ? row.fiche.store.pay : {};
@@ -257,8 +279,8 @@ export async function modelPage(model: string, rest: string, row: StoreRow, cano
       + 'if(++n<100)setTimeout(go,50);else document.body.style.visibility="visible"})()})();</script>');
   } else if (!client && html.includes(ck)) {
     try {
-      const j = await fetch(ck, { signal: AbortSignal.timeout(3000), cache: 'no-store' });
-      let js = j.ok ? await j.text() : '';
+      let js = hash ? (await frozenFile(model, hash, 'commande/commande.js')) ?? ''
+        : await fetch(ck, { signal: AbortSignal.timeout(3000), cache: 'no-store' }).then((j) => (j.ok ? j.text() : ''));
       const named = new RegExp("var SLUG = '" + escRe(model) + "';");
       if (named.test(js)) {
         js = js.replace(named, "var SLUG = '" + row.slug + "';").replace(new RegExp("'" + escRe(model) + ":derniere-commande'", 'g'), "'" + row.slug + ":derniere-commande'");

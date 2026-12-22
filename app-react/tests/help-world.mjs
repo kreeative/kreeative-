@@ -164,7 +164,8 @@ export async function open(browser, viewport, world, { logged = true } = {}) {
       const d = (world.drafts ??= {}), id = /store_id=eq\.([^&]+)/.exec(url.search)?.[1] ?? body.store_id;
       if (world.draftDown) return json(route, 503, { message: 'unavailable' });
       if (method === 'GET') return json(route, 200, d[id] ? [d[id]] : []);
-      if (method === 'POST') { d[body.store_id] = { ...body, updated_at: new Date().toISOString() }; return json(route, 201, [d[body.store_id]]); }
+      if (method === 'POST') { if (d[body.store_id]) return json(route, 409, { code: '23505', message: 'duplicate key' }); d[body.store_id] = { ...body, updated_at: new Date().toISOString() }; return json(route, 201, [d[body.store_id]]); }
+      if (method === 'PATCH') { const g = /updated_at=eq\.([^&]+)/.exec(url.search); if (!d[id] || (g && decodeURIComponent(g[1]) !== d[id].updated_at)) return json(route, 200, []); Object.assign(d[id], body); return json(route, 200, [d[id]]); }
       if (method === 'DELETE') { delete d[id]; return json(route, 204); }
     }
     if (p === '/rest/v1/orders') {

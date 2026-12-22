@@ -18,7 +18,7 @@ import { brandOf, editorSite, storeFrame, MODEL_COLORS, readSiteMap, sectionLook
 import { myPreviewToken, storeName, storeUrl, type Fiche } from '@/lib/stores';
 import { ColorPalette } from '@/components/ui/ColorField';
 import { DropDraftDialog, LeaveDialog } from './LeaveDialog';
-import { draftOn, dropDraft, loadDraft, saveDraft, type Draft } from '@/lib/drafts';
+import { draftOn, dropDraft, joinDrafts, loadDraft, saveDraft, type Draft } from '@/lib/drafts';
 import { AddedInspector, BandInspector, ColorField, PhotoField, RemoveButton, TextStyle } from './Extras';
 import { MobileEditor } from './MobileEditor';
 import { DraftPreview } from './Preview';
@@ -70,6 +70,8 @@ export default function EditorPage() {
   const [dropAsk, setDropAsk] = useState(false);
   const [dBusy, setDBusy] = useState(false);
   const [dFail, setDFail] = useState(false);
+  // her draft was saved elsewhere meanwhile: nothing is overwritten, she chooses to put both together
+  const [clash, setClash] = useState<{ theirs: Draft | null } | null>(null);
   // demo contact details still on the page: said before « Publier » (publishing anyway stays possible)
   const [demo, setDemo] = useState<{ item: SiteItem; text: string } | null>(null);
   const [previewing, setPreviewing] = useState(false);
@@ -104,7 +106,7 @@ export default function EditorPage() {
     void loadDraft(store.id).then((d) => {
       if (!on) return;
       const f = draftOn(d, store.fiche);
-      row.current = f ? d : null;
+      row.current = d;   // even with nothing left in it: the next save is written on top of this row
       if (f) { setDraft(f); setSaved(f); setPast([]); setFuture([]); setToast('resumed'); }
       setChecked(true);
     });
@@ -260,12 +262,20 @@ export default function EditorPage() {
   /** « Enregistrer » on a site online: her changes go into its draft; her clients still see the published site. */
   async function keepDraft(): Promise<boolean> {
     if (!draft || !store || !origin) return false;
-    setDBusy(true); setDFail(false); clear();
-    const d = await saveDraft(store.id, draft, origin);
+    setDBusy(true); setDFail(false); setClash(null); clear();
+    const d = await saveDraft(store.id, draft, origin, row.current);
     setDBusy(false);
-    if (!d) { setDFail(true); return false; }
-    row.current = d; setSaved(draft); dropBackup();
+    if (!d.ok) { if (d.conflict) setClash({ theirs: d.theirs }); else setDFail(true); return false; }
+    row.current = d.draft; setSaved(draft); dropBackup();
     return true;
+  }
+  /** « Réunir »: what was changed elsewhere joins her changes; hers stay where both touched the same thing. The result
+   *  is shown and kept only when she saves it (and « Annuler » undoes it). */
+  function joinClash() {
+    if (!clash || !draft || !origin) return;
+    const { theirs } = clash;
+    if (theirs) change(() => joinDrafts(row.current, origin, draft, theirs));
+    row.current = theirs; setSaved(theirs?.fiche ?? null); setClash(null);
   }
   async function save(publish: boolean, anyway = false) {
     if (!draft || busyAll) return;
@@ -275,11 +285,11 @@ export default function EditorPage() {
     const left = publish && !anyway ? demoContacts(draft, map)[0] : undefined;
     if (left) { setDemo(left); setPicked(left.item.sec >= 0 ? left.item.sec : null); setFocus(left.item.key); setSel(left.item.key); return; }
     setDemo(null);
-    const had = !!row.current;
+    const had = row.current;
     row.current = null;   // published: the draft is spent (before the store comes back from the server)
     if (await write(draft, publish)) {
       setOrigin(draft); setSaved(null); dropBackup(); setToast(publish ? 'live' : 'saved');
-      if (had && store) void dropDraft(store.id);
+      if (had && store) void dropDraft(store.id, had);
     } else if (had && store) row.current = await loadDraft(store.id);
   }
   async function saveAndLeave() {
@@ -406,6 +416,7 @@ export default function EditorPage() {
       {toast === 'saved' && !problem ? <Toast onDone={() => setToast(null)} ms={3000}>Brouillon enregistré. Votre site n’est pas encore en ligne.</Toast> : null}
       {toast === 'draft' && !problem ? <Toast onDone={() => setToast(null)} ms={4000}>Brouillon enregistré. Pas encore en ligne.</Toast> : null}
       {toast === 'resumed' && !problem ? <Toast onDone={() => setToast(null)} ms={6000}>Votre brouillon est rouvert.</Toast> : null}
+      {clash ? <Toast onDone={() => setClash(null)} ms={20000} action={<button type="button" onClick={joinClash}>Réunir</button>}>Ce brouillon a été modifié ailleurs. Rien n’a été écrasé.</Toast> : null}
       {dFail ? <Toast onDone={() => setDFail(false)} ms={8000}>Rien n’a été enregistré. Vérifiez votre connexion.</Toast> : null}
   </>);
   // the colours offered in every colour field: her brand's, then her model's own

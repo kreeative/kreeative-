@@ -1,4 +1,4 @@
-import { catalogueResponse, fetchPreview, fetchRow, JEHRE_HOST, MODEL_NAMES, modelOf, modelPage, ownOrigin, SHOP_HOST, siteOf, STUDIO, studioPage, studioRedirect, studioRedirects, withStudioStore } from '@/lib/storeServer';
+import { catalogueResponse, fetchPreview, fetchRow, JEHRE_HOST, MODEL_NAMES, modelNamed, modelOf, modelPage, ownOrigin, SHOP_HOST, siteOf, STUDIO, studioPage, studioRedirect, studioRedirects, withStudioStore } from '@/lib/storeServer';
 
 /* A store's own address: <slug>.store.jehre.com, or her domain once verified (étape 3: the work of the current site's
    api/store.js for these hosts). The current site's project, which holds those domains, passes each request here
@@ -52,7 +52,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ chemin?:
   // editor works on (?modele=), else hers; never her Studio site (it has its own editor).
   if (row.preview && u.searchParams.get('edition') === '1') {
     const asked = (u.searchParams.get('modele') || '').toLowerCase();
-    const model = MODEL_NAMES[asked] ? asked : await modelOf(row.slug);
+    const model = MODEL_NAMES[asked] ? await modelNamed(row.slug, asked) : await modelOf(row.slug);
     const html = model ? await modelPage(model, rest, row, ownOrigin(row), { edit: true }) : null;
     if (html) return page(html, 'private, no-store');
     // a page her model does not have: her home page, as online (the private link kept)
@@ -63,18 +63,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ chemin?:
   if (!site) return go('https://jehre.com/b/' + row.slug + '/', 302);
   // her Studio site: its redirections first (/blog/* → /journal/*; a loop is never followed). A model store never
   // reads them: its answer is unchanged.
-  if (site === STUDIO) {
+  const studio = site.model === STUDIO;
+  if (studio) {
     const [rules, own] = await Promise.all([studioRedirects(row.slug), studioPage(row.slug, rest)]);
     const hit = studioRedirect(rules, rest);
     if (hit) return new Response(null, { status: hit.code, headers: { Location: hit.to + (hit.to.includes('?') ? '' : qs), 'Cache-Control': row.preview ? 'no-store' : 'public, max-age=0, s-maxage=60' } });
     const studioHtml = withStudioStore(own, row);
     if (studioHtml) return page(studioHtml, row.preview ? 'private, no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
   }
-  const html = site === STUDIO ? null : await modelPage(site, rest, row, ownOrigin(row));
+  const html = studio ? null : await modelPage(site, rest, row, ownOrigin(row));
   if (html) return page(html, row.preview ? 'private, no-store' : 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400');
   // her Studio site: a product with no page of its own (added since, or a site of more than 40 pages) is shown by
   // her product template, /produits/?p=<id> (its connector reads the product there)
-  const product = site === STUDIO ? /^produits\/([A-Za-z0-9_-]{1,64})\/?$/.exec(rest) : null;
+  const product = studio ? /^produits\/([A-Za-z0-9_-]{1,64})\/?$/.exec(rest) : null;
   if (product) {
     query.set('p', product[1]!);
     return go('/produits/?' + query.toString(), 302, 'public, max-age=0, s-maxage=60');

@@ -319,7 +319,8 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       const d = (world.drafts ??= {}), id = /store_id=eq\.([^&]+)/.exec(url.search)?.[1] ?? body.store_id;
       if (world.draftDown) return json(route, 503, { message: 'unavailable' });
       if (method === 'GET') return json(route, 200, d[id] ? [d[id]] : []);
-      if (method === 'POST') { d[body.store_id] = { ...body, updated_at: new Date().toISOString() }; return json(route, 201, [d[body.store_id]]); }
+      if (method === 'POST') { if (d[body.store_id]) return json(route, 409, { code: '23505', message: 'duplicate key' }); d[body.store_id] = { ...body, updated_at: new Date().toISOString() }; return json(route, 201, [d[body.store_id]]); }
+      if (method === 'PATCH') { const g = /updated_at=eq\.([^&]+)/.exec(url.search); if (!d[id] || (g && decodeURIComponent(g[1]) !== d[id].updated_at)) return json(route, 200, []); Object.assign(d[id], body); return json(route, 200, [d[id]]); }
       if (method === 'DELETE') { delete d[id]; return json(route, 204); }
     }
     if (p === '/functions/v1/orders') {
@@ -367,8 +368,12 @@ const h1 = (page, text) => page.waitForFunction((t) => {
 const PROOF_URL = 'https://aezchxfvzfoqlvzchqyk.supabase.co/storage/v1/object/sign/payment-proofs/s1/commandes/capture.png?token=t';
 let PROOF_PNG = Buffer.alloc(0);
 const results = [];
+// PART=2/4: one quarter of the tests, so four commands run the whole suite side by side
+const [PART, PARTS] = (process.env.PART ?? '1/1').split('/').map(Number);
+let nth = 0;
 async function test(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
+  if (nth++ % PARTS !== PART - 1) return;
   try { await fn(); results.push(['ok', name]); console.log('  ✓', name); }
   catch (e) { results.push(['FAIL', name]); console.log('  ✗', name, '\n   ', String(e.message).split('\n').slice(0, 6).join(' / '), process.env.STACK ? e.stack : ''); }
 }

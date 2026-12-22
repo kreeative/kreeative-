@@ -33,7 +33,8 @@ const CONNECT = readFileSync(process.env.CONNECT_FILE || new URL('../../concepts
 const BOOKING = readFileSync(new URL('../../concepts/jeere/connect/jeere-booking.js', import.meta.url), 'utf8');
 const MODELS_TS = readFileSync(new URL('../src/lib/models.ts', import.meta.url), 'utf8');
 const PRODUCT_TS = readFileSync(new URL('../src/lib/productPage.ts', import.meta.url), 'utf8');
-const PORT = 3189, SB_PORT = 3190, BASE = `http://localhost:${PORT}`;
+const SLOT = Number(process.env.SLOT ?? 0) * 10;   // SLOT=1, 2…: several runs side by side
+const PORT = 3189 + SLOT, SB_PORT = 3190 + SLOT, BASE = `http://localhost:${PORT}`;
 const LIVE = !!process.env.LIVE;
 const KX = 'https://kreeative.xyz/concepts/';
 
@@ -133,6 +134,8 @@ async function context(viewport) {
   await ctx.route('https://jehre.com/b/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Panier Jehre</title>' }));
   await ctx.route('https://photos.audit.test/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   await ctx.route('https://aezchxfvzfoqlvzchqyk.supabase.co/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '[]' }));
+  // the frozen models' own files (https://admin.jehre.com/modeles/…), as online: from this app
+  await ctx.route('https://admin.jehre.com/modeles/**', async (route) => { const r = await fetch(BASE + new URL(route.request().url()).pathname); await route.fulfill({ status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) }).catch(() => {}); });
   await ctx.route(/^https:\/\/[a-z0-9-]+\.store\.jehre\.com\//, async (route) => {
     const u = new URL(route.request().url());
     const r = await fetch(`${BASE}/vitrine${u.pathname}${u.search ? u.search + '&' : '?'}hote=${u.hostname}`, { redirect: 'manual' });

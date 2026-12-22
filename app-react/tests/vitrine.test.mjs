@@ -105,7 +105,7 @@ await test('a model store never asks for redirections: its answer is unchanged',
 
 await test('a model store with a mobile money number: its order page sends to the Jehre checkout (the capture); without one, the model\'s own', async () => {
   const momo = await (await get('/commande/', 'momo-soyeuse.store.jehre.com')).text();
-  assert.match(momo, /data-off="https:\/\/kreeative\.xyz\/concepts\/soyeuse\/commande\/commande\.js"/);
+  assert.match(momo, /data-off="https:\/\/admin\.jehre\.com\/modeles\/soyeuse\/[0-9a-f]{12}\/commande\/commande\.js"/);
   assert.doesNotMatch(momo, /src="https:\/\/kreeative\.xyz\/concepts\/soyeuse\/commande\/commande\.js"/);
   assert.match(momo, /checkoutUrl\(\)/);
   const cash = await (await get('/commande/', 'cash-soyeuse.store.jehre.com')).text();
