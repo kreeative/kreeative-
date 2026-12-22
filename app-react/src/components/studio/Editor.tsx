@@ -178,6 +178,9 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
   const screen = useScreen();
   const narrow = screen !== 'desk';
   const [drawer, setDrawer] = useState<'' | 'left' | 'right'>('');
+  /* « Une taille » (on a computer): the size being edited alone, in big; remembered on this computer */
+  const [solo, setSolo] = useState<boolean>(() => { try { return typeof window !== 'undefined' && window.localStorage.getItem('jeere-studio-solo') === '1'; } catch { return false; } });
+  const toggleSolo = () => setSolo((v) => { try { window.localStorage.setItem('jeere-studio-solo', v ? '0' : '1'); } catch { /* private window */ } return !v; });
   /* under 1024 px: an element chosen (on the canvas or in « Calques ») opens « Style » */
   const selNow = sel.join(',');
   useEffect(() => { if (narrow && selNow) setDrawer('right'); }, [narrow, selNow]);
@@ -1132,7 +1135,7 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
       <Canvas doc={canvasDoc} mark={missing} pageId={pageId} sel={sel} scope={scope} bp={bp} setBp={setBp} tool={space ? 'hand' : tool} zoom={zoom} setZoom={setZoom} pan={pan} setPan={setPan}
         onFrame={onFrame} editReq={editReq} hover={hover} fitRef={fitRef} onBackground={() => { setMenu(null); setDrawer(''); setDraft(null); setOpenThread(null); if (tool === 'comment') return; if (!insertHere()) setSel([]); }} data={data}
         play={play} show={shown} hold={editingComp && variant === 'hover' ? [primaryRoot(doc, editingComp)?.id ?? ''] : []} rulers={rulers} siteId={id} guides={doc.guides ?? NO_GUIDES} onGuides={(g) => change((d) => setGuides(d, g))} alt={alt} apiRef={apiRef} selBox={selBox}
-        onPointer={live.pointer}
+        onPointer={live.pointer} solo={solo || narrow}
         overlay={<RemoteLayer live={live} doc={doc} pageId={pageId} bp={bp} apiRef={apiRef} threads={threads} open={openThread} setOpen={setOpenThread} draft={draft} setDraft={setDraft}
           team={mentionable} role={role} siteId={id} reload={loadComments} showResolved={tool === 'comment' && cFilter.status === 'resolved'} />}>
         {editingComp ? (
@@ -1204,12 +1207,15 @@ function Workspace({ id, role, hist, setHist, meta, setMeta, base, saved }: {
           <span className={e.tsep} />
           <button type="button" className={e.tool} aria-pressed={play} aria-label={play ? 'Arrêter les animations' : 'Lire les animations'} title={play ? 'Arrêter les animations' : 'Lire les animations'} onClick={() => setPlay((v) => !v)}><Icon name="play" size={18} /></button>
           <span className={e.tsep} />
+          {narrow || winW < 1280 ? null : <><button type="button" className={e.tool} aria-pressed={solo} aria-label={solo ? 'Trois tailles' : 'Une taille'} title={solo ? 'Trois tailles côte à côte' : 'Une taille, en grand'} onClick={toggleSolo}><Icon name={solo ? 'shrink' : 'expand'} size={18} /></button>
+          <span className={e.tsep} /></>}
           <button type="button" className={e.tool} aria-label="Zoom arrière" title="Zoom arrière (Ctrl −)" onClick={() => zoomBy(0.8)}><Icon name="minus" size={18} /></button>
           <ActionMenu label="Zoom" className={e.zoom} text={`${Math.round(zoom * 100)} %`} items={[
             { label: 'Zoom 50 %', onSelect: () => zoomTo(0.5) },
             { label: 'Zoom 100 %', onSelect: () => zoomTo(1) },
             { label: 'Zoom 200 %', onSelect: () => zoomTo(2) },
             { label: 'Tout voir · Maj 1', icon: 'expand', onSelect: () => fitRef.current() },
+            ...(narrow ? [] : [{ label: solo ? 'Trois tailles côte à côte' : 'Une taille, en grand', icon: (solo ? 'shrink' : 'expand') as IconName, onSelect: toggleSolo }]),
             { label: 'Sélection · Maj 2', icon: 'target', onSelect: zoomToSel, disabled: !selBox },
             { label: rulers ? 'Masquer les règles · Maj R' : 'Afficher les règles · Maj R', icon: 'ruler', onSelect: toggleRulers },
           ]} />

@@ -197,56 +197,67 @@ await test('the checkout: the cart follows, the commune is asked first, then the
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('WhatsApp: the order written out, recorded by `orders`, then WhatsApp opens with its number', async () => {
+await test('the order stays on Jehre: recorded by `orders`, confirmed here; WhatsApp only for a question, or her receipt after', async () => {
   const w = { orders: (b) => (b.action === 'place' ? { ok: true, number: 7, total: 61500, currency: 'XOF', orderId: 'o7' } : { ok: true }) };
   const { page, ctx, errors } = await open(w);
   await page.goto(`${BASE}/b/boutique-wa/paiement/?panier=p1:1,p3:2`);
   await page.locator('.jst-co-summary .jst-mini').first().waitFor();
+  assert.equal(await page.getByText('Commander sur WhatsApp').count(), 0, 'no « order on WhatsApp »');
   await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
   await page.getByLabel('Nom', { exact: true }).fill('Awa');
   await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
   await page.getByLabel('Téléphone WhatsApp').blur();
   await page.getByRole('radio', { name: /Orange Money/ }).click();
-  // « Commander sur WhatsApp » opens WhatsApp with the order written out
+  // « Une question ? »: a question only, never the order; the checkout stays
   await page.locator('[data-jst-action="wa"]').click();
-  const bar = (await page.evaluate(() => window.__opened)).find((u) => u.startsWith('https://wa.me/'));
-  assert.match(bar, /^https:\/\/wa\.me\/2250707123456\?text=/);
-  const text = decodeURIComponent(bar.split('?text=')[1]);
-  assert.equal(text, [
-    'Bonjour Boutique Test, je voudrais commander :',
-    '• 1 × Perruque lisse — 45 000 FCFA',
-    '• 2 × Huile légère — 13 000 FCFA',
-    'Livraison : Cocody (1 500 FCFA)',
-    'Total : 59 500 FCFA',
-    'Paiement : Orange Money',
-    'Nom : Awa',
-    'Téléphone : 07 08 09 10 11',
-    '(Commande depuis localhost:3191/b/boutique-wa/paiement)',
-  ].join('\n'));
+  const q = (await page.evaluate(() => window.__opened)).find((u) => u.startsWith('https://wa.me/'));
+  assert.equal(decodeURIComponent(q.split('?text=')[1]), 'Bonjour Boutique Test, j’ai une question :');
+  assert.match(page.url(), /\/paiement\//);
   // the phone typed: her cart is kept for the shop (`draft`)
   await page.waitForTimeout(300);
   const draft = fnCalls(w, 'orders', 'draft')[0];
   assert.ok(draft, 'a draft is kept');
   assert.deepEqual(draft.body, { action: 'draft', slug: 'boutique-wa', cart: { p1: 1, p3: 2 }, customer: { name: 'Awa', phone: '07 08 09 10 11', email: '', commune: 'Cocody' } });
+  const before = (await page.evaluate(() => window.__opened)).length;
   await page.locator('[data-jst-action="order"]').click();
-  await page.getByRole('heading', { name: 'Commande n° 7 envoyée !' }).waitFor();
+  await page.getByRole('heading', { name: 'Commande n° 7 enregistrée !' }).waitFor();
   const place = fnCalls(w, 'orders', 'place')[0];
   assert.deepEqual(place.body, { action: 'place', slug: 'boutique-wa', cart: { p1: 1, p3: 2 }, payment: 'Orange Money', source: 'boutique', promo: '',
     customer: { name: 'Awa', phone: '07 08 09 10 11', email: '', commune: 'Cocody', address: '' } });
   assert.equal(place.apikey, 'sb_publishable_w0gqMepSQZn-DWRboBOR1w_rh6-jg_w');
-  const send = decodeURIComponent((await page.locator('[data-jb="wa-send"]').getAttribute('href')).split('?text=')[1]);
-  assert.match(send, /\nCommande n° 7\n\(Commande depuis/);
+  assert.equal((await page.evaluate(() => window.__opened)).length, before, 'nothing opened by itself');
+  const receipt = decodeURIComponent((await page.locator('[data-jb="wa-receipt"]').getAttribute('href')).split('?text=')[1]);
+  assert.match(receipt, /^Bonjour Boutique Test, voici le reçu de ma commande n° 7 :/);
+  assert.match(receipt, /\nCommande n° 7\n\(Commande depuis/);
   await page.screenshot({ path: `${SHOTS}303-commande-envoyee.png` });
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('a store without a WhatsApp number: « Commander sur WhatsApp » says what it does', async () => {
+await test('the order fails: said here with « Réessayer », never sent to WhatsApp instead', async () => {
+  let n = 0;
+  const w = { orders: (b) => (b.action === 'place' ? (++n === 1 ? { ok: false, message: 'Le serveur ne répond pas.' } : { ok: true, number: 8, total: 45000, currency: 'XOF', orderId: 'o8' }) : { ok: true }) };
+  const { page, ctx, errors } = await open(w);
+  await page.goto(`${BASE}/b/boutique-wa/paiement/?panier=p1:1`);
+  await page.locator('.jst-co-summary .jst-mini').first().waitFor();
+  await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
+  await page.getByLabel('Nom', { exact: true }).fill('Awa');
+  await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+  await page.getByRole('radio', { name: /Paiement à la livraison/ }).click();
+  await page.locator('[data-jst-action="order"]').click();
+  await page.getByRole('heading', { name: 'La commande n’est pas partie' }).waitFor();
+  assert.equal(await page.locator('#jb-sheet a[href^="https://wa.me/"]').count(), 0);
+  await page.getByRole('button', { name: 'Réessayer' }).click();
+  await page.getByRole('heading', { name: 'Commande n° 8 enregistrée !' }).waitFor();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('a store without a WhatsApp number: « Une question ? » says what it does', async () => {
   const { page, ctx, errors } = await open({});
   await page.goto(`${BASE}/b/boutique-test/paiement/?panier=p1:1`);
   await page.locator('.jst-co-summary .jst-mini').first().waitFor();
   await page.locator('[data-jst-action="wa"]').click();
   await page.locator('.jst-toast').waitFor();
-  assert.match(await page.locator('.jst-toast').textContent(), /ce bouton ouvre WhatsApp/);
+  assert.match(await page.locator('.jst-toast').textContent(), /poser une question/);
   assert.deepEqual(errors, []); await ctx.close();
 });
 
@@ -287,7 +298,7 @@ await test('the card: `payments` available, the order recorded, then the card fo
     customer: { name: 'Fatou', phone: '0102030405', email: '', commune: 'Cocody', address: '' } });
   assert.deepEqual(fnCalls(w, 'payments', 'intent')[0].body, { action: 'intent', orderId: 'o12' });
   assert.deepEqual(fnCalls(w, 'payments', 'checkout')[0].body, { action: 'checkout', orderId: 'o12', returnUrl: `${BASE}/b/boutique-carte/paiement/` });
-  assert.match(await page.locator('#jb-sheet p').first().textContent(), /Le paiement par carte est en pause\. Réessayez dans un instant\./);
+  assert.match(await page.locator('#jb-sheet p').first().textContent(), /Le paiement par carte est en pause\. Réessayez, ou choisissez un autre moyen de paiement\./);
   await page.screenshot({ path: `${SHOTS}305-carte-refusee.png` });
   assert.deepEqual(errors, []); await ctx.close();
 });
@@ -364,7 +375,7 @@ await test('Orange Money to her number: her number and the amount, then the capt
   await page.locator('.jb-proof__drop img').waitFor();
   await page.screenshot({ path: `${SHOTS}311-capture-ajoutee.png` });
   await page.locator('[data-jb="proof-send"]').click();
-  await page.getByRole('heading', { name: 'Commande n° 8 envoyée !' }).waitFor();
+  await page.getByRole('heading', { name: 'Commande n° 8 enregistrée !' }).waitFor();
   const place = fnCalls(w, 'orders', 'place')[0];
   assert.match(place.body.proof, /^data:image\/jpeg;base64,/);
   assert.equal(place.body.payment, 'Orange Money');

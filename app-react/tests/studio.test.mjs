@@ -580,6 +580,24 @@ await test('a phone (390): the phone size fills the screen; a tap chooses and «
   assert.notEqual(await page.locator('[data-world]').getAttribute('style'), before, 'the canvas moved');
   assert.deepEqual(o.errors, []); await o.ctx.close();
 });
+await test('« Une taille »: on a computer, the size being edited alone, in big; another size from « Style »; remembered; « Trois tailles » back', async () => {
+  const w = world();
+  const { page, ctx, errors } = await openEditor(w);
+  await page.locator('iframe[data-bp="base"]').waitFor();
+  const wide = async (bp) => (await page.locator(`iframe[data-bp="${bp}"]`).boundingBox()).width;
+  const before = await wide('base');
+  await page.getByRole('button', { name: 'Une taille' }).click();
+  await until(async () => (await wide('base')) > before * 1.8, 'the computer size in big');
+  assert.equal(await page.locator('iframe[data-bp="phone"]').isVisible(), false, 'the other sizes hidden');
+  await page.locator('aside[aria-label="Style"]').getByRole('group', { name: 'Taille d’écran modifiée' }).getByRole('button').nth(2).click();
+  await until(async () => (await page.locator('iframe[data-bp="phone"]').isVisible()) && !(await page.locator('iframe[data-bp="base"]').isVisible()), 'the phone size alone');
+  await page.screenshot({ path: `${SHOTS}studio-une-taille.png` });
+  await page.reload();
+  await page.getByRole('button', { name: 'Trois tailles' }).waitFor();
+  await page.getByRole('button', { name: 'Trois tailles' }).click();
+  await until(async () => (await page.locator('iframe[data-bp="base"]').isVisible()) && (await page.locator('iframe[data-bp="phone"]').isVisible()), 'three sizes again');
+  assert.deepEqual(errors, []); await ctx.close();
+});
 await test('a tablet (820): the tablet size fills the screen; a tap opens « Style » on the side', async () => {
   const o = await open(browser, { width: 820, height: 1180 }, world());
   const { page } = o;
@@ -1281,12 +1299,13 @@ await test('the bottom bar: short (8 buttons besides the zoom); « Formes » hol
   const { page, ctx, errors } = await openEditor(w);
   const bar = page.getByRole('toolbar', { name: 'Outils' });
   const names = await bar.getByRole('button').evaluateAll((els) => els.map((b) => b.getAttribute('aria-label')));
-  const tools = names.filter((n) => !/^Zoom/.test(n));
+  const tools = names.filter((n) => !/^Zoom|tailles?$/.test(n));
+  assert.ok(names.includes('Une taille'), '« Une taille » next to the zoom');
   assert.deepEqual(tools, ['Sélection', 'Main', 'Cadre', 'Texte', 'Image', 'Formes', 'Commentaire', 'Lire les animations']);
   assert.ok(tools.length <= 8);
   for (const gone of ['Rectangle', 'Ovale', 'Polygone', 'Étoile', 'Plume', 'Stack', 'Grille']) assert.equal(await bar.getByRole('button', { name: gone, exact: true }).count(), 0, `${gone} not in the bar`);
   const width = (await bar.boundingBox()).width;
-  assert.ok(width < 460, `a short bar (${Math.round(width)} px)`);
+  assert.ok(width < 510, `a short bar (${Math.round(width)} px)`);
   await page.screenshot({ path: `${C4}simple-05-barre-du-bas.png`, clip: { x: 300, y: 780, width: 840, height: 120 } });
   // « Formes »: a glass menu with the seven tools and their keys
   const formes = bar.getByRole('button', { name: 'Formes', exact: true });

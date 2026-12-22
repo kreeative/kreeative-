@@ -12,7 +12,7 @@ export type InsertId = 'frame' | 'stack' | 'grid' | 'text' | 'image' | 'rect' | 
 export type InsertSection = 'Sections' | 'Éléments' | 'Interactifs' | 'Médias' | 'Jehre' | 'CMS';
 export interface InsertItem { id: InsertId; label: string; icon: IconName; section: InsertSection; words: string }
 /** « Insérer › Sections »: whole sections, ready to fill (sections.ts) */
-export type SectionId = 'heroCenter' | 'heroSplit' | 'heroImage' | 'featured' | 'prestations' | 'testimonials' | 'faq' | 'gallery' | 'contact' | 'newsletter' | 'footer' | 'promoBand' | 'about' | 'numbers';
+export type SectionId = 'beforeAfter' | 'packs' | 'shortVideos' | 'heroCenter' | 'heroSplit' | 'heroImage' | 'featured' | 'prestations' | 'testimonials' | 'faq' | 'gallery' | 'contact' | 'newsletter' | 'footer' | 'promoBand' | 'about' | 'numbers';
 export const SECTION_ITEMS: InsertItem[] = [
   { id: 'heroCenter', label: 'Héros centré', icon: 'frame', section: 'Sections', words: 'bannière accueil titre haut' },
   { id: 'heroSplit', label: 'Héros et photo', icon: 'image', section: 'Sections', words: 'bannière accueil titre image deux colonnes' },
@@ -22,6 +22,9 @@ export const SECTION_ITEMS: InsertItem[] = [
   { id: 'testimonials', label: 'Témoignages', icon: 'quote', section: 'Sections', words: 'avis clientes' },
   { id: 'faq', label: 'FAQ', icon: 'help', section: 'Sections', words: 'questions fréquentes accordéon' },
   { id: 'gallery', label: 'Galerie', icon: 'gridCells', section: 'Sections', words: 'photos images grille' },
+  { id: 'beforeAfter', label: 'Avant / après', icon: 'flipH', section: 'Sections', words: 'résultat transformation pose coiffure ongles comparaison' },
+  { id: 'packs', label: 'Packs', icon: 'bag', section: 'Sections', words: 'lots bundles coffrets offres produits boutique' },
+  { id: 'shortVideos', label: 'Vidéos courtes', icon: 'play', section: 'Sections', words: 'reels vidéo verticale' },
   { id: 'contact', label: 'Contact', icon: 'mail', section: 'Sections', words: 'formulaire carte whatsapp adresse' },
   { id: 'newsletter', label: 'Newsletter', icon: 'mail', section: 'Sections', words: 'inscription e-mail lettre' },
   { id: 'footer', label: 'Pied de page', icon: 'alignBottom', section: 'Sections', words: 'bas footer liens' },
