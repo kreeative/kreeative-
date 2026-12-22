@@ -5,7 +5,10 @@
 import { defineConfig } from '@playwright/test';
 
 const PORT = Number(process.env.E2E_PORT ?? 3200);
+const EXTERNAL = !!process.env.BASE;   // a server already running (BASE given): none is started here
 const BASE = process.env.BASE ?? `http://localhost:${PORT}`;
+const SB_PORT = Number(process.env.SB_PORT ?? 3199);
+process.env.BASE = BASE;
 // a Chromium already on the machine (CHROMIUM_PATH), otherwise the one Playwright installed
 const launchOptions = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
 
@@ -33,10 +36,9 @@ export default defineConfig({
     { name: 'desktop', use: { browserName: 'chromium', viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
     { name: 'mobile', use: { browserName: 'chromium', viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true } },
   ],
-  webServer: process.env.BASE ? undefined : {
-    command: `npx next start -p ${PORT}`,
-    url: `${BASE}/admin/`,
-    reuseExistingServer: true,
-    timeout: 120_000,
-  },
+  // the app, and a stand-in Supabase for what its SERVER reads (a public store's row, for /b/<boutique>/: tests/e2e/stand-in.mjs)
+  webServer: EXTERNAL ? undefined : [
+    { command: `node tests/e2e/stand-in.mjs`, url: `http://127.0.0.1:${SB_PORT}/health`, env: { SB_PORT: String(SB_PORT) }, reuseExistingServer: true },
+    { command: `npx next start -p ${PORT}`, url: `${BASE}/admin/`, env: { JEERE_SB_URL: `http://127.0.0.1:${SB_PORT}` }, reuseExistingServer: true, timeout: 120_000 },
+  ],
 });

@@ -3,6 +3,12 @@
 # When a test fails, the captures (expected / actual / diff) are uploaded for a quick look.
 name: E2E app
 on:
+  push:
+    branches: [migration-react]
+    paths:
+      - 'app-react/**'
+      - 'concepts/jeere/connect/**'
+      - '.github/workflows/e2e.yml'
   pull_request:
     paths:
       - 'app-react/**'
@@ -29,6 +35,10 @@ jobs:
           cache: npm
           cache-dependency-path: app-react/package-lock.json
       - run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run test:e2e

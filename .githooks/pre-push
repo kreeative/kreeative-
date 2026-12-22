@@ -1,0 +1,14 @@
+#!/usr/bin/env sh
+# Jehre — before a push that can reach production (migration-react), the app's checks run here:
+# typecheck, lint, build, E2E (Chromium, computer and phone). A failure stops the push; its screenshots are in
+# app-react/test-results/. Turned on once per clone: git config core.hooksPath .githooks
+# To skip it in an emergency (then the GitHub check still blocks the merge): git push --no-verify
+while read -r _local _sha remote_ref _rsha; do
+  case "$remote_ref" in
+    refs/heads/migration-react|refs/heads/main)
+      echo "Vérifications avant envoi vers $remote_ref…"
+      (cd "$(git rev-parse --show-toplevel)/app-react" && npm run verify) || { echo "Envoi bloqué : une vérification a échoué (captures : app-react/test-results/)."; exit 1; }
+      ;;
+  esac
+done
+exit 0
