@@ -41,6 +41,11 @@
 //   { action: 'mail_move', id, box }                → support+ · a received mail to another folder (kept by every sort)
 //   { action: 'mail_send', from, to, subject, text, html, inReplyTo?, files? } → support+ · from bonjour@ or contact@jehre.com
 //     files: [{ name, data }] (data in base64), at most 5 files and 15 Mo in all, joined to the e-mail
+//   { action: 'mail_unread' }                        → support+ · what is new (copied from Resend first), for the badge of the tab
+//   { action: 'mail_peer', peer }                    → support+ · a conversation's status, who follows it, the notes of the
+//                                                     team, and who the person is at Jehre (account, shops, purchases)
+//   { action: 'mail_peer_set', peer, status?, assignee?, note? } → support+ · à traiter / en attente / résolu, a teammate
+//                                                     (or nobody), a note only the team reads
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -142,6 +147,11 @@ async function mailSave(dir: 'in' | 'out', data: Obj[]) {
   const kept = new Set((await rows<{ id: string }>('atlas_mail?select=id&box_set=is.true&id=in.(' + list.map((m) => m.id).join(',') + ')')).map((x) => x.id));
   const save = list.filter((m) => !kept.has(m.id));
   if (save.length) await svc('/rest/v1/atlas_mail', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(save) });
+  // she wrote again after « en attente » or « résolu »: the conversation is « à traiter » again
+  if (dir !== 'in') return;
+  const last = new Map<string, string>();
+  for (const m of save) if (m.box === 'principale' && ADDR.test(m.peer) && (last.get(m.peer) ?? '') < m.at) last.set(m.peer, m.at);
+  for (const [peer, at] of last) await svc('/rest/v1/atlas_mail_conv?peer=eq.' + encodeURIComponent(peer) + '&status=neq.a_traiter&updated_at=lt.' + encodeURIComponent(at), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status: 'a_traiter', updated_at: new Date().toISOString(), updated_by: 'nouveau courriel' }) });
 }
 /** Copies what is new from Resend (the newest pages until a mail already kept), then a few older pages until the
  *  first one ever. Resend allows about 2 calls a second: they are spaced. At most once every 20 seconds. */
@@ -290,7 +300,7 @@ Deno.serve(async (req) => {
   /* ------------------------------------------------------------- courriels, comme Gmail
      Resend keeps the mail; public.atlas_mail keeps its envelope and its folder, so the folders, their counts, the
      search and the conversations answer at once. Each call first copies what is new (at most every 20 s). */
-  if (action === 'mail_box' || action === 'mail_get' || action === 'mail_thread' || action === 'mail_move' || action === 'mail_send') {
+  if (['mail_box', 'mail_get', 'mail_thread', 'mail_move', 'mail_send', 'mail_unread', 'mail_peer', 'mail_peer_set'].includes(action)) {
     if (!need('support')) return no();
   }
 
@@ -312,8 +322,21 @@ Deno.serve(async (req) => {
     const box = str(b.box, 20), q = str(b.q, 80).replace(/[^\p{L}\p{N}@.\-_ ]/gu, ' ').trim(), page = Math.max(0, Math.min(40, Number(b.page) || 0));
     if (!q && !BOXES.includes(box)) return json({ ok: false, message: 'Dossier inconnu.' }, 400);
     const like = '*' + q.replace(/\s+/g, '*') + '*';
-    const filter = q ? 'or=(subject.ilike.' + encodeURIComponent(like) + ',from_addr.ilike.' + encodeURIComponent(like) + ',from_name.ilike.' + encodeURIComponent(like) + ',peer.ilike.' + encodeURIComponent(like) + ')'
+    let filter = q ? 'or=(subject.ilike.' + encodeURIComponent(like) + ',from_addr.ilike.' + encodeURIComponent(like) + ',from_name.ilike.' + encodeURIComponent(like) + ',peer.ilike.' + encodeURIComponent(like) + ')'
       : 'box=eq.' + box;
+    // « À traiter », « En attente », « Résolues », « À moi »: the conversations of Principale (no row yet = à traiter)
+    const st = str(b.status, 20);
+    if (!q && box === 'principale' && ['a_traiter', 'en_attente', 'resolu', 'moi'].includes(st)) {
+      const pl = (l: { peer: string }[]) => l.map((x) => '"' + x.peer.replace(/"/g, '') + '"').join(',');
+      if (st === 'a_traiter') {
+        const away = await rows<{ peer: string }>('atlas_mail_conv?select=peer&status=neq.a_traiter');
+        filter += '&dir=eq.in' + (away.length ? '&peer=not.in.(' + encodeURIComponent(pl(away)) + ')' : '');
+      } else {
+        const l = await rows<{ peer: string }>('atlas_mail_conv?select=peer&' + (st === 'moi' ? 'assignee=eq.' + encodeURIComponent(email) : 'status=eq.' + st));
+        if (!l.length) return json({ ok: true, more: false, counts: [], mails: [] });
+        filter += '&peer=in.(' + encodeURIComponent(pl(l)) + ')';
+      }
+    }
     const list = await rows<MailRow>('atlas_mail?select=*&' + filter + '&order=at.desc&limit=51&offset=' + page * 50);
     const more = list.length > 50; list.length = Math.min(list.length, 50);
     const ins = list.filter((m) => m.dir === 'in');
@@ -324,10 +347,78 @@ Deno.serve(async (req) => {
     if (peers.length) (await rows<{ peer: string; at: string }>('atlas_mail?select=peer,at&dir=eq.out&box=eq.envoyes&peer=in.(' + peers.map((p) => '"' + p + '"').join(',') + ')'))
       .forEach((o) => { const t = Date.parse(o.at); if (t > (last.get(o.peer) ?? 0)) last.set(o.peer, t); });
     const counts = await svc('/rest/v1/rpc/atlas_mail_counts', { method: 'POST', body: '{}' });
+    const allPeers = [...new Set(list.map((m) => m.peer).filter((p) => ADDR.test(p) && !p.includes('"')))];
+    const conv = new Map((allPeers.length ? await rows<{ peer: string; status: string; assignee: string | null }>('atlas_mail_conv?select=peer,status,assignee&peer=in.(' + encodeURIComponent(allPeers.map((p) => '"' + p + '"').join(',')) + ')') : []).map((c) => [c.peer, c]));
     return json({ ok: true, more, counts: counts.ok ? await counts.json() : [], mails: list.map((m) => ({
       id: m.id, dir: m.dir, box: m.box, at: m.at, from: m.from_name || m.from_addr, fromAddr: m.from_addr, to: m.to_addr, subject: m.subject, peer: m.peer,
       read: m.dir === 'out' || read.has(m.id), replied: m.dir === 'in' && (last.get(m.peer) ?? 0) > Date.parse(m.at),
+      status: conv.get(m.peer)?.status ?? 'a_traiter', assignee: conv.get(m.peer)?.assignee ?? '',
     })) });
+  }
+
+  // the badge of the tab: copies what is new, then counts what nobody has opened yet
+  if (action === 'mail_unread') {
+    await mailSync();
+    const counts = await svc('/rest/v1/rpc/atlas_mail_counts', { method: 'POST', body: '{}' });
+    const list = counts.ok ? await counts.json() as { box: string; unread: number }[] : [];
+    return json({ ok: true, unread: Number(list.find((c) => c.box === 'principale')?.unread ?? 0), counts: list });
+  }
+
+  // beside a conversation: its status, who follows it, the notes of the team, and who she is at Jehre
+  if (action === 'mail_peer' || action === 'mail_peer_set') {
+    const peer = str(b.peer, 200).toLowerCase();
+    if (!ADDR.test(peer) || JEHRE.test(peer)) return json({ ok: false, message: 'Adresse inconnue.' }, 400);
+    const team = (await rows<{ email: string; role: Role }>('jehre_admins?select=email,role&order=email')).filter((t) => t.role !== 'lecture').map((t) => String(t.email).toLowerCase());
+    if (action === 'mail_peer_set') {
+      const cur = (await rows<{ status: string; assignee: string | null }>('atlas_mail_conv?select=status,assignee&peer=eq.' + encodeURIComponent(peer)))[0];
+      const next = { status: cur?.status ?? 'a_traiter', assignee: cur?.assignee ?? null };
+      const done: Obj = {};
+      if (b.status !== undefined) {
+        const s2 = str(b.status, 20);
+        if (!['a_traiter', 'en_attente', 'resolu'].includes(s2)) return json({ ok: false, message: 'Statut inconnu.' }, 400);
+        next.status = s2; done.statut = s2;
+      }
+      if (b.assignee !== undefined) {
+        const a = str(b.assignee, 200).toLowerCase();
+        if (a && !team.includes(a)) return json({ ok: false, message: 'Cette personne n’est pas dans l’équipe.' }, 400);
+        next.assignee = a || null; done.suivi = a || 'personne';
+      }
+      if (b.status !== undefined || b.assignee !== undefined) {
+        const r = await svc('/rest/v1/atlas_mail_conv', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ peer, ...next, updated_at: new Date().toISOString(), updated_by: email }) });
+        if (!r.ok) return json({ ok: false, message: 'Le changement n’a pas été enregistré.' }, 500);
+      }
+      const note = typeof b.note === 'string' ? b.note.trim().slice(0, 2000) : '';
+      if (note) {
+        const r = await svc('/rest/v1/atlas_mail_notes', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ peer, by: email, text: note }) });
+        if (!r.ok) return json({ ok: false, message: 'La note n’a pas été enregistrée.' }, 500);
+        done.note = note.slice(0, 120);
+      }
+      if (!Object.keys(done).length) return json({ ok: false, message: 'Rien à changer.' }, 400);
+      await log(email, 'conversation', peer, done);
+    }
+    const [conv, notes] = await Promise.all([
+      rows<{ status: string; assignee: string | null; updated_at: string; updated_by: string | null }>('atlas_mail_conv?select=status,assignee,updated_at,updated_by&peer=eq.' + encodeURIComponent(peer)),
+      rows<{ id: number; by: string; text: string; at: string }>('atlas_mail_notes?select=id,by,text,at&peer=eq.' + encodeURIComponent(peer) + '&order=at.asc&limit=100'),
+    ]);
+    // who she is at Jehre: her account (same e-mail), her shops, what she bought
+    const u = (await users()).find((x) => String(x.email ?? '').toLowerCase() === peer);
+    let client: Obj | null = null;
+    if (u) {
+      const uid = String(u.id);
+      const [prof, shops, buys] = await Promise.all([
+        rows<{ first_name: string | null; phone: string | null }>('profiles?select=first_name,phone&id=eq.' + uid),
+        rows<Obj>('stores?select=id,slug,fiche,published,plan,custom_domain,created_at&owner=eq.' + uid + '&order=created_at.asc'),
+        rows<Obj>('model_purchases?select=model,amount,currency,created_at&user_id=eq.' + uid + '&order=created_at.desc&limit=10'),
+      ]);
+      const meta = isObj(u.user_metadata) ? u.user_metadata : {};
+      client = {
+        id: uid, name: str(prof[0]?.first_name ?? meta.first_name, 60), phone: str(prof[0]?.phone ?? '', 40), createdAt: u.created_at, lastSignIn: u.last_sign_in_at ?? null,
+        stores: shops.map((s) => { const f = isObj(s.fiche) ? s.fiche : {}; const so = isObj(f.store) ? f.store : {}; return { id: s.id, slug: s.slug, name: str(so.name, 80) || String(s.slug), published: s.published === true, plan: str(s.plan, 20), domain: s.custom_domain ?? null }; }),
+        purchases: buys.map((p) => ({ model: str(p.model, 40), amount: Number(p.amount) || 0, currency: str(p.currency, 4), at: p.created_at })),
+      };
+    }
+    const c = conv[0];
+    return json({ ok: true, team, conv: { status: c?.status ?? 'a_traiter', assignee: c?.assignee ?? '', updatedAt: c?.updated_at ?? null, updatedBy: c?.updated_by ?? '' }, notes, client });
   }
 
   if (action === 'mail_get') {
@@ -355,7 +446,7 @@ Deno.serve(async (req) => {
   if (action === 'mail_thread') {
     const peer = str(b.peer, 200).toLowerCase();
     if (!ADDR.test(peer)) return json({ ok: true, mails: [] });
-    const list = await rows<MailRow>('atlas_mail?select=*&peer=eq.' + encodeURIComponent(peer) + '&box=neq.automatiques&order=at.asc&limit=40');
+    const list = (await rows<MailRow>('atlas_mail?select=*&peer=eq.' + encodeURIComponent(peer) + '&box=neq.automatiques&order=at.desc&limit=40')).reverse();
     return json({ ok: true, mails: list.map((m) => ({ id: m.id, dir: m.dir, box: m.box, at: m.at, from: m.from_name || m.from_addr, fromAddr: m.from_addr, to: m.to_addr, subject: m.subject, peer: m.peer })) });
   }
 
@@ -397,6 +488,8 @@ Deno.serve(async (req) => {
     // at once in « Envoyés », and the conversation shows it
     if (typeof sent.id === 'string') await svc('/rest/v1/atlas_mail', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify([{
       id: sent.id, dir: 'out', at: new Date().toISOString(), from_addr: from.replace(/^.*<|>$/g, ''), from_name: from.replace(/\s*<.*$/, ''), to_addr: [to], subject, box: 'envoyes', peer: to }]) });
+    // a reply: the conversation waits for her answer now (her next mail puts it back « à traiter »)
+    if (ref) await svc('/rest/v1/atlas_mail_conv', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ peer: to, status: 'en_attente', updated_at: new Date().toISOString(), updated_by: email }) });
     await log(email, 'courriel envoyé', to, { de: from.replace(/^.*<|>$/g, ''), objet: subject, ...(files.length ? { 'pièces jointes': files.map((f) => f.filename).join(', ') } : {}) });
     return json({ ok: true });
   }

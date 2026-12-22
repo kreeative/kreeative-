@@ -6,14 +6,15 @@ import { CloudLoader } from '@/components/ui/CloudLoader';
 import { Field, Select, TextArea } from '@/components/ui/Field';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
-import { atlas } from '@/lib/atlas';
+import { atlas, openMirror } from '@/lib/atlas';
 import styles from './mail.module.css';
 
 /* Atlas › Courriels, comme Gmail: the mail of @jehre.com sorted in folders (the received mail in three tabs), one search
    for all of it, each conversation with a person in one place (what she wrote and what went back), and « Répondu » on
    what was answered. Nothing leaves without being seen first, exactly as it will arrive. */
 type Box = 'principale' | 'notifications' | 'promotions' | 'indesirables' | 'envoyes' | 'automatiques';
-interface Row { id: string; dir: 'in' | 'out'; box: Box; at: string; from: string; fromAddr: string; to: string[]; subject: string; peer: string; read: boolean; replied: boolean }
+type Status = 'a_traiter' | 'en_attente' | 'resolu';
+interface Row { id: string; dir: 'in' | 'out'; box: Box; at: string; from: string; fromAddr: string; to: string[]; subject: string; peer: string; read: boolean; replied: boolean; status?: Status; assignee?: string }
 interface Line { id: string; dir: 'in' | 'out'; box: Box; at: string; from: string; fromAddr: string; to: string[]; subject: string; peer: string }
 interface Mail { id: string; dir: 'in' | 'out'; box: string; from: string; to: string[]; cc: string[]; replyTo: string[]; subject: string; at: string; text: string; html: string; messageId: string; status: string; files: { name: string; url: string; size: number }[] }
 interface Count { box: Box; total: number; unread: number }
@@ -31,6 +32,14 @@ const FOLDERS: { id: 'inbox' | Box; label: string; icon: IconName }[] = [
 const MOVE: Box[] = ['principale', 'notifications', 'promotions', 'indesirables'];
 const STATUS: Record<string, string> = { delivered: 'Délivré', opened: 'Ouvert', clicked: 'Lien ouvert', sent: 'Envoyé', bounced: 'Non délivré', complained: 'Signalé comme indésirable', delivery_delayed: 'En retard', queued: 'En attente', scheduled: 'Programmé' };
 const NB = ' ';
+const STATE: Record<Status, string> = { a_traiter: 'À traiter', en_attente: 'En attente', resolu: 'Résolu' };
+const SHOW: { id: '' | Status | 'moi'; label: string }[] = [{ id: '', label: 'Toutes' }, { id: 'a_traiter', label: 'À traiter' }, { id: 'en_attente', label: 'En attente' }, { id: 'resolu', label: 'Résolues' }, { id: 'moi', label: 'À moi' }];
+const who = (e: string) => e.split('@')[0]!.replace(/^./, (c) => c.toUpperCase());
+/** a draft is kept in this browser as she writes: nothing is lost if the page closes */
+const KEEP = 'jeere-atlas-brouillons';
+const kept = (): Record<string, Draft> => { try { return JSON.parse(localStorage.getItem(KEEP) || '{}') as Record<string, Draft>; } catch { return {}; } };
+const keep = (key: string, d: Draft | null) => { try { const all = kept(); if (d) all[key] = d; else delete all[key]; localStorage.setItem(KEEP, JSON.stringify(all)); } catch { /* private mode: nothing kept */ } };
+const keyOf = (d: Draft) => d.inReplyTo || (d.to && d.subject.startsWith('Re:') ? 're:' + d.to : 'nouveau');
 
 const name = (v: string) => { const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(v); return m ? (m[1]?.trim() || m[2]!) : v; };
 const address = (v: string) => { const m = /<([^>]+)>/.exec(v); return (m ? m[1]! : v).trim().toLowerCase(); };
@@ -48,20 +57,21 @@ const blank = (): Draft => ({ from: 'bonjour', to: '', subject: '', text: 'Bonjo
 const face = (w: number, f: string) => `@font-face{font-family:Poppins;font-style:normal;font-weight:${w};font-display:swap;src:url(https://fonts.gstatic.com/s/poppins/v24/${f}.woff2) format('woff2')}`;
 const FONT = face(400, 'pxiEyp8kv8JHgFVrJJfecnFHGPc') + face(600, 'pxiByp8kv8JHgFVrLEj6Z1xlFd2JQEk') + face(700, 'pxiByp8kv8JHgFVrLCz7Z1xlFd2JQEk');
 
-/** The e-mail as it leaves, like Jehre's other e-mails: Poppins, the rainbow « ombré » with the name Jehre in white on top
- *  (public/img/email/entete-fondu.png: no edge, it melts into the white; no cloud), the text in paragraphs. */
+/** The e-mail as it leaves, like Jehre's other e-mails: Poppins, the rainbow « ombré » with only the name Jehre on top
+ *  (jehre.com/img/brand/email-header.png: no edge, it melts into the white; no cloud), the text in paragraphs. */
 export function mailHtml(text: string): string {
   const body = text.trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#333333;">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
   const font = FONT + 'body,td,p,a,b,span{font-family:Poppins,Arial,Helvetica,sans-serif!important}';
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${font}</style></head><body style="margin:0;padding:0;background:#FFFFFF;font-family:Poppins,Arial,Helvetica,sans-serif;color:#141414;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 0 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;"><tr><td style="line-height:0;font-size:0;"><img src="https://admin.jehre.com/img/email/entete-fondu.png" width="560" height="145" alt="Jehre" style="display:block;width:100%;height:auto;border:0;"></td></tr><tr><td style="padding:12px 20px 0;">${body}</td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${font}</style></head><body style="margin:0;padding:0;background:#FFFFFF;font-family:Poppins,Arial,Helvetica,sans-serif;color:#141414;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 0 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;"><tr><td style="line-height:0;font-size:0;"><img src="https://jehre.com/img/brand/email-header.png" width="560" height="150" alt="Jehre" style="display:block;width:100%;height:auto;border:0;"></td></tr><tr><td style="padding:12px 20px 0;">${body}</td></tr></table></td></tr></table></body></html>`;
 }
 /** What a received e-mail may do in Atlas: never run a script, never send a form, never reach a server but for its
  *  pictures and fonts; in « Indésirables » not even its pictures (a scam learns nothing when it is opened). */
 const csp = (spam: boolean) => `default-src 'none'; script-src 'none'; form-action 'none'; style-src 'unsafe-inline' https:; font-src https: data:; img-src ${spam ? 'data:' : 'https: data: cid:'}`;
 const quote = (m: Mail) => `\n\n\nLe ${full(m.at)}, ${name(m.from)} a écrit :\n${(m.text || '').trim().split('\n').slice(0, 40).map((l) => `> ${l}`).join('\n')}`;
 
-export function MailTab({ onToast }: { onToast: (m: string) => void }) {
+export function MailTab({ onToast, onStore, onUnread }: { onToast: (m: string) => void; onStore: (storeId: string) => void; onUnread: (n: number) => void }) {
   const [box, setBox] = useState<Box>('principale');
+  const [show, setShow] = useState<'' | Status | 'moi'>('');
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -74,29 +84,42 @@ export function MailTab({ onToast }: { onToast: (m: string) => void }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const ask = useRef(0);
 
-  const load = useCallback(async (b: Box, s: string, p = 0) => {
+  const unreadRef = useRef(onUnread); unreadRef.current = onUnread;
+  const load = useCallback(async (b: Box, s: string, p = 0, f: '' | Status | 'moi' = '', quiet = false) => {
     const n = ++ask.current;
-    setBusy(true); setError('');
-    const r = await atlas<{ mails: Row[]; more: boolean; counts: Count[] }>('mail_box', s ? { q: s, page: p } : { box: b, page: p });
+    if (!quiet) { setBusy(true); setError(''); }
+    const r = await atlas<{ mails: Row[]; more: boolean; counts: Count[] }>('mail_box', s ? { q: s, page: p } : { box: b, page: p, ...(b === 'principale' && f ? { status: f } : {}) });
     if (n !== ask.current) return;
     setBusy(false);
-    if (!r.ok) { setError(r.message); return; }
+    if (!r.ok) { if (!quiet) setError(r.message); return; }
     setRows((x) => (p && x ? [...x, ...r.mails] : r.mails));
-    setPage(p); setMore(r.more); setCounts(r.counts.map((c) => ({ ...c, total: Number(c.total), unread: Number(c.unread) })));
+    setPage(p); setMore(r.more);
+    if (r.counts.length) {
+      const c = r.counts.map((x) => ({ ...x, total: Number(x.total), unread: Number(x.unread) }));
+      setCounts(c); unreadRef.current(c.find((x) => x.box === 'principale')?.unread ?? 0);
+    }
   }, []);
-  useEffect(() => { void load(box, search); }, [load, box, search]);
+  useEffect(() => { void load(box, search, 0, show); }, [load, box, search, show]);
+  // new mail arrives by itself: every 30 s, while the list is on screen (not on an older page)
+  const live = !open && !draft && page === 0;
+  useEffect(() => {
+    if (!live) return;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void load(box, search, 0, show, true); }, 30000);
+    return () => clearInterval(t);
+  }, [live, load, box, search, show]);
   // the search runs as she types (a short pause), and at once with Entrée
   useEffect(() => { const t = setTimeout(() => setSearch(q.trim().length >= 2 ? q.trim() : ''), 400); return () => clearTimeout(t); }, [q]);
 
   const count = (b: Box) => counts.find((c) => c.box === b) ?? { box: b, total: 0, unread: 0 };
   const folder = INBOX.includes(box) ? 'inbox' : box;
-  const pick = (f: 'inbox' | Box) => { setQ(''); setSearch(''); setOpen(null); setDraft(null); setRows(null); setBox(f === 'inbox' ? 'principale' : f); };
+  const pick = (f: 'inbox' | Box) => { setQ(''); setSearch(''); setOpen(null); setDraft(null); setRows(null); setShow(''); setBox(f === 'inbox' ? 'principale' : f); };
   const seen = (id: string) => setRows((x) => x?.map((m) => (m.id === id ? { ...m, read: true } : m)) ?? x);
-  const sent = (to: string) => { onToast(`Courriel envoyé à ${to}.`); setDraft(null); setOpen(null); void load(box, search); };
+  const sent = (to: string) => { onToast(`Courriel envoyé à ${to}.`); setDraft(null); setOpen(null); void load(box, search, 0, show); };
+  const reload = () => void load(box, search, 0, show);
 
   let pane;
-  if (draft) pane = <Compose draft={draft} onCancel={() => setDraft(null)} onSent={sent} />;
-  else if (open) pane = <Thread row={open} onBack={() => setOpen(null)} onSeen={seen} onReply={setDraft} onToast={onToast} onMoved={(to) => { onToast(`Déplacé vers ${TAB_LABEL[to]}.`); setOpen(null); void load(box, search); }} />;
+  if (draft) pane = <Compose draft={draft} onCancel={(kept) => { if (kept) onToast('Brouillon gardé.'); setDraft(null); }} onSent={sent} />;
+  else if (open) pane = <Thread row={open} onBack={() => { setOpen(null); reload(); }} onSeen={seen} onReply={setDraft} onToast={onToast} onStore={onStore} onMoved={(to) => { onToast(`Déplacé vers ${TAB_LABEL[to]}.`); setOpen(null); reload(); }} />;
   else pane = (
     <>
       <div className={styles.bar}>
@@ -105,18 +128,23 @@ export function MailTab({ onToast }: { onToast: (m: string) => void }) {
           <input type="search" placeholder="Rechercher dans les courriels" aria-label="Rechercher dans les courriels" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setSearch(q.trim()); }} />
           {q ? <button type="button" aria-label="Effacer" onClick={() => { setQ(''); setSearch(''); }}><Icon name="close" size={16} /></button> : null}
         </label>
-        <button type="button" className={styles.round} aria-label="Actualiser" aria-busy={busy || undefined} onClick={() => void load(box, search)}><Icon name="refresh" size={18} /></button>
+        <button type="button" className={styles.round} aria-label="Actualiser" aria-busy={busy || undefined} onClick={reload}><Icon name="refresh" size={18} /></button>
       </div>
       {search ? <p className={styles.found}>Résultats pour « {search} » dans tous les dossiers</p> : folder === 'inbox' ? (
         <div className={styles.tabs} role="tablist" aria-label="Boîte de réception">
           {INBOX.map((b) => (
-            <button key={b} type="button" role="tab" aria-selected={box === b} onClick={() => { setOpen(null); setRows(null); setBox(b); }}>
+            <button key={b} type="button" role="tab" aria-selected={box === b} onClick={() => { setOpen(null); setRows(null); setShow(''); setBox(b); }}>
               <Icon name={TAB_ICON[b]!} size={18} /><span>{TAB_LABEL[b]}</span>{count(b).unread ? <small>{count(b).unread}</small> : null}
             </button>
           ))}
         </div>
       ) : null}
-      {error ? <Notice tone="error" action={<Button variant="secondary" icon="refresh" onClick={() => void load(box, search)}>Réessayer</Button>}>{error}</Notice> : null}
+      {!search && box === 'principale' ? (
+        <div className={styles.show} role="group" aria-label="Filtrer les conversations">
+          {SHOW.map((x) => <button key={x.id} type="button" aria-pressed={show === x.id} onClick={() => { setRows(null); setShow(x.id); }}>{x.label}</button>)}
+        </div>
+      ) : null}
+      {error ? <Notice tone="error" action={<Button variant="secondary" icon="refresh" onClick={reload}>Réessayer</Button>}>{error}</Notice> : null}
       {!rows && !error ? <div className={styles.wait}><CloudLoader /><p className={styles.muted}>Les courriels arrivent…</p></div> : null}
       {rows ? (
         <ul className={styles.rows} aria-busy={busy || undefined}>
@@ -127,7 +155,9 @@ export function MailTab({ onToast }: { onToast: (m: string) => void }) {
                 <span className={styles.what}>
                   {search ? <em className={styles.where}>{TAB_LABEL[m.box]}</em> : null}
                   <span className={styles.subj}>{m.subject || '(sans objet)'}</span>
-                  {m.replied ? <span className={styles.done}><Icon name="check" size={14} />Répondu</span> : null}
+                  {m.box === 'principale' && m.status && m.status !== 'a_traiter' ? <span className={styles.done}>{m.status === 'resolu' ? <Icon name="check" size={14} /> : null}{STATE[m.status]}</span>
+                    : m.replied ? <span className={styles.done}><Icon name="check" size={14} />Répondu</span> : null}
+                  {m.box === 'principale' && m.assignee ? <span className={styles.done}>· {who(m.assignee)}</span> : null}
                 </span>
                 <time className={styles.at} dateTime={m.at}>{when(m.at)}</time>
               </button>
@@ -136,14 +166,14 @@ export function MailTab({ onToast }: { onToast: (m: string) => void }) {
           {!rows.length && !busy ? <li className={styles.empty}>{search ? 'Aucun courriel ne correspond.' : 'Aucun courriel ici.'}</li> : null}
         </ul>
       ) : null}
-      {rows && more ? <div className={styles.more}><Button variant="secondary" busy={busy} onClick={() => void load(box, search, page + 1)}>Plus anciens</Button></div> : null}
+      {rows && more ? <div className={styles.more}><Button variant="secondary" busy={busy} onClick={() => void load(box, search, page + 1, show)}>Plus anciens</Button></div> : null}
     </>
   );
 
   return (
     <div className={styles.mail}>
       <aside className={styles.folders}>
-        <Button icon="edit" onClick={() => { setOpen(null); setDraft(blank()); }}>Nouveau courriel</Button>
+        <Button icon="edit" onClick={() => { setOpen(null); setDraft(kept().nouveau ?? blank()); }}>Nouveau courriel</Button>
         <nav className={styles.list} aria-label="Dossiers">
           {FOLDERS.map((f) => {
             const n = f.id === 'inbox' ? count('principale').unread : f.id === 'indesirables' ? count('indesirables').unread : 0;
@@ -162,7 +192,7 @@ export function MailTab({ onToast }: { onToast: (m: string) => void }) {
 
 /** One conversation: everything written with this person, oldest first. The mail clicked and the last one are open;
  *  the others show a line, and open on a click. */
-function Thread({ row, onBack, onSeen, onReply, onMoved, onToast }: { row: Row; onBack: () => void; onSeen: (id: string) => void; onReply: (d: Draft) => void; onMoved: (to: Box) => void; onToast: (m: string) => void }) {
+function Thread({ row, onBack, onSeen, onReply, onMoved, onToast, onStore }: { row: Row; onBack: () => void; onSeen: (id: string) => void; onReply: (d: Draft) => void; onMoved: (to: Box) => void; onToast: (m: string) => void; onStore: (storeId: string) => void }) {
   const alone = !['principale', 'promotions', 'envoyes'].includes(row.box) || !row.peer;
   const [lines, setLines] = useState<Line[] | null>(alone ? [row] : null);
   const [mails, setMails] = useState<Record<string, Mail | 'busy' | string>>({});
@@ -195,6 +225,8 @@ function Thread({ row, onBack, onSeen, onReply, onMoved, onToast }: { row: Row; 
   const target = [...ready].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).find((m) => m.dir === 'in') ?? ready.find((m) => m.id === row.id);
   function reply() {
     if (!target) return;
+    const was = kept()[target.messageId || 're:' + row.peer];
+    if (was) { onReply(was); return; }
     if (target.dir === 'out') { onReply({ from: /contact@/i.test(target.from) ? 'contact' : 'bonjour', to: row.peer, subject: /^re\s*:/i.test(target.subject) ? target.subject : `Re: ${target.subject}`, text: `Bonjour,\n\n`, inReplyTo: '' }); return; }
     const mine = target.to.map(address).includes('contact@jehre.com') ? 'contact' : 'bonjour';
     onReply({ from: mine, to: address(target.replyTo[0] || target.from), subject: /^re\s*:/i.test(target.subject) ? target.subject : `Re: ${target.subject}`, text: `Bonjour,\n\n${quote(target)}`, inReplyTo: target.messageId });
@@ -208,8 +240,10 @@ function Thread({ row, onBack, onSeen, onReply, onMoved, onToast }: { row: Row; 
     onMoved(to);
   }
   const canReply = row.box !== 'automatiques' && row.box !== 'indesirables' && !!target;
+  const person = !alone && /^[^@\s]+@[^@\s]+$/.test(row.peer) && !/@jehre\.com$/i.test(row.peer);
 
   return (
+    <div className={styles.withSide} data-side={person || undefined}>
     <article className={styles.thread} aria-label="Conversation">
       <div className={styles.tools}>
         <button type="button" className={styles.round} aria-label="Retour" onClick={onBack}><Icon name="back" size={18} /></button>
@@ -241,6 +275,90 @@ function Thread({ row, onBack, onSeen, onReply, onMoved, onToast }: { row: Row; 
       )}
       {canReply ? <div className={styles.replyRow}><Button variant="secondary" icon="send" onClick={reply}>Répondre</Button></div> : null}
     </article>
+    {person ? <Side peer={row.peer} onToast={onToast} onStore={onStore} /> : null}
+    </div>
+  );
+}
+
+interface Peer {
+  team: string[];
+  conv: { status: Status; assignee: string; updatedAt: string | null; updatedBy: string };
+  notes: { id: number; by: string; text: string; at: string }[];
+  client: null | { id: string; name: string; phone: string; createdAt: string; lastSignIn: string | null; stores: { id: string; slug: string; name: string; published: boolean; plan: string; domain: string | null }[]; purchases: { model: string; amount: number; currency: string; at: string }[] };
+}
+const NOBODY = 'Personne';
+/** Beside a conversation: where it stands, who follows it, who she is at Jehre, and the notes of the team. */
+function Side({ peer, onToast, onStore }: { peer: string; onToast: (m: string) => void; onStore: (storeId: string) => void }) {
+  const [p, setP] = useState<Peer | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    let on = true;
+    void (async () => { const r = await atlas<Peer>('mail_peer', { peer }); if (!on) return; if (r.ok) setP(r); else setError(r.message); })();
+    return () => { on = false; };
+  }, [peer]);
+  async function set(what: 'status' | 'assignee' | 'note', body: Record<string, unknown>, done: string) {
+    setBusy(what);
+    const r = await atlas<Peer>('mail_peer_set', { peer, ...body });
+    setBusy('');
+    if (!r.ok) { onToast(r.message); return; }
+    setP(r); onToast(done);
+    if (what === 'note') setNote('');
+  }
+  async function account() {
+    if (!p?.client) return;
+    const e = await openMirror(p.client.id, p.client.name);
+    if (e) onToast(e);
+  }
+  if (error) return <aside className={styles.side}><Notice tone="error">{error}</Notice></aside>;
+  if (!p) return <aside className={styles.side}><CloudLoader /></aside>;
+  const c = p.client;
+  return (
+    <aside className={styles.side} aria-label="Suivi de la conversation">
+      <section className={styles.sideBox}>
+        <h3>Suivi</h3>
+        <div aria-busy={busy === 'status' || undefined}>
+          <Select label="Statut" options={Object.values(STATE)} value={STATE[p.conv.status]} disabled={!!busy}
+            onChange={(e) => { const s = (Object.keys(STATE) as Status[]).find((k) => STATE[k] === e.target.value); if (s && s !== p.conv.status) void set('status', { status: s }, `Conversation : ${STATE[s].toLowerCase()}.`); }} />
+        </div>
+        <div aria-busy={busy === 'assignee' || undefined}>
+          <Select label="Suivie par" options={[NOBODY, ...p.team]} value={p.conv.assignee || NOBODY} disabled={!!busy}
+            onChange={(e) => { const a = e.target.value === NOBODY ? '' : e.target.value; void set('assignee', { assignee: a }, a ? `Suivie par ${a}.` : 'Plus personne ne la suit.'); }} />
+        </div>
+      </section>
+      <section className={styles.sideBox}>
+        <h3>Chez Jehre</h3>
+        {c ? (
+          <>
+            <p className={styles.sideWho}><b>{c.name || peer}</b><small>{peer}{c.phone ? ` · ${c.phone}` : ''}</small><small>Compte depuis le {new Date(c.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</small></p>
+            {c.stores.length ? (
+              <ul className={styles.sideList}>
+                {c.stores.map((s) => (
+                  <li key={s.id}>
+                    <button type="button" onClick={() => onStore(s.id)} aria-label={`Ouvrir la fiche de ${s.name}`}>
+                      <Icon name="store" size={18} /><span><b>{s.name}</b><small>{s.domain || `${s.slug}.store.jehre.com`} · {s.published ? 'en ligne' : 'hors ligne'}</small></span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className={styles.muted}>Pas encore de boutique.</p>}
+            {c.purchases.length ? <p className={styles.muted}>{c.purchases.length} achat{c.purchases.length > 1 ? 's' : ''}, le dernier le {new Date(c.purchases[0]!.at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</p> : null}
+            <Button variant="secondary" icon="eye" onClick={() => void account()}>Voir son compte</Button>
+          </>
+        ) : <p className={styles.muted}>Pas de compte Jehre avec cette adresse.</p>}
+      </section>
+      <section className={styles.sideBox}>
+        <h3>Notes de l’équipe</h3>
+        {p.notes.length ? (
+          <ol className={styles.notes}>
+            {p.notes.map((n) => <li key={n.id}><p>{n.text}</p><small>{who(n.by)} · {when(n.at)}</small></li>)}
+          </ol>
+        ) : <p className={styles.muted}>Elle ne voit jamais ces notes.</p>}
+        <TextArea label="Ajouter une note" rows={3} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
+        <Button variant="secondary" icon="edit" busy={busy === 'note'} disabled={!note.trim()} onClick={() => void set('note', { note: note.trim() }, 'Note ajoutée.')}>Ajouter</Button>
+      </section>
+    </aside>
   );
 }
 
@@ -291,8 +409,13 @@ const read = (f: File) => new Promise<Attached>((ok, ko) => {
 });
 
 /** Write, then see the e-mail exactly as it will arrive, then send. */
-function Compose({ draft, onCancel, onSent }: { draft: Draft; onCancel: () => void; onSent: (to: string) => void }) {
+function Compose({ draft, onCancel, onSent }: { draft: Draft; onCancel: (kept: boolean) => void; onSent: (to: string) => void }) {
   const [d, setD] = useState(draft);
+  const first = useRef(draft);
+  const key = keyOf(draft);
+  const changed = d.to !== first.current.to || d.subject !== first.current.subject || d.text !== first.current.text || d.from !== first.current.from;
+  // kept in this browser as she writes (attachments aside)
+  useEffect(() => { const t = setTimeout(() => { if (changed) keep(key, d); }, 400); return () => clearTimeout(t); }, [d, key, changed]);
   const [seen, setSeen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -319,12 +442,13 @@ function Compose({ draft, onCancel, onSent }: { draft: Draft; onCancel: () => vo
     const r = await atlas('mail_send', { from: d.from, to: d.to.trim(), subject: d.subject.trim(), text: d.text, html: mailHtml(d.text), inReplyTo: d.inReplyTo, files: files.map((f) => ({ name: f.name, data: f.data })) });
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
+    keep(key, null);
     onSent(d.to.trim());
   }
   return (
     <article className={styles.thread} aria-label="Écrire un courriel">
       <div className={styles.tools}>
-        <button type="button" className={styles.round} aria-label="Annuler" onClick={onCancel}><Icon name="back" size={18} /></button>
+        <button type="button" className={styles.round} aria-label="Retour" onClick={() => { if (changed) keep(key, d); onCancel(changed || !!kept()[key]); }}><Icon name="back" size={18} /></button>
         <h2 className={styles.composeTitle}>{seen ? 'Aperçu' : d.inReplyTo ? 'Répondre' : 'Nouveau courriel'}</h2>
       </div>
       {!seen ? (
@@ -343,6 +467,7 @@ function Compose({ draft, onCancel, onSent }: { draft: Draft; onCancel: () => vo
           <div className={styles.acts}>
             <Button icon="eye" onClick={() => { const e = check(); setError(e); if (!e) setSeen(true); }}>Voir avant d’envoyer</Button>
             <Button variant="secondary" icon="file" onClick={() => picker.current?.click()}>Joindre un fichier</Button>
+            {changed || kept()[key] ? <Button variant="secondary" icon="close" onClick={() => { keep(key, null); onCancel(false); }}>Supprimer le brouillon</Button> : null}
           </div>
         </div>
       ) : (

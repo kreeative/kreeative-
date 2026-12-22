@@ -109,11 +109,24 @@ function Space({ role, email }: { role: AtlasRole; email: string }) {
   const [tab, setTab] = useState<Tab>('vue');
   const [toast, setToast] = useState('');
   const [plus, setPlus] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const [store, setStore] = useState<string | null>(null);
+  const mail = can(role, 'support');
+  // the badge of « Courriels »: what nobody has opened yet in Principale, checked every minute
+  useEffect(() => {
+    if (!mail) return;
+    const check = async () => { if (document.visibilityState !== 'visible') return; const r = await atlas<{ unread: number }>('mail_unread'); if (r.ok) setUnread(Number(r.unread) || 0); };
+    void check();
+    const t = setInterval(() => void check(), 60000);
+    return () => clearInterval(t);
+  }, [mail]);
   const shown = TABS.filter(([t]) => (t !== 'admins' && t !== 'courriels' && t !== 'parrainages') || can(role, 'support'));
   const bar = shown.filter(([t]) => BAR.includes(t)).slice(0, 4), rest = shown.filter((x) => !bar.includes(x));
-  const go = (t: Tab) => { setTab(t); setPlus(false); window.scrollTo({ top: 0 }); };
+  const go = (t: Tab) => { setTab(t); setPlus(false); if (t !== 'boutiques') setStore(null); window.scrollTo({ top: 0 }); };
   const item = ([t, l, ic]: [Tab, string, IconName], cls = styles.item) => (
-    <button key={t} type="button" className={cls} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)}><Icon name={ic} size={20} /><span>{l}</span></button>
+    <button key={t} type="button" className={cls} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)} aria-label={t === 'courriels' && unread ? `${l}, ${unread} non lus` : undefined}>
+      <Icon name={ic} size={20} /><span>{l}</span>{t === 'courriels' && unread ? <b className={styles.badge}>{unread > 99 ? '99+' : unread}</b> : null}
+    </button>
   );
   return (
     <div className={styles.app}>
@@ -140,12 +153,12 @@ function Space({ role, email }: { role: AtlasRole; email: string }) {
       <main className={styles.main} data-wide={tab === 'courriels' || undefined}>
         {tab === 'vue' ? <Overview role={role} me={email} onToast={setToast} /> : null}
         {tab === 'comptes' ? <Accounts role={role} me={email} onToast={setToast} /> : null}
-        {tab === 'boutiques' ? <Stores role={role} onToast={setToast} /> : null}
+        {tab === 'boutiques' ? <Stores key={store ?? ''} role={role} onToast={setToast} first={store} /> : null}
         {tab === 'achats' ? <Purchases role={role} me={email} onToast={setToast} /> : null}
         {tab === 'parrainages' ? <Referrals role={role} onToast={setToast} /> : null}
         {tab === 'direct' ? <Live /> : null}
         {tab === 'admins' ? <Admins role={role} me={email} onToast={setToast} /> : null}
-        {tab === 'courriels' ? <MailTab onToast={setToast} /> : null}
+        {tab === 'courriels' ? <MailTab onToast={setToast} onUnread={setUnread} onStore={(id) => { setStore(id); setTab('boutiques'); window.scrollTo({ top: 0 }); }} /> : null}
         {tab === 'journal' ? <Journal /> : null}
       </main>
       {toast ? <Toast onDone={() => setToast('')}>{toast}</Toast> : null}
@@ -400,12 +413,12 @@ function InteracForm({ account: a, onToast, onDone }: { account: AtlasAccount; o
   );
 }
 
-function Stores({ role, onToast }: { role: AtlasRole; onToast: (m: string) => void }) {
+function Stores({ role, onToast, first = null }: { role: AtlasRole; onToast: (m: string) => void; first?: string | null }) {
   const { data, error, reload } = useAtlas<AtlasAccount[]>('accounts', (j) => (j.accounts as AtlasAccount[]) ?? []);
   const [busy, setBusy] = useState('');
   const [q, setQ] = useState('');
   const [f, setF] = useState<'toutes' | 'enligne' | 'horsligne' | 'payante' | 'domaine'>('toutes');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(first);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [open]);
   if (!data) return <Loading error={error} retry={reload} />;
   const all = data.flatMap((a) => a.stores.map((s) => ({ ...s, owner: a.email, firstName: a.firstName })));

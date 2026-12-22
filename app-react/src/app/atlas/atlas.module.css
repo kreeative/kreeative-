@@ -8,6 +8,8 @@
 .nav { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; gap: 4px; align-content: start; padding: 2px; }
 .item { display: flex; align-items: center; gap: 10px; height: var(--ctl); padding: 0 var(--sp-3); border: 1.5px solid transparent; border-radius: 14px; background: none; font: 500 var(--fs)/1 var(--font); color: var(--ink-2); text-align: left; cursor: pointer; transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
 .item:hover { background: var(--grey-1); color: var(--ink); }
+.item { position: relative; }
+.badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: var(--ink); color: var(--white); font: 600 11px/20px var(--font); text-align: center; font-variant-numeric: tabular-nums; }
 .item[aria-current="page"] {
   color: var(--ink); font-weight: 600; --ic-b: 1; --ic-sw: 2;
   background: linear-gradient(rgba(255, 255, 255, .97), rgba(255, 255, 255, .97)) padding-box, var(--rainbow) border-box;
@@ -36,6 +38,7 @@
   .item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item:hover { background: none; }
   .item[aria-current="page"] { background: none; box-shadow: none; font-weight: 600; }
+  .badge { position: absolute; top: 2px; left: calc(50% + 4px); min-width: 18px; height: 18px; margin: 0; padding: 0 5px; font-size: 10px; line-height: 18px; }
   .main { padding: var(--sp-5) var(--sp-4) calc(112px + env(safe-area-inset-bottom)); }
   .scrim { display: block; position: fixed; inset: 0; z-index: 60; background: rgba(17, 17, 17, .32); }
   .sheet { display: grid; gap: 2px; position: fixed; z-index: 61; left: 0; right: 0; bottom: 0; padding: 0 var(--sp-3) calc(var(--sp-4) + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--white); box-shadow: 0 -12px 40px rgba(17, 17, 17, .16); }
