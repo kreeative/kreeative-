@@ -18,8 +18,8 @@ const BASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'https://aezchxfvzfoqlv
 export const FORM_KEY = process.env.NEXT_PUBLIC_SUPABASE_KEY ?? 'sb_publishable_w0gqMepSQZn-DWRboBOR1w_rh6-jg_w';
 export const FORM_RPC = `${BASE_URL}/rest/v1/rpc/studio_form_submit`;
 export const FORM_NOTIFY = `${BASE_URL}/functions/v1/studio-forms`;
-/** « Recevoir par e-mail »: the e-mails are written only once the owner turns this on (and deploys studio-forms) */
-export const FORM_MAIL = false;
+/** « Recevoir par e-mail »: on (studio-forms writes to the store's owner from bonjour@jehre.com) */
+export const FORM_MAIL = true;
 /** a file sent with a form: 1 Mo at most, a picture or a PDF */
 export const FILE_MAX = 1048576;
 export const FILE_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';

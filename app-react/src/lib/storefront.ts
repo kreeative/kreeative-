@@ -279,6 +279,8 @@ export function buildModel(cfg: Cfg): Model {
     const hint = proofNumber(store.pay, p.key) ? PROOF_HINT : p.key === 'wave' && store.pay?.wave ? 'Vous payez avec le lien Wave de la boutique.' : p.hint;
     payments.push({ key: p.key, label: p.label, hint, icon: PAY_ICON[p.key] ?? 'card' });
   });
+  // a store that chose no payment yet: the order is still taken here, paid on delivery (never « order on WhatsApp »)
+  if (!payments.length) { const cod = PAYMENTS.find((p) => p.key === 'cod')!; payments.push({ key: cod.key, label: cod.label, hint: cod.hint, icon: 'cash' }); }
   const seen: Record<string, boolean> = {};
   const zones: Zone[] = cfg.zones.filter((z) => { const k = z.name.toLowerCase(); if (seen[k]) return false; seen[k] = true; return true; })
     .map((z) => ({ name: z.name, fee: Math.max(0, money.round(z.fee)) }));

@@ -128,6 +128,39 @@ export function buildSection(id: SectionId, takenIds: Record<string, unknown>, d
       for (let i = 0; i < 6; i++) t.add('image', { name: `Photo ${i + 1}`, src: imgs[i % Math.max(1, imgs.length)] ?? '', alt: '' }, { widthMode: 'fill', heightMode: 'fit', aspect: 1, radius: 16, fit: 'cover', fill: '#EFEFEC' }, g);
       break;
     }
+    case 'beforeAfter': {
+      const s = sec(t, 'Avant / après');
+      head(t, s, 'Avant · Après', 'Le résultat, en photos.');
+      const g = t.add('grid', { name: 'Résultats' }, { columns: 2, gap: 24, ...NO_PAD }, s);
+      g.style.phone = { columns: 1, gap: 20 };
+      for (let i = 0; i < 2; i++) {
+        const pair = t.add('grid', { name: `Résultat ${i + 1}` }, { columns: 2, gap: 8, ...NO_PAD }, g);
+        (['Avant', 'Après'] as const).forEach((w, k) => {
+          const c = t.add('stack', { name: w }, { gap: 8, widthMode: 'fill', ...NO_PAD }, pair);
+          t.add('image', { name: `Photo ${w.toLowerCase()}`, src: imgs[(i * 2 + k) % Math.max(1, imgs.length)] ?? '', alt: w }, { widthMode: 'fill', heightMode: 'fit', aspect: 0.8, radius: 16, fit: 'cover', fill: '#EFEFEC' }, c);
+          t.add('text', { name: 'Légende', text: w }, { size: 13, weight: 600, letter: 1, caps: 'upper', color: k ? '#111111' : '#8A8A8A' }, c);
+        });
+      }
+      break;
+    }
+    case 'packs': {
+      // her real products (a category « pack », « lot », « coffret » when she has one): each card adds to her cart,
+      // and the order is made on her Jehre checkout
+      const s = sec(t, 'Packs', { fill: '#F5F5F3' }, { anchor: 'packs' });
+      head(t, s, 'Nos packs', 'Plusieurs produits, un seul prix.');
+      const cat = productsOf(data?.fiche ?? null).map((p) => p.category).find((c) => !!c && /pack|lot|coffret|bundle|offre/i.test(c));
+      const g = put(t, s, build('products', taken(t), data));
+      g.block = cat ? { kind: 'products', source: 'category', category: cat } : { kind: 'products', source: 'all', limit: 3 };
+      break;
+    }
+    case 'shortVideos': {
+      const s = sec(t, 'Vidéos courtes');
+      head(t, s, 'En vidéo', 'Nos coulisses, nos poses, nos clientes.');
+      const g = t.add('grid', { name: 'Vidéos' }, { columns: 3, gap: 16, ...NO_PAD }, s);
+      g.style.phone = { columns: 2, gap: 10 };
+      for (let i = 0; i < 3; i++) t.add('video', { name: `Vidéo ${i + 1}`, src: '', video: { autoplay: true, loop: true, muted: true, controls: false } }, { widthMode: 'fill', heightMode: 'fit', aspect: 0.5625, radius: 16, fit: 'cover', fill: '#EFEFEC' }, g);
+      break;
+    }
     case 'contact': {
       const s = sec(t, 'Contact', { direction: 'row', align: 'start', gap: 64, wrap: true }, { anchor: 'contact' });
       s.style.tablet = { ...s.style.tablet, gap: 40 };

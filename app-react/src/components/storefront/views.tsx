@@ -126,7 +126,7 @@ export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrde
       <div className="jst-page-head"><h1 className="jst-title">Paiement</h1></div>
       <div className="jst-grid">
         <div className="jst-co-main">
-          {noPay ? <section className="jst-block"><p className="jst-note">Commandez sur WhatsApp{NB}: {m.name} vous répond.</p></section> : <>
+          {noPay ? <section className="jst-block"><p className="jst-note">{m.name} ne prend pas encore de commande en ligne.</p></section> : <>
             <section className="jst-block"><h2 className="jst-h2">Vos coordonnées</h2>
               <div className="jst-fields">
                 {field('first', 'Nom', <input className="jst-input" id={uid + 'first'} type="text" autoComplete="name" maxLength={40} data-jst-field="first" value={f.first} onChange={(e) => setField('first', e.target.value)} />)}
@@ -180,8 +180,8 @@ export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrde
               <span>{ordering ? 'Envoi…' : label}</span>
             </button>
           </>}
-          <button type="button" className="jst-btn jst-btn--ghost jst-btn--block" data-jst-action="wa" onClick={(e) => onWa(e.currentTarget)}>
-            <Ico name="chat" /><span>Commander sur WhatsApp</span>
+          <button type="button" className="jst-ask" data-jst-action="wa" onClick={(e) => onWa(e.currentTarget)}>
+            <Ico name="chat" /><span>Une question{NB}? Écrire à la boutique</span>
           </button>
         </aside>
       </div>
