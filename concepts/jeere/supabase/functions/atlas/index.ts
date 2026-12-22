@@ -634,7 +634,8 @@ Deno.serve(async (req) => {
   // the admin's own and lets nothing be written unless `canEdit` (admin+) and the admin switched editing on there.
   // An account of the Atlas team is never mirrored: its session would open Atlas with that member's role.
   if (action === 'mirror') {
-    if (!need('support')) return no();
+    // a mirror is a REAL session of the seller (her money, her Stripe account): admins only, never the support
+    if (!need('admin')) return no();
     const uid = str(b.userId, 40);
     if (!UUID.test(uid)) return json({ ok: false, message: 'Compte inconnu.' }, 400);
     const ur2 = await svc('/auth/v1/admin/users/' + uid);
@@ -677,6 +678,7 @@ Deno.serve(async (req) => {
 
   /* ---------------------------------------------------------------- parrainage */
   if (action === 'referrals') {
+    if (!need('support')) return no();
     const [refs, us, profs, stores] = await Promise.all([
       rows('referrals?select=*&order=created_at.desc&limit=2000'),
       users(),

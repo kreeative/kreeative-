@@ -378,10 +378,14 @@ Deno.serve(async (req: Request) => {
     const pay = str(b.payment, 40);
     const RDV = ['regard', 'vernie', 'minuit'];
     const fst = isObj(fiche.store) ? fiche.store as Obj : {};
-    if (RDV.includes(str(fst.model, 20))) {
+    // the model her site really shows (the one she BOUGHT: public.store_model), never the fiche's word: a seller could
+    // write another model in her fiche to sell without the option
+    const sm = await admin('rpc/store_model', { method: 'POST', body: JSON.stringify({ p_slug: slug }) });
+    const shown = sm.ok ? str(await sm.json().catch(() => ''), 20) : '';
+    if (RDV.includes(shown || str(fst.model, 20))) {
       // the option for this store, or bought with her model before her store existed (no store on the row: hers)
       const own = /^[0-9a-f-]{36}$/i.test(String(st.owner ?? '')) ? ',and(store_id.is.null,user_id.eq.' + st.owner + ')' : '';
-      const opt = await rows('model_purchases?select=id&model=eq.option-produits&or=(store_id.eq.' + st.id + own + ')&limit=1');
+      const opt = await rows('model_purchases?select=id&model=eq.option-produits&revoked_at=is.null&or=(store_id.eq.' + st.id + own + ')&limit=1');
       if (!opt.length) return json({ ok: false, code: 'products_off', message: 'Cette boutique ne vend pas encore de produits en ligne. Écrivez-lui sur WhatsApp.' }, 400);
     }
     let promo: { id: string; code: string; discount: number } | null = null;
@@ -408,10 +412,13 @@ Deno.serve(async (req: Request) => {
     }
     const taken = Array.isArray(took.taken) ? took.taken as Obj[] : [];
     const giveBack = () => taken.length ? admin('rpc/jeere_give_back_stock', { method: 'POST', body: JSON.stringify({ p_store: st.id, p_lines: taken }) }) : Promise.resolve(null);
+    // the code's use is taken in ONE step in the base (never past its limit, even with two orders at the same moment),
+    // given back if the order is not saved
+    const usePromo = (delta: number) => admin('rpc/jeere_use_promo', { method: 'POST', body: JSON.stringify({ p_id: promo!.id, p_delta: delta }) }).then(async (r) => r.ok && (await r.json()) === true);
+    if (promo && !(await usePromo(1))) { await giveBack(); return json({ ok: false, code: 'promo', message: 'Ce code a déjà été utilisé autant de fois que prévu.' }, 409); }
     const ins = await admin('orders', { method: 'POST', body: JSON.stringify({ store_id: st.id, ...order, source: b.source === 'site' ? 'site' : 'boutique', ...(taken.length ? { stock_taken: taken } : {}) }) });
-    if (!ins.ok) { await giveBack(); return json({ ok: false, code: 'server', message: 'La commande n’a pas pu être enregistrée.' }, 500); }
+    if (!ins.ok) { await giveBack(); if (promo) await usePromo(-1); return json({ ok: false, code: 'server', message: 'La commande n’a pas pu être enregistrée.' }, 500); }
     const saved = (await ins.json())[0] as Obj;
-    if (promo) { const cur = (await rows('store_promos?select=uses&id=eq.' + promo.id))[0]; await admin('store_promos?id=eq.' + promo.id, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ uses: Number(cur?.uses ?? 0) + 1 }) }); }
     // her cart left earlier at the checkout is no longer abandoned
     const dg = customer.phone.replace(/\D/g, '').slice(-8);
     if (dg.length === 8) await admin('abandoned_carts?store_id=eq.' + st.id + '&recovered_at=is.null&phone=like.*' + dg, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ recovered_at: new Date().toISOString(), order_id: saved.id }) });

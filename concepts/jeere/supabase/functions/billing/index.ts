@@ -511,6 +511,24 @@ async function creditReferrals(): Promise<{ credited: number; cancelled: number;
   return out;
 }
 
+/* a model (or the products option) refunded in full or disputed: no longer served (public.store_model reads
+   revoked_at), and the ambassador's gain on it is cancelled while it is not paid out. The Stripe webhook must send
+   charge.refunded and charge.dispute.created (Stripe › Developers › Webhooks › the billing endpoint). */
+async function revokeBy(paymentIntent: string, reason: 'rembourse' | 'litige') {
+  const ss = await stripe('GET', 'checkout/sessions?limit=5&payment_intent=' + encodeURIComponent(paymentIntent));
+  if (!ss.ok) return false;
+  const list = Array.isArray(ss.data.data) ? ss.data.data as Obj[] : [];
+  const at = new Date().toISOString();
+  for (const cs of list) {
+    const sid = str(cs.id, 120);
+    if (!sid) continue;
+    await admin('model_purchases?session_id=eq.' + encodeURIComponent(sid) + '&revoked_at=is.null', { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ revoked_at: at, revoked_reason: reason }) });
+    await admin('referral_earnings?source_ref=eq.' + encodeURIComponent(sid) + '&status=in.(en_attente,disponible)', { method: 'PATCH', headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ status: 'annule', cancel_reason: reason === 'litige' ? 'Paiement contesté auprès de la banque' : 'Achat remboursé' }) });
+  }
+  return true;
+}
+
 async function webhook(req: Request) {
   const payload = await req.text();
   if (!(await verify(payload, req.headers.get('Stripe-Signature') ?? ''))) return json({ ok: false, code: 'signature' }, 400);
@@ -531,6 +549,12 @@ async function webhook(req: Request) {
     return json({ ok: true });
   }
   if (type === 'invoice.paid') { await addInvoice(obj); return json({ ok: true }); }
+  // a refund (in full) or a dispute takes back what the payment gave; Stripe unreachable: 503, the event comes again
+  if ((type === 'charge.refunded' && obj.refunded === true) || type === 'charge.dispute.created') {
+    const pi = str(obj.payment_intent, 80);
+    if (/^pi_[A-Za-z0-9]+$/.test(pi) && !(await revokeBy(pi, type === 'charge.refunded' ? 'rembourse' : 'litige'))) return json({ ok: false, code: 'stripe' }, 503);
+    return json({ ok: true });
+  }
   if (type === 'checkout.session.completed' && isObj(obj.metadata) && (obj.metadata as Obj).kind === 'domain' && obj.payment_status === 'paid') {
     await buyDomain(obj);
     return json({ ok: true });
