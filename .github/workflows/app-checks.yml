@@ -1,0 +1,56 @@
+# Jehre — the app's checks (app-react/): typecheck, lint, build, then the end-to-end checks in Chromium
+# (computer 1440 × 900 and phone 390 × 844, isolated test session: no real database, no e-mail).
+# Required on every pull request and before production: a failed check blocks the merge (branch protection
+# « Require status checks to pass » on the job « Vérifications de l'app ») and keeps its screenshots as an artifact.
+name: Vérifications de l'app
+
+on:
+  pull_request:
+    paths: ['app-react/**', '.github/workflows/app-checks.yml']
+  push:
+    branches: [migration-react]
+    paths: ['app-react/**', '.github/workflows/app-checks.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: app-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Vérifications de l'app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app-react
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app-react/package-lock.json
+      - run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Chromium
+        run: npx playwright install --with-deps chromium
+      - name: E2E (ordinateur 1440 × 900, téléphone 390 × 844)
+        run: npm run test:e2e
+        env:
+          CI: '1'
+      - name: Captures et rapport (toujours, utiles surtout en cas d'échec)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-captures-${{ github.run_number }}
+          path: |
+            app-react/test-results/
+            app-react/playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore

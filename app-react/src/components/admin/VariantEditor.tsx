@@ -44,7 +44,7 @@ export const VariantEditor = forwardRef<VariantEditorHandle, {
   // a saved option not yet on this product, added with all its values (she takes away the ones she does not sell)
   const same = (a: string, b: string) => a.trim().toLocaleLowerCase('fr') === b.trim().toLocaleLowerCase('fr');
   const offer = saved.filter((o) => !options.some((x) => same(x.name, o.name)));
-  const useSaved = (o: ProductOption) => {
+  const applySaved = (o: ProductOption) => {
     const blank = options.findIndex((x) => !x.name.trim() && !x.values.length);
     const next = blank >= 0 ? options.map((x, k) => (k === blank ? { name: o.name, values: o.values.slice(0, MAX_VALUES) } : x)) : [...options, { name: o.name, values: o.values.slice(0, MAX_VALUES) }];
     set(withTyped(next).slice(0, MAX_OPTIONS)); setTyping({});
@@ -89,7 +89,7 @@ export const VariantEditor = forwardRef<VariantEditorHandle, {
         <div className={styles.saved} role="group" aria-label="Vos options">
           <span className={styles.muted}>Vos options</span>
           {offer.map((o) => (
-            <button key={o.name} type="button" className={styles.savedChip} onClick={() => useSaved(o)} aria-label={`Ajouter ${o.name} : ${o.values.join(', ')}`}>
+            <button key={o.name} type="button" className={styles.savedChip} onClick={() => applySaved(o)} aria-label={`Ajouter ${o.name} : ${o.values.join(', ')}`}>
               <Icon name="plus" size={14} /><b>{o.name}</b><small>{o.values.slice(0, 3).join(', ')}{o.values.length > 3 ? '…' : ''}</small>
             </button>
           ))}
