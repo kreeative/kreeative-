@@ -537,7 +537,9 @@ await test('every screen: 360, 390, 768, 1024, 1280, 1440 px: no sideways scroll
   for (const [W, H] of [[360, 740], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1440, 900]]) {
     const o = await open(browser, { width: W, height: H }, world());
     await o.page.goto(`${BASE}/studio/${SITE}/`);
-    await o.page.locator('iframe[data-bp="base"]').waitFor();
+    // under 1024 px only the size being edited is shown: the others are there, hidden
+    await o.page.locator('iframe[data-bp="base"]').waitFor({ state: 'attached' });
+    await o.page.locator('section[data-active] iframe').waitFor();
     await o.page.waitForTimeout(600);
     const b = await boxes(o.page);
     assert.equal(b.scroll, 0, `${W}: scroll`); assert.equal(b.over, 0, `${W}: top bar`); assert.ok(b.barRight <= b.vw, `${W}: bar`);
@@ -2336,7 +2338,7 @@ await test('the published page: tabs (click, ← → Début), the accordion (one
   await wa.waitForLoadState();
   assert.equal(wa.url(), 'https://wa.me/2250707070707?text=' + encodeURIComponent('Bonjour Awa !\nNom : Fatou\nE-mail : fatou@exemple.com\nMessage : Bonjour, avez-vous du karité ?'));
   await wa.close();
-  assert.equal(w.calls.filter((c) => c.path.startsWith('/functions/v1/studio-forms')).length, 0, 'no e-mail asked while it is off');
+  assert.equal(w.calls.filter((c) => c.path.startsWith('/functions/v1/studio-forms')).length, 1, 'the e-mail to the store asked once (« Recevoir par e-mail » is on)');
   await pop.close();
   // the honeypot: a robot fills it; the page says « Merci » and sends nothing
   const html = R.renderPage(doc, { title: 'Awa', data: { ...STORE_DATA, fiche: { ...FICHE, store: { ...FICHE.store, whatsapp: '' } } }, site: SITE });

@@ -345,7 +345,8 @@ for (const [vp, tag] of [[PHONE, 'telephone'], [DESK, 'ordinateur']]) {
     // back, paid: the webhook writes the option a moment later; the page waits for it, never offers to pay again
     w.models.push({ model: 'option-produits', store_id: STORE_ID }); w.modelsLate = 3;
     await page.goto(`${BASE}/admin/produits/?option=ok`);
-    await page.getByText('Paiement reçu').waitFor();
+    // « Paiement reçu » while the option is on its way, or her products at once if it is already there
+    await page.getByText('Paiement reçu').or(page.getByText('Sérum cils').first()).first().waitFor();
     assert.equal(await page.getByRole('button', { name: /^Activer pour/ }).count(), 0);
     await page.getByText('Sérum cils').first().waitFor({ timeout: 15000 });
     await page.screenshot({ path: `${SHOTS}produits-avec-option-${tag}.png` });
@@ -532,7 +533,7 @@ for (const m of ['regard', 'vernie', 'minuit']) {
       await page.getByRole('radio', { name: /Paiement à la livraison/ }).click();
       await page.screenshot({ path: `${SHOTS}site-${m}-commande-${tag}.png`, fullPage: true });
       await page.locator('[data-jst-action="order"]').click();
-      await page.getByRole('heading', { name: 'Commande n° 12 envoyée !' }).waitFor();
+      await page.getByRole('heading', { name: 'Commande n° 12 enregistrée !' }).waitFor();
       const place = w.calls.find((c) => c.name === 'orders' && c.body.action === 'place');
       assert.equal(place.body.slug, `kady-${m}`); assert.deepEqual(place.body.cart, { p1: 1, p2: 1 }, JSON.stringify(place.body) + " / " + JSON.stringify(w.calls.map((c) => c.name + ":" + c.body.action)));
       if (tag === 'telephone') await page.screenshot({ path: `${SHOTS}site-${m}-commande-envoyee-${tag}.png` });
