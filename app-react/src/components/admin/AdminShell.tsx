@@ -66,12 +66,15 @@ const SELLING = ['/admin/collections/', '/admin/options/', '/admin/paniers/'];
 
 // The Ivory Sukundu: its own pages (its data stays on its site, ../../lib/tishe.ts)
 // its pages: its data stays on its site (../../lib/tishe.ts)
+// its mail (@theivorysukundu.com): for the founder only, not its partners
+const STORE_MAIL = '/admin/courriels/';
 const TISHE_NAV: NavItem[] = [
   { href: '/admin/', label: 'Accueil', icon: 'home' },
   { href: '/admin/commandes/', label: 'Commandes', icon: 'receipt' },
   { href: '/admin/produits/', label: 'Produits', icon: 'tag' },
   { href: '/admin/en-direct/', label: 'En direct', icon: 'eye', more: true },
   { href: '/admin/clients/', label: 'Clientes', icon: 'users', more: true },
+  { href: STORE_MAIL, label: 'Courriels', icon: 'mail', more: true },
   { href: '/admin/promos/', label: 'Codes promo', icon: 'discount', more: true },
   { href: '/admin/le-site/', label: 'Le site', icon: 'edit', group: 'Boutique en ligne', more: true },
   { href: '/admin/bandeau/', label: 'Bandeau et soldes', icon: 'text', more: true },
@@ -89,7 +92,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   // a booking site without the option « vente de produits »: no Collections, Options nor Paniers abandonnés (Produits
   // stays: the option is bought there)
   const shopOn = useShopOn();
-  const NAV = useMemo(() => { const base = tishe.on ? TISHE_NAV : isBooking(store?.slug, model) ? [...RDV, ...SHOP.slice(1).filter((n) => shopOn === true || !SELLING.includes(n.href)).map((n) => ({ ...n, more: true }))] : SHOP; return [...base, ...(founder ? [MY_SITES] : []), ...(atlas ? [ATLAS] : [])]; }, [model, store?.slug, tishe.on, founder, atlas, shopOn]);
+  const NAV = useMemo(() => { const base = tishe.on ? TISHE_NAV.filter((n) => founder || n.href !== STORE_MAIL) : isBooking(store?.slug, model) ? [...RDV, ...SHOP.slice(1).filter((n) => shopOn === true || !SELLING.includes(n.href)).map((n) => ({ ...n, more: true }))] : SHOP; return [...base, ...(founder ? [MY_SITES] : []), ...(atlas ? [ATLAS] : [])]; }, [model, store?.slug, tishe.on, founder, atlas, shopOn]);
   // the stores of the switcher: hers, then The Ivory Sukundu for the founder and its partners
   const picks = [...stores.map((s) => ({ id: s.id, name: storeName(s) })), ...(tishe.allowed ? [{ id: 'ext:tishe', name: TISHE.name }] : [])];
   const pickId = tishe.on ? 'ext:tishe' : store?.id ?? '';
@@ -137,6 +140,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
   // the page she is on: its mark is ONE pill that slides from item to item (the snappy spring), on a computer
   const navRef = useRef<HTMLElement>(null);
   usePill(navRef, `.${styles.on}[aria-current="page"]:not(.${styles.tabOnly})`, path);
+  // …and it is in view: a long menu on a low screen scrolls to it by itself
+  useEffect(() => {
+    const nav = navRef.current, on = nav?.querySelector<HTMLElement>(`.${styles.on}[aria-current="page"]`);
+    if (!nav || !on) return;
+    const n = nav.getBoundingClientRect(), r = on.getBoundingClientRect(), gap = 28;
+    if (r.bottom > n.bottom - gap) nav.scrollTop += r.bottom - n.bottom + gap;
+    else if (r.top < n.top + gap) nav.scrollTop += r.top - n.top - gap;
+  }, [path, NAV.length]);
   const lastPath = useRef(path);
   useEffect(() => {
     const nav = navRef.current;

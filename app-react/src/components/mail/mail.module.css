@@ -1,4 +1,4 @@
-/* Atlas › Courriels, comme Gmail: the folders on the left, the list (or the conversation) on a white card. Black and
+/* « Courriels », comme Gmail: the folders on the left, the list (or the conversation) on a white card. Black and
    white, hairlines, no coloured block. On a phone the folders are a row of chips above the list. */
 .mail { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 .folders { position: sticky; top: 24px; display: grid; gap: var(--sp-4); align-content: start; }
@@ -45,6 +45,8 @@
 .what { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .where { flex: none; font-style: normal; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
 .done { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--muted); }
+/* the first words of a draft: only the room the subject leaves */
+.snip { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
 .at { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .empty { padding: var(--sp-8, 48px) var(--sp-5); text-align: center; color: var(--muted); font-size: var(--fs-sm); }
 .wait { display: grid; justify-items: center; gap: var(--sp-2); padding: var(--sp-8, 48px) 0; }

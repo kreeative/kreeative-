@@ -16,7 +16,7 @@ import { money } from '@/lib/format';
 import { planOf, PLANS } from '@/lib/billing';
 import { MODELS, SHOP_OPTION, SHOP_OPTION_CAD } from '@/lib/models';
 import styles from './atlas.module.css';
-import { MailTab } from './Mail';
+import { MailTab } from '@/components/mail/Mail';
 import { Referrals } from './Referrals';
 import { StoreSheet } from './Store';
 import { onAtlasHost } from '@/lib/security';
