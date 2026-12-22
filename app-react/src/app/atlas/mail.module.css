@@ -96,6 +96,8 @@
 .preview { width: 100%; height: 62vh; min-height: 360px; border: 0; border-radius: var(--r); background: var(--white); box-shadow: inset 0 0 0 1px var(--line); }
 .acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 
+.paneTitle { padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid var(--line); font: 600 var(--fs-lg)/1.2 var(--font); }
+
 /* À traiter · En attente · Résolues · À moi */
 .show { display: flex; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .show button { flex: none; height: 32px; padding: 0 14px; border: 0; border-radius: var(--r-pill); background: var(--white); box-shadow: inset 0 0 0 1px var(--line); font: 500 var(--fs-xs)/1 var(--font); color: var(--ink-2); cursor: pointer; }

@@ -18,13 +18,15 @@ interface Row { id: string; dir: 'in' | 'out'; box: Box; at: string; from: strin
 interface Line { id: string; dir: 'in' | 'out'; box: Box; at: string; from: string; fromAddr: string; to: string[]; subject: string; peer: string }
 interface Mail { id: string; dir: 'in' | 'out'; box: string; from: string; to: string[]; cc: string[]; replyTo: string[]; subject: string; at: string; text: string; html: string; messageId: string; status: string; files: { name: string; url: string; size: number }[] }
 interface Count { box: Box; total: number; unread: number }
-interface Draft { from: 'bonjour' | 'contact'; to: string; subject: string; text: string; inReplyTo: string }
+interface Draft { from: 'bonjour' | 'contact'; to: string; subject: string; text: string; inReplyTo: string; at?: string }
 
 const INBOX: Box[] = ['principale', 'notifications', 'promotions'];
 const TAB_LABEL: Record<Box, string> = { principale: 'Principale', notifications: 'Notifications', promotions: 'Promotions', indesirables: 'Indésirables', envoyes: 'Envoyés', automatiques: 'Automatiques' };
 const TAB_ICON: Record<string, IconName> = { principale: 'mail', notifications: 'bell', promotions: 'tag' };
-const FOLDERS: { id: 'inbox' | Box; label: string; icon: IconName }[] = [
+type Folder = 'inbox' | 'brouillons' | Box;
+const FOLDERS: { id: Folder; label: string; icon: IconName }[] = [
   { id: 'inbox', label: 'Boîte de réception', icon: 'mail' },
+  { id: 'brouillons', label: 'Brouillons', icon: 'file' },
   { id: 'envoyes', label: 'Envoyés', icon: 'send' },
   { id: 'automatiques', label: 'Automatiques', icon: 'refresh' },
   { id: 'indesirables', label: 'Indésirables', icon: 'alert' },
@@ -38,7 +40,7 @@ const who = (e: string) => e.split('@')[0]!.replace(/^./, (c) => c.toUpperCase()
 /** a draft is kept in this browser as she writes: nothing is lost if the page closes */
 const KEEP = 'jeere-atlas-brouillons';
 const kept = (): Record<string, Draft> => { try { return JSON.parse(localStorage.getItem(KEEP) || '{}') as Record<string, Draft>; } catch { return {}; } };
-const keep = (key: string, d: Draft | null) => { try { const all = kept(); if (d) all[key] = d; else delete all[key]; localStorage.setItem(KEEP, JSON.stringify(all)); } catch { /* private mode: nothing kept */ } };
+const keep = (key: string, d: Draft | null) => { try { const all = kept(); if (d) all[key] = { ...d, at: new Date().toISOString() }; else delete all[key]; localStorage.setItem(KEEP, JSON.stringify(all)); } catch { /* private mode: nothing kept */ } };
 const keyOf = (d: Draft) => d.inReplyTo || (d.to && d.subject.startsWith('Re:') ? 're:' + d.to : 'nouveau');
 
 const name = (v: string) => { const m = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(v); return m ? (m[1]?.trim() || m[2]!) : v; };
@@ -57,12 +59,12 @@ const blank = (): Draft => ({ from: 'bonjour', to: '', subject: '', text: 'Bonjo
 const face = (w: number, f: string) => `@font-face{font-family:Poppins;font-style:normal;font-weight:${w};font-display:swap;src:url(https://fonts.gstatic.com/s/poppins/v24/${f}.woff2) format('woff2')}`;
 const FONT = face(400, 'pxiEyp8kv8JHgFVrJJfecnFHGPc') + face(600, 'pxiByp8kv8JHgFVrLEj6Z1xlFd2JQEk') + face(700, 'pxiByp8kv8JHgFVrLCz7Z1xlFd2JQEk');
 
-/** The e-mail as it leaves, like Jehre's other e-mails: Poppins, the rainbow « ombré » with only the name Jehre on top
- *  (jehre.com/img/brand/email-header.png: no edge, it melts into the white; no cloud), the text in paragraphs. */
+/** The e-mail as it leaves, like Jehre's other e-mails: Poppins, the bright rainbow « ombré » with the name Jehre in
+ *  white on top (public/img/email/entete-fondu.png: no edge, it melts into the white; no cloud), the text in paragraphs. */
 export function mailHtml(text: string): string {
   const body = text.trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#333333;">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
   const font = FONT + 'body,td,p,a,b,span{font-family:Poppins,Arial,Helvetica,sans-serif!important}';
-  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${font}</style></head><body style="margin:0;padding:0;background:#FFFFFF;font-family:Poppins,Arial,Helvetica,sans-serif;color:#141414;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 0 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;"><tr><td style="line-height:0;font-size:0;"><img src="https://jehre.com/img/brand/email-header.png" width="560" height="150" alt="Jehre" style="display:block;width:100%;height:auto;border:0;"></td></tr><tr><td style="padding:12px 20px 0;">${body}</td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${font}</style></head><body style="margin:0;padding:0;background:#FFFFFF;font-family:Poppins,Arial,Helvetica,sans-serif;color:#141414;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" style="padding:0 0 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;"><tr><td style="line-height:0;font-size:0;"><img src="https://admin.jehre.com/img/email/entete-fondu.png" width="560" height="145" alt="Jehre" style="display:block;width:100%;height:auto;border:0;"></td></tr><tr><td style="padding:12px 20px 0;">${body}</td></tr></table></td></tr></table></body></html>`;
 }
 /** What a received e-mail may do in Atlas: never run a script, never send a form, never reach a server but for its
  *  pictures and fonts; in « Indésirables » not even its pictures (a scam learns nothing when it is opened). */
@@ -82,6 +84,7 @@ export function MailTab({ onToast, onStore, onUnread }: { onToast: (m: string) =
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Row | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [drafts, setDrafts] = useState(false);
   const ask = useRef(0);
 
   const unreadRef = useRef(onUnread); unreadRef.current = onUnread;
@@ -111,14 +114,39 @@ export function MailTab({ onToast, onStore, onUnread }: { onToast: (m: string) =
   useEffect(() => { const t = setTimeout(() => setSearch(q.trim().length >= 2 ? q.trim() : ''), 400); return () => clearTimeout(t); }, [q]);
 
   const count = (b: Box) => counts.find((c) => c.box === b) ?? { box: b, total: 0, unread: 0 };
-  const folder = INBOX.includes(box) ? 'inbox' : box;
-  const pick = (f: 'inbox' | Box) => { setQ(''); setSearch(''); setOpen(null); setDraft(null); setRows(null); setShow(''); setBox(f === 'inbox' ? 'principale' : f); };
+  const folder: Folder = drafts ? 'brouillons' : INBOX.includes(box) ? 'inbox' : box;
+  const pick = (f: Folder) => {
+    setQ(''); setSearch(''); setOpen(null); setDraft(null); setDrafts(f === 'brouillons');
+    if (f === 'brouillons') return;
+    const nb = f === 'inbox' ? 'principale' : f;
+    setRows(null); setShow(''); setBox(nb);
+    // the same folder again (back from « Brouillons »): nothing else changes, so it is read again here
+    if (nb === box && !search && !show) void load(nb, '', 0, '');
+  };
+  const saved = Object.values(kept()).sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
   const seen = (id: string) => setRows((x) => x?.map((m) => (m.id === id ? { ...m, read: true } : m)) ?? x);
   const sent = (to: string) => { onToast(`Courriel envoyé à ${to}.`); setDraft(null); setOpen(null); void load(box, search, 0, show); };
   const reload = () => void load(box, search, 0, show);
 
   let pane;
   if (draft) pane = <Compose draft={draft} onCancel={(kept) => { if (kept) onToast('Brouillon gardé.'); setDraft(null); }} onSent={sent} />;
+  else if (drafts) pane = (
+    <>
+      <h2 className={styles.paneTitle}>Brouillons</h2>
+      <ul className={styles.rows}>
+        {saved.map((d) => (
+          <li key={keyOf(d)}>
+            <button type="button" className={styles.row} data-unread="" onClick={() => setDraft(d)}>
+              <span className={styles.who}><span className={styles.mutedIn}>À{NB}:</span> {d.to || '(personne)'}</span>
+              <span className={styles.what}><span className={styles.subj}>{d.subject || '(sans objet)'}</span><span className={styles.done}>{d.text.replace(/\s+/g, ' ').replace(/^Bonjour,?\s*/, '').slice(0, 60)}</span></span>
+              <time className={styles.at} dateTime={d.at}>{d.at ? when(d.at) : ''}</time>
+            </button>
+          </li>
+        ))}
+        {!saved.length ? <li className={styles.empty}>Aucun brouillon. Ce que vous commencez à écrire est gardé ici.</li> : null}
+      </ul>
+    </>
+  );
   else if (open) pane = <Thread row={open} onBack={() => { setOpen(null); reload(); }} onSeen={seen} onReply={setDraft} onToast={onToast} onStore={onStore} onMoved={(to) => { onToast(`Déplacé vers ${TAB_LABEL[to]}.`); setOpen(null); reload(); }} />;
   else pane = (
     <>
@@ -176,7 +204,7 @@ export function MailTab({ onToast, onStore, onUnread }: { onToast: (m: string) =
         <Button icon="edit" onClick={() => { setOpen(null); setDraft(kept().nouveau ?? blank()); }}>Nouveau courriel</Button>
         <nav className={styles.list} aria-label="Dossiers">
           {FOLDERS.map((f) => {
-            const n = f.id === 'inbox' ? count('principale').unread : f.id === 'indesirables' ? count('indesirables').unread : 0;
+            const n = f.id === 'inbox' ? count('principale').unread : f.id === 'indesirables' ? count('indesirables').unread : f.id === 'brouillons' ? saved.length : 0;
             return (
               <button key={f.id} type="button" className={styles.folder} aria-current={!search && folder === f.id ? 'page' : undefined} onClick={() => pick(f.id)}>
                 <Icon name={f.icon} size={18} /><span>{f.label}</span>{n ? <b>{n}</b> : null}

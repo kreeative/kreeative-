@@ -30,7 +30,7 @@ async function run(viewport, name) {
   await ctx.addInitScript((t) => { try { localStorage.setItem('sb-aezchxfvzfoqlvzchqyk-auth-token', JSON.stringify(t)); } catch { /* the sandboxed preview */ } }, TOKEN);
   const json = (r, s, body) => r.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, body: body === undefined ? '' : JSON.stringify(body) });
   await ctx.route('**/api/geo', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"pay":"xof","show":"XOF","rate":1}' }));
-  await ctx.route('https://jehre.com/img/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', path: new URL('../../concepts/jeere/img/brand/email-header.png', import.meta.url).pathname }));
+  await ctx.route('https://admin.jehre.com/img/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', path: new URL('../public/img/email/entete-fondu.png', import.meta.url).pathname }));
   await ctx.route('https://aezchxfvzfoqlvzchqyk.supabase.co/**', async (r) => {
     const q = r.request(); const u = new URL(q.url());
     if (q.method() === 'OPTIONS') return json(r, 204);
@@ -88,17 +88,24 @@ async function run(viewport, name) {
   await p.waitForTimeout(600);
   await p.getByRole('button', { name: 'Retour' }).click();
   await p.getByText('Brouillon gardé.').waitFor();
-  await p.getByRole('button', { name: 'Répondre' }).first().click();
+  // the draft is in « Brouillons »
+  await p.getByRole('button', { name: /^Brouillons/ }).click();
+  await p.getByText('Re: Mon nom de domaine ne marche pas').waitFor();
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: SHOTS + `atlas-mail-drafts-${name}.png` });
+  await p.getByText('Re: Mon nom de domaine ne marche pas').click();
   assert.match(await p.getByLabel('Message').inputValue(), /sous 5 jours/);
   await p.getByRole('button', { name: 'Voir avant d’envoyer' }).click();
   const src = await p.frameLocator('iframe[title="Aperçu du courriel"]').locator('img').getAttribute('src');
-  assert.equal(src, 'https://jehre.com/img/brand/email-header.png');
+  assert.equal(src, 'https://admin.jehre.com/img/email/entete-fondu.png');
   await p.waitForTimeout(500);
   await p.screenshot({ path: SHOTS + `atlas-mail-preview-${name}.png` });
   await p.getByRole('button', { name: 'Envoyer' }).click();
   await p.getByText('Courriel envoyé à jessica@exemple.com.').waitFor();
   assert.equal(await p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('jeere-atlas-brouillons') || '{}')).length), 0);
-  // from the conversation to her shop's sheet
+  // sent from « Brouillons »: the folder is empty now; then from the conversation to her shop's sheet
+  await p.getByText('Aucun brouillon.', { exact: false }).waitFor();
+  await p.getByRole('button', { name: /^Boîte de réception/ }).click();
   await p.getByText('Mon nom de domaine ne marche pas').click();
   await p.getByRole('button', { name: 'Ouvrir la fiche de Biche Brune' }).click();
   await p.getByRole('heading', { name: 'Versions publiées' }).waitFor();
@@ -112,7 +119,7 @@ assert.ok(calls.some((c) => c.action === 'mail_box' && c.status === 'en_attente'
 assert.ok(acts.some((c) => c.action === 'mail_peer_set' && c.status === 'en_attente' && c.peer === 'jessica@exemple.com'));
 assert.ok(acts.some((c) => c.action === 'mail_peer_set' && c.assignee === 'equipe@exemple.com'));
 assert.ok(acts.some((c) => c.action === 'mail_peer_set' && c.note === 'Je lui ai envoyé les DNS.'));
-assert.ok(acts.some((c) => c.action === 'mail_send' && c.to === 'jessica@exemple.com' && c.inReplyTo === 'abc@mail.exemple.com' && /sous 5 jours/.test(c.text) && c.html.includes('email-header.png')));
+assert.ok(acts.some((c) => c.action === 'mail_send' && c.to === 'jessica@exemple.com' && c.inReplyTo === 'abc@mail.exemple.com' && /sous 5 jours/.test(c.text) && c.html.includes('entete-fondu.png')));
 assert.ok(acts.some((c) => c.action === 'store' && c.storeId === S1.id));
 calls.length = 0; peer.notes.pop(); peer.conv = { status: 'a_traiter', assignee: '', updatedAt: null, updatedBy: '' };
 await run({ width: 390, height: 844 }, 'phone');
