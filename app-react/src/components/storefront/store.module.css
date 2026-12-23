@@ -130,3 +130,12 @@
 .root :global(.jst-ask) { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; margin-top: 10px; padding: 8px; border: 0; background: none; color: var(--c-muted, #6E6E6E); font: 500 13px/1.3 inherit; font-family: inherit; cursor: pointer; }
 .root :global(.jst-ask:hover) { color: var(--c-ink); }
 .root :global(.jst-ask svg) { width: 16px; height: 16px; }
+/* the order recorded: its number, the button to pay, all in the page */
+.root :global(.jst-done) { display: flex; flex-direction: column; gap: 12px; max-width: 420px; margin: 0 auto; padding: 24px 0 40px; }
+.root :global(.jst-done .jst-title) { font-size: 20px; text-wrap: balance; outline: none; }
+.root :global(.jst-done-text) { margin: 0 0 8px; color: var(--c-muted); font-size: 14px; }
+.root :global(.jst-done .jst-btn) { min-height: 48px; padding: 0 16px; font-size: 14px; text-align: center; }
+.root :global(.jst-done .jst-btn svg) { width: 18px; height: 18px; flex: none; }
+.root :global(.jst-done .jst-ask) { margin-top: 0; }
+/* under 16 px, an iPhone zooms on the field being typed in and the whole page stays too big */
+@media (max-width: 859px) { .root :global(.jst-input) { font-size: 16px; } }

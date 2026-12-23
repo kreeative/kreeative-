@@ -111,8 +111,10 @@ export const searchDomains = (name: string) => call<{ configured: boolean; resul
 /** A domain she already owns (bought anywhere): saved on the store and added to Jehre's hosting. */
 export const attachDomain = (storeId: string, domain: string) => call<DomainState>('domains', { action: 'attach', storeId, domain });
 export const verifyDomain = (storeId: string) => call<DomainState>('domains', { action: 'verify', storeId });
+/** The lines still to write, as the server knows them: A, CNAME, and the TXT proofs when the hosting asks for them. */
+export const domainRecords = (storeId: string) => call<DomainState>('domains', { action: 'records', storeId });
 export const detachDomain = (storeId: string) => call<{ configured: boolean }>('domains', { action: 'detach', storeId });
-/** The two lines to write at the company that sold her the domain. */
+/** The two usual lines (shown while the server's own list is on its way) to write at the company that sold her the domain. */
 export function dnsRecords(domain: string): DnsRecord[] {
   const parts = domain.split('.'), apex = parts.slice(-2).join('.');
   const out: DnsRecord[] = [{ type: 'A', name: '@', value: '76.76.21.21', host: apex }, { type: 'CNAME', name: 'www', value: 'cname.vercel-dns.com', host: `www.${apex}` }];

@@ -1,7 +1,7 @@
 import type { ReactNode, RefObject } from 'react';
 import { NB, plural, type Form, type Journey, type Line, type Model } from '@/lib/storefront';
 import { Ico, Media, Price, Stepper } from './parts';
-import type { ProofBox } from './StoreFront';
+import type { Done, ProofBox } from './StoreFront';
 
 /* The cart and the checkout, in Jehre's design: her name at the top, her photos, the order in a few steps. */
 
@@ -85,12 +85,26 @@ function MiniLine({ m, l }: { m: Model; l: Line }) {
   );
 }
 
+/** The order is recorded: its number, what to do next, in the page. */
+export function DoneView({ done, text, back }: { done: Done; text: string; back: () => void }) {
+  return (
+    <div className="jst-wrap">
+      <section className="jst-done" id="jst-done" aria-labelledby="jst-done-t">
+        <h1 className="jst-title" id="jst-done-t" tabIndex={-1}>{done.title}</h1>
+        <p className="jst-done-text" role="status">{text}</p>
+        {done.actions}
+        <button type="button" className="jst-ask" data-jb="done-back" onClick={back}><span>Revenir à la boutique</span></button>
+      </section>
+    </div>
+  );
+}
+
 interface CheckoutProps {
   m: Model; j: Journey; go: Go; nav: Nav; form: Form; setField: (k: keyof Form, v: string) => void; zoneErr: boolean;
   onOrder: () => void; ordering: boolean; onWa: (anchor: HTMLElement | null) => void; promo: ReactNode;
-  phoneRef: RefObject<HTMLInputElement | null>; communeRef: RefObject<HTMLSelectElement | null>; proof: ProofBox | null;
+  phoneRef: RefObject<HTMLInputElement | null>; communeRef: RefObject<HTMLSelectElement | null>; proof: ProofBox | null; dueNow: number;
 }
-export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrder, ordering, onWa, promo, phoneRef, communeRef, proof }: CheckoutProps) {
+export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrder, ordering, onWa, promo, phoneRef, communeRef, proof, dueNow }: CheckoutProps) {
   const uid = 'jst1-';
   if (!j.lines.length) {
     return (
@@ -173,6 +187,7 @@ export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrde
             <Row label="Sous-total" value={<Price m={m} n={j.subtotal} />} />
             {m.zones.length > 0 && <Row label={'Livraison' + (j.zone ? ' · ' + j.zone.name : '')} value={fee} />}
             <Row label="Total" value={<Price m={m} n={j.total} />} cls="jst-row--total" />
+            {dueNow > 0 && <Row label="Acompte à payer maintenant" value={<Price m={m} n={dueNow} />} />}
           </dl>
           {!noPay && <>
             {promo}

@@ -23,10 +23,10 @@ const TOKEN = 'apercu-0123456789abcdefghijkl';
 const fiche = (o = {}) => ({
   version: 1, template: 'cocody', theme: { palette: 'hibiscus', fonts: 'doux', radius: 'round', buttons: 'solid', intensity: 'vivid' },
   store: { name: 'Boutique Test', city: 'Abidjan', niche: 'hair', tagline: 'Perruques et mèches', whatsapp: o.whatsapp ?? '', ...(o.store ?? {}) },
-  payments: { wave: true, orange: true, mtn: false, moov: false, cod: true, card: !!o.card },
+  payments: o.only ?? { wave: true, orange: true, mtn: false, moov: false, cod: true, card: !!o.card },
   sections: [
     { id: 's1', type: 'announcement', enabled: true, settings: { text: 'Livraison offerte ce week-end' } },
-    { id: 's2', type: 'delivery', enabled: true, settings: { title: 'Livraison', text: '', zones: [{ name: 'Cocody', fee: 1500 }, { name: 'Abobo', fee: 2500 }] } },
+    { id: 's2', type: 'delivery', enabled: !o.only, settings: { title: 'Livraison', text: '', zones: [{ name: 'Cocody', fee: 1500 }, { name: 'Abobo', fee: 2500 }] } },
   ],
   products: [
     { id: 'p1', name: 'Perruque lisse', price: 45000, category: 'Perruques', art: 'hair', color: '#9C6B4E' },
@@ -45,6 +45,8 @@ const STORES = {
   // mobile money to her numbers: Orange Money (a capture needed), Wave by its link (none)
   'boutique-momo': row('boutique-momo', { whatsapp: '07 07 12 34 56', store: { pay: { orange: '+2250707000001', wave: 'https://pay.wave.com/m/M_test/c/ci/' } } }),
   'boutique-acompte': row('boutique-acompte', { store: { pay: { orange: '+2250707000001' }, deposit: { on: true, percent: 30 } } }),
+  // Wave by its link, the only method (Biche Brune, 23 Dec 2026): ticked on the page without a tap; half to pay now
+  'boutique-wave': row('boutique-wave', { store: { currency: 'XOF', pay: { wave: 'https://pay.wave.com/m/M_test/c/sn/' }, deposit: { on: true, percent: 50 } }, only: { wave: true, orange: false, mtn: false, moov: false, cod: false, card: false } }),
 };
 const sbCalls = [];
 const sb = createServer((req, res) => {
@@ -189,7 +191,7 @@ await test('the checkout: the cart follows, the commune is asked first, then the
   await pay.click();
   await page.getByRole('heading', { name: 'Il manque vos coordonnées' }).waitFor();
   assert.equal(fnCalls(w, 'orders', 'place').length, 0, 'nothing is sent without a name and a phone');
-  await page.getByRole('button', { name: 'Revenir à la boutique' }).click();
+  await page.getByRole('button', { name: 'Fermer' }).click();
   await page.locator('#jb-sheet').waitFor({ state: 'detached' });
   // cash on delivery: « Confirmer la commande »
   await page.getByRole('radio', { name: /Paiement à la livraison/ }).click();
@@ -379,7 +381,8 @@ await test('Orange Money to her number: her number and the amount, then the capt
   const place = fnCalls(w, 'orders', 'place')[0];
   assert.match(place.body.proof, /^data:image\/jpeg;base64,/);
   assert.equal(place.body.payment, 'Orange Money');
-  assert.match(await page.locator('#jb-sheet p').first().textContent(), /capture de votre paiement/);
+  assert.match(await page.locator('#jst-done .jst-done-text').textContent(), /capture de votre paiement/);
+  assert.equal(await page.locator('#jb-sheet').count(), 0, 'said in the page, never in a window over it');
   assert.deepEqual(await page.evaluate(() => window.__opened), [], 'WhatsApp is not opened by itself');
   await page.screenshot({ path: `${SHOTS}312-capture-envoyee.png` });
   assert.deepEqual(errors, []); await ctx.close();
@@ -409,6 +412,29 @@ await test('Wave by her payment link: no capture, the order then « Payer avec W
   assert.equal(fnCalls(w, 'orders', 'place')[0].body.proof, undefined);
   assert.match(await page.getByRole('link', { name: /Payer 59 500 FCFA avec Wave/ }).getAttribute('href'), /^https:\/\/pay\.wave\.com\/m\/M_test\/c\/ci\/\?amount=59500$/);
   await page.screenshot({ path: `${SHOTS}314-wave-lien.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('Wave the only method, never tapped: it is ticked, so the order leaves with it and « Payer avec Wave » comes, in the page', async () => {
+  const w = { orders: (b) => (b.action === 'place' ? { ok: true, number: 1001, total: 45000, deposit: 22500, currency: 'XOF', orderId: 'o1' } : { ok: true }) };
+  const { page, ctx, errors } = await open(w);
+  await page.goto(`${BASE}/b/boutique-wave/paiement/?panier=p1:1`);
+  await page.locator('.jst-co-summary .jst-mini').first().waitFor();
+  assert.equal(await page.getByRole('radio').count(), 1);
+  assert.equal(await page.getByRole('radio', { name: /Wave/ }).getAttribute('aria-checked'), 'true');
+  assert.match((await page.locator('.jst-co-summary .jst-rows').textContent()).replace(/\s/g, ' '), /Acompte à payer maintenant22 500 FCFA/);
+  await page.getByLabel('Nom', { exact: true }).fill('Awa'); await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+  // an iPhone zooms the whole page on a field written under 16 px
+  for (const x of await page.locator('input[type=text], input[type=tel], textarea, select').all()) assert.ok(parseFloat(await x.evaluate((n) => getComputedStyle(n).fontSize)) >= 16);
+  await page.screenshot({ path: `${SHOTS}315-wave-seul.png`, fullPage: true });
+  await page.locator('[data-jst-action="order"]').click();
+  await page.getByRole('heading', { name: 'Commande n° 1001 enregistrée !' }).waitFor();
+  assert.equal(fnCalls(w, 'orders', 'place')[0].body.payment, 'Wave');
+  assert.equal(await page.getByRole('link', { name: /Payer 22 500 FCFA avec Wave/ }).getAttribute('href'), 'https://pay.wave.com/m/M_test/c/sn/?amount=22500');
+  assert.equal(await page.locator('#jb-sheet').count(), 0, 'in the page, not in a window over it');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out');
+  assert.ok((await page.locator('#jst-done-t').boundingBox()).height < 30, 'the title holds on one line');
+  await page.screenshot({ path: `${SHOTS}316-wave-dans-la-page.png` });
   assert.deepEqual(errors, []); await ctx.close();
 });
 

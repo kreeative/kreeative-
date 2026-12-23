@@ -38,6 +38,11 @@
 .dns th { text-align: left; font-weight: 500; color: var(--muted); padding: 6px 8px 6px 0; }
 .dns td { padding: 8px 8px 8px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .dns td:last-child { font-weight: 500; }
+.dns td:not(:last-child) { white-space: nowrap; }
+.value { display: flex; align-items: center; gap: var(--sp-2); }
+.value > span { flex: 1; min-width: 0; }
+.value button { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 40px; height: 40px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.value button:hover, .value button[data-done] { color: var(--ink); }
 .offers { list-style: none; margin: 0; padding: 0; display: grid; }
 .offers li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) 0; }
 .offers li + li { border-top: 1px solid var(--line); }

@@ -10,12 +10,13 @@
 //   search { name }             → availability and price (USD and FCFA) per TLD   anyone (needs the token)
 //   attach { storeId, domain }  → saves stores.custom_domain, adds it to the Vercel project (apex + www)
 //   verify { storeId }          → asks Vercel to check it again, updates stores.domain_status
+//   records { storeId }         → the DNS lines still to write (with Vercel's TXT proofs, if it asks for them), nothing changed
 //   detach { storeId }          → removes it from the project and from the store
 //   buy { domain, years, expectedPrice, contact, storeId?, confirm: true }
 //                               → the real purchase, team only: needs VERCEL_TOKEN, the DOMAINS_ADMIN_KEY
 //                                 secret sent as the x-jeere-admin header, and confirm === true.
 //                                 Never called by the demo checkout.
-// attach / verify / detach need a signed-in seller who owns the store (stores.owner = her auth.users id).
+// attach / verify / records / detach need a signed-in seller who owns the store (stores.owner = her auth.users id).
 //
 // Secrets (Supabase › Edge Functions › Secrets): VERCEL_TOKEN (not set yet: every Vercel step then answers
 // « pas encore configuré » and the store's domain waits for the team, domain_status = 'waiting_team'),
@@ -194,6 +195,24 @@ async function vercelState(domain: string) {
   return { status, verified, misconfigured, verification, recommended: { a: ipv4, cname: String(cname).replace(/\.$/, '') } };
 }
 
+// The other half of a domain, which redirects to the one she typed: apex ⇄ www
+const twinOf = (domain: string): string => { const apex = apexOf(domain); return domain === apex ? 'www.' + apex : (domain === 'www.' + apex ? apex : ''); };
+// Every line to write: A, CNAME, and one TXT per name whose owner Vercel wants proved (a domain already known to
+// another Vercel account). Without that TXT the name never becomes active.
+async function linesFor(domain: string) {
+  const apex = apexOf(domain), out = recordsFor(domain);
+  const states = await Promise.all([domain, twinOf(domain)].filter(Boolean).map((n) => vercel(`/v9/projects/${PROJECT_ID}/domains/${encodeURIComponent(n)}`)));
+  for (const s of states) {
+    if (!s.ok || s.body.verified === true || !Array.isArray(s.body.verification)) continue;
+    for (const v of s.body.verification) {
+      const host = String(v?.domain ?? ''), value = String(v?.value ?? '');
+      if (v?.type !== 'TXT' || !value || !host.endsWith('.' + apex) || out.some((r) => r.type === 'TXT' && r.value === value)) continue;
+      out.push({ type: 'TXT', name: host.slice(0, -apex.length - 1), value, host });
+    }
+  }
+  return out;
+}
+
 /* ---------------------------------------------------------------- DNS (no token: what the browser can see too) */
 
 async function doh(name: string, type: 'A' | 'CNAME'): Promise<string[]> {
@@ -232,17 +251,15 @@ async function attach(req: Request, b: Record<string, unknown>) {
     await patchStore(o.store.id, { custom_domain: domain, domain_status: 'waiting_team' });
     return json({ ok: true, configured: false, domain, status: 'waiting_team', dns, records, message: NOT_CONFIGURED });
   }
-  const apex = apexOf(domain);
   const primary = await addToProject(domain);
   if (!primary.ok) {
     return fail(502, 'vercel', 'Vercel a refusé ce domaine : ' + String(primary.body?.error?.message ?? primary.status), { records });
   }
-  // The other half redirects to the one she typed: apex ⇄ www
-  const twin = domain === apex ? 'www.' + apex : (domain === 'www.' + apex ? apex : '');
+  const twin = twinOf(domain);
   if (twin) await addToProject(twin, domain);
   const st = await vercelState(domain);
   await patchStore(o.store.id, { custom_domain: domain, domain_status: st.status });
-  return json({ ok: true, configured: true, domain, ...st, records });
+  return json({ ok: true, configured: true, domain, ...st, records: await linesFor(domain) });
 }
 
 async function verify(req: Request, b: Record<string, unknown>) {
@@ -257,10 +274,19 @@ async function verify(req: Request, b: Record<string, unknown>) {
     await patchStore(o.store.id, { domain_status: status });
     return json({ ok: true, configured: false, domain, status, dns, records, message: NOT_CONFIGURED });
   }
-  await vercel(`/v9/projects/${PROJECT_ID}/domains/${encodeURIComponent(domain)}/verify`, { method: 'POST' });
+  // both halves: www has its own proof, and stays closed until it is checked too
+  for (const n of [domain, twinOf(domain)]) if (n) await vercel(`/v9/projects/${PROJECT_ID}/domains/${encodeURIComponent(n)}/verify`, { method: 'POST' });
   const st = await vercelState(domain);
   await patchStore(o.store.id, { domain_status: st.status });
-  return json({ ok: true, configured: true, domain, ...st, records });
+  return json({ ok: true, configured: true, domain, ...st, records: await linesFor(domain) });
+}
+
+async function records(req: Request, b: Record<string, unknown>) {
+  const o = await ownedStore(req, b.storeId);
+  if ('error' in o) return o.error;
+  const domain = o.store.custom_domain;
+  if (!domain) return fail(400, 'none', 'Cette boutique n’a pas encore de domaine.');
+  return json({ ok: true, configured: !!VERCEL_TOKEN, domain, status: o.store.domain_status, records: VERCEL_TOKEN ? await linesFor(domain) : recordsFor(domain) });
 }
 
 async function detach(req: Request, b: Record<string, unknown>) {
@@ -269,9 +295,7 @@ async function detach(req: Request, b: Record<string, unknown>) {
   const domain = o.store.custom_domain;
   // removed from the project only when no other store uses it, and only for a store whose domain was attached
   if (domain && VERCEL_TOKEN && !PROTECTED.test(domain) && o.store.domain_status !== 'error' && !(await domainTakenBy(domain, o.store.id))) {
-    const apex = apexOf(domain);
-    const twin = domain === apex ? 'www.' + apex : (domain === 'www.' + apex ? apex : '');
-    for (const d of [twin, domain]) {
+    for (const d of [twinOf(domain), domain]) {
       if (d && !PROTECTED.test(d)) await vercel(`/v9/projects/${PROJECT_ID}/domains/${encodeURIComponent(d)}`, { method: 'DELETE' });
     }
   }
@@ -348,6 +372,7 @@ Deno.serve(async (req: Request) => {
       case 'search': return await search(b);
       case 'attach': return await attach(req, b);
       case 'verify': return await verify(req, b);
+      case 'records': return await records(req, b);
       case 'detach': return await detach(req, b);
       case 'buy': return await buy(req, b);
       default: return fail(400, 'action', 'Action inconnue.');

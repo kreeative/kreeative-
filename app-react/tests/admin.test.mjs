@@ -230,10 +230,11 @@ async function open(browser, viewport, world, { logged = true } = {}) {
     }
     if (p === '/functions/v1/domains') {
       const st = world.stores.find((x) => x.id === body.storeId);
-      const recs = (d) => [{ type: 'A', name: '@', value: '76.76.21.21', host: d }, { type: 'CNAME', name: 'www', value: 'cname.vercel-dns.com', host: 'www.' + d }];
+      const recs = (d) => [{ type: 'A', name: '@', value: '76.76.21.21', host: d }, { type: 'CNAME', name: 'www', value: 'cname.vercel-dns.com', host: 'www.' + d }, ...(world.proofs ?? []).map((value) => ({ type: 'TXT', name: '_vercel', value, host: '_vercel.' + d }))];
       if (body.action === 'search') return json(route, 200, { ok: true, configured: true, label: body.name, results: [{ domain: body.name + '.com', available: true, purchaseFcfa: 12500, renewalFcfa: 14000 }, { domain: body.name + '.shop', available: false, purchaseFcfa: null, renewalFcfa: null }, { domain: body.name + '.store', available: true, purchaseFcfa: 4500, renewalFcfa: 38000 }] });
       if (!st) return json(route, 403, { ok: false, message: 'Cette boutique n’est pas à vous.' });
       if (body.action === 'attach') { if (body.domain === 'pris.com') return json(route, 409, { ok: false, code: 'taken', message: 'Ce domaine est déjà relié à une autre boutique Jehre. Si c’est le vôtre, écrivez-nous sur WhatsApp.' }); Object.assign(st, { custom_domain: body.domain, domain_status: 'attached', updated_at: new Date().toISOString() }); return json(route, 200, { ok: true, configured: true, domain: body.domain, status: 'attached', records: recs(body.domain) }); }
+      if (body.action === 'records') return json(route, 200, { ok: true, configured: true, domain: st.custom_domain, status: st.domain_status, records: recs(st.custom_domain) });
       if (body.action === 'verify') { const status = world.dnsReady ? 'verified' : 'attached'; Object.assign(st, { domain_status: status, updated_at: new Date().toISOString() }); return json(route, 200, { ok: true, configured: true, domain: st.custom_domain, status, records: recs(st.custom_domain) }); }
       if (body.action === 'detach') { Object.assign(st, { custom_domain: null, domain_status: 'none', updated_at: new Date().toISOString() }); return json(route, 200, { ok: true, configured: true }); }
       return json(route, 400, { ok: false });
@@ -2809,6 +2810,30 @@ await test('subscription: the plan of this store, the five plans with their pric
   await o.page.goto(`${BASE}/admin/`); await o.page.getByRole('link', { name: 'Choisir une formule' }).waitFor();
   assert.equal(await o.page.getByRole('button', { name: 'Gérer mon abonnement' }).count(), 0);
   assert.deepEqual([...errors, ...o.errors], []); await ctx.close(); await o.ctx.close();
+});
+
+await test('domain name: when the hosting asks for a proof, its TXT lines are shown too, each value can be copied, and a missing www proof stays on screen', async () => {
+  const w = withModel(world(), 'michou'); w.proofs = ['vc-domain-verify=maboutique.com,0123456789abcdef0123', 'vc-domain-verify=www.maboutique.com,abcdef0123456789abcd'];
+  Object.assign(w.stores[0], { custom_domain: 'maboutique.com', domain_status: 'attached' });
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(`${BASE}/admin/domaine/`); await h1(page, 'Nom de domaine');
+  await page.getByRole('heading', { name: 'Les 4 réglages à faire' }).waitFor();
+  const lines = page.getByRole('region', { name: 'Réglages DNS' }).locator('tbody tr');
+  assert.deepEqual((await lines.allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), ['A @ 76.76.21.21', 'CNAME www cname.vercel-dns.com', `TXT _vercel ${w.proofs[0]}`, `TXT _vercel ${w.proofs[1]}`]);
+  await lines.nth(2).getByRole('button').click(); await lines.nth(2).getByText('Copié').waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), w.proofs[0]);
+  await noOverflow(page); await page.screenshot({ path: `${SHOTS}81b-domaine-txt-tel.png`, fullPage: true });
+  await page.setViewportSize(DESK); await page.waitForTimeout(2000); await noOverflow(page); await page.screenshot({ path: `${SHOTS}81c-domaine-txt.png`, fullPage: true });
+  // the domain answers but www is not proved: its line stays, with the button to check again
+  w.dnsReady = true; w.proofs = [w.proofs[1]];
+  await page.getByRole('button', { name: 'Vérifier maintenant' }).click();
+  await page.getByText('maboutique.com est actif.').waitFor(); await page.getByRole('heading', { name: 'Le réglage à faire' }).waitFor();
+  assert.equal(await lines.count(), 1);
+  w.proofs = []; await page.getByRole('button', { name: 'Vérifier maintenant' }).click();
+  await page.getByRole('region', { name: 'Réglages DNS' }).waitFor({ state: 'detached' });
+  assert.equal(await page.getByRole('button', { name: 'Vérifier maintenant' }).count(), 0);
+  assert.deepEqual(errors, []); await ctx.close();
 });
 
 await test('domain name: a domain she already owns is connected (DNS lines shown, then verified, then removed); one can be searched and bought by card', async () => {

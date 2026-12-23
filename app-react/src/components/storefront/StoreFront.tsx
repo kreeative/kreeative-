@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as R
 import { NB as NBSP, PAYMENTS, buildModel, proofNumber, hrefOf, journey, normalize, type Cart, type Form, type StoreRow } from '@/lib/storefront';
 import { SUPABASE_KEY, SUPABASE_URL } from '@/lib/supabase';
 import { Cloud, Ico, WaIcon } from './parts';
-import { CartView, CheckoutView, Header, type Go } from './views';
+import { CartView, CheckoutView, DoneView, Header, type Go } from './views';
 import storeStyles from './store.module.css';
 import pageStyles from './page.module.css';
 
@@ -65,6 +65,8 @@ function loadStripeJs(): Promise<StripeCtor> {
 type Sheet =
   | { kind: 'msg'; title: string; text: string; actions?: ReactNode }
   | { kind: 'pay'; amount: number; number: string; stripe: StripeObj; elements: StripeElements; err: string; busy: boolean };
+/** once the order is recorded: what happens next, in the page itself (never a window over it) */
+export interface Done { title: string; text: string; actions?: ReactNode }
 /** a transfer to her number (Orange Money, MTN MoMo, Moov Money, Wave without a link): asked right in the page */
 export interface ProofBox { label: string; number: string; amount: number; rest: number; file: string; err: string; copied: boolean; pick: (f: File | undefined) => void; copy: () => void }
 
@@ -102,12 +104,13 @@ export function StoreFront({ row, page, fromSite }: Props) {
   const cfg = useMemo(() => normalize(row.fiche), [row.fiche]);
   const mem = MEMORY[slug];
   const [cart, setCartState] = useState<Cart>(fromSite ?? mem?.cart ?? {});
-  const [form, setForm] = useState<Form>(mem?.form ?? freshForm());
+  const [typed, setForm] = useState<Form>(mem?.form ?? freshForm());
   const [promo, setPromo] = useState<Promo | null>(mem?.promo ?? null);
   const [card, setCard] = useState<boolean>(mem?.card ?? false);
   const [zoneErr, setZoneErr] = useState(false);
   const [ordering, setOrdering] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
   const [proof, setProof] = useState<{ file: string; err: string; copied: boolean }>({ file: '', err: '', copied: false });
   const [toast, setToast] = useState<{ top: number; text: string; n: number } | null>(null);
   const ordered = useRef(mem?.ordered ?? false);
@@ -117,7 +120,11 @@ export function StoreFront({ row, page, fromSite }: Props) {
   const [focusZone, setFocusZone] = useState(0);
 
   const m = useMemo(() => buildModel(cfg), [cfg]);
-  const j = useMemo(() => journey(m, cart, form, page), [m, cart, form, page]);
+  const j = useMemo(() => journey(m, cart, typed, page), [m, cart, typed, page]);
+  // what the page shows as chosen IS chosen: the first payment method (or the only commune) is ticked without a tap,
+  // and the order must leave with it (else no « Payer avec Wave », no capture asked, no card form)
+  const shownPay = j.pay?.key ?? '', shownZone = j.zone?.name ?? '';
+  const form = useMemo<Form>(() => ({ ...typed, pay: shownPay, commune: shownZone }), [typed, shownPay, shownZone]);
 
   // what the tab keeps: the cart as the page normalised it (the product shown in an empty cart included, as before)
   useEffect(() => {
@@ -186,10 +193,9 @@ export function StoreFront({ row, page, fromSite }: Props) {
   /* ------------------------------------------------------------ the sheets */
 
   const msgSheet = (title: string, text: string, actions?: ReactNode) => setSheet({ kind: 'msg', title, text, actions });
-  const closeSheet = (fromBack: boolean) => {
-    if (fromBack && ordered.current && siteBack()) { window.location.href = siteBack(); return; }
-    setSheet(null);
-  };
+  /** the order is recorded: the page becomes its confirmation */
+  const donePage = (title: string, text: string, actions?: ReactNode) => { setSheet(null); setDone({ title, text, actions }); };
+  useEffect(() => { if (!done) return; window.scrollTo(0, 0); document.getElementById('jst-done-t')?.focus({ preventScroll: true }); }, [done]);
 
   /* ------------------------------------------------------------ mobile money straight to the seller (store.pay) */
 
@@ -201,8 +207,8 @@ export function StoreFront({ row, page, fromSite }: Props) {
     const names: Record<string, string> = { wave: 'Wave', orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money' };
     if (key === 'wave' && pay.wave) {
       const u = pay.wave + (pay.wave.indexOf('?') >= 0 ? '&' : '?') + 'amount=' + Math.round(total);
-      return { text: 'Payez maintenant ' + amount + ' avec Wave : le lien ouvre Wave avec le montant. La boutique confirme dès que le paiement arrive.' + tail,
-        actions: <a className="jb-btn jb-btn--primary" href={u} target="_blank" rel="noopener">Payer {amount} avec Wave</a> };
+      return { text: 'Dernière étape : payez ' + amount + ' avec Wave. La boutique confirme dès que le paiement arrive.' + tail,
+        actions: <a className="jst-btn jst-btn--rainbow jst-btn--block" href={u} target="_blank" rel="noopener"><span>Payer {amount} avec Wave</span></a> };
     }
     const n = key === 'wave' ? pay.wavePhone : (pay as Record<string, string | undefined>)[key];
     if (!n || !names[key]) return null;
@@ -214,7 +220,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
   /** once the order is recorded: her receipt, to send to the store on WhatsApp if she wants (never needed to order) */
   const receiptLink = (msg: ReturnType<typeof orderMessage>, num: string): string =>
     waLink(msg.text.replace(/^Bonjour (.*), je voudrais commander :/, 'Bonjour $1, voici le reçu de ma commande' + num + ' :').replace(/\n\(Commande depuis/, '\nCommande' + num + '\n(Commande depuis'));
-  const receiptBtn = (href: string) => (href ? <a className="jb-btn jb-btn--ghost" href={href} target="_blank" rel="noopener" data-jb="wa-receipt"><WaIcon />Envoyer mon reçu sur WhatsApp</a> : null);
+  const receiptBtn = (href: string) => (href ? <a className="jst-btn jst-btn--ghost jst-btn--block" href={href} target="_blank" rel="noopener" data-jb="wa-receipt"><WaIcon /><span>Envoyer mon reçu sur WhatsApp</span></a> : null);
 
   const placeOrder = (proof = '') => {
     const f = form;
@@ -240,13 +246,13 @@ export function StoreFront({ row, page, fromSite }: Props) {
         const receipt = receiptLink(msg, num);
         const mail = f.email ? ' Un récapitulatif part à ' + f.email + '.' : '';
         if (proof) {
-          msgSheet(text + ' enregistrée' + SP + '!', 'La boutique a reçu votre commande et la capture de votre paiement. Elle vérifie le paiement, puis vous contacte au ' + f.phone + '.' + mail, receiptBtn(receipt));
+          donePage(text + ' enregistrée' + SP + '!', 'La boutique a reçu votre commande et la capture de votre paiement. Elle vérifie le paiement, puis vous contacte au ' + f.phone + '.' + mail, receiptBtn(receipt));
           return;
         }
         const deposit = Number(o.deposit) || 0, total = Number(o.total) || 0;
         const how = payHow(f.pay, deposit > 0 ? deposit : total, o.number as string, deposit > 0 ? total - deposit : 0);
-        if (how) { msgSheet(text + ' enregistrée' + SP + '!', how.text + mail, <>{how.actions}{receiptBtn(receipt)}</>); return; }
-        msgSheet(text + ' enregistrée' + SP + '!', 'La boutique l’a reçue. Elle vous contacte au ' + f.phone + ' pour la livraison.' + mail, receiptBtn(receipt));
+        if (how) { donePage(text + ' enregistrée' + SP + '!', how.text + mail, <>{how.actions}{receiptBtn(receipt)}</>); return; }
+        donePage(text + ' enregistrée' + SP + '!', 'La boutique l’a reçue. Elle vous contacte au ' + f.phone + ' pour la livraison.' + mail, receiptBtn(receipt));
       })
       .catch((err: unknown) => {
         setOrdering(false);
@@ -263,12 +269,12 @@ export function StoreFront({ row, page, fromSite }: Props) {
   const confirmPaid = (number: string | number, every: number, tries: number, n: string) => {
     const ask = (left: number) => {
       fn('payments', { action: 'confirm', slug, number }).then((r) => {
-        if (r && r.paid) msgSheet('Paiement reçu, merci' + SP + '!', 'Votre commande' + n + ' est payée. La boutique vous contacte pour la livraison.');
+        if (r && r.paid) donePage('Paiement reçu, merci' + SP + '!', 'Votre commande' + n + ' est payée. La boutique vous contacte pour la livraison.');
         else if (left > 0) window.setTimeout(() => ask(left - 1), every);
-        else msgSheet('Paiement en cours de vérification', every === 2000
+        else donePage('Paiement en cours de vérification', every === 2000
           ? 'Votre commande' + n + ' est enregistrée. La boutique verra le paiement dans quelques minutes.'
           : 'Votre commande' + n + ' est enregistrée. Si vous avez payé, la boutique le verra dans quelques minutes et vous contactera.');
-      }, () => { if (every !== 2000) msgSheet('Paiement en cours de vérification', 'Votre commande' + n + ' est enregistrée. La boutique vous contacte pour la suite.'); });
+      }, () => { if (every !== 2000) donePage('Paiement en cours de vérification', 'Votre commande' + n + ' est enregistrée. La boutique vous contacte pour la suite.'); });
     };
     ask(tries);
   };
@@ -325,7 +331,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
       if (r.error) { setSheet({ ...s, busy: false, err: r.error.message || 'Le paiement n’a pas abouti.' }); return; }
       ordered.current = true;
       MEMORY[slug] = { cart: {}, form, promo, card, ordered: true };
-      msgSheet('Vérification du paiement…', 'Un instant : nous confirmons votre paiement auprès de Stripe.');
+      donePage('Vérification du paiement…', 'Un instant : nous confirmons votre paiement auprès de Stripe.');
       confirmPaid(s.number, 2000, 4, ' n°' + SP + s.number);
     });
   };
@@ -358,6 +364,8 @@ export function StoreFront({ row, page, fromSite }: Props) {
   };
   const proofTotal = j.total, pct = cfg.store.deposit ?? 0;
   const proofAmount = pct ? m.money.round(proofTotal * pct / 100) : proofTotal;
+  // a deposit paid by link (no capture box to say it): the part to pay now, under the total
+  const dueNow = pct && !proofOn && MOMO_NAMES[form.pay] ? m.money.round((j.total - (promo?.discount ?? 0)) * pct / 100) : 0;
   const proofBox: ProofBox | null = proofOn ? {
     label: MOMO_NAMES[form.pay]!, number: proofNum, amount: proofAmount, rest: m.money.round(proofTotal - proofAmount), ...proof,
     pick: (file) => { if (!file) return; shrinkImage(file).then((d) => setProof((x) => ({ ...x, file: d, err: '' })), () => setProof((x) => ({ ...x, err: 'Cette image ne s’ouvre pas. Choisissez la capture d’écran de votre transfert.' }))); },
@@ -424,10 +432,10 @@ export function StoreFront({ row, page, fromSite }: Props) {
       if (pm[1] === 'ok') {
         MEMORY[slug] = { ...(MEMORY[slug] ?? { form: freshForm(), promo: null, card: false, ordered: false }), cart: {} } as Memory;
         // « payée » only once Stripe says so (the server reads the session): a link alone proves nothing
-        msgSheet('Vérification du paiement…', 'Un instant : nous confirmons votre paiement auprès de Stripe.');
-        if (pm[2]) confirmPaid(Number(pm[2]) || 0, 2500, 3, n); else msgSheet('Merci' + SP + '!', 'La boutique vous contacte pour la suite.');
+        donePage('Vérification du paiement…', 'Un instant : nous confirmons votre paiement auprès de Stripe.');
+        if (pm[2]) confirmPaid(Number(pm[2]) || 0, 2500, 3, n); else donePage('Merci' + SP + '!', 'La boutique vous contacte pour la suite.');
       } else {
-        msgSheet('Paiement annulé', 'Votre commande' + n + ' est enregistrée mais pas encore payée. Vous pouvez réessayer, ou écrire à la boutique.');
+        donePage('Paiement annulé', 'Votre commande' + n + ' est enregistrée mais pas encore payée. Vous pouvez réessayer, ou écrire à la boutique.');
       }
     }
     // « En direct » in her dashboard: one signal per page opened (never a private preview, nor inside a frame)
@@ -524,7 +532,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
   const sheetView = sheet ? (
     <div className="jb-sheet" id="jb-sheet" role="dialog" aria-modal="true" aria-labelledby="jb-sheet-t" onClick={(e) => { if (e.target === e.currentTarget) setSheet(null); }}>
       {sheet.kind === 'msg' && <div className="jb-sheet__card"><h2 id="jb-sheet-t" tabIndex={-1}>{sheet.title}</h2><p>{frB(sheet.text)}</p>
-        <div className="jb-actions">{sheet.actions}<button className="jb-btn jb-btn--ghost" type="button" data-jb="sheet-close" onClick={() => closeSheet(true)}>Revenir à la boutique</button></div></div>}
+        <div className="jb-actions">{sheet.actions}<button className="jb-btn jb-btn--ghost" type="button" data-jb="sheet-close" onClick={() => setSheet(null)}>Fermer</button></div></div>}
       {sheet.kind === 'pay' && <div className="jb-sheet__card jb-sheet__card--pay"><h2 id="jb-sheet-t" tabIndex={-1}>Payer {m.money.plain(sheet.amount)}</h2>
         <p>Commande n°{SP}{sheet.number} · paiement sécurisé par Stripe. La boutique ne voit jamais votre numéro de carte.</p>
         <form id="jb-payform" noValidate onSubmit={(e) => { e.preventDefault(); submitCard(); }}><div id="jb-payel" className="jb-payel" /><p className="jb-payerr" id="jb-payerr" role="alert" hidden={!sheet.err}>{sheet.err}</p>
@@ -538,13 +546,13 @@ export function StoreFront({ row, page, fromSite }: Props) {
       <main id="jb-main" className="jb-main" aria-busy="false">
         {preview && <p id="jb-preview" className="jb-preview" role="note">{frB(row.published ? 'Aperçu privé.' : 'Aperçu privé : cette boutique n’est pas encore en ligne.')}</p>}
         <div id="jb-store" ref={rootRef} className={storeStyles.root + ' jst jb-store'} data-page={page} onClick={onRootClick}>
-          <Header m={m} go={go} count={j.count} />
+          <Header m={m} go={go} count={done ? 0 : j.count} />
           <main className={'jst-main jst-main--' + page}>
-            {page === 'cart'
+            {done ? <DoneView done={done} back={() => nav('home')} text={frB(done.text)} /> : page === 'cart'
               ? <CartView m={m} j={j} go={go} nav={nav} setQty={(id, d) => setCartState({ ...j.cart, [id]: Math.min(20, Math.max(1, Math.round(Number(j.cart[id]) || 1) + d)) })}
                   remove={(id) => { const next = { ...j.cart }; delete next[id]; setCartState(next); }} />
               : <CheckoutView m={m} j={j} go={go} nav={nav} form={form} setField={setField} zoneErr={zoneErr} onOrder={onOrder} ordering={ordering}
-                  onWa={onWa} promo={promoBox} phoneRef={phoneRef} communeRef={communeRef} proof={proofBox} />}
+                  onWa={onWa} promo={promoBox} phoneRef={phoneRef} communeRef={communeRef} proof={proofBox} dueNow={dueNow} />}
           </main>
           {toast && <div className="jst-toast-dock"><p key={toast.n} className="jst-toast" role="status" style={{ top: toast.top }}><Ico name="chat" /><span>{toast.text}</span></p></div>}
         </div>
