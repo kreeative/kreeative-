@@ -3607,7 +3607,7 @@ await test('the top bar on a phone floats like the bottom one: a glass capsule a
   assert.deepEqual(errors, []); await ctx.close();
 });
 
-await test('a product with several photos: on its page, small photos under the big one; a touch shows it big (MICHOU)', async () => {
+await test('a product with several photos: on its page, they slide in the frame of the big one, edge to edge, no small photos under it (MICHOU)', async () => {
   const w = withModel(world(), 'michou'); const { page, ctx, errors } = await open(browser, PHONE, w);
   await page.goto(`${BASE}/a-propos/`);      // a plain page of this app (the account page now sends a logged-in seller on)
   const pics = ['https://images.unsplash.com/photo-1588850561407-ed78c282e89b?w=640', 'https://images.unsplash.com/photo-1521369909029-2afed882baee?w=640', 'https://images.unsplash.com/photo-1575428652377-a2d80e2277fc?w=640'];
@@ -3619,12 +3619,16 @@ await test('a product with several photos: on its page, small photos under the b
   await page.evaluate((f) => document.getElementById('f').contentWindow.postMessage({ jeerePreview: 'michou', fiche: f, edit: false, store: 'boutique-test' }, '*'), fiche);
   const gallery = frame.getByRole('group', { name: 'Photos du produit' });
   await gallery.waitFor({ timeout: 15000 });
-  assert.equal(await gallery.getByRole('button').count(), 3);
   assert.deepEqual(await gallery.locator('img').evaluateAll((xs) => xs.map((x) => x.getAttribute('src'))), pics, 'her three photos, in her order');
   const big = frame.locator('main img[data-jeere-photo]').first();
   assert.equal(await big.getAttribute('src'), pics[0]);
-  await gallery.getByRole('button', { name: 'Photo 2 sur 3' }).click();
-  assert.equal(await big.getAttribute('src'), pics[1], 'the photo touched is shown big');
+  const size = (l) => l.evaluate((e) => { const r = e.getBoundingClientRect(), h = e.closest('[data-jeere-gallery]').parentElement.getBoundingClientRect(); return [r.width / h.width, r.height / h.height].map((n) => Math.round(n * 100)); });
+  for (const k of await size(gallery.locator('img').first())) assert.ok(k >= 98 && k <= 100, `the photo fills its frame: ${k} %`);
+  const track = gallery.locator('[data-jeere-slides]'), on = () => gallery.locator('[data-jeere-dots] i').evaluateAll((xs) => xs.findIndex((x) => x.hasAttribute('data-on')));
+  assert.equal(await on(), 0);
+  await track.evaluate((e) => e.scrollTo({ left: e.clientWidth, behavior: 'auto' }));
+  await page.waitForTimeout(400);
+  assert.equal(await on(), 1, 'slid: the second photo, its dot too');
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${SHOTS}112-page-produit-photos.png` });
   assert.deepEqual(errors.filter((e) => !/net::|Failed to load resource/.test(e)), []); await ctx.close();

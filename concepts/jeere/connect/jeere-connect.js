@@ -426,6 +426,9 @@
 
   // Names, prices, descriptions, photos and states from the fiche (once it is read)
   function bind() {
+    fullCss();
+    // a seller's shop (not the model's own demo): what is drawn for hers only
+    if (plainOn()) document.documentElement.setAttribute('data-jeere-hers', ''); else document.documentElement.removeAttribute('data-jeere-hers');
     if (!S.products) return;
     try { cleanCards(); } catch (e) { /* the card keeps what it had */ }
     $$('[data-jeere-product]').forEach(function (c) {
@@ -453,6 +456,7 @@
         el.setAttribute('src', p.image);
       }
     });
+    $$('img[data-jeere-photo]').filter(outsideLines).forEach(function (el) { var id = idOf(el, 'data-jeere-photo'); fillPhoto(el, id && S.products[id]); light(el); });
     try { cards(); } catch (e) { /* the cards keep the model's words */ }
     try { galleries(); } catch (e) { /* the page keeps its one photo */ }
     try { pageWords(); } catch (e) { /* the page keeps the model's words */ }
@@ -589,9 +593,9 @@
     $$('[data-jeere-social-fallback]').forEach(function (el) { el.hidden = !!nets.length; });
   }
 
-  /* A product page (the product is the page itself, not a card in a list) whose product has several photos: under
-   * the big photo, a row of small ones; touching one shows it big. Drawn with plain elements, in the page's own
-   * look (no colour of ours), and removed when the product has one photo again. */
+  /* A product page (the product is the page itself, not a card in a list) whose product has several photos: they slide
+   * in the frame of the big one (a finger, or two arrows with a mouse), small dots say which. Removed when the product
+   * has one photo again. */
   /* A card that shows ANOTHER product than the model's (she chose it for this case): what the card says about the
    * model's product goes with it. Its label (« Best-seller », « Nouveau ») becomes her product's, or goes; its small
    * line (« Gels douche », « 3 paquets · 18 pouces ») becomes her category, or goes; an old price or a « -19 % » goes.
@@ -740,6 +744,53 @@
       else e.style.display = 'none';
     });
   }
+  /* Her own photo fills its frame. Some models draw their products cut out, small in a white frame with a shadow: a real
+     photo in it looks like a picture on a white card. Such a photo goes edge to edge (what she sets in the editor,
+     « Photo entière », still wins: it is written on the photo itself). */
+  function fillPhoto(img, p) {
+    fullCss();
+    if (!p || !p.image || !plainOn()) { img.removeAttribute('data-jeere-full'); return; }
+    if (img.hasAttribute('data-jeere-full')) return;
+    try {
+      var c = window.getComputedStyle(img);
+      if (img.style.objectFit !== 'contain' && c.objectFit === 'contain') img.setAttribute('data-jeere-full', c.position === 'absolute' ? 'abs' : '');
+    } catch (e) { /* the model's own look */ }
+  }
+  /* Her photos are stored in up to three sizes (…-640.webp, …-1280.webp, …-2048.webp: the longest side): the browser takes
+     the one this place needs, not the biggest (a list of products weighed tens of megabytes on a phone). */
+  function light(img, wide) {
+    var src = img.getAttribute('src') || '', m = /^(https:\/\/[^?#]+\/store-media\/[^?#]+-)(\d{3,4})\.webp$/.exec(src);
+    if (!m || +m[2] <= 640) return;
+    var w = Math.round(wide || (img.parentElement && img.parentElement.getBoundingClientRect().width) || 0);
+    var set = [640, 1280, +m[2]].filter(function (n, i, a) { return n <= +m[2] && a.indexOf(n) === i; }).map(function (n) { return m[1] + n + '.webp ' + Math.round(n * 0.75) + 'w'; }).join(', ');
+    img.setAttribute('sizes', (w || 360) + 'px');
+    if (img.getAttribute('srcset') !== set) img.setAttribute('srcset', set);
+  }
+  function fullCss() {
+    if (document.getElementById('jeere-full-css')) return;
+    var st = document.createElement('style'); st.id = 'jeere-full-css';
+    var I = 'html body img[data-jeere-photo][data-jeere-full]', G = '[data-jeere-gallery]', T = '[data-jeere-slides]', D = '[data-jeere-dots]';
+    st.textContent = I + '{object-fit:cover;filter:none;padding:0}' +
+      I + '[data-jeere-full="abs"]{inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0}' +
+      // the photos of a product, one beside the other in the frame of the big one: slid with a finger
+      G + '{position:absolute;inset:0;z-index:0}' +
+      T + '{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}' +
+      T + '::-webkit-scrollbar{display:none}' +
+      'html body ' + T + ' img{position:static;flex:0 0 100%;width:100%;height:100%;min-width:0;min-height:0;max-width:none;max-height:none;margin:0;padding:0;object-fit:cover;filter:none;transform:none;scroll-snap-align:center;scroll-snap-stop:always;background:#F2F2EF}' +
+      D + '{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:6px;pointer-events:none}' +
+      D + ' i{width:6px;height:6px;border-radius:999px;background:#FFFFFF;opacity:.6;box-shadow:0 0 3px rgba(0,0,0,.4);transition:width .2s,opacity .2s}' +
+      D + ' i[data-on]{width:18px;opacity:1}' +
+      G + ' button{position:absolute;top:50%;display:none;align-items:center;justify-content:center;width:40px;height:40px;margin:-20px 0 0;padding:0;border:0;border-radius:999px;background:rgba(255,255,255,.92);color:#111111;box-shadow:0 1px 6px rgba(0,0,0,.14);cursor:pointer}' +
+      G + ' button[disabled]{opacity:0;pointer-events:none}' +
+      '@media (hover:hover) and (pointer:fine){' + G + ' button{display:flex}}' +
+      // her product's name on its page: the models' big letters are made for short names
+      '@media (max-width:699px){html body [data-jeere-pdp-name]{font-size:clamp(26px,7.4vw,32px);line-height:1.12;overflow-wrap:break-word}' +
+      // the band of words that scrolls by: thinner on a phone, two or three words of it seen at once
+      'html[data-jeere-hers] body .ruban__track{padding:8px 0;gap:20px;font-size:10px;letter-spacing:.14em}html[data-jeere-hers] body .ruban__track span::after{margin-left:20px}}' +
+      // one button on her product page: « Ajouter au panier » (the models had « Commander maintenant » under it)
+      'html[data-jeere-hers] body :is([data-soyeuse-buy],[data-seve-buy],[data-anse-buy]){display:none!important}';
+    document.head.appendChild(st);
+  }
   function galleries() {
     $$('[data-jeere-gallery]').forEach(function (g) { g.parentNode && g.parentNode.removeChild(g); });
     // the box that held the big photo and its small ones together goes back to the big photo alone
@@ -750,39 +801,68 @@
     pages.forEach(function (page) {
       var p = S.products && S.products[page.getAttribute('data-jeere-product')];
       var big = page.querySelector('img[data-jeere-photo]');
+      var h1 = page.querySelector('h1');
+      if (h1 && p && plainOn() && (h1.hasAttribute('data-jeere-name') || h1.querySelector('[data-jeere-name]'))) { fullCss(); h1.setAttribute('data-jeere-pdp-name', ''); }
       if (!p || !big || !p.images || p.images.length < 2) return;
-      var row = document.createElement('div');
-      row.setAttribute('data-jeere-gallery', '');
-      row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', 'Photos du produit');
-      row.setAttribute('style', 'display:flex;gap:8px;margin:12px 0 0;padding:2px 16px 4px;overflow-x:auto;scrollbar-width:none');
+      fullCss();
+      var holder = big.parentElement;
+      // the big photo straight among the words: a box of its own, which keeps its place
+      if (holder === page || holder.querySelector('[data-jeere-name], [data-jeere-price], [data-jeere-add]')) {
+        holder = document.createElement('div');
+        holder.setAttribute('data-jeere-gallery-box', '');
+        holder.style.minWidth = '0';
+        big.parentNode.insertBefore(holder, big);
+        holder.appendChild(big);
+      }
+      if (window.getComputedStyle(holder).position === 'static') holder.style.position = 'relative';
+      var g = document.createElement('div'), track = document.createElement('div'), dots = document.createElement('div'), n = p.images.length, at = 0;
+      g.setAttribute('data-jeere-gallery', '');
+      g.setAttribute('role', 'group');
+      g.setAttribute('aria-label', 'Photos du produit');
+      // in the editor a touch must still reach the photo itself (to change it)
+      if (inEditor) g.style.pointerEvents = 'none';
+      track.setAttribute('data-jeere-slides', '');
+      track.tabIndex = 0;
+      dots.setAttribute('data-jeere-dots', '');
+      dots.setAttribute('aria-hidden', 'true');
       p.images.forEach(function (src, i) {
+        var im = document.createElement('img');
+        im.loading = i ? 'lazy' : 'eager'; im.decoding = 'async';
+        im.src = src; im.alt = (p.name ? p.name + ', photo ' : 'Photo ') + (i + 1) + ' sur ' + n;
+        if (big.style.objectPosition) im.style.objectPosition = big.style.objectPosition;
+        if (big.style.objectFit) im.style.objectFit = big.style.objectFit;
+        light(im, holder.getBoundingClientRect().width);
+        track.appendChild(im);
+        dots.appendChild(document.createElement('i'));
+      });
+      function go(i, still) { track.scrollTo({ left: Math.max(0, Math.min(n - 1, i)) * track.clientWidth, behavior: still ? 'auto' : 'smooth' }); }
+      function arrow(d) {
         var b = document.createElement('button');
         b.type = 'button';
-        b.setAttribute('aria-label', 'Photo ' + (i + 1) + ' sur ' + p.images.length);
-        b.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
-        b.setAttribute('style', 'flex:none;width:64px;height:64px;padding:0;border:0;border-radius:10px;overflow:hidden;background:transparent;cursor:pointer;opacity:' + (i === 0 ? '1' : '.6') + ';outline:' + (i === 0 ? '1.5px solid currentColor' : '0') + ';outline-offset:2px');
-        var im = document.createElement('img');
-        im.src = src; im.alt = ''; im.loading = 'lazy';
-        im.setAttribute('style', 'display:block;width:100%;height:100%;object-fit:cover');
-        b.appendChild(im);
-        b.addEventListener('click', function () {
-          big.removeAttribute('srcset'); big.removeAttribute('sizes'); big.setAttribute('src', src);
-          Array.prototype.forEach.call(row.children, function (o) { var on = o === b; o.setAttribute('aria-pressed', on ? 'true' : 'false'); o.style.opacity = on ? '1' : '.6'; o.style.outline = on ? '1.5px solid currentColor' : '0'; });
-        });
-        row.appendChild(b);
-      });
-      var holder = big.parentElement && big.parentElement !== page ? big.parentElement : big;
-      // in a grid or a row (the photo beside the words), the small photos would take a place of their own and push
-      // the words under the photo: the big photo and its small ones go in one box, which keeps the photo's place
-      if (/grid|flex/.test(window.getComputedStyle(holder.parentNode).display)) {
-        var box = document.createElement('div');
-        box.setAttribute('data-jeere-gallery-box', '');
-        box.style.minWidth = '0';
-        holder.parentNode.insertBefore(box, holder);
-        box.appendChild(holder);
-        box.appendChild(row);
-      } else holder.parentNode.insertBefore(row, holder.nextSibling);
+        b.setAttribute('aria-label', d < 0 ? 'Photo précédente' : 'Photo suivante');
+        b.style[d < 0 ? 'left' : 'right'] = '12px';
+        b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (d < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7') + '"/></svg>';
+        b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); go(at + d); });
+        return b;
+      }
+      var prev = arrow(-1), next = arrow(1);
+      function mark(i) {
+        at = Math.max(0, Math.min(n - 1, i));
+        Array.prototype.forEach.call(dots.children, function (d, k) { if (k === at) d.setAttribute('data-on', ''); else d.removeAttribute('data-on'); });
+        prev.disabled = at === 0; next.disabled = at === n - 1;
+      }
+      track.addEventListener('scroll', function () { if (track.clientWidth) mark(Math.round(track.scrollLeft / track.clientWidth)); }, { passive: true });
+      // a choice (a length, a colour) that has its own photo: the slider goes to it
+      g.jeereShow = function (src) {
+        if (g.jeereAt === src) return;
+        g.jeereAt = src;
+        var i = p.images.indexOf(src), first = track.firstChild, want = i < 0 ? src : p.images[0];
+        if (first.getAttribute('src') !== want) { first.removeAttribute('srcset'); first.setAttribute('src', want); light(first, holder.getBoundingClientRect().width); }
+        go(Math.max(0, i), true); mark(Math.max(0, i));
+      };
+      mark(0);
+      g.appendChild(track); g.appendChild(dots); g.appendChild(prev); g.appendChild(next);
+      holder.insertBefore(g, big.nextSibling);
     });
     pdpColumns();
   }
@@ -837,7 +917,7 @@
     if (document.getElementById('jeere-variants-css')) return;
     var st = document.createElement('style');
     st.id = 'jeere-variants-css';
-    st.textContent = '.jeere-variants{display:grid;gap:14px;margin:18px 0}.jeere-opt-name{display:block;font-size:.85em;opacity:.75;margin:0 0 8px}' +
+    st.textContent = '.jeere-variants{display:grid;gap:14px;margin:18px 0;flex:1 1 100%}.jeere-opt-name{display:block;font-size:.85em;opacity:.75;margin:0 0 8px}' +
       '.jeere-opt-name b{opacity:1;font-weight:600}.jeere-opt-vals{display:flex;flex-wrap:wrap;gap:8px}' +
       '.jeere-variants button{font:inherit;font-size:.9em;color:inherit;background:transparent;border:1px solid currentColor;border-radius:999px;padding:8px 16px;cursor:pointer;opacity:.7;line-height:1.2}' +
       '.jeere-variants button[aria-pressed="true"]{opacity:1;box-shadow:inset 0 0 0 1px currentColor;font-weight:600}' +
@@ -908,7 +988,9 @@
     });
     if (v && v.image) {
       var img = main.querySelector('img[data-jeere-photo]');
-      if (img && img.getAttribute('src') !== v.image) { img.removeAttribute('srcset'); img.removeAttribute('sizes'); img.setAttribute('src', v.image); }
+      if (img && img.getAttribute('src') !== v.image) { img.removeAttribute('srcset'); img.removeAttribute('sizes'); img.setAttribute('src', v.image); light(img); }
+      var slider = main.querySelector('[data-jeere-gallery]');
+      if (slider && slider.jeereShow) slider.jeereShow(v.image);
     }
   }
 

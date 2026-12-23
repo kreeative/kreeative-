@@ -1081,7 +1081,7 @@ await test('her products\' page: one design, her real product in the canvas (pho
   const card = base.locator('[data-jeere-page]');
   await card.locator('h1').getByText('Beurre de karité').waitFor();
   await card.getByText('7 000 FCFA').waitFor();
-  await until(async () => (await card.locator('[data-jeere-gallery] button').count()) === 3, 'her three photos');
+  await until(async () => (await card.locator('[data-jeere-slides] img').count()) === 3, 'her three photos');
   await card.getByRole('button', { name: 'Ajouter au panier' }).waitFor();
   await card.getByRole('button', { name: 'Un de plus' }).waitFor();
   assert.match(await pageList(page).locator('li[aria-current="page"]').innerText(), /Page produit\s*\/produits\/…/);
@@ -1146,7 +1146,7 @@ await test('her products\' page: one design, her real product in the canvas (pho
   await pv().locator('[data-jeere-product="p1"] [data-jeere-name] a').click();
   await until(async () => (await pop.title()) === 'Beurre de karité · Awa Beauté', 'the product\'s page');
   await pv().locator('[data-jeere-page] h1').getByText('Beurre de karité').waitFor();
-  await until(async () => (await pv().locator('[data-jeere-gallery] button').count()) === 3, 'its photos in the preview');
+  await until(async () => (await pv().locator('[data-jeere-slides] img').count()) === 3, 'its photos in the preview');
   await pv().getByRole('button', { name: 'Ajouter au panier' }).click();
   await until(async () => (await pv().locator('[data-jeere-page] [data-jeere-count]').innerText()) === '1', 'one in the cart');
   await pop.waitForTimeout(400);

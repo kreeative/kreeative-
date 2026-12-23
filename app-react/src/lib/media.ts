@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 
 /* A seller's photo → Supabase Storage, the same way as the current site (creer/media.js): shrunk in the browser to
-   up to three WebP widths (640, 1280, 2048 px, never above the original) and written under HER folder of the public
+   up to three widths (640, 1280, 2048 px, never above the original; WebP, or JPEG where the browser cannot write it) and written under HER folder of the public
    bucket:   store-media/<her user id>/<sha-256 of the largest, 20 hex>-<width>.webp
    The storage rules let her write only there. The fiche keeps the URL of the largest width. */
 
@@ -32,7 +32,17 @@ function toWebp(img: HTMLImageElement, width: number): Promise<Blob> {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('read'))), 'image/webp', QUALITY));
+  const as = (type: string) => new Promise<Blob>((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('read'))), type, QUALITY));
+  // Safari (every iPhone) cannot write WebP and hands back a PNG, ten times heavier: a photo then goes as a JPEG; a
+  // picture with transparent parts (a logo) stays a PNG
+  return as('image/webp').then((b) => (b.type === 'image/webp' || seeThrough(c) ? b : as('image/jpeg')));
+}
+function seeThrough(c: HTMLCanvasElement): boolean {
+  const s = document.createElement('canvas'); s.width = s.height = 64;
+  const x = s.getContext('2d')!; x.drawImage(c, 0, 0, 64, 64);
+  const d = x.getImageData(0, 0, 64, 64).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i]! < 250) return true;
+  return false;
 }
 async function hash20(blob: Blob): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
@@ -76,7 +86,7 @@ export async function uploadPhoto(file: File, userId: string): Promise<UploadRes
     const name = await hash20(blobs[blobs.length - 1]!.b);
     const store = supabase().storage.from(BUCKET);
     for (const { w, b } of blobs) {
-      const { error } = await store.upload(`${userId}/${name}-${w}.webp`, b, { upsert: true, contentType: 'image/webp', cacheControl: '31536000' });
+      const { error } = await store.upload(`${userId}/${name}-${w}.webp`, b, { upsert: true, contentType: b.type || 'image/webp', cacheControl: '31536000' });
       if (error) return { ok: false, error: 'upload' };
     }
     return { ok: true, url: store.getPublicUrl(`${userId}/${name}-${widths[widths.length - 1]}.webp`).data.publicUrl };
