@@ -5274,6 +5274,11 @@ await test('models: her friend’s offer, « −10 % offerts par <Nom>, jusqu’
   await page.screenshot({ path: `${SHOTS}p14-modeles-offre.png` });
   const before = w.calls.filter((c) => c.path === '/functions/v1/billing').length;
   await seve.getByRole('button', { name: 'Choisir le modèle SÈVE' }).click();
+  // the sheet of the model shows her price too (a friend arriving on ?choisir= sees only this sheet)
+  const sheet = page.getByRole('dialog');
+  await sheet.getByText('−10 % offerts par Awa Beauté').waitFor();
+  assert.match((await sheet.innerText()).replace(/\s/g, ' '), /81 000 FCFA/);
+  await page.screenshot({ path: `${SHOTS}p14-modeles-offre-fenetre.png` });
   await page.getByRole('button', { name: 'Payer par carte' }).click();
   await page.getByText('Paiement simulé').waitFor();
   const pays = w.calls.filter((c) => c.path === '/functions/v1/billing').slice(before);
