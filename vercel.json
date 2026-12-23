@@ -37,6 +37,10 @@
       "dest": "https://jehre-app.vercel.app/b/$1/catalogue.csv"
     },
     {
+      "src": "^/b/([a-z0-9-]+)/adresses\\.json$",
+      "dest": "https://jehre-app.vercel.app/b/$1/adresses.json"
+    },
+    {
       "src": "^/admin-classique(/.*)?$",
       "has": [
         {
