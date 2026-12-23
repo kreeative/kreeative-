@@ -6,7 +6,8 @@
 //   body: { action: 'create' }          (Authorization: Bearer <her session>) → { ok, code }   20 minutes, one use
 //         { action: 'redeem', code }    → { ok, tokenHash }  a one-time sign-in token for supabase-js verifyOtp
 // Only the SHA-256 of a pass is stored (public.session_handoffs). A pass is 32 random bytes; 6 live passes per
-// account at most. Deployed with verify_jwt = false: the session is checked here.
+// account at most. Never for an account of the Atlas team (public.jehre_admins): the redeemed session counts as a code
+// received by e-mail, and Atlas asks for that code as its second lock. Deployed with verify_jwt = false: the session is checked here.
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? 'https://aezchxfvzfoqlvzchqyk.supabase.co';
 const PUBLISHABLE = (() => {
@@ -30,6 +31,12 @@ const db = (path: string, init: RequestInit = {}) => fetch(SUPABASE_URL + '/rest
 });
 const hex = (buf: ArrayBuffer | Uint8Array) => Array.from(buf instanceof Uint8Array ? buf : new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
 const sha = async (s: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+// Is this address on the Atlas team? null when the list could not be read: then no pass either
+async function onTeam(email: unknown): Promise<boolean | null> {
+  const r = await db('jehre_admins?select=email&email=eq.' + encodeURIComponent(String(email).toLowerCase())).catch(() => null);
+  const list = r && r.ok ? await r.json().catch(() => null) : null;
+  return Array.isArray(list) ? list.length > 0 : null;
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -46,6 +53,8 @@ Deno.serve(async (req: Request) => {
     const u = ur.ok ? await ur.json() : null;
     if (!u || typeof u.id !== 'string') return json({ ok: false, code: 'login' }, 401);
     if (!u.email) return json({ ok: false, code: 'no_email' }, 409); // a phone-only account signs in again in the app
+    const team = await onTeam(u.email);
+    if (team !== false) return team ? json({ ok: false, code: 'team' }, 403) : json({ ok: false, code: 'server' }, 500);
     // a few live passes per account, the old ones swept
     await db('session_handoffs?expires_at=lt.' + encodeURIComponent(new Date(now.getTime() - 86400000).toISOString()), { method: 'DELETE' });
     const live = await db('session_handoffs?select=code_hash&user_id=eq.' + u.id + '&used_at=is.null&expires_at=gt.' + encodeURIComponent(now.toISOString())).then((r) => (r.ok ? r.json() : [])) as Obj[];
@@ -68,6 +77,8 @@ Deno.serve(async (req: Request) => {
     const ur = await fetch(SUPABASE_URL + '/auth/v1/admin/users/' + rows[0].user_id, { headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET } });
     const u = ur.ok ? await ur.json() : null;
     if (!u || !u.email) return json({ ok: false, code: 'user' }, 404);
+    const team = await onTeam(u.email);
+    if (team !== false) return team ? json({ ok: false, code: 'team' }, 403) : json({ ok: false, code: 'server' }, 500);
     const gl = await fetch(SUPABASE_URL + '/auth/v1/admin/generate_link', { method: 'POST',
       headers: { apikey: SECRET, Authorization: 'Bearer ' + SECRET, 'Content-Type': 'application/json' },
       body: JSON.stringify({ type: 'magiclink', email: u.email }) });
