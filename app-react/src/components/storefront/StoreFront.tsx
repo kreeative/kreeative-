@@ -551,7 +551,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
             {done ? <DoneView done={done} back={() => nav('home')} text={frB(done.text)} /> : page === 'cart'
               ? <CartView m={m} j={j} go={go} nav={nav} setQty={(id, d) => setCartState({ ...j.cart, [id]: Math.min(20, Math.max(1, Math.round(Number(j.cart[id]) || 1) + d)) })}
                   remove={(id) => { const next = { ...j.cart }; delete next[id]; setCartState(next); }} />
-              : <CheckoutView m={m} j={j} go={go} nav={nav} form={form} setField={setField} zoneErr={zoneErr} onOrder={onOrder} ordering={ordering}
+              : <CheckoutView slug={slug} m={m} j={j} go={go} nav={nav} form={form} setField={setField} zoneErr={zoneErr} onOrder={onOrder} ordering={ordering}
                   onWa={onWa} promo={promoBox} phoneRef={phoneRef} communeRef={communeRef} proof={proofBox} dueNow={dueNow} />}
           </main>
           {toast && <div className="jst-toast-dock"><p key={toast.n} className="jst-toast" role="status" style={{ top: toast.top }}><Ico name="chat" /><span>{toast.text}</span></p></div>}

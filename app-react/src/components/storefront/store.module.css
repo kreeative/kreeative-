@@ -100,6 +100,26 @@
 .root :global(.jst-input) { width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid var(--c-line); border-radius: 14px; background: #FFFFFF; font: inherit; color: var(--c-ink); appearance: none; -webkit-appearance: none; }
 .root :global(.jst-input:focus) { outline: none; border-color: var(--c-ink); }
 .root :global(.jst-textarea) { resize: vertical; min-height: 72px; }
+/* the delivery address: the field, the addresses proposed under it, then its parts */
+.root :global(.jst-seek) { position: relative; }
+.root :global(.jst-seek > .jst-ico) { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--c-muted); pointer-events: none; }
+.root :global(.jst-seek .jst-input) { padding-left: 40px; }
+.root :global(.jst-places) { border: 1px solid var(--c-line); border-radius: 14px; background: #FFFFFF; overflow: hidden; }
+.root :global(.jst-places ul) { margin: 0; padding: 0; list-style: none; }
+.root :global(.jst-places li) { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; cursor: pointer; }
+.root :global(.jst-places li + li) { border-top: 1px solid var(--c-line); }
+.root :global(.jst-places li.is-on) { background: #F6F6F4; }
+@media (hover: hover) { .root :global(.jst-places li:hover) { background: #F6F6F4; } }
+.root :global(.jst-places li .jst-ico) { flex: none; width: 18px; height: 18px; color: var(--c-muted); }
+.root :global(.jst-places li > span) { display: flex; flex-direction: column; min-width: 0; }
+.root :global(.jst-places b) { font-size: 14px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.root :global(.jst-places small) { font-size: 12.5px; color: var(--c-muted); }
+.root :global(.jst-places-by) { margin: 0; padding: 5px 14px 6px; border-top: 1px solid var(--c-line); font-size: 11px; color: var(--c-muted); text-align: right; }
+.root :global(.jst-address) { display: grid; gap: 12px; }
+.root :global(.jst-address-two) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.root :global(.jst-address-by) { display: inline-flex; align-items: center; gap: 6px; justify-self: start; align-self: flex-start; min-height: 32px; padding: 4px 0; border: 0; background: none; color: var(--c-muted); font: inherit; font-size: 13px; font-weight: 500; text-decoration: none; cursor: pointer; }
+.root :global(.jst-address-by:hover) { color: var(--c-ink); }
+.root :global(.jst-address-by .jst-ico) { width: 16px; height: 16px; }
 .root :global(.jst-select) { position: relative; }
 .root :global(.jst-select select) { padding-right: 40px; cursor: pointer; }
 .root :global(.jst-select .jst-ico) { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; width: 18px; height: 18px; }

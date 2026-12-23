@@ -1,5 +1,7 @@
 import type { ReactNode, RefObject } from 'react';
 import { NB, plural, type Form, type Journey, type Line, type Model } from '@/lib/storefront';
+import { plain, type Place } from '@/lib/address';
+import { AddressField } from './AddressField';
 import { Ico, Media, Price, Stepper } from './parts';
 import type { Done, ProofBox } from './StoreFront';
 
@@ -100,11 +102,11 @@ export function DoneView({ done, text, back }: { done: Done; text: string; back:
 }
 
 interface CheckoutProps {
-  m: Model; j: Journey; go: Go; nav: Nav; form: Form; setField: (k: keyof Form, v: string) => void; zoneErr: boolean;
+  slug: string; m: Model; j: Journey; go: Go; nav: Nav; form: Form; setField: (k: keyof Form, v: string) => void; zoneErr: boolean;
   onOrder: () => void; ordering: boolean; onWa: (anchor: HTMLElement | null) => void; promo: ReactNode;
   phoneRef: RefObject<HTMLInputElement | null>; communeRef: RefObject<HTMLSelectElement | null>; proof: ProofBox | null; dueNow: number;
 }
-export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrder, ordering, onWa, promo, phoneRef, communeRef, proof, dueNow }: CheckoutProps) {
+export function CheckoutView({ slug, m, j, go, nav, form: f, setField, zoneErr, onOrder, ordering, onWa, promo, phoneRef, communeRef, proof, dueNow }: CheckoutProps) {
   const uid = 'jst1-';
   if (!j.lines.length) {
     return (
@@ -122,6 +124,12 @@ export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrde
     <div className={'jst-field jst-field--' + id}><label className="jst-label" htmlFor={uid + id}>{label}</label>{control}</div>
   );
   const showErr = j.needZone && zoneErr;
+  // the address she touched names one of the store's communes: it is chosen for her, unless she already chose one
+  const onPlace = (p: Place) => {
+    if (j.zone) return;
+    const areas = p.areas.map(plain), z = m.zones.find((x) => areas.includes(plain(x.name)));
+    if (z) setField('commune', z.name);
+  };
   const commune = m.zones.length ? field('commune', 'Commune', <>
     <div className={'jst-select' + (showErr ? ' is-invalid' : '')}>
       <select ref={communeRef} className="jst-input" id={uid + 'commune'} data-jst-field="commune" value={j.zone ? j.zone.name : ''} onChange={(e) => setField('commune', e.target.value)}
@@ -149,7 +157,7 @@ export function CheckoutView({ m, j, go, nav, form: f, setField, zoneErr, onOrde
             </section>
             <section className="jst-block"><h2 className="jst-h2">Livraison</h2>
               <div className="jst-fields">{commune}
-                {field('address', 'Adresse', <textarea className="jst-input jst-textarea" id={uid + 'address'} rows={2} maxLength={240} placeholder="Quartier, repère" data-jst-field="address" value={f.address} onChange={(e) => setField('address', e.target.value)} />)}
+                <AddressField uid={uid} slug={slug} value={f.address} onChange={(v) => setField('address', v)} onPlace={onPlace} />
               </div>
             </section>
             <section className="jst-block"><h2 className="jst-h2">Paiement</h2>

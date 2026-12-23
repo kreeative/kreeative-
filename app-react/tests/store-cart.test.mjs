@@ -60,6 +60,18 @@ const sb = createServer((req, res) => {
       const slug = (url.searchParams.get('slug') || '').replace(/^eq\./, '');
       return send(200, url.searchParams.get('published') === 'is.true' && STORES[slug] ? [STORES[slug]] : []);
     }
+    if (url.pathname === '/adresses') {      // the stand-in address search
+      const q = url.searchParams.get('q') || '', f = (p, at = [-3.96, 5.35]) => ({ type: 'Feature', properties: p, geometry: { type: 'Point', coordinates: at } });
+      if (/panne/.test(q)) return send(500, {});
+      if (/^Abidjan/.test(q)) return send(200, { features: [f({ type: 'city', name: 'Abidjan', country: 'Côte d’Ivoire' }, [-4.01, 5.32])] });
+      return send(200, { features: [
+        f({ type: 'country', name: 'France', country: 'France' }),
+        f({ type: 'street', name: 'Rue de la Riviera', city: 'Nice', country: 'France' }),
+        f({ type: 'locality', name: 'Riviéra 2', district: 'Cocody', city: 'Abidjan', state: 'Abidjan', country: 'Côte d’Ivoire' }),
+        f({ type: 'locality', name: 'Riviéra 2', district: 'Cocody', city: 'Abidjan', state: 'Abidjan', country: 'Côte d’Ivoire' }),
+        f({ type: 'house', name: 'Pharmacie <b>Riviéra</b>', housenumber: '12', street: 'Rue D29', locality: 'Riviéra 2', district: 'Cocody', city: 'Abidjan', country: 'Côte d’Ivoire' }),
+      ] });
+    }
     if (url.pathname === '/rest/v1/rpc/store_preview') {
       const b = JSON.parse(body || '{}');
       if (b.p_slug === 'pas-encore' && b.p_token === TOKEN) return send(200, { ...row('pas-encore'), published: false });
@@ -72,7 +84,7 @@ await new Promise((r) => sb.listen(SB_PORT, r));
 
 /* ------------------------------------------------------------------ the built app, reading the stand-in */
 
-const app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT)], { cwd: APP, env: { ...process.env, JEERE_SB_URL: `http://127.0.0.1:${SB_PORT}` }, stdio: ['ignore', 'pipe', 'pipe'] });
+const app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT)], { cwd: APP, env: { ...process.env, JEERE_SB_URL: `http://127.0.0.1:${SB_PORT}`, JEERE_ADDRESS_URL: `http://127.0.0.1:${SB_PORT}/adresses` }, stdio: ['ignore', 'pipe', 'pipe'] });
 await new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(new Error('the app did not start (run npm run build first)')), 30000);
   app.stdout.on('data', (d) => { if (/Ready|started/i.test(String(d))) { clearTimeout(t); resolve(); } });
@@ -413,6 +425,52 @@ await test('Wave by her payment link: no capture, the order then « Payer avec W
   assert.match(await page.getByRole('link', { name: /Payer 59 500 FCFA avec Wave/ }).getAttribute('href'), /^https:\/\/pay\.wave\.com\/m\/M_test\/c\/ci\/\?amount=59500$/);
   await page.screenshot({ path: `${SHOTS}314-wave-lien.png` });
   assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('the delivery address: proposed while she types (her city first), touched, corrected, a landmark; or written by hand; the order carries it whole', async () => {
+  const w = { orders: () => ({ ok: true, number: 1001, total: 46500 }) }; const { page, ctx, errors } = await open(w);
+  await page.goto(`${BASE}/b/boutique-wa/paiement/?panier=p1:1`);
+  const seek = page.getByRole('combobox', { name: 'Adresse' });
+  const list = page.getByRole('listbox', { name: 'Adresses proposées' });
+  await seek.fill('ri'); await page.waitForTimeout(500);
+  assert.equal(await list.count(), 0, 'nothing under three letters');
+  await seek.pressSequentially('viera');
+  await list.waitFor();
+  assert.deepEqual(await list.getByRole('option').evaluateAll((xs) => xs.map((x) => [x.querySelector('b').textContent, x.querySelector('small').textContent])), [
+    ['Riviéra 2, Cocody', 'Abidjan, Côte d’Ivoire'], ['Pharmacie <b>Riviéra</b>, 12 Rue D29, Riviéra 2', 'Abidjan, Côte d’Ivoire'], ['Rue de la Riviera', 'Nice, France']], 'her country first, no repeat, no country alone');
+  // (a question never asked before: the answers are kept a day)
+  await fetch(`${BASE}/b/boutique-wa/adresses.json?q=riviera%20${Date.now()}`);
+  const asked = sbCalls.filter((c) => c.path === '/adresses').at(-1).query;
+  assert.match(asked, /lat=5\.32/, 'near her city');
+  assert.ok(!/boutique|225/.test(asked), 'only what she typed leaves');
+  await seek.evaluate((e) => scrollTo(0, e.getBoundingClientRect().top + scrollY - 200)); await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}317-adresse-proposee.png` });
+  await list.getByRole('option').first().click();
+  assert.equal(await page.getByLabel('Rue ou quartier').inputValue(), 'Riviéra 2, Cocody');
+  assert.equal(await page.getByLabel('Ville').inputValue(), 'Abidjan');
+  assert.equal(await page.getByLabel('Pays').inputValue(), 'Côte d’Ivoire');
+  assert.equal(await page.getByLabel('Commune').inputValue(), 'Cocody', 'the commune of that address is chosen for her');
+  await page.getByLabel('Repère').fill('Portail bleu');
+  await page.screenshot({ path: `${SHOTS}318-adresse-remplie.png` });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing overflows');
+  await page.getByLabel('Nom').fill('Awa'); await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+  await page.locator('[data-jst-action="pay"][data-pay="cod"]').click();
+  await page.getByRole('button', { name: 'Confirmer la commande' }).click();
+  await page.locator('#jst-done').waitFor();
+  assert.equal(fnCalls(w, 'orders', 'place')[0].body.customer.address, 'Riviéra 2, Cocody, Abidjan, Côte d’Ivoire · Portail bleu');
+  assert.deepEqual(errors, []); await ctx.close();
+  // by hand, the search out of order: what she typed is kept, every field is hers
+  const w2 = {}; const o = await open(w2);
+  await o.page.goto(`${BASE}/b/boutique-wa/paiement/?panier=p1:1`);
+  await o.page.getByRole('combobox', { name: 'Adresse' }).fill('panne ruelle 5'); await o.page.waitForTimeout(700);
+  assert.equal(await o.page.getByRole('listbox', { name: 'Adresses proposées' }).count(), 0);
+  await o.page.getByRole('button', { name: 'Écrire l’adresse à la main' }).click();
+  assert.equal(await o.page.getByLabel('Rue ou quartier').inputValue(), 'panne ruelle 5');
+  await o.page.getByLabel('Ville').fill('Bouaké');
+  await o.page.getByRole('button', { name: 'Chercher une autre adresse' }).click();
+  assert.equal(await o.page.getByRole('combobox', { name: 'Adresse' }).inputValue(), '');
+  assert.deepEqual(o.errors, []); await o.ctx.close();
+  assert.equal((await fetch(`${BASE}/b/inconnue/adresses.json?q=riviera`)).status, 404, 'only for a store that exists');
 });
 
 await test('Wave the only method, never tapped: it is ticked, so the order leaves with it and « Payer avec Wave » comes, in the page', async () => {

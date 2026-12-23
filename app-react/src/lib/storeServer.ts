@@ -27,6 +27,15 @@ export const JEHRE_HOST = /^(jehre\.com|www\.jehre\.com|jeere\.kreeative\.xyz|kr
 const MODEL_ORIGIN = process.env.JEERE_MODEL_SOURCE || 'https://kreeative.xyz/concepts/';
 /** Her country from her WhatsApp number's code (the countries of the sign-up form). */
 const DIAL_COUNTRY: Record<string, string> = { '225': 'Côte d’Ivoire', '221': 'Sénégal', '223': 'Mali', '226': 'Burkina Faso', '228': 'Togo', '229': 'Bénin', '227': 'Niger', '224': 'Guinée', '237': 'Cameroun', '243': 'RD Congo', '242': 'Congo', '241': 'Gabon', '212': 'Maroc', '1': 'Canada', '33': 'France', '32': 'Belgique' };
+const countryOf = (st: Record<string, unknown>): string => {
+  const dial = String(st.whatsapp || '').replace(/\D/g, '');
+  return Object.entries(DIAL_COUNTRY).find(([code]) => dial.startsWith(code))?.[1] ?? '';
+};
+/** Her city and her country, for the addresses proposed at her checkout. */
+export function countryOfRow(row: StoreRow): { city: string; country: string } {
+  const st = isObj(row.fiche) && isObj(row.fiche.store) ? row.fiche.store : {};
+  return { city: String(st.city || '').trim().slice(0, 60), country: countryOf(st) };
+}
 export const MODEL_NAMES: Record<string, string> = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
 /** The sites made to measure for a client (on the Kreeative site too, under the store's own name). */
 export const CLIENT_SITES: Record<string, 1> = { 'sonia-luxury-hair': 1, lyzma: 1 };
@@ -326,8 +335,7 @@ export async function modelPage({ model, hash }: Site, rest: string, row: StoreR
   // the model's country after her city (« Yaoundé, Côte d'Ivoire ») becomes her country, read from her WhatsApp
   // number (+237 → Cameroun); unknown, the country leaves the line (never a wrong country under her city)
   if (city && city !== 'Abidjan') {
-    const dial = String(st.whatsapp || '').replace(/\D/g, '');
-    const country = Object.entries(DIAL_COUNTRY).find(([code]) => dial.startsWith(code))?.[1] ?? '';
+    const country = countryOf(st);
     if (country !== 'Côte d’Ivoire') html = html.replace(new RegExp('(' + escRe(textEsc(city)) + ')\\s*,\\s*Côte d(?:’|\'|&#39;|&rsquo;)Ivoire', 'gu'), (_a, c: string) => c + (country ? ', ' + textEsc(country) : ''));
   }
   // no city given: the model's city leaves the sentences of her site (« Sur rendez-vous · Abidjan » → « Sur rendez-vous »).
