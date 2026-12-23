@@ -184,6 +184,7 @@ export default function ModelsPage() {
 
       {open ? <Choose key={open.slug} model={open} onClose={close} firstName={account.firstName} phone={account.phone} email={account.email ?? ''}
         storeId={store?.id ?? ''} shopName={store?.fiche.store?.name ?? account.storeName ?? ''} sells={store?.fiche.store?.tagline ?? ''}
+        offer={offer && !owned.includes(open.slug) ? offer.name : ''}
         onAsked={(text) => { setOpen(null); setMessage({ tone: 'ok', text }); }} /> : null}
     </>
   );
@@ -191,10 +192,14 @@ export default function ModelsPage() {
 
 /** « Comment voulez-vous l’installer ? »: she fills it herself (card payment), the team installs it (a quote),
  *  or a made-to-measure site (a call). Only the first one is paid here. */
-function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, shopName, sells }: {
+function Choose({ model: m0, onClose, onAsked, firstName, phone, email, storeId, shopName, sells, offer = '' }: {
   model: Model; onClose: () => void; onAsked: (text: string) => void; firstName: string; phone: string; email: string; storeId: string; shopName: string; sells: string;
+  /** her sponsor's name when her −10 % is still open: the model's price is shown with it (the payment server applies it) */
+  offer?: string;
 }) {
   const z = useZone();
+  // with her friend's offer, the model itself costs 10 % less (the installation and the option keep their price)
+  const m = offer ? { ...m0, price: Math.round(m0.price * 0.9), cad: Math.round(m0.cad * 0.9) } : m0;
   const [way, setWay] = useState<Way>('self');
   // a booking site: selling products too is an option (+25 000 F)
   const [shop, setShop] = useState(false);
@@ -243,6 +248,7 @@ function Choose({ model: m, onClose, onAsked, firstName, phone, email, storeId, 
         <img src={modelThumb(m.slug)} alt="" width={640} height={400} />
       </a>
       <h2 className={styles.question}>Comment voulez-vous l’installer ?</h2>
+      {offer ? <p className={styles.offer}><Icon name="discount" size={18} /><span><b>−10 % offerts par {offer}</b> sur le modèle</span></p> : null}
       {m.installIncluded ? <p className={styles.lead}><strong>{zprice(z, m.price, m.cad)}</strong>, payé une seule fois, installation par notre équipe incluse.</p> : (
         <>
           <div className={styles.opts} role="radiogroup" aria-label="Qui installe votre boutique">
