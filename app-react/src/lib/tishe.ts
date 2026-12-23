@@ -19,6 +19,8 @@ export const TISHE = {
   owner: 'hello@theivorysukundu.com',
   /** its Jehre plan (Abonnement), shown in its dashboard */
   plan: 'essentiel',
+  /** the orders a month it signed up for, until its next subscription */
+  orders: 30,
 };
 const API = 'https://www.theivorysukundu.com/api/admin';
 const K_ON = 'jeere-ext', K_AUTH = 'jeere-tishe-auth';

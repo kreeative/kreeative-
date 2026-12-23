@@ -9,12 +9,29 @@ export interface Plan { id: string; name: string; month: number; /** outside the
 /** The store plans (the grid of 24 Nov 2026), per month. The server (`billing`) charges its own copy of these prices.
  *  « En direct » comes from the 3rd plan up (Pro). There is no free plan any more. */
 export const PLANS: Plan[] = [
-  { id: 'essentiel', name: 'Essentiel', month: 3500, cad: 900, week: null, orders: 30, fee: 1, forWho: 'Pour vos premières ventes' },
-  { id: 'croissance', name: 'Croissance', month: 7500, cad: 1900, week: null, orders: 100, fee: 0, forWho: 'Pour les vendeurs actifs sur les réseaux', recommended: true },
-  { id: 'pro', name: 'Pro', month: 15000, cad: 3900, week: null, orders: 250, fee: 0, forWho: 'Pour les marques qui grandissent', live: true },
-  { id: 'business', name: 'Business', month: 30000, cad: 7500, week: null, orders: 600, fee: 0, forWho: 'Pour les boutiques installées', live: true },
+  { id: 'essentiel', name: 'Essentiel', month: 3500, cad: 900, week: null, orders: 20, fee: 1, forWho: 'Pour vos premières ventes' },
+  { id: 'croissance', name: 'Croissance', month: 7500, cad: 1900, week: null, orders: 60, fee: 0, forWho: 'Pour les vendeurs actifs sur les réseaux', recommended: true },
+  { id: 'pro', name: 'Pro', month: 15000, cad: 3900, week: null, orders: 150, fee: 0, forWho: 'Pour les marques qui grandissent', live: true },
+  { id: 'business', name: 'Business', month: 30000, cad: 7500, week: null, orders: 400, fee: 0, forWho: 'Pour les boutiques installées', live: true },
   { id: 'entreprise', name: 'Entreprise', month: 60000, cad: 14900, week: null, orders: null, fee: 0, forWho: 'Pour les grandes boutiques', live: true },
 ];
+/** The orders of each plan until 23 Dec 2026. */
+const OLD_ORDERS: Record<string, number> = { essentiel: 30, croissance: 100, pro: 250, business: 600 };
+const NEW_ORDERS_FROM = Date.parse('2026-12-24T00:00:00Z');
+type Kept = { orders: number; /** the end of her free months; null = until she subscribes again */ until: string | null };
+/** A store made before that date keeps the orders its plan had until its next subscription: the end of the free
+ *  month(s), even once the card is added (billing then clears plan_until), or the first payment of a store installed
+ *  by the team ('concierge', no date). Then the plan's orders of today apply. */
+export function keptOrders(s: { plan?: string | null; plan_promo?: string | null; plan_until?: string | null; created_at?: string | null } | null | undefined, now = Date.now()): Kept | null {
+  const made = Date.parse(s?.created_at ?? ''), orders = OLD_ORDERS[s?.plan ?? ''], promo = s?.plan_promo ?? '';
+  if (!s || !orders || !(made < NEW_ORDERS_FROM)) return null;
+  if (promo === 'concierge') return { orders, until: null };
+  const free = /^(essai|lancement)(-fini)?$/.exec(promo);
+  if (!free) return null;
+  const end = new Date(made); end.setUTCMonth(end.getUTCMonth() + (free[1] === 'lancement' ? 3 : 1));
+  const until = s.plan_until ?? end.toISOString();
+  return Date.parse(until) > now ? { orders, until } : null;
+}
 /** A store with no plan yet (the old free plan, 'gratuit' in the base): she must choose one. */
 export const NO_PLAN: Plan = { id: 'gratuit', name: 'Aucune formule', month: 0, cad: 0, week: null, orders: 0, fee: 0, forWho: '' };
 export const PLAN_FEATURES = [
@@ -33,9 +50,9 @@ export async function monthOrders(storeId: string): Promise<number | null> {
   return error ? null : count ?? 0;
 }
 /** Where she stands: the limit of her plan, and the smallest plan that holds this many orders. */
-export function usage(planId: string | null | undefined, n: number): { limit: number | null; level: 'ok' | 'near' | 'over'; next: Plan | null } {
+export function usage(planId: string | null | undefined, n: number, kept?: Kept | null): { limit: number | null; level: 'ok' | 'near' | 'over'; next: Plan | null } {
   const p = PLANS.find((x) => x.id === planId);
-  const limit = p ? p.orders : null;
+  const limit = p ? kept?.orders ?? p.orders : null;
   const level = limit === null ? 'ok' : n > limit ? 'over' : n >= Math.ceil(limit * 0.8) ? 'near' : 'ok';
   const next = PLANS.find((x) => x.orders === null || x.orders >= Math.max(n, (limit ?? 0) + 1)) ?? null;
   return { limit, level, next };

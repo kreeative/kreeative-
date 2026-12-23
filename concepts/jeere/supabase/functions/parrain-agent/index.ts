@@ -64,7 +64,7 @@ Les 3 options :
 
 L'abonnement mensuel, en plus, quelle que soit l'option :
 - 1er mois offert avec un modèle.
-- Essentiel 3 500 F par mois (jusqu'à 30 commandes, 1 % par vente en ligne) ; Croissance 7 500 F (jusqu'à 100 commandes, 0 %) ; Pro 15 000 F (250 commandes) ; Business 30 000 F (600 commandes) ; Entreprise 60 000 F (illimité).
+- Essentiel 3 500 F par mois (jusqu'à 20 commandes, 1 % par vente en ligne) ; Croissance 7 500 F (jusqu'à 60 commandes, 0 %) ; Pro 15 000 F (150 commandes) ; Business 30 000 F (400 commandes) ; Entreprise 60 000 F (illimité).
 - Dans chaque formule : boutique, paiements, commandes WhatsApp, livraison par commune, codes promo, avis clients, et une vraie personne qui répond sur WhatsApp. Pause ou arrêt en un clic, rien n'est prélevé sans son accord.
 - Les frais du partenaire de paiement s'ajoutent (environ 1,95 % pour le mobile money).
 En général : « ensuite, l'abonnement commence à 3 500 F par mois ».

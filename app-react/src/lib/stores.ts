@@ -58,6 +58,8 @@ export interface Store {
   domain_status: string | null;
   plan: string | null;
   plan_until?: string | null;
+  /** when the store was made: it can keep the orders its plan had then (keptOrders) */
+  created_at?: string | null;
   /** 'essai' / 'lancement' while the free month runs, '…-fini' once paid, '…-coupe' when it ended without a card */
   plan_promo?: string | null;
   updated_at: string;
@@ -98,7 +100,7 @@ export interface Order {
   created_at: string;
 }
 
-const STORE_COLS = 'id, slug, fiche, published, published_at, custom_domain, domain_status, plan, plan_until, plan_promo, updated_at';
+const STORE_COLS = 'id, slug, fiche, published, published_at, custom_domain, domain_status, plan, plan_until, plan_promo, created_at, updated_at';
 
 /** Her own stores, then the ones shared with her (a partner, an agency). Never the other sellers' public stores. */
 export async function listStores(userId: string): Promise<Store[]> {

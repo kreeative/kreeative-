@@ -2772,7 +2772,7 @@ await test('subscription: the plan of this store, the five plans with their pric
   await page.getByText('Boutique Test · formule Essentiel').waitFor();
   const plans = await page.locator('main > div > ul > li').evaluateAll((els) => els.map((li) => [li.querySelector('h2').textContent, li.querySelector('p b').textContent.replace(/\s/g, ' '), [...li.querySelectorAll('button')].map((b) => b.textContent)]));
   assert.deepEqual(plans, [['Essentiel', '3 500 FCFA', []], ['Croissance', '7 500 FCFA', ['Choisir Croissance']], ['Pro', '15 000 FCFA', ['Choisir Pro']], ['Business', '30 000 FCFA', ['Choisir Business']], ['Entreprise', '60 000 FCFA', ['Choisir Entreprise']]]);
-  assert.ok((await page.locator('main').innerText()).includes('Jusqu’à 30 commandes par mois'), 'Essentiel: 30 orders');
+  assert.ok((await page.locator('main').innerText()).includes('Jusqu’à 20 commandes par mois'), 'Essentiel: 20 orders');
   assert.equal(await page.getByText('Gratuit', { exact: true }).count(), 0);
   assert.equal(await page.getByText('Votre formule').count(), 1);
   await page.screenshot({ path: `${SHOTS}80-abonnement.png`, fullPage: true });
@@ -3926,17 +3926,41 @@ await test('promo codes, abandoned carts, pickup in the shop, WhatsApp button, t
 await test('the orders of the month count against the plan: every order received; a word near and past the limit, never a block', async () => {
   const w = world(); w.monthOrders = 60; const { page, ctx, errors } = await open(browser, DESK, w);
   await page.goto(`${BASE}/admin/`);
-  await page.getByText('60 commandes ce mois-ci, pour 30 dans votre formule. Vos commandes continuent d’arriver.').waitFor();
+  await page.getByText('60 commandes ce mois-ci, pour 20 dans votre formule. Vos commandes continuent d’arriver.').waitFor();
   await page.getByRole('link', { name: 'Passer à Croissance' }).waitFor();
   await page.goto(`${BASE}/admin/abonnement/`); await h1(page, 'Abonnement');
-  await page.getByText('60 / 30 commandes ce mois-ci').waitFor();
+  await page.getByText('60 / 20 commandes ce mois-ci').waitFor();
   await page.getByText('Toutes les commandes reçues par la boutique comptent, quel que soit le paiement.').waitFor();
   await page.screenshot({ path: `${SHOTS}141-commandes-du-mois.png` });
-  w.monthOrders = 25; await page.goto(`${BASE}/admin/`);
-  await page.getByText('25 commandes sur 30 ce mois-ci.').waitFor();
+  w.monthOrders = 17; await page.goto(`${BASE}/admin/`);
+  await page.getByText('17 commandes sur 20 ce mois-ci.').waitFor();
   w.monthOrders = 10; await page.goto(`${BASE}/admin/`); await page.waitForTimeout(1200);
-  assert.equal(await page.getByText(/commandes sur 30 ce mois-ci/).count(), 0, 'nothing said while far from the limit');
+  assert.equal(await page.getByText(/commandes sur 20 ce mois-ci/).count(), 0, 'nothing said while far from the limit');
   assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('a store made before 24 Dec 2026 keeps the orders of its plan until its next subscription, card added or not; then today’s number', async () => {
+  const day = 86400e3, iso = (ms) => new Date(ms).toISOString();
+  const made = Math.min(Date.now(), Date.parse('2026-12-23T12:00:00Z')) - 2 * day;   // a store of before the change
+  const look = async (over, n) => {
+    const w = world(); Object.assign(w.stores[0], over); w.monthOrders = n; const { page, ctx, errors } = await open(browser, DESK, w);
+    await page.goto(`${BASE}/admin/`); await page.waitForTimeout(1500); const home = await page.locator('main').innerText();
+    await page.goto(`${BASE}/admin/abonnement/`); await h1(page, 'Abonnement'); await page.getByText('commandes ce mois-ci').waitFor();
+    const plan = await page.locator('main').innerText(); return { page, home, plan, done: async () => { assert.deepEqual(errors, []); await ctx.close(); } };
+  };
+  // the free month runs
+  let r = await look({ created_at: iso(made), plan_promo: 'essai', plan_until: iso(Date.now() + 10 * day) }, 25);
+  assert.match(r.home, /25 commandes sur 30 ce mois-ci/); assert.match(r.plan, /25 \/ 30 commandes ce mois-ci/);
+  assert.match(r.plan, /Jusqu’à 30 commandes par mois, puis 20 à partir du \d+/); assert.match(r.plan, /Jusqu’à 60 commandes par mois/);   // the other plans: today's offer
+  await r.page.screenshot({ path: `${SHOTS}142-ancien-nombre.png`, fullPage: true });
+  await r.page.setViewportSize(PHONE); await r.page.waitForTimeout(400); await noOverflow(r.page); await r.page.screenshot({ path: `${SHOTS}142-ancien-nombre-tel.png` }); await r.done();
+  // installed by the team: no date
+  r = await look({ created_at: iso(made), plan: 'business', plan_promo: 'concierge', plan_until: null }, 10);
+  assert.match(r.plan, /10 \/ 600 commandes ce mois-ci/); assert.match(r.plan, /puis 400 au prochain abonnement/); await r.done();
+  // the free month is over and she pays; a store made after the change
+  for (const over of [{ created_at: '2026-10-01T10:00:00Z', plan_promo: 'essai-fini', plan_until: null }, { created_at: '2026-12-24T10:00:00Z', plan_promo: 'essai', plan_until: iso(Date.now() + 20 * day) }]) {
+    r = await look(over, 17); assert.match(r.home, /17 commandes sur 20 ce mois-ci/); assert.match(r.plan, /17 \/ 20 commandes ce mois-ci/); assert.ok(!/puis 20/.test(r.plan)); await r.done();
+  }
 });
 
 await test('home with her store in a phone on the right; pages use the width; About; booking sites: products are an option; the deposit', async () => {

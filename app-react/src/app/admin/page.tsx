@@ -1,6 +1,6 @@
 'use client';
 
-import { hasPlan, monthOrders, usage } from '@/lib/billing';
+import { hasPlan, keptOrders, monthOrders, usage } from '@/lib/billing';
 import { TisheHome } from '@/components/tishe/TisheHome';
 import { TISHE } from '@/lib/tishe';
 import { ReferralBanner } from '@/components/admin/ReferralBanner';
@@ -102,7 +102,7 @@ function AdminHome() {
       <PageHead title={<Reveal text={hello} />} sub={storeName(store)}
         action={<ButtonLink href={storeUrl(store, model)} target="_blank" rel="noopener" variant="secondary" icon="eye">Voir la boutique</ButtonLink>} />
 
-      <MonthBanner storeId={store.id} plan={store.plan} owner={store.role === 'owner'} />
+      <MonthBanner storeId={store.id} plan={store.plan} kept={keptOrders(store)} owner={store.role === 'owner'} />
       {store.role === 'owner' && !hasPlan(store.plan) ? <p className={styles.banner}><Icon name="star" size={18} /><span>Votre boutique n’a pas encore de formule. <a href="/admin/abonnement/"><b>Choisir une formule</b></a></span></p> : null}
       {!store.published ? <p className={styles.banner}><Icon name="info" size={18} />Votre boutique n’est pas encore en ligne : vos clientes ne la voient pas.</p> : null}
 
@@ -168,11 +168,11 @@ function AdminHome() {
 }
 
 /** The orders of the month against her plan: a word at 80 %, another past the limit (her buyers are never blocked). */
-function MonthBanner({ storeId, plan, owner }: { storeId: string; plan: string | null | undefined; owner: boolean }) {
+function MonthBanner({ storeId, plan, kept, owner }: { storeId: string; plan: string | null | undefined; kept: ReturnType<typeof keptOrders>; owner: boolean }) {
   const [n, setN] = useMonthState<number | null>(null);
   useMonthEffect(() => { let on = true; void monthOrders(storeId).then((x) => { if (on) setN(x); }); return () => { on = false; }; }, [storeId]);
   if (n === null || !hasPlan(plan)) return null;
-  const u = usage(plan, n);
+  const u = usage(plan, n, kept);
   if (u.level === 'ok' || u.limit === null) return null;
   return (
     <p className={styles.banner} data-tone={u.level}>

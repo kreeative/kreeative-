@@ -10,13 +10,21 @@ import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { SadCloud } from '@/components/ui/SadCloud';
 import { Sheet } from '@/components/ui/Sheet';
-import { PLANS, PLAN_FEATURES, cardNeed, hasPlan, monthOrders, openPortal, planOf, subscribe, syncPlans, usage, type Plan } from '@/lib/billing';
+import { PLAN_FEATURES, cardNeed, hasPlan, keptOrders, monthOrders, openPortal, planOf, PLANS, subscribe, syncPlans, usage, type Plan } from '@/lib/billing';
 import { money } from '@/lib/format';
 import { storeName } from '@/lib/stores';
 import styles from './abonnement.module.css';
 
 const NB = ' ';
 const until = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso)) : '');
+
+/** The orders of a plan; her own keeps the number she signed up for until her next subscription. */
+function ordersText(p: Plan, kept: ReturnType<typeof keptOrders>): string {
+  if (p.orders === null) return 'Commandes illimitées';
+  if (!kept) return `Jusqu’à ${p.orders} commandes par mois`;
+  const from = kept.until ? `à partir du ${new Date(kept.until).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : 'au prochain abonnement';
+  return `Jusqu’à ${kept.orders} commandes par mois, puis ${p.orders} ${from}`;
+}
 
 /** The plan of ONE store (a subscription is for a store, not for the account), paid by card at Stripe. */
 export default function PlanPage() {
@@ -53,7 +61,7 @@ export default function PlanPage() {
               <p className={styles.for}>{p.forWho}</p>
               <p className={styles.price}><b>{zprice(z, p.month, p.cad)}</b><span> / mois</span></p>
               <ul className={styles.facts}>
-                <li><Icon name="check" size={16} />{p.orders === null ? 'Commandes illimitées' : `Jusqu’à ${p.orders} commandes par mois`}</li>
+                <li><Icon name="check" size={16} />{ordersText(p, p.id === mine.id ? { orders: TISHE.orders, until: null } : null)}</li>
                 <li><Icon name="check" size={16} />{p.fee ? `${p.fee}${NB}% par vente en ligne` : 'Aucune commission Jehre'}</li>
                 {p.live ? <li><Icon name="check" size={16} />En direct : qui visite votre boutique</li> : null}
               </ul>
@@ -71,6 +79,7 @@ export default function PlanPage() {
   if (!store) return <><PageHead title="Abonnement" /><Empty icon="store" title="Pas encore de boutique" action={<ButtonLink href="/admin/modeles/">Voir les modèles</ButtonLink>}>Un abonnement vaut pour une boutique : choisissez d’abord un modèle.</Empty></>;
 
   const current = planOf(store.plan);
+  const kept = keptOrders(store);
   const owner = store.role === 'owner';
   async function choose(p: Plan, period: 'mois' | 'semaine') {
     if (busy || !store) return;
@@ -94,14 +103,14 @@ export default function PlanPage() {
       {owner ? null : <div className={styles.notice}><Notice tone="info">Seule la propriétaire de cette boutique peut changer sa formule.</Notice></div>}
       {owner && !hasPlan(store.plan) ? <div className={styles.notice}><Notice tone="warn" title="Choisissez une formule">Votre boutique reste en ligne. Choisissez la formule qui vous convient.</Notice></div> : null}
 
-      {count !== null && hasPlan(store.plan) ? (() => { const u = usage(store.plan, count); const pct = u.limit ? Math.min(100, Math.round((count / u.limit) * 100)) : 0; return (
+      {count !== null && hasPlan(store.plan) ? (() => { const u = usage(store.plan, count, kept); const pct = u.limit ? Math.min(100, Math.round((count / u.limit) * 100)) : 0; return (
         <section className={styles.usage} aria-label="Commandes du mois" data-level={u.level}>
           <div><b>{u.limit === null ? `${count} commandes ce mois-ci` : `${count} / ${u.limit} commandes ce mois-ci`}</b><span>Toutes les commandes reçues par la boutique comptent, quel que soit le paiement.</span></div>
           {u.limit !== null ? <i aria-hidden="true"><s style={{ width: `${pct}%` }} /></i> : null}
           {u.level === 'over' && u.next ? <p>Vos commandes continuent d’arriver. La formule adaptée : <b>{u.next.name}</b>.</p> : null}
         </section>); })() : null}
-      {cardNeed(store) === 'trial' ? <Notice tone="info" title="1er mois offert">Choisis ta formule et ajoute ta carte : rien n’est prélevé avant le {store.plan_until ? new Date(store.plan_until).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : 'fin du mois offert'}.</Notice> : null}
-      {cardNeed(store) === 'offline' ? <Notice tone="info" title="Boutique hors ligne">Ton mois offert est terminé : choisis une formule pour remettre ta boutique en ligne.</Notice> : null}
+      {cardNeed(store) === 'trial' ? <div className={styles.notice}><Notice tone="info" title="1er mois offert">Choisis ta formule et ajoute ta carte : rien n’est prélevé avant le {store.plan_until ? new Date(store.plan_until).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : 'fin du mois offert'}.</Notice></div> : null}
+      {cardNeed(store) === 'offline' ? <div className={styles.notice}><Notice tone="info" title="Boutique hors ligne">Ton mois offert est terminé : choisis une formule pour remettre ta boutique en ligne.</Notice></div> : null}
       <ul className={styles.plans}>
         {PLANS.map((p) => {
           const mine = p.id === current.id;
@@ -111,7 +120,7 @@ export default function PlanPage() {
               <p className={styles.for}>{p.forWho}</p>
               <p className={styles.price}><b>{zprice(z, p.month, p.cad)}</b><span> / mois</span></p>
               <ul className={styles.facts}>
-                <li><Icon name="check" size={16} />{p.orders === null ? 'Commandes illimitées' : `Jusqu’à ${p.orders} commandes par mois`}</li>
+                <li><Icon name="check" size={16} />{ordersText(p, mine ? kept : null)}</li>
                 <li><Icon name="check" size={16} />{p.fee ? `${p.fee}${NB}% par vente en ligne` : 'Aucune commission Jehre'}</li>
                 {p.live ? <li><Icon name="check" size={16} />En direct : qui visite votre boutique</li> : null}
               </ul>
