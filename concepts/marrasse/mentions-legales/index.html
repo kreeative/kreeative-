@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mentions légales · Marrasse</title>
+<meta name="description" content="Mentions légales de la boutique Marrasse.">
+<meta name="theme-color" content="#050605">
+<link rel="icon" href="../img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fragment+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css">
+<script src="https://jehre.com/connect/jeere-connect.js" data-store="marrasse" defer></script>
+<script src="../site.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="spin" href="../" aria-label="Marrasse, accueil"><img src="../img/logo-anim.webp" alt="Marrasse" width="190" height="122"></a>
+  <nav class="pill-nav glass"><a href="../" >Accueil</a><a href="../boutique/">Boutique</a><a href="../#nouveautes">Nouveautés</a><a href="../#suivre">Nous suivre</a></nav>
+  <div class="tools">
+    <button class="ic glass" type="button" data-cart-open aria-label="Ouvrir le panier"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg><span class="badge" data-jeere-count></span></button>
+    <button class="ic glass burger" type="button" data-menu aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></svg></button>
+  </div>
+</header>
+<nav class="sheet glass" data-sheet aria-label="Menu">
+  <ul><li><a href="../boutique/">Boutique</a></li><li><a href="../#nouveautes">Nouveautés</a></li><li><a href="../#categories">Catégories</a></li><li><a href="../#suivre">Nous suivre</a></li></ul>
+</nav>
+
+<main>
+<div class="page-head"><span class="mono">infos</span><h1>Mentions légales</h1></div>
+<div class="texte">
+<h2>Le vendeur</h2><p>Ce site est la boutique en ligne de Marrasse. Pour toute question, écrivez-nous sur nos réseaux ou sur WhatsApp.</p>
+<h2>Les commandes</h2><p>Les commandes passent par Jehre, la plateforme de boutiques en ligne qui héberge cette boutique. Une commande est ferme quand nous vous la confirmons. Les prix sont indiqués toutes taxes comprises.</p>
+<h2>Vos données</h2><p>Votre nom, votre numéro et votre adresse servent seulement à traiter et à livrer votre commande. Ils ne sont ni vendus ni partagés, sauf avec le livreur et le partenaire de paiement.</p>
+<h2>Le site</h2><p>Site conçu par Kreeative. Boutique hébergée par Jehre.</p>
+</div>
+</main>
+
+<footer>
+  <div><h4>Marrasse</h4><p>Vêtements en petite série.</p></div>
+  <div><h4>Boutique</h4><a href="../boutique/">Tout voir</a><a href="../#nouveautes">Nouveautés</a><a href="#" data-cart-open>Panier</a></div>
+  <div><h4>Infos</h4><a href="../mentions-legales/">Mentions légales</a><a href="../#suivre">Nous suivre</a></div>
+</footer>
+<div class="bigword"><img src="../img/logo.png" alt="" loading="lazy"></div>
+<div class="legal"><span class="mono">© 2026 marrasse</span><span class="mono">site par kreeative · boutique sur jehre</span></div>
+
+<div class="voile" data-cart-close></div>
+<aside class="panier glass" data-cart aria-label="Panier" aria-hidden="true">
+  <div class="row"><h2>Panier</h2><button type="button" class="mono" data-cart-close>fermer</button></div>
+  <div class="lignes" data-jeere-lines>
+    <template data-jeere-line>
+      <div class="ligne"><img data-jeere-photo alt="{name}">
+        <div><p data-jeere-name></p><p class="mono" data-jeere-line-total></p>
+          <div class="qty"><button type="button" data-jeere-dec aria-label="Un {name} de moins">−</button><span data-jeere-qty></span><button type="button" data-jeere-inc aria-label="Un {name} de plus">+</button><button type="button" class="rm" data-jeere-remove>retirer</button></div></div></div>
+    </template>
+    <template data-jeere-empty><p class="vide">Votre panier est vide. <a href="../boutique/">Voir la boutique →</a></p></template>
+  </div>
+  <div class="total"><span>Total</span><span data-jeere-total>0&nbsp;FCFA</span></div>
+  <a class="btn" href="#" data-jeere-checkout>Commander →</a>
+</aside>
+</body>
+</html>

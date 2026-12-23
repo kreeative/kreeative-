@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Marrasse</title>
+<meta name="description" content="Marrasse : vêtements en petite série. Nouveautés, ensembles, hauts et accessoires.">
+<meta name="theme-color" content="#050605">
+<link rel="icon" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Fragment+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://jehre.com/connect/jeere-connect.js" data-store="marrasse" defer></script>
+<script src="site.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="spin" href="./" aria-label="Marrasse, accueil"><img src="img/logo-anim.webp" alt="Marrasse" width="190" height="122"></a>
+  <nav class="pill-nav glass"><a href="./" aria-current="page">Accueil</a><a href="boutique/">Boutique</a><a href="#nouveautes">Nouveautés</a><a href="#suivre">Nous suivre</a></nav>
+  <div class="tools">
+    <button class="ic glass" type="button" data-cart-open aria-label="Ouvrir le panier"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg><span class="badge" data-jeere-count></span></button>
+    <button class="ic glass burger" type="button" data-menu aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></svg></button>
+  </div>
+</header>
+<nav class="sheet glass" data-sheet aria-label="Menu">
+  <ul><li><a href="boutique/">Boutique</a></li><li><a href="#nouveautes">Nouveautés</a></li><li><a href="#categories">Catégories</a></li><li><a href="#suivre">Nous suivre</a></li></ul>
+</nav>
+
+<main>
+<div class="hero">
+  <div class="cover"><img src="img/couverture.jpg" alt="La bande Marrasse, en noir, sous les néons verts d'un parking" fetchpriority="high"></div>
+  <ul class="menu">
+    <li><a href="boutique/">Ensembles</a></li><li><a href="boutique/">Hoodies</a></li><li><a href="boutique/">Pantalons</a></li>
+    <li><a href="boutique/">T-shirts</a></li><li><a href="boutique/">Accessoires</a></li><li><a href="boutique/">Tout voir</a></li>
+    <li class="insta"><a href="#suivre" aria-label="Nous suivre"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6"/></svg></a></li>
+  </ul>
+  <div class="drop glass">
+    <div class="row"><span class="mono">drop 01 · édition limitée</span><span class="mono wide">en ligne</span></div>
+    <h1>Collection Chrome</h1>
+    <p class="wide">Pièces en petite série. Une fois parties, elles ne reviennent pas.</p>
+    <div class="row"><a class="btn" href="boutique/">Découvrir →</a><a class="btn ghost wide" href="#nouveautes">Nouveautés</a></div>
+  </div>
+</div>
+
+<div class="ruban glass" aria-hidden="true"><div>Nouveau drop<em>✦</em>Édition limitée<em>✦</em>Commande sur WhatsApp<em>✦</em>Pièces en petite série<em>✦</em>Nouveau drop<em>✦</em>Édition limitée<em>✦</em>Commande sur WhatsApp<em>✦</em>Pièces en petite série<em>✦</em></div></div>
+
+<section id="nouveautes">
+  <div class="aura"><i style="width:700px;height:600px;left:55%;top:20%;background:rgba(20,120,40,.32)"></i></div>
+  <div class="head"><h2>Nouveautés</h2><a class="more glass" href="boutique/">Tout voir →</a></div>
+  <div class="grid">
+    <article class="card glass" data-jeere-product="p1"><div class="ph"><img data-jeere-photo src="img/p1.webp" alt="Ensemble Chrome"><button class="add glass" type="button" data-jeere-add aria-label="Ajouter au panier">+</button></div>
+      <div class="info"><div class="row"><b data-jeere-name>Ensemble Chrome</b><span data-jeere-price>45&nbsp;000&nbsp;FCFA</span></div></div></article>
+    <article class="card glass" data-jeere-product="p2"><div class="ph"><img data-jeere-photo src="img/p2.webp" alt="Hoodie Brodé"><button class="add glass" type="button" data-jeere-add aria-label="Ajouter au panier">+</button></div>
+      <div class="info"><div class="row"><b data-jeere-name>Hoodie Brodé</b><span data-jeere-price>32&nbsp;000&nbsp;FCFA</span></div></div></article>
+    <article class="card glass" data-jeere-product="p3"><div class="ph"><img data-jeere-photo src="img/p3.webp" alt="Pantalon Cargo"><button class="add glass" type="button" data-jeere-add aria-label="Ajouter au panier">+</button></div>
+      <div class="info"><div class="row"><b data-jeere-name>Pantalon Cargo</b><span data-jeere-price>28&nbsp;000&nbsp;FCFA</span></div></div></article>
+    <article class="card glass" data-jeere-product="p4"><div class="ph"><img data-jeere-photo src="img/p4.webp" alt="Casquette Logo"><button class="add glass" type="button" data-jeere-add aria-label="Ajouter au panier">+</button></div>
+      <div class="info"><div class="row"><b data-jeere-name>Casquette Logo</b><span data-jeere-price>15&nbsp;000&nbsp;FCFA</span></div></div></article>
+  </div>
+</section>
+
+<section id="categories">
+  <div class="cats">
+    <a class="cat glass" href="boutique/"><div class="obj"><img src="img/p1.webp" alt=""></div><span class="mono">01 — la collection</span>
+      <div class="row"><h3>Ensembles</h3><span class="arrow glass"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg></span></div></a>
+    <a class="cat glass" href="boutique/"><div class="obj"><img src="img/p2.webp" alt=""></div><span class="mono">02 — la collection</span>
+      <div class="row"><h3>Hauts</h3><span class="arrow glass"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg></span></div></a>
+    <a class="cat glass" href="boutique/"><div class="obj"><img src="img/p3.webp" alt=""></div><span class="mono">03 — la collection</span>
+      <div class="row"><h3>Accessoires</h3><span class="arrow glass"><svg viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg></span></div></a>
+  </div>
+</section>
+
+<section id="suivre">
+  <div class="suivre glass">
+    <div class="aura"><i style="left:40%;top:-60%;width:700px;height:500px;background:rgba(46,204,64,.35)"></i></div>
+    <div style="position:relative"><span class="mono">nous suivre</span><h2 style="margin-top:12px">Le prochain drop, avant tout le monde.</h2></div>
+    <div style="position:relative"><p>Les nouvelles pièces sortent d'abord sur nos réseaux.</p><div class="social" data-jeere-social></div></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div><h4>Marrasse</h4><p>Vêtements en petite série.</p></div>
+  <div><h4>Boutique</h4><a href="boutique/">Tout voir</a><a href="#nouveautes">Nouveautés</a><a href="#" data-cart-open>Panier</a></div>
+  <div><h4>Infos</h4><a href="mentions-legales/">Mentions légales</a><a href="#suivre">Nous suivre</a></div>
+</footer>
+<div class="bigword"><img src="img/logo.png" alt="" loading="lazy"></div>
+<div class="legal"><span class="mono">© 2026 marrasse</span><span class="mono">site par kreeative · boutique sur jehre</span></div>
+
+<div class="voile" data-cart-close></div>
+<aside class="panier glass" data-cart aria-label="Panier" aria-hidden="true">
+  <div class="row"><h2>Panier</h2><button type="button" class="mono" data-cart-close>fermer</button></div>
+  <div class="lignes" data-jeere-lines>
+    <template data-jeere-line>
+      <div class="ligne"><img data-jeere-photo alt="{name}">
+        <div><p data-jeere-name></p><p class="mono" data-jeere-line-total></p>
+          <div class="qty"><button type="button" data-jeere-dec aria-label="Un {name} de moins">−</button><span data-jeere-qty></span><button type="button" data-jeere-inc aria-label="Un {name} de plus">+</button><button type="button" class="rm" data-jeere-remove>retirer</button></div></div></div>
+    </template>
+    <template data-jeere-empty><p class="vide">Votre panier est vide. <a href="boutique/">Voir la boutique →</a></p></template>
+  </div>
+  <div class="total"><span>Total</span><span data-jeere-total>0&nbsp;FCFA</span></div>
+  <a class="btn" href="#" data-jeere-checkout>Commander →</a>
+</aside>
+</body>
+</html>
