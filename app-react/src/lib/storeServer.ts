@@ -264,6 +264,8 @@ export async function modelPage({ model, hash }: Site, rest: string, row: StoreR
   // pictures, styles and scripts from where the model is read; page links stay relative (her address)
   html = html.replace(/\b(src|href|poster)=("|')([^"']+)\2/g, (all, a: string, q: string, v: string) => (/^(?:[a-z]+:|\/\/|#|data:)/i.test(v) || !ASSET.test(v) ? all : a + '=' + q + abs(v) + q));
   html = html.replace(/\bsrcset=("|')([^"']+)\1/g, (_all, q: string, v: string) => 'srcset=' + q + v.split(',').map((part) => { const t = part.trim().split(/\s+/), first = t[0] || ''; return /^(?:[a-z]+:|\/\/|data:)/i.test(first) ? part : [abs(first)].concat(t.slice(1)).join(' '); }).join(', ') + q);
+  // pictures named in the page's own styles (url(img/…) in a <style> or a style=""): from where the model is read too
+  html = html.replace(/url\((\s*)("|'|)([^"')]+)\2(\s*)\)/g, (all, s1: string, q: string, v: string, s2: string) => (/^(?:[a-z]+:|\/\/|#|data:)/i.test(v.trim()) || !ASSET.test(v.trim()) ? all : 'url(' + s1 + q + abs(v.trim()) + q + s2 + ')'));
   // every page of her site reads her store (the booking pages of a model do not carry the script)
   if (!client && !/jeere-connect\.js/.test(html)) html = html.replace('</head>', '<script src="https://jehre.com/connect/jeere-connect.js" data-store="' + row.slug + '" defer></script>\n</head>');
   // her store, not the model's; the connector from Jehre itself (an older address only redirects to it), told which
