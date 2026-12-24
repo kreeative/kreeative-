@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AccountCard, AccountLink } from '@/components/atlas/AccountLink';
 import { Button } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { Field, Select } from '@/components/ui/Field';
@@ -81,19 +82,20 @@ export function Referrals({ role, onToast }: { role: AtlasRole; onToast: (m: str
           {list.map((r) => {
             const [label, tone] = STATUS[r.status];
             return (
-              <li key={r.id}>
-                <button type="button" className={styles.row} aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
-                  <span className={styles.rowMain}>
-                    <b>{r.referrer.name || r.referrer.email} → {r.friend.firstName || r.friend.email}</b>
-                    <small>{r.referrer.email} → {r.friend.email} · {SOURCE[r.source]} · le {day(r.createdAt)}</small>
-                  </span>
+              <li key={r.id} className={styles.duo}>
+                <div className={styles.duoWho}>
+                  <AccountCard label="Ambassadeur" id={r.referrer.id} email={r.referrer.email} name={r.referrer.name} />
+                  <AccountCard label="Filleul" id={r.friend.id} email={r.friend.email} name={r.friend.firstName} />
+                </div>
+                <div className={styles.duoFoot}>
+                  <small>Le {day(r.createdAt)} · {SOURCE[r.source]}</small>
                   <span className={styles.tags}>
                     {r.model ? <span className={styles.pill}>{modelName(r.model)}</span> : null}
                     {r.creditAmount ? <span className={styles.pill}>{creditMoney(r.creditAmount, r.creditCurrency)}</span> : null}
                     <span className={styles.pill} data-tone={tone}>{label}</span>
                   </span>
-                  <Icon name="down" size={14} />
-                </button>
+                  <button type="button" className={styles.duoMore} aria-expanded={open === r.id} aria-label={`Détails : ${r.friend.firstName || r.friend.email}, par ${r.referrer.name || r.referrer.email}`} onClick={() => setOpen(open === r.id ? null : r.id)}>Détails<Icon name="down" size={14} /></button>
+                </div>
                 {open === r.id ? <Detail r={r} admin={admin} onToast={onToast} onDone={load} /> : null}
               </li>
             );
@@ -128,7 +130,7 @@ function Payouts({ list, admin, onToast, onDone }: { list: AtlasPayout[]; admin:
           {list.map((p) => (
             <li key={p.id}>
               <div className={styles.store}>
-                <span><b>{p.referrer.name || p.referrer.email} · {creditMoney(p.amount, p.currency)}</b><small>{methodName(p.method)} · {p.account} · demandé le {day(p.requestedAt)}</small></span>
+                <span><b>{p.referrer.name || p.referrer.email} · {creditMoney(p.amount, p.currency)}</b><small><AccountLink id={p.referrer.id} email={p.referrer.email} /></small><small>{methodName(p.method)} · {p.account} · demandé le {day(p.requestedAt)}</small></span>
                 {admin && open !== p.id ? <Button variant="secondary" icon="wallet" onClick={() => { setOpen(p.id); setText(''); setError(''); }}>Traiter</Button> : null}
               </div>
               {open === p.id ? (
@@ -216,7 +218,7 @@ function Gains({ list, admin, onToast, onDone, tierName }: { list: AtlasEarning[
             return (
               <li key={g.id}>
                 <div className={styles.store}>
-                  <span><b>{g.referrer.name || g.referrer.email} · {creditMoney(g.amount, g.currency)}</b><small>{g.label} · {g.client} · {Math.round(g.rate * 100)} % de {creditMoney(g.baseAmount, g.currency)} · {g.status === 'en_attente' ? `disponible le ${day(g.availableAt)}` : `le ${day(g.createdAt)}`}{g.cancelReason ? ` · ${g.cancelReason}` : ''}</small></span>
+                  <span><b>{g.referrer.name || g.referrer.email} · {creditMoney(g.amount, g.currency)}</b><small><AccountLink id={g.referrer.id} email={g.referrer.email} /></small><small>{g.label} · {g.client} · {Math.round(g.rate * 100)} % de {creditMoney(g.baseAmount, g.currency)} · {g.status === 'en_attente' ? `disponible le ${day(g.availableAt)}` : `le ${day(g.createdAt)}`}{g.cancelReason ? ` · ${g.cancelReason}` : ''}</small></span>
                   <span className={styles.tags}>
                     <span className={styles.pill}>{tierName(String(g.referrer.id))}</span>
                     <span className={styles.pill} data-tone={tone}>{label}</span>

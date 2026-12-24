@@ -72,8 +72,9 @@
 .row > svg { flex: none; color: var(--faint); transition: transform .2s; }
 .row[aria-expanded="true"] > svg { transform: rotate(180deg); }
 .rowMain { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.rowMain b, .store b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rowMain small, .store small { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowMain b, .store b { font-weight: 500; overflow-wrap: anywhere; }
+/* never cut: an address is read whole, on a phone too */
+.rowMain small, .store small { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 
 .pill { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; margin-left: 6px; border-radius: var(--r-pill); background: var(--grey-1); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; color: var(--ink-2); }
@@ -144,7 +145,21 @@
 .pre { white-space: pre-wrap; }
 .rowBtn { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .rowBtn b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rowBtn small { color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowBtn small { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 @media (max-width: 640px) { .facts { grid-template-columns: minmax(0, 1fr); gap: 2px; } .facts dd { margin-bottom: 8px; } }
 .planBox { display: grid; gap: 6px; max-width: 320px; }
 @media (max-width: 640px) { .kpis { grid-template-columns: 1fr 1fr; } .kpi { padding: var(--sp-3) var(--sp-4); } .kpi b { font-size: 22px; } }
+
+/* the list under an open account keeps its search and its place */
+.pane { display: contents; }
+.pane[hidden] { display: none; }
+/* a sponsorship: the two people, each opening her account, then where it stands */
+.duo { display: grid; gap: var(--sp-3); padding: var(--sp-4) 0; }
+.duoWho { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-2); }
+.duoFoot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.duoFoot small { flex: 1; min-width: 150px; color: var(--muted); font-size: var(--fs-sm); }
+.duoMore { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0; border: 0; background: none; color: var(--ink); font: 500 var(--fs-sm)/1 var(--font); cursor: pointer; }
+.duoMore > svg { transition: transform .2s; }
+.duoMore[aria-expanded="true"] > svg { transform: rotate(180deg); }
+@media (max-width: 640px) { .duoWho { grid-template-columns: minmax(0, 1fr); } }
+.mailLine { margin: 0; font-size: var(--fs-sm); font-weight: 500; overflow-wrap: anywhere; }

@@ -159,6 +159,10 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       }
       if (body.action === 'admins') return json(route, 200, { ok: true, admins: A.admins });
       if (body.action === 'admin_set') { A.admins = A.admins.filter((x) => x.email !== body.email); if (body.role) A.admins.push({ email: body.email, role: body.role, added_by: USER.email, added_at: new Date().toISOString() }); return json(route, 200, { ok: true }); }
+      if (body.action === 'store') {
+        const o = A.accounts.find((x) => x.stores.some((y) => y.id === body.storeId)), t = o.stores.find((y) => y.id === body.storeId);
+        return json(route, 200, { ok: true, store: { city: 'Dakar', whatsapp: '', model: 'seve', currency: 'XOF', returns: '', createdAt: o.createdAt, products: 4, ...t }, owner: { id: o.id, email: o.email, firstName: o.firstName, phone: o.phone ?? '', lastSignIn: o.lastSignIn }, orders: { total: 0, last: [] }, visits: { week: 3, month: 9 }, carts: 0, versions: [], install: null, purchases: [] });
+      }
       if (body.action === 'fiches') return json(route, 200, { ok: true, total: 8, week: 5 });
       if (body.action === 'log') return json(route, 200, { ok: true, log: [{ at: new Date().toISOString(), actor: USER.email, action: 'suspendre', target: 'awa@exemple.com', detail: {} }] });
       if (body.action === 'live') return json(route, 200, { ok: true, now: 3, today: 41, week: 260, countries: [{ country: 'SN', n: 2 }, { country: 'CI', n: 1 }], points: [{ lat: 14.7, lon: -17.45, city: 'Dakar', country: 'SN', at: new Date().toISOString(), path: '/', live: true }, { lat: 5.35, lon: -4.0, city: 'Abidjan', country: 'CI', at: new Date(Date.now() - 36e5).toISOString(), path: '/modeles/' }] });
@@ -4573,7 +4577,8 @@ await test('atlas: a model paid by Interac is written by hand and opens for her'
   await page.getByRole('button', { name: 'Enregistrer le paiement' }).click();
   await page.getByText('Paiement Interac enregistré : SOYEUSE est ouvert pour fanta@exemple.com.').waitFor();
   assert.deepEqual(w.atlas.interac[0], { action: 'interac', userId: 'u2', model: 'soyeuse', amount: 119.99, storeId: 's2' });
-  await page.getByText(/SOYEUSE \(119,99\s\$\sCA par Interac/).waitFor();
+  const bought = page.getByRole('region', { name: 'Ses achats' }).locator('li', { hasText: 'SOYEUSE' }); await bought.waitFor();
+  assert.match((await bought.innerText()).replace(/\s/g, ' '), /Interac.*119,99 \$ CA/);
   assert.deepEqual(errors, []); await ctx.close();
   const o2 = await open(browser, DESK, atlasWorld('support'));
   await o2.page.goto(`${BASE}/atlas/`);
@@ -5441,9 +5446,10 @@ await test('atlas: « Parrainages » lists sponsor → friend, status, dates, mo
   // how many ambassadors Jehre has: all of them, the active ones, the new ones this week
   await page.getByText('Ambassadeurs', { exact: true }).waitFor();
   assert.match((await page.getByText('Ambassadeurs', { exact: true }).locator('..').innerText()).replace(/\s+/g, ' '), /Ambassadeurs 12 5 actifs · \+3 cette semaine/);
-  await list.getByText('Awa Beauté → Fanta').waitFor();
+  const duo = (a, b) => list.locator('li', { has: page.getByRole('button', { name: `Ouvrir le compte de ${a}` }) }).filter({ has: page.getByRole('button', { name: `Ouvrir le compte de ${b}` }) });
+  await duo('Awa Beauté, awa@exemple.com', 'Fanta, fanta@exemple.com').waitFor();
   const txt = (await list.innerText()).replace(/\s/g, ' ');
-  for (const t of ['Nadia Hair → Aïcha', 'Gain disponible', 'Modèle acheté', 'Inscrite', 'SÈVE', '5 000 F', '24,00 $ CA', 'par le code']) assert.ok(txt.includes(t), t);
+  for (const t of ['Nadia Hair', 'nadia@exemple.ca', 'aicha@exemple.ca', 'grace@exemple.com', 'Gain disponible', 'Modèle acheté', 'Inscrite', 'SÈVE', '5 000 F', '24,00 $ CA', 'par le code']) assert.ok(txt.includes(t), t);
   await page.screenshot({ path: `${SHOTS}p16-atlas-parrainages.png` });
   // by hand
   await page.getByLabel('E-mail de la marraine').fill('awa@exemple.com');
@@ -5452,10 +5458,10 @@ await test('atlas: « Parrainages » lists sponsor → friend, status, dates, mo
   await page.getByText('Aucun compte avec l’adresse inconnue@exemple.com.').waitFor();
   await page.getByLabel('E-mail de l’amie').fill('Mariam@Exemple.com');
   await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
-  await list.getByText('Awa Beauté → mariam@exemple.com').waitFor();
+  await duo('Awa Beauté, awa@exemple.com', 'mariam@exemple.com').waitFor();
   assert.deepEqual(w.atlas.refCalls.at(-1), { action: 'referral_add', referrerEmail: 'awa@exemple.com', friendEmail: 'mariam@exemple.com' });
   // a model paid outside the card
-  await list.getByRole('button', { name: /Awa Beauté → Fanta/ }).click();
+  await list.getByRole('button', { name: 'Détails : Fanta, par Awa Beauté' }).click();
   await page.getByRole('button', { name: 'Modèle payé hors carte' }).click();
   await page.getByLabel('Modèle', { exact: true }).selectOption('MICHOU');
   await page.getByLabel('Monnaie').selectOption('Dollar canadien ($ CA)');
@@ -5464,7 +5470,7 @@ await test('atlas: « Parrainages » lists sponsor → friend, status, dates, mo
   await page.getByText('Modèle MICHOU noté comme payé.').waitFor();
   assert.deepEqual(w.atlas.refCalls.at(-1), { action: 'referral_bought', id: 'r1', model: 'michou', currency: 'cad' });
   // a note, then a cancel (a reason is asked)
-  await list.getByRole('button', { name: /Awa Beauté → Grâce/ }).click();
+  await list.getByRole('button', { name: 'Détails : Grâce, par Awa Beauté' }).click();
   await page.getByRole('button', { name: 'Note', exact: true }).click();
   await page.getByRole('textbox', { name: 'Note' }).fill('Crédit déduit à la main (Wave)');
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
@@ -5501,6 +5507,78 @@ await test('atlas: « Parrainages » shows the ambassadors’ quiz: a bar per an
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('atlas: an e-mail opens the account of the person, from every list; back returns to the same place, the phone’s back too', async () => {
+  const long = 'une.adresse.vraiment.tres.longue.de.cliente@boutique-exemple.com';
+  const w = refWorld('admin');
+  w.atlas.accounts[2].email = long; w.atlas.referrals[0].friend.email = long; w.atlas.referrals[1].friend.id = 'u8';
+  w.atlas.earnings = [{ id: 'g1', referrer: { id: 'u1', email: 'awa@exemple.com', name: 'Awa Beauté' }, kind: 'modele', client: 'Grâce', label: 'SÈVE', baseAmount: 50000, rate: 0.1, amount: 5000, currency: 'xof', status: 'en_attente', availableAt: inDays(11), createdAt: ago(72) }];
+  w.atlas.quiz = [{ id: 'u1', email: 'awa@exemple.com', name: 'Awa', occupation: 'etudiant', age: 19, country: 'Sénégal', heard: 'tiktok', at: '2026-12-14T10:00:00Z' }];
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/atlas/`);
+  const nav = page.getByRole('navigation', { name: 'Atlas' }), more = page.getByRole('menu', { name: 'Plus' });
+  const tab = async (n) => { await nav.getByRole('button', { name: 'Plus', exact: true }).click(); await more.getByRole('button', { name: n, exact: true }).click(); };
+  const who = (h) => page.getByRole('heading', { name: h, level: 1, exact: true });
+  await tab('Parrainages');
+  // the friend: her whole address is on the screen, not cut, and the block is easy to touch
+  const friend = page.getByRole('button', { name: `Ouvrir le compte de Fanta, ${long}` }); await friend.waitFor();
+  const cut = await friend.evaluate((b) => { const e = [...b.querySelectorAll('span')].find((x) => !x.children.length && x.textContent.includes('@')); const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), c = b.getBoundingClientRect(); return { out: t.right > c.right + 1, scroll: e.scrollWidth > e.clientWidth + 1, h: c.height }; });
+  assert.equal(cut.out || cut.scroll, false, 'the address is whole'); assert.ok(cut.h >= 44);
+  await noOverflow(page);
+  await friend.scrollIntoViewIfNeeded(); await page.waitForTimeout(200);
+  await page.screenshot({ path: `${SHOTS}p30-parrainages-telephone.png` });
+  const y = await page.evaluate(() => window.scrollY);
+  await friend.click();
+  await who('Fanta').waitFor();
+  assert.equal(await page.evaluate(() => window.scrollY), 0);
+  await page.getByRole('paragraph').filter({ hasText: long }).waitFor();
+  const info = page.getByRole('region', { name: 'Ses informations' });
+  await page.getByRole('region', { name: 'Ses boutiques' }).getByRole('button', { name: 'Ouvrir la fiche de Fanta Wax' }).waitFor();
+  const ref = page.getByRole('region', { name: 'Parrainage', exact: true });
+  await ref.getByText('A été invité par').waitFor();
+  await noOverflow(page);
+  await page.screenshot({ path: `${SHOTS}p31-compte-telephone.png`, fullPage: true });
+  // who invited her: that account, with her friends and her gains
+  await ref.getByRole('button', { name: 'Ouvrir le compte de Awa Beauté, awa@exemple.com' }).click();
+  await who('Awa').waitFor();
+  await info.getByText('+2250707000000').waitFor();
+  await ref.getByText('Filleul · modèle acheté').waitFor();
+  assert.match((await ref.innerText()).replace(/\s/g, ' '), /Ses gains : 5 000 F/);
+  await page.getByRole('region', { name: 'Ses achats' }).getByText('SÈVE').waitFor();
+  await page.screenshot({ path: `${SHOTS}p32-compte-ambassadeur.png`, fullPage: true });
+  // back twice (the button, then the phone's own back): the list where it was
+  await page.getByRole('button', { name: 'Retour' }).click(); await who('Fanta').waitFor();
+  await page.goBack(); await friend.waitFor(); await page.waitForTimeout(200);
+  assert.ok(Math.abs(await page.evaluate(() => window.scrollY) - y) < 40, 'back to the same place');
+  // the gains, the quiz answers
+  const gains = page.getByRole('region', { name: 'Gains des ambassadrices' });
+  await gains.getByRole('button', { name: 'Ouvrir le compte de awa@exemple.com' }).click(); await who('Awa').waitFor(); await page.goBack();
+  const quiz = page.getByRole('region', { name: 'Le quiz des ambassadeurs' });
+  await quiz.getByRole('button', { name: 'Voir chaque réponse' }).click();
+  await quiz.getByRole('button', { name: 'Ouvrir le compte de awa@exemple.com' }).click(); await who('Awa').waitFor();
+  // her store, from her account
+  await page.getByRole('button', { name: 'Ouvrir la fiche de Awa Beauté' }).click();
+  await page.getByText('La vendeuse').waitFor();
+  await page.getByRole('button', { name: 'Ouvrir le compte de awa@exemple.com' }).first().click(); await who('Awa').waitFor();
+  // the overview, the purchases, the search of « Comptes » kept
+  await nav.getByRole('button', { name: 'Vue d’ensemble', exact: true }).click();
+  await page.getByRole('region', { name: 'Derniers inscrits' }).getByRole('button', { name: 'Ouvrir le compte de nouvelle@exemple.com' }).click();
+  await who('nouvelle@exemple.com').waitFor(); await page.getByText('Pas de boutique.').waitFor(); await page.getByText('Aucun parrainage.').waitFor();
+  await tab('Achats');
+  await page.getByRole('button', { name: 'Ouvrir le compte de awa@exemple.com' }).click(); await who('Awa').waitFor();
+  await nav.getByRole('button', { name: 'Comptes', exact: true }).click();
+  const search = page.getByRole('searchbox', { name: 'Rechercher un compte' }); await search.fill('awa');
+  await page.getByRole('button', { name: /awa@exemple\.com/ }).click(); await who('Awa').waitFor();
+  // suspended there: the list says so on the way back, without reloading the page
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Suspendre le compte' }).click(); await page.getByText('Compte suspendu.').waitFor();
+  await page.getByRole('button', { name: 'Retour' }).click();
+  await page.getByText('Suspendu', { exact: true }).waitFor();
+  // the journal knows an address only
+  await tab('Journal');
+  await page.getByRole('button', { name: 'Ouvrir le compte de awa@exemple.com' }).first().click(); await who('Awa').waitFor();
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('atlas: « Parrainages » is seen from support up (support cannot act), never by read-only; on a phone nothing overflows', async () => {
   const o = await open(browser, PHONE, refWorld('support'));
   await o.page.goto(`${BASE}/atlas/`);
@@ -5508,9 +5586,9 @@ await test('atlas: « Parrainages » is seen from support up (support cannot act
   await o.page.getByRole('button', { name: 'Plus', exact: true }).click();
   await o.page.getByRole('menu', { name: 'Plus' }).getByRole('button', { name: 'Parrainages', exact: true }).click();
   assert.equal(await o.page.getByRole('menu', { name: 'Plus' }).count(), 0);
-  await o.page.getByText('Awa Beauté → Fanta').waitFor();
+  await o.page.getByRole('button', { name: 'Ouvrir le compte de Fanta, fanta@exemple.com' }).waitFor();
   assert.equal(await o.page.getByRole('button', { name: 'Ajouter', exact: true }).count(), 0);
-  await o.page.getByRole('button', { name: /Awa Beauté → Fanta/ }).click();
+  await o.page.getByRole('button', { name: 'Détails : Fanta, par Awa Beauté' }).click();
   assert.equal(await o.page.getByRole('button', { name: 'Modèle payé hors carte' }).count(), 0);
   await noOverflow(o.page);
   await o.page.screenshot({ path: `${SHOTS}p18-atlas-parrainages-telephone.png`, fullPage: true });

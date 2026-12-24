@@ -1,5 +1,6 @@
 'use client';
 
+import { AccountLink } from '@/components/atlas/AccountLink';
 import { useState } from 'react';
 import { HEARD, OCCUPATIONS, labelOf } from '@/lib/ambassadorQuiz';
 import styles from './atlas.module.css';
@@ -68,7 +69,7 @@ export function QuizStats({ list }: { list: AtlasQuiz[] }) {
             <ul className={styles.rows}>
               {list.map((a) => (
                 <li key={a.id} className={own.answer}>
-                  <span className={styles.rowMain}><b>{a.name || a.email}</b><small>{a.email}</small></span>
+                  <span className={styles.rowMain}><b>{a.name || a.email}</b><small><AccountLink id={a.id} email={a.email} /></small></span>
                   <span className={own.facts}>{occ(a)} · {a.age} ans · {a.country} · {heard(a)}</span>
                 </li>
               ))}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { AccountLink } from '@/components/atlas/AccountLink';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { Field, TextArea } from '@/components/ui/Field';
@@ -122,7 +123,7 @@ export function StoreSheet({ storeId, role, plan, onBack, onToast, onChanged }: 
             <h2>La vendeuse</h2>
             <dl className={styles.facts}>
               <dt>Nom</dt><dd>{o.firstName || '—'}</dd>
-              <dt>E-mail</dt><dd>{o.email || '—'}</dd>
+              <dt>E-mail</dt><dd>{o.email ? <AccountLink id={o.id} email={o.email} /> : '—'}</dd>
               <dt>Téléphone</dt><dd>{o.phone || '—'}</dd>
               <dt>WhatsApp de la boutique</dt><dd>{s.whatsapp || '—'}</dd>
               <dt>Ville</dt><dd>{s.city || '—'}</dd>

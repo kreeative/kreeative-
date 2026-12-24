@@ -1,5 +1,6 @@
 'use client';
 
+import { AccountLink } from '@/components/atlas/AccountLink';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
@@ -360,7 +361,7 @@ function Side({ peer, onToast, onStore }: { peer: string; onToast: (m: string) =
         <h3>Chez Jehre</h3>
         {c ? (
           <>
-            <p className={styles.sideWho}><b>{c.name || peer}</b><small>{peer}{c.phone ? ` · ${c.phone}` : ''}</small><small>Compte depuis le {new Date(c.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</small></p>
+            <p className={styles.sideWho}><b>{c.name || peer}</b><small><AccountLink id={c.id} email={peer} />{c.phone ? ` · ${c.phone}` : ''}</small><small>Compte depuis le {new Date(c.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</small></p>
             {c.stores.length ? (
               <ul className={styles.sideList}>
                 {c.stores.map((s) => (

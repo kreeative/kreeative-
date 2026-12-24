@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { AccountCard, AccountLink, OpenAccount } from '@/components/atlas/AccountLink';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { CodeInput } from '@/components/ui/CodeInput';
@@ -10,7 +11,7 @@ import { Notice } from '@/components/ui/Notice';
 import { Globe } from '@/components/admin/Globe';
 import live from '../admin/en-direct/live.module.css';
 import { Toast } from '@/components/ui/Toast';
-import { atlas, can, openMirror, ROLE_LABEL, ROLE_TEXT, type AtlasStore, type AtlasAccount, type AtlasAdmin, type AtlasLive, type AtlasLog, type AtlasPurchase, type AtlasRole } from '@/lib/atlas';
+import { atlas, can, openMirror, ROLE_LABEL, ROLE_TEXT, type AtlasStore, type AtlasAccount, type AtlasAdmin, type AtlasLive, type AtlasLog, type AtlasPurchase, type AtlasEarning, type AtlasReferral, type AtlasRole } from '@/lib/atlas';
 import { maskEmail, sendCode, verifyCode } from '@/lib/auth';
 import { money } from '@/lib/format';
 import { planOf, PLANS } from '@/lib/billing';
@@ -19,6 +20,7 @@ import styles from './atlas.module.css';
 import { MailTab } from '@/components/mail/Mail';
 import { Referrals } from './Referrals';
 import { StoreSheet } from './Store';
+import { creditSum } from '@/lib/referral';
 import { onAtlasHost } from '@/lib/security';
 
 type Tab = 'vue' | 'comptes' | 'boutiques' | 'achats' | 'parrainages' | 'courriels' | 'direct' | 'admins' | 'journal';
@@ -122,7 +124,33 @@ function Space({ role, email }: { role: AtlasRole; email: string }) {
   }, [mail]);
   const shown = TABS.filter(([t]) => (t !== 'admins' && t !== 'courriels' && t !== 'parrainages') || can(role, 'support'));
   const bar = shown.filter(([t]) => BAR.includes(t)).slice(0, 4), rest = shown.filter((x) => !bar.includes(x));
-  const go = (t: Tab) => { setTab(t); setPlus(false); if (t !== 'boutiques') setStore(null); window.scrollTo({ top: 0 }); };
+  // the accounts opened one from another (an ambassador, then her friend): the phone's back button goes through them, and
+  // the list underneath stays as it was (its search, its place on the screen)
+  const [people, setPeople] = useState<string[]>([]);
+  const [fresh, setFresh] = useState(0);
+  const place = useRef(0), changed = useRef(false);
+  const person = people.at(-1) ?? null;
+  const openAccount = useCallback((key: string) => {
+    setPlus(false);
+    setPeople((l) => { if (!l.length) place.current = window.scrollY; return [...l, key]; });
+    window.history.pushState(null, '', window.location.href);
+  }, []);
+  useEffect(() => {
+    const back = () => setPeople((l) => l.slice(0, -1));
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, []);
+  const was = useRef<string | null>(null);
+  useEffect(() => {
+    if (person) window.scrollTo({ top: 0 });
+    else if (was.current) {
+      if (changed.current) { changed.current = false; setFresh((n) => n + 1); }
+      window.scrollTo({ top: place.current });
+    }
+    was.current = person;
+  }, [person]);
+  const go = (t: Tab) => { place.current = 0; setPeople([]); setTab(t); setPlus(false); if (t !== 'boutiques') setStore(null); window.scrollTo({ top: 0 }); };
+  const openStore = (id: string) => { place.current = 0; setPeople([]); setStore(id); setTab('boutiques'); setFresh((n) => n + 1); window.scrollTo({ top: 0 }); };
   const item = ([t, l, ic]: [Tab, string, IconName], cls = styles.item) => (
     <button key={t} type="button" className={cls} aria-current={tab === t ? 'page' : undefined} onClick={() => go(t)} aria-label={t === 'courriels' && unread ? `${l}, ${unread} non lus` : undefined}>
       <Icon name={ic} size={20} /><span>{l}</span>{t === 'courriels' && unread ? <b className={styles.badge}>{unread > 99 ? '99+' : unread}</b> : null}
@@ -150,17 +178,22 @@ function Space({ role, email }: { role: AtlasRole; email: string }) {
           </div>
         </>
       ) : null}
-      <main className={styles.main} data-wide={tab === 'courriels' || undefined}>
+      <OpenAccount.Provider value={openAccount}>
+      <main className={styles.main} data-wide={(tab === 'courriels' && !person) || undefined}>
+        {person ? <AccountSheet key={person} who={person} role={role} me={email} onBack={() => window.history.back()} onStore={openStore} onToast={setToast} onChanged={() => { changed.current = true; }} /> : null}
+        <div key={fresh} className={styles.pane} hidden={!!person}>
         {tab === 'vue' ? <Overview role={role} me={email} onToast={setToast} /> : null}
-        {tab === 'comptes' ? <Accounts role={role} me={email} onToast={setToast} /> : null}
+        {tab === 'comptes' ? <Accounts me={email} /> : null}
         {tab === 'boutiques' ? <Stores key={store ?? ''} role={role} onToast={setToast} first={store} /> : null}
         {tab === 'achats' ? <Purchases role={role} me={email} onToast={setToast} /> : null}
         {tab === 'parrainages' ? <Referrals role={role} onToast={setToast} /> : null}
         {tab === 'direct' ? <Live /> : null}
         {tab === 'admins' ? <Admins role={role} me={email} onToast={setToast} /> : null}
-        {tab === 'courriels' ? <MailTab onToast={setToast} onUnread={setUnread} onStore={(id) => { setStore(id); setTab('boutiques'); window.scrollTo({ top: 0 }); }} /> : null}
+        {tab === 'courriels' ? <MailTab onToast={setToast} onUnread={setUnread} onStore={openStore} /> : null}
         {tab === 'journal' ? <Journal /> : null}
+        </div>
       </main>
+      </OpenAccount.Provider>
       {toast ? <Toast onDone={() => setToast('')}>{toast}</Toast> : null}
     </div>
   );
@@ -273,7 +306,7 @@ function Overview({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
           <section className={styles.card} aria-label="Derniers inscrits">
             <h2>Derniers inscrits</h2>
             <ul className={styles.rows}>{all.slice().sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1)).slice(0, 8).map((a) => (
-              <li key={a.id} className={styles.store}><span><b>{a.firstName || a.email}</b><small>{a.email}{a.source ? ` · via ${a.source}` : ''}</small></span><small className={styles.right}>{ago(a.createdAt)}<br />{a.stores[0]?.name ?? 'pas de boutique'}</small></li>
+              <li key={a.id} className={styles.store}><span><b>{a.firstName || a.email}</b><small><AccountLink id={a.id} email={a.email} />{a.source ? ` · via ${a.source}` : ''}</small></span><small className={styles.right}>{ago(a.createdAt)}<br />{a.stores[0]?.name ?? 'pas de boutique'}</small></li>
             ))}</ul>
           </section>
         </div>
@@ -284,11 +317,11 @@ function Overview({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
           </section>
           <section className={styles.card} aria-label="Installations à faire">
             <h2>Installations à faire</h2>
-            {todo.length ? <ul className={styles.rows}>{todo.map((b, i) => <li key={b.id ?? i} className={styles.store}><span><b>{modelName(b.model)}</b><small>{b.a.firstName ? `${b.a.firstName} · ` : ''}{b.a.email}{b.shop ? ` · ${b.shop}` : ''} · payé le {day(b.at)}</small></span>{can(role, 'admin') ? <InstallButton p={b} onToast={onToast} onDone={reload} /> : null}</li>)}</ul> : <p className={styles.muted}>Rien en attente.</p>}
+            {todo.length ? <ul className={styles.rows}>{todo.map((b, i) => <li key={b.id ?? i} className={styles.store}><span><b>{modelName(b.model)}</b><small>{b.a.firstName ? `${b.a.firstName} · ` : ''}<AccountLink id={b.a.id} email={b.a.email} />{b.shop ? ` · ${b.shop}` : ''} · payé le {day(b.at)}</small></span>{can(role, 'admin') ? <InstallButton p={b} onToast={onToast} onDone={reload} /> : null}</li>)}</ul> : <p className={styles.muted}>Rien en attente.</p>}
           </section>
           <section className={styles.card} aria-label="Mois offerts qui finissent">
             <h2>Mois offerts qui finissent <small className={styles.muted}>sous 7 jours</small></h2>
-            {ending.length ? <ul className={styles.rows}>{ending.map((s) => { const n = days(s.until); return <li key={s.id} className={styles.store}><span><b>{s.name}</b><small>{s.a.firstName ? `${s.a.firstName} · ` : ''}{s.a.email}</small></span><small className={styles.right}>finit le {day(s.until)}<br />{n <= 1 ? 'demain ou aujourd’hui' : `dans ${n}${NB}j`}</small></li>; })}</ul> : <p className={styles.muted}>Aucun cette semaine.</p>}
+            {ending.length ? <ul className={styles.rows}>{ending.map((s) => { const n = days(s.until); return <li key={s.id} className={styles.store}><span><b>{s.name}</b><small>{s.a.firstName ? `${s.a.firstName} · ` : ''}<AccountLink id={s.a.id} email={s.a.email} /></small></span><small className={styles.right}>finit le {day(s.until)}<br />{n <= 1 ? 'demain ou aujourd’hui' : `dans ${n}${NB}j`}</small></li>; })}</ul> : <p className={styles.muted}>Aucun cette semaine.</p>}
           </section>
         </div>
       </div>
@@ -296,13 +329,11 @@ function Overview({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
   );
 }
 
-function Accounts({ role, me, onToast }: { role: AtlasRole; me: string; onToast: (m: string) => void }) {
+function Accounts({ me }: { me: string }) {
   const { data, error, reload } = useAtlas<AtlasAccount[]>('accounts', (j) => (j.accounts as AtlasAccount[]) ?? []);
+  const openAccount = useContext(OpenAccount);
   const [q, setQ] = useState('');
   const [f, setF] = useState<'tous' | 'boutique' | 'payant' | 'suspendus'>('tous');
-  const [open, setOpen] = useState<string | null>(null);
-  const [busy, setBusy] = useState('');
-  const [interac, setInterac] = useState<string | null>(null);
   const list = useMemo(() => (data ?? []).filter((a) => {
     const t = `${a.email} ${a.firstName} ${a.stores.map((s) => `${s.slug} ${s.name}`).join(' ')}`.toLowerCase();
     if (q.trim() && !t.includes(q.trim().toLowerCase())) return false;
@@ -312,20 +343,6 @@ function Accounts({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
     return true;
   }), [data, q, f]);
   if (!data) return <Loading error={error} retry={reload} />;
-  // Her dashboard as she sees it, in a new tab of its own (src/lib/mirror.ts): read only; an admin may switch editing on there
-  async function mirror(a: AtlasAccount) {
-    setBusy(`m${a.id}`);
-    const err = await openMirror(a.id, a.firstName);
-    setBusy('');
-    if (err) onToast(err);
-  }
-  async function act(key: string, action: string, body: Record<string, unknown>, ok: string) {
-    setBusy(key);
-    const r = await atlas(action, body);
-    setBusy('');
-    onToast(r.ok ? ok : r.message);
-    if (r.ok) reload();
-  }
   return (
     <>
       <h1 className={styles.h1}>Comptes <span className={styles.count}>{data.length}</span></h1>
@@ -339,32 +356,11 @@ function Accounts({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
         <ul className={styles.rows}>
           {list.map((a) => (
             <li key={a.id}>
-              <button type="button" className={styles.row} aria-expanded={open === a.id} onClick={() => setOpen(open === a.id ? null : a.id)}>
+              <button type="button" className={styles.row} onClick={() => openAccount?.(a.id)}>
                 <span className={styles.rowMain}><b>{a.firstName ? `${a.firstName} · ` : ''}{a.email}</b><small>Inscrit le {day(a.createdAt)} · vu {ago(a.lastSignIn)}{a.verified ? '' : ' · e-mail non vérifié'}</small></span>
                 <span className={styles.tags}>{isTeam(a, me) ? <span className={styles.pill}>Équipe</span> : null}{a.suspended ? <span className={styles.pill} data-tone="err">Suspendu</span> : null}{a.stores.map((s) => <span key={s.id} className={styles.pill} data-tone={s.plan !== 'gratuit' && !s.promo ? 'ok' : undefined}>{planOf(s.plan).name}</span>)}</span>
-                <Icon name="down" size={14} />
+                <Icon name="chevron" size={14} />
               </button>
-              {open === a.id ? (
-                <div className={styles.detail}>
-                  {a.stores.length ? a.stores.map((s) => (
-                    <div key={s.id} className={styles.store}>
-                      <span><b>{s.name}</b><small>{s.slug}.store.jehre.com · {s.published ? 'en ligne' : 'hors ligne'}{s.promo ? ` · mois offert jusqu’au ${day(s.until)}` : ''}</small></span>
-                      {can(role, 'admin') ? <Select label={planLabel(s)} options={PLAN_CHOICES.map((p) => p.name)} value={planName(s.plan)} disabled={busy === s.id}
-                        onChange={(e) => { const p = PLAN_CHOICES.find((x) => x.name === e.target.value)?.id; if (p) void changePlan(s, p, onToast, reload, setBusy); }} /> : <span className={styles.pill}>{planOf(s.plan).name}</span>}
-                    </div>
-                  )) : <p className={styles.muted}>Pas de boutique.</p>}
-                  {a.purchases.length ? <p className={styles.muted}>Achats : {a.purchases.map((p) => `${modelName(p.model)} (${money(p.amount, p.currency || 'XOF')}${p.method === 'interac' ? ' par Interac' : ''}, ${day(p.at)})`).join(' · ')}</p> : null}
-                  {interac === a.id ? <InteracForm account={a} onToast={onToast} onDone={() => { setInterac(null); reload(); }} /> : null}
-                  <div className={styles.acts}>
-                    {can(role, 'admin') && a.email.toLowerCase() !== me && !a.suspended ? <Button variant="secondary" icon="eye" busy={busy === `m${a.id}`} onClick={() => void mirror(a)}>Voir son compte</Button> : null}
-                    {can(role, 'admin') && interac !== a.id ? <Button variant="secondary" icon="wallet" onClick={() => setInterac(a.id)}>Enregistrer un paiement Interac</Button> : null}
-                    {can(role, 'support') ? <Button variant="secondary" icon="lock" busy={busy === `r${a.id}`} onClick={() => void act(`r${a.id}`, 'reset', { email: a.email }, `Lien de mot de passe envoyé à ${a.email}.`)}>Envoyer un lien de mot de passe</Button> : null}
-                    {can(role, 'admin') && a.email.toLowerCase() !== me ? (a.suspended
-                      ? <Button variant="secondary" icon="check" busy={busy === `s${a.id}`} onClick={() => void act(`s${a.id}`, 'suspend', { userId: a.id, on: false }, 'Compte réactivé : ses boutiques sont de nouveau en ligne.')}>Réactiver le compte</Button>
-                      : <Button variant="quiet" icon="lock" busy={busy === `s${a.id}`} onClick={() => { if (window.confirm(`Suspendre ${a.email} ? Le compte ne peut plus se connecter et ses boutiques passent hors ligne. Vous pourrez le réactiver.`)) void act(`s${a.id}`, 'suspend', { userId: a.id, on: true }, 'Compte suspendu.'); }}>Suspendre le compte</Button>) : null}
-                  </div>
-                </div>
-              ) : null}
             </li>
           ))}
         </ul>
@@ -373,6 +369,115 @@ function Accounts({ role, me, onToast }: { role: AtlasRole; me: string; onToast:
     </>
   );
 }
+
+/** La page d'un compte : la personne, ses boutiques, ses achats, son parrainage, et tout ce qu'on peut faire pour elle.
+ *  who : son identifiant, ou son adresse (le journal ne connaît que l'adresse). */
+function AccountSheet({ who, role, me, onBack, onStore, onToast, onChanged }: {
+  who: string; role: AtlasRole; me: string; onBack: () => void; onStore: (id: string) => void; onToast: (m: string) => void; onChanged: () => void;
+}) {
+  const { data, error, reload } = useAtlas<AtlasAccount[]>('accounts', (j) => (j.accounts as AtlasAccount[]) ?? []);
+  const [refs, setRefs] = useState<{ list: AtlasReferral[]; gains: AtlasEarning[] } | null>(null);
+  const [refError, setRefError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [interac, setInterac] = useState(false);
+  const support = can(role, 'support'), admin = can(role, 'admin');
+  const loadRefs = useCallback(() => {
+    if (!support) return;
+    setRefError('');
+    void atlas<{ referrals: AtlasReferral[]; earnings?: AtlasEarning[] }>('referrals').then((r) => { if (r.ok) setRefs({ list: r.referrals ?? [], gains: r.earnings ?? [] }); else setRefError(r.message); });
+  }, [support]);
+  useEffect(loadRefs, [loadRefs]);
+  const back = <button type="button" className={styles.back} onClick={onBack}><Icon name="back" size={16} />Retour</button>;
+  if (!data) return <>{back}<Loading error={error} retry={reload} /></>;
+  const a = data.find((x) => x.id === who || x.email.toLowerCase() === who.toLowerCase());
+  if (!a) return <>{back}<section className={styles.card}><p className={styles.muted}>Pas de compte Jehre avec {who.includes('@') ? who : 'cette adresse'}.</p></section></>;
+  const mine = a.email.toLowerCase() === me;
+  const done = () => { onChanged(); reload(); };
+  async function act(key: string, action: string, body: Record<string, unknown>, ok: string) {
+    setBusy(key);
+    const r = await atlas(action, body);
+    setBusy('');
+    onToast(r.ok ? ok : r.message);
+    if (r.ok) done();
+  }
+  // Her dashboard as she sees it, in a new tab of its own (src/lib/mirror.ts): read only; an admin may switch editing on there
+  async function mirror(x: AtlasAccount) {
+    setBusy('mirror');
+    const err = await openMirror(x.id, x.firstName);
+    setBusy('');
+    if (err) onToast(err);
+  }
+  const by = refs?.list.find((r) => r.friend.id === a.id && r.status !== 'annulee');
+  const friends = refs?.list.filter((r) => r.referrer.id === a.id) ?? [];
+  const gains = refs?.gains.filter((g) => g.referrer.id === a.id && g.status !== 'annule') ?? [];
+  return (
+    <>
+      {back}
+      <div className={styles.sheetHead}>
+        <div><h1 className={styles.h1}>{a.firstName || a.email}</h1>{a.firstName ? <p className={styles.mailLine}>{a.email}</p> : null}<p className={styles.muted}>Inscrit le {day(a.createdAt)} · vu {ago(a.lastSignIn)}{a.verified ? '' : ' · e-mail non vérifié'}</p></div>
+        <span className={styles.tags}>{isTeam(a, me) ? <span className={styles.pill}>Équipe</span> : null}<span className={styles.pill} data-tone={a.suspended ? 'err' : 'ok'}>{a.suspended ? 'Suspendu' : 'Actif'}</span></span>
+      </div>
+      <div className={styles.acts}>
+        {admin && !mine && !a.suspended ? <Button variant="secondary" icon="eye" busy={busy === 'mirror'} onClick={() => void mirror(a)}>Voir son compte</Button> : null}
+        {a.phone ? <ButtonLink variant="secondary" icon="chat" href={`https://wa.me/${a.phone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">WhatsApp</ButtonLink> : null}
+        {admin && !interac ? <Button variant="secondary" icon="wallet" onClick={() => setInterac(true)}>Enregistrer un paiement Interac</Button> : null}
+        {support ? <Button variant="secondary" icon="lock" busy={busy === 'reset'} onClick={() => void act('reset', 'reset', { email: a.email }, `Lien de mot de passe envoyé à ${a.email}.`)}>Envoyer un lien de mot de passe</Button> : null}
+      </div>
+      {interac ? <InteracForm account={a} onToast={onToast} onDone={() => { setInterac(false); done(); }} /> : null}
+      <div className={styles.grid}>
+        <div className={styles.col}>
+          <section className={styles.card} aria-label="Ses boutiques">
+            <h2>Ses boutiques</h2>
+            {a.stores.length ? <ul className={styles.rows}>{a.stores.map((s) => (
+              <li key={s.id} className={styles.store}>
+                <button type="button" className={styles.rowBtn} onClick={() => onStore(s.id)} aria-label={`Ouvrir la fiche de ${s.name}`}><b>{s.name}</b><small>{s.domain || `${s.slug}.store.jehre.com`} · {s.published ? 'en ligne' : 'hors ligne'}{s.promo ? ` · mois offert jusqu’au ${day(s.until)}` : ''}</small></button>
+                {admin ? <Select label={planLabel(s)} options={PLAN_CHOICES.map((p) => p.name)} value={planName(s.plan)} disabled={busy === s.id}
+                  onChange={(e) => { const p = PLAN_CHOICES.find((x) => x.name === e.target.value)?.id; if (p) void changePlan(s, p, onToast, done, setBusy); }} /> : <span className={styles.pill}>{planOf(s.plan).name}</span>}
+              </li>
+            ))}</ul> : <p className={styles.muted}>Pas de boutique.</p>}
+          </section>
+          <section className={styles.card} aria-label="Ses achats">
+            <h2>Ses achats</h2>
+            {a.purchases.length ? <ul className={styles.rows}>{a.purchases.map((p, i) => (
+              <li key={p.id ?? i} className={styles.store}><span><b>{modelName(p.model)}</b><small>{day(p.at)}{p.method === 'interac' ? ' · Interac' : ''}{p.shop ? ` · ${p.shop}` : ''}</small></span><b className={styles.amount}>{money(p.amount, p.currency || 'XOF')}</b></li>
+            ))}</ul> : <p className={styles.muted}>Aucun achat.</p>}
+          </section>
+        </div>
+        <div className={styles.col}>
+          <section className={styles.card} aria-label="Ses informations">
+            <h2>Ses informations</h2>
+            <dl className={styles.facts}>
+              <dt>Téléphone</dt><dd>{a.phone || '—'}</dd>
+              <dt>Venu par</dt><dd>{a.source || 'direct'}</dd>
+              <dt>Dernière connexion</dt><dd>{day(a.lastSignIn)}</dd>
+            </dl>
+          </section>
+          {support ? (
+            <section className={styles.card} aria-label="Parrainage">
+              <h2>Parrainage</h2>
+              {refError ? <><Notice tone="error">{refError}</Notice><div className={styles.acts}><Button variant="secondary" icon="refresh" onClick={loadRefs}>Réessayer</Button></div></> : !refs ? <p className={styles.muted}>Chargement…</p> : (
+                <>
+                  {by ? <AccountCard label="A été invité par" id={by.referrer.id} email={by.referrer.email} name={by.referrer.name} /> : null}
+                  {friends.map((r) => <AccountCard key={r.id} label={`Filleul · ${REF_STATE[r.status]}`} id={r.friend.id} email={r.friend.email} name={r.friend.firstName} />)}
+                  {gains.length ? <p className={styles.muted}>Ses gains : {creditSum(gains.map((g) => ({ amount: g.amount, currency: g.currency })))}</p> : null}
+                  {!by && !friends.length ? <p className={styles.muted}>Aucun parrainage.</p> : null}
+                </>
+              )}
+            </section>
+          ) : null}
+        </div>
+      </div>
+      {admin && !mine ? (
+        <div className={styles.acts}>
+          {a.suspended
+            ? <Button variant="secondary" icon="check" busy={busy === 'suspend'} onClick={() => void act('suspend', 'suspend', { userId: a.id, on: false }, 'Compte réactivé : ses boutiques sont de nouveau en ligne.')}>Réactiver le compte</Button>
+            : <Button variant="quiet" icon="lock" busy={busy === 'suspend'} onClick={() => { if (window.confirm(`Suspendre ${a.email} ? Le compte ne peut plus se connecter et ses boutiques passent hors ligne. Vous pourrez le réactiver.`)) void act('suspend', 'suspend', { userId: a.id, on: true }, 'Compte suspendu.'); }}>Suspendre le compte</Button>}
+        </div>
+      ) : null}
+    </>
+  );
+}
+const REF_STATE: Record<AtlasReferral['status'], string> = { inscrite: 'inscrit', achete: 'modèle acheté', credite: 'gain disponible', annulee: 'annulé', expiree: 'expiré' };
 
 /** A model paid by Interac (Canadian dollars): written like a card purchase, so the model opens for her. */
 const PAYABLE = [...MODELS.map((m) => ({ slug: m.slug, name: m.name, cad: m.cad })), { slug: SHOP_OPTION, name: 'Option vente de produits', cad: SHOP_OPTION_CAD }];
@@ -421,7 +526,7 @@ function Stores({ role, onToast, first = null }: { role: AtlasRole; onToast: (m:
   const [open, setOpen] = useState<string | null>(first);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [open]);
   if (!data) return <Loading error={error} retry={reload} />;
-  const all = data.flatMap((a) => a.stores.map((s) => ({ ...s, owner: a.email, firstName: a.firstName })));
+  const all = data.flatMap((a) => a.stores.map((s) => ({ ...s, owner: a.email, ownerId: a.id, firstName: a.firstName })));
   const planPick = (s: AtlasStore, label = planLabel(s)) => (can(role, 'admin') ? <Select label={label} options={PLAN_CHOICES.map((p) => p.name)} value={planName(s.plan)} disabled={busy === s.id}
     onChange={(e) => { const p = PLAN_CHOICES.find((x) => x.name === e.target.value)?.id; if (p) void changePlan(s, p, onToast, reload, setBusy); }} />
     : <span className={styles.pill}>{planOf(s.plan).name}</span>);
@@ -449,9 +554,12 @@ function Stores({ role, onToast, first = null }: { role: AtlasRole; onToast: (m:
         <ul className={styles.rows}>
           {list.map((s) => (
             <li key={s.id} className={styles.store}>
+              <span>
               <button type="button" className={styles.rowBtn} onClick={() => setOpen(s.id)} aria-label={`Ouvrir la fiche de ${s.name}`}>
-                <b>{s.name}</b><small>{s.domain || `${s.slug}.store.jehre.com`} · {s.owner} · {s.published ? 'en ligne' : 'hors ligne'}{s.promo ? ` · mois offert jusqu’au ${day(s.until)}` : ''}</small>
+                <b>{s.name}</b><small>{s.domain || `${s.slug}.store.jehre.com`} · {s.published ? 'en ligne' : 'hors ligne'}{s.promo ? ` · mois offert jusqu’au ${day(s.until)}` : ''}</small>
               </button>
+              <small><AccountLink id={s.ownerId} email={s.owner} /></small>
+              </span>
               {planPick(s)}
             </li>
           ))}
@@ -478,7 +586,7 @@ function Purchases({ role, me, onToast }: { role: AtlasRole; me: string; onToast
       <section className={styles.card}>
         <ul className={styles.rows}>{all.map((p, i) => (
           <li key={p.id ?? i} className={styles.store}>
-            <span><b>{modelName(p.model)}{p.team ? <span className={styles.pill}>Équipe</span> : null}</b><small>{p.a.firstName ? `${p.a.firstName} · ` : ''}{p.a.email}{p.shop ? ` · ${p.shop}` : ''}{p.a.phone ? ` · ${p.a.phone}` : ''} · {day(p.at)}{p.method === 'interac' ? ' · Interac' : ''}</small></span>
+            <span><b>{modelName(p.model)}{p.team ? <span className={styles.pill}>Équipe</span> : null}</b><small>{p.a.firstName ? `${p.a.firstName} · ` : ''}<AccountLink id={p.a.id} email={p.a.email} />{p.shop ? ` · ${p.shop}` : ''}{p.a.phone ? ` · ${p.a.phone}` : ''} · {day(p.at)}{p.method === 'interac' ? ' · Interac' : ''}</small></span>
             <span className={styles.pill} data-tone={!p.install ? undefined : p.installedAt ? 'ok' : 'warn'}>{!p.install ? 'elle remplit elle-même' : p.installedAt ? `installée le ${day(p.installedAt)}` : 'installation à faire'}</span>
             {p.install && can(role, 'admin') ? <InstallButton p={p} done={!p.installedAt} onToast={onToast} onDone={reload} /> : null}
             <b className={styles.amount}>{money(p.amount, p.currency || 'XOF')}</b>
@@ -587,7 +695,7 @@ function Journal() {
     <>
       <h1 className={styles.h1}>Journal</h1>
       <section className={styles.card}>
-        <ul className={styles.rows}>{data.map((l, i) => <li key={i} className={styles.store}><span><b>{l.action}{l.target ? ` · ${l.target}` : ''}</b><small>{l.actor}{l.detail && Object.keys(l.detail).length ? ` · ${Object.entries(l.detail).map(([k, v]) => `${k} ${String(v)}`).join(', ')}` : ''}</small></span><small className={styles.muted}>{ago(l.at)}</small></li>)}</ul>
+        <ul className={styles.rows}>{data.map((l, i) => <li key={i} className={styles.store}><span><b>{l.action}{l.target ? <> · {l.target.includes('@') ? <AccountLink email={l.target} /> : l.target}</> : null}</b><small>{l.actor}{l.detail && Object.keys(l.detail).length ? ` · ${Object.entries(l.detail).map(([k, v]) => `${k} ${String(v)}`).join(', ')}` : ''}</small></span><small className={styles.muted}>{ago(l.at)}</small></li>)}</ul>
         {!data.length ? <p className={styles.muted}>Rien pour l’instant.</p> : null}
       </section>
     </>
