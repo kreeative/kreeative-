@@ -15,6 +15,8 @@ import { CUSTOM_FROM, CUSTOM_SITES, INSTALL_CAD, INSTALL_EXTRA, INSTALL_EXTRA_CA
 import { createStore, saveFiche, storeName, storeUrl } from '@/lib/stores';
 import { Icon } from '@/components/ui/Icon';
 import { SiteShot } from '@/components/admin/SiteShot';
+import { isApp } from '@/lib/app';
+import { Empty } from '@/components/admin/Empty';
 import { myReferralOffer, type ReferralOffer } from '@/lib/referral';
 import styles from './modeles.module.css';
 
@@ -28,6 +30,7 @@ const ACTION: Record<Way, string> = { self: 'Payer par carte', install: 'Remplir
 
 /** The designer models: a site drawn for one trade, paid once. Same cards and same words as the current dashboard. */
 export default function ModelsPage() {
+  const app = isApp();      // in the app: her site and the models she already has, nothing to buy
   const z = useZone();
   const { account, store, reload, models: owned, model: current } = useAdmin();
   const { busy, problem, write } = useSave();
@@ -38,7 +41,7 @@ export default function ModelsPage() {
   const [all, setAll] = useState(false);
   // her friend's offer (−10 % on her model, applied by the payment server): shown near the prices
   const [offer, setOffer] = useState<ReferralOffer | null>(null);
-  useEffect(() => { let on = true; void myReferralOffer().then((o) => { if (on) setOffer(o); }); return () => { on = false; }; }, []);
+  useEffect(() => { let on = true; if (!app) void myReferralOffer().then((o) => { if (on) setOffer(o); }); return () => { on = false; }; }, [app]);
   const less = (n: number) => Math.round(n * 0.9);
   const now = useRef({ owned, store, current });
   now.current = { owned, store, current };
@@ -70,8 +73,8 @@ export default function ModelsPage() {
     const paid = q.get('modele'), m = modelBySlug(q.get('nom') ?? q.get('choisir') ?? '');
     if (paid === 'ok') { if (m) { setMessage({ tone: 'info', text: `Paiement reçu. Nous mettons le modèle ${m.name} dans votre compte…` }); setArriving(m.slug); } else setMessage({ tone: 'ok', text: 'Paiement reçu. Votre modèle est à vous.' }); }
     else if (paid === 'annule') setMessage({ tone: 'info', text: 'Paiement annulé. Rien n’a été prélevé.' });
-    else if (m) { setOpen(m); setAll(true); }
-    if (q.has('tous')) setAll(true);
+    else if (m && !isApp()) { setOpen(m); setAll(true); }
+    if (q.has('tous') && !isApp()) setAll(true);
     if (paid || q.has('choisir')) window.history.replaceState(null, '', window.location.pathname);
   }, []);
 
@@ -123,7 +126,7 @@ export default function ModelsPage() {
             <ul>{others.map((m) => <li key={m.slug}><span>{m.name}<small>{m.kind}</small></span><Button variant="secondary" busy={busy} onClick={() => void use(m)}>Utiliser</Button></li>)}</ul>
           </section>
         ) : null}
-        <button type="button" className={styles.more} onClick={() => { setAll(true); window.scrollTo(0, 0); }}><Icon name="template" size={18} />Voir plus de modèles<Icon name="chevron" size={16} /></button>
+        {app ? null : <button type="button" className={styles.more} onClick={() => { setAll(true); window.scrollTo(0, 0); }}><Icon name="template" size={18} />Voir plus de modèles<Icon name="chevron" size={16} /></button>}
         </div>
         </div>
       </>
@@ -133,14 +136,15 @@ export default function ModelsPage() {
   return (
     <>
       {store && mineNow ? <button type="button" className={styles.backMine} onClick={() => { setAll(false); window.scrollTo(0, 0); }}><Icon name="back" size={16} />Ma boutique</button> : null}
-      <PageHead title="Modèles de designer" sub={owned.length > 1
+      <PageHead title={app ? 'Vos modèles' : 'Modèles de designer'} sub={app ? undefined : owned.length > 1
         ? 'Les modèles achetés sont à vous : passez de l’un à l’autre quand vous voulez, vos textes et vos photos sont gardés pour chacun.'
         : 'Un site dessiné pour votre métier, payé une seule fois. Vous le remplissez vous-même, ou notre équipe l’installe pour vous.'} />
       {notices}
       {offer ? <p className={styles.offer}><Icon name="discount" size={18} /><span><b>−10 % offerts par {offer.name}</b>, jusqu’au {new Date(offer.expiresAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</span></p> : null}
 
+      {app && !owned.length ? <Empty icon="template" title="Aucun modèle pour l’instant">Les modèles de votre compte s’affichent ici.</Empty> : null}
       <ul className={styles.grid}>
-        {MODELS.map((m) => {
+        {MODELS.filter((m) => !app || owned.includes(m.slug)).map((m) => {
           const mine = owned.includes(m.slug);
           return (
             <li key={m.slug} className={styles.card} data-tier={m.tier}>
@@ -151,7 +155,7 @@ export default function ModelsPage() {
               <div className={styles.body}>
                 <p className={styles.name}>{m.name}</p>
                 <p className={styles.kind}>{m.kind}</p>
-                <p className={styles.price}>{m.installIncluded ? <span>À partir de </span> : null}<strong>{zprice(z, m.price, m.cad)}</strong>{m.was ? <> <s>{zprice(z, m.was, m.wasCad ?? m.cad * 2)}</s></> : null}{offer && !mine ? <span className={styles.offerPrice}>−10 % : <b>{zprice(z, less(m.price), less(m.cad))}</b></span> : null}</p>
+                {app ? null : <p className={styles.price}>{m.installIncluded ? <span>À partir de </span> : null}<strong>{zprice(z, m.price, m.cad)}</strong>{m.was ? <> <s>{zprice(z, m.was, m.wasCad ?? m.cad * 2)}</s></> : null}{offer && !mine ? <span className={styles.offerPrice}>−10 % : <b>{zprice(z, less(m.price), less(m.cad))}</b></span> : null}</p>}
                 <div className={styles.acts}>
                   {current === m.slug ? <ButtonLink href={store ? `/admin/editeur/?b=${store.id}` : '/admin/editeur/'} icon="edit" aria-label={`Modifier mon site ${m.name}`}>Modifier</ButtonLink>
                     : mine ? <Button busy={busy} onClick={() => void use(m)}>Utiliser ce modèle</Button>
@@ -163,7 +167,7 @@ export default function ModelsPage() {
             </li>
           );
         })}
-        {CUSTOM_SITES.map((c) => (
+        {(app ? [] : CUSTOM_SITES).map((c) => (
           <li key={c.slug} className={styles.card} data-tier="gold">
             <a className={styles.shot} href={c.demo} aria-label={`Voir la démo du site ${c.name}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -182,7 +186,7 @@ export default function ModelsPage() {
         ))}
       </ul>
 
-      {open ? <Choose key={open.slug} model={open} onClose={close} firstName={account.firstName} phone={account.phone} email={account.email ?? ''}
+      {open && !app ? <Choose key={open.slug} model={open} onClose={close} firstName={account.firstName} phone={account.phone} email={account.email ?? ''}
         storeId={store?.id ?? ''} shopName={store?.fiche.store?.name ?? account.storeName ?? ''} sells={store?.fiche.store?.tagline ?? ''}
         offer={offer && !owned.includes(open.slug) ? offer.name : ''}
         onAsked={(text) => { setOpen(null); setMessage({ tone: 'ok', text }); }} /> : null}

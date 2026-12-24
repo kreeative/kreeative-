@@ -4,6 +4,7 @@ import { useSwipeDown } from '@/components/ui/useSwipeDown';
 import { sitesEditor } from '@/lib/tishe';
 import { CardGate } from '@/components/admin/CardGate';
 import { cardNeed } from '@/lib/billing';
+import { isApp } from '@/lib/app';
 import Link from 'next/link';
 import { Sheet } from '@/components/ui/Sheet';
 import { useOrders } from '@/components/admin/useOrders';
@@ -104,7 +105,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
   // the free month asks for her card first (the plans page stays open, to choose another plan)
   // only a store taken offline waits for the card; during the free month the dashboard is hers, without asking
   // (the plans page says it quietly)
-  const gate = !tishe.on && !/^\/admin\/abonnement\/?$/.test(path) && cardNeed(store) === 'offline' ? 'offline' : null;
+  // (in the app, where nothing is paid, her account and the help stay open too)
+  const gate = !tishe.on && !/^\/admin\/abonnement\/?$/.test(path) && !(isApp() && /^\/admin\/(mon-compte|aide)(\/|$)/.test(path)) && cardNeed(store) === 'offline' ? 'offline' : null;
   const [menu, setMenu] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const me = useRef<HTMLDivElement>(null);

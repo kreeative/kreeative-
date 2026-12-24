@@ -9,6 +9,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Toast } from '@/components/ui/Toast';
 import { canPromptInstall, device, isInstalled, onInstallChange, promptInstall, pushOff, pushOn, pushState, pushTest, type Device, type PushState } from '@/lib/device';
 import { useLang } from '@/lib/lang';
+import { isApp } from '@/lib/app';
 import banner from './ReferralBanner.module.css';
 import styles from './AppSetup.module.css';
 
@@ -43,7 +44,7 @@ export function AppBanner() {
   useEffect(() => { try { setHidden(window.localStorage.getItem(HIDE_KEY) === '1'); } catch { setHidden(false); } }, []);
 
   const notifs = installed && push === 'off';
-  if (hidden || push === 'loading' || (installed && !notifs)) return toast ? <Note text={toast} onDone={() => setToast('')} /> : null;
+  if (isApp() || hidden || push === 'loading' || (installed && !notifs)) return toast ? <Note text={toast} onDone={() => setToast('')} /> : null;
   const close = () => { setLeaving(true); try { window.localStorage.setItem(HIDE_KEY, '1'); } catch { /* shown again next time */ } setTimeout(() => setHidden(true), 180); };
   async function act() {
     if (!notifs) { if (await startInstall()) setSteps(true); else refresh(); return; }
@@ -75,6 +76,8 @@ export function AppSetup() {
   async function on() { setBusy('on'); const r = await pushOn(); setBusy(''); setToast(r.text); refresh(); }
   async function off() { setBusy('off'); setToast(await pushOff()); setBusy(''); refresh(); }
   async function test() { setBusy('test'); setToast(await pushTest()); setBusy(''); }
+
+  if (isApp()) return null;      // already on her phone; its notifications are the app's own
 
   const pushText: Record<PushState, string> = {
     loading: 'Un instant…',

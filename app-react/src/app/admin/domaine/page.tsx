@@ -1,5 +1,6 @@
 'use client';
 
+import { isApp } from '@/lib/app';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useZone, zprice } from '@/lib/zone';
 import { useAdmin } from '@/components/admin/AdminContext';
@@ -152,6 +153,7 @@ export default function DomainPage() {
               </form>
             </section>
 
+            {isApp() ? null : (
             <section className={shared.card}>
               <div className={shared.cardHead}><h2>Acheter un nom de domaine</h2></div>
               <div className={styles.stack}>
@@ -173,6 +175,7 @@ export default function DomainPage() {
                 <p className={shared.muted}>Paiement par carte, sécurisé par Stripe. Le domaine est à vous, relié à votre boutique automatiquement.</p>
               </div>
             </section>
+            )}
           </div>
         ) : null}
         {owner ? null : <Notice tone="info">Seule la propriétaire de cette boutique peut changer son adresse.</Notice>}

@@ -1,3 +1,4 @@
+import { isApp, NOT_IN_APP } from './app';
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from './supabase';
 import { payCurrency } from './zone';
 
@@ -77,12 +78,14 @@ const here = () => window.location.origin + window.location.pathname;
 
 /** Opens Stripe for a plan of ONE store (or her payment space, when that store already has a subscription). */
 export async function subscribe(storeId: string, plan: string, period: 'mois' | 'semaine', back?: string): Promise<Answer<{ url: string }>> {
+  if (isApp()) return { ok: false, message: NOT_IN_APP };
   const r = await call<{ url: string }>('billing', { action: 'subscribe', kind: 'boutique', plan, period, storeId, currency: payCurrency(), returnUrl: back ? window.location.origin + back : here() });
   if (r.ok) window.location.assign(r.url);
   return r;
 }
 /** Her payment space at Stripe: change of plan, card, invoices, cancellation. */
 export async function openPortal(): Promise<Answer<{ url: string }>> {
+  if (isApp()) return { ok: false, message: NOT_IN_APP };
   const r = await call<{ url: string }>('billing', { action: 'portal', returnUrl: here() });
   if (r.ok) window.location.assign(r.url);
   return r;
@@ -91,6 +94,7 @@ export async function openPortal(): Promise<Answer<{ url: string }>> {
 export const syncPlans = () => call<{ applied: number }>('billing', { action: 'sync' });
 /** Opens Stripe to buy a domain name for one year; once paid, the server buys it and connects it to the store. */
 export async function buyDomain(domain: string, storeId: string): Promise<Answer<{ url: string }>> {
+  if (isApp()) return { ok: false, message: NOT_IN_APP };
   const r = await call<{ url: string }>('billing', { action: 'domain', domain, storeId, currency: payCurrency(), returnUrl: here() });
   if (r.ok) window.location.assign(r.url);
   return r;

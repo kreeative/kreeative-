@@ -125,3 +125,7 @@
 
 /* « Installer Jehre »: a choice like the others, as a button */
 .choiceBtn { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+
+/* in Jehre's app there is no website to go back to */
+:global(html[data-app]) .back { display: none; }
+:global(html[data-app]) .logo { pointer-events: none; }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useAdmin } from '@/components/admin/AdminContext';
+import { isApp } from '@/lib/app';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Check, Field, Select, TextArea } from '@/components/ui/Field';
@@ -67,6 +68,7 @@ export default function InstallationPage() {
     return () => el.removeEventListener('scroll', check);
   }, [model]);
 
+  if (isApp()) return <><PageHead title="Installation" /><Empty icon="template" title="Pas disponible dans l’application" action={<ButtonLink href="/admin/modeles/">Voir ma boutique</ButtonLink>}>Votre site et vos modèles sont dans « Ma boutique ».</Empty></>;
   if (model === undefined) return null;
   if (model === null) return <><PageHead title="Installation" /><Empty icon="template" title="Choisissez d’abord un modèle" action={<ButtonLink href="/admin/modeles/">Voir les modèles</ButtonLink>}>Le formulaire d’installation se remplit pour un modèle.</Empty></>;
   if (model.installIncluded) return <><PageHead title="Installation" /><Empty icon="template" title={`L’installation est comprise avec ${model.name}`} action={<ButtonLink href="/admin/modeles/">Retour aux modèles</ButtonLink>}>Rien à remplir ici : notre équipe vous écrit après votre achat.</Empty></>;

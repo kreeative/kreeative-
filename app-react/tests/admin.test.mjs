@@ -33,8 +33,11 @@ const orders = (sid) => [
   { id: 'o1', store_id: sid, number: 1, status: 'livree', customer: { name: 'Grâce A.' }, lines: [{ id: 'p2', name: 'Savon noir au karité', qty: 3, price: 3000, amount: 9000 }], subtotal: 9000, delivery_fee: 0, total: 9000, currency: 'XOF', payment: 'Carte bancaire', payment_status: 'payee', note: null, source: 'boutique', created_at: ago(24 * 9) },
 ];
 
+const APP_AGENT = 'Mozilla/5.0 (Linux; Android 16; Pixel 9 Build/BP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36 JehreApp/1';
 async function open(browser, viewport, world, { logged = true } = {}) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+  // world.app: inside Jehre's own app (its user agent, and a stand-in for the phone's side: what is asked of it is kept)
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, ...(world.app ? { userAgent: APP_AGENT, isMobile: true, hasTouch: true } : {}) });
+  if (world.app) await ctx.addInitScript(() => { window.asked = []; window.Capacitor = { nativePromise: async (plugin, method, o) => { window.asked.push({ plugin, method, ...o }); return {}; } }; delete Navigator.prototype.share; });
   // world.once: the session is put in once per tab (a logout then stays a logout across pages)
   if (logged) await ctx.addInitScript(([s, once]) => { if (once && window.sessionStorage.getItem('jehre-test-session')) return; window.sessionStorage.setItem('jehre-test-session', '1'); window.localStorage.setItem('sb-aezchxfvzfoqlvzchqyk-auth-token', JSON.stringify(s)); }, [session(world.amr, userOf(world)), !!world.once]);
   // the guided visit of the editor has its own test: elsewhere she has already seen it
@@ -5839,6 +5842,80 @@ await test('Jehre on her phone: install (the steps of her device) and notificati
   assert.equal((await page.request.get(`${BASE}/admin/sw.js`)).status(), 200);
   assert.equal((await page.request.get(`${BASE}/admin/img/icon-192.png`)).status(), 200);
   await noOverflow(page); assert.deepEqual(errors, []); await ctx.close();
+});
+
+/* ------------------------------------------------------------------ inside Jehre's own app (Android, iPhone) */
+// what sells something of Jehre: a plan, a model, an option, a domain name (her own products keep their prices)
+const SELLS = /\/ mois|par mois ?[.:]|Choisir (Essentiel|Croissance|Pro|Business|Entreprise|une formule|ce modèle)|Voir les formules|Voir plus de modèles|Passer à |Acheter|Payer par carte|Activer pour|payée? une seule fois|Gérer mon abonnement|Ajouter ma carte|À partir de la formule/;
+const nothingSold = async (page, where) => { const t = await page.locator('body').innerText(); const m = SELLS.exec(t); assert.equal(m && t.slice(Math.max(0, m.index - 60), m.index + 60), null, `nothing is sold in the app: ${where}`); };
+
+await test('in the app: every page of the dashboard opens, nothing is sold there', async () => {
+  const w = withModel(world({ app: true }), 'michou'); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady'); await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-app')), true);
+  assert.equal(await page.getByText('Installez Jehre').count(), 0, 'it is already on her phone');
+  await page.screenshot({ path: `${SHOTS}app-accueil.png` });
+  await page.getByRole('button', { name: /Plus/ }).click(); await page.getByRole('menu').waitFor(); await page.waitForTimeout(400);
+  await page.screenshot({ path: `${SHOTS}app-menu.png` });
+  const hrefs = await page.getByRole('menu').locator('a').evaluateAll((l) => [...new Set(l.map((a) => a.getAttribute('href')))]);
+  assert.ok(hrefs.length > 14, `the whole menu: ${hrefs.length}`);
+  for (const href of hrefs.filter((x) => /^\/admin\//.test(x))) {
+    await page.goto(BASE + href); await page.waitForFunction(() => !!document.querySelector('h1, h2, iframe')); await page.waitForTimeout(350);
+    await nothingSold(page, href); if (!/editeur/.test(href)) await noOverflow(page);
+  }
+  assert.equal(w.calls.filter((c) => c.path === '/functions/v1/billing' && ['subscribe', 'portal', 'model', 'shop_option', 'domain'].includes(c.body.action)).length, 0);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('in the app: her plan without price, her models, her domain, the help without purchases', async () => {
+  const w = world({ app: true }); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/abonnement/`); await h1(page, 'Abonnement');
+  await page.getByText('Boutique Test · formule Essentiel').waitFor(); await page.getByText(/commandes ce mois-ci/).waitFor();
+  assert.equal(await page.locator('main button').count(), 0); assert.doesNotMatch(await page.locator('main').innerText(), /FCFA|\$/);
+  await page.screenshot({ path: `${SHOTS}app-abonnement.png` });
+  for (const at of ['', '?tous', '?choisir=vernie']) {
+    await page.goto(`${BASE}/admin/modeles/${at}`); await page.waitForFunction(() => !!document.querySelector('h1')); await page.waitForTimeout(500);
+    await nothingSold(page, `modeles ${at}`); assert.equal(await page.getByRole('dialog').count(), 0); assert.equal(await page.getByRole('button', { name: /^Choisir/ }).count(), 0);
+  }
+  await page.screenshot({ path: `${SHOTS}app-modeles.png` });
+  await page.goto(`${BASE}/admin/modeles/installation/?m=vernie`); await page.getByText('Pas disponible dans l’application').waitFor();
+  await page.goto(`${BASE}/admin/domaine/`); await h1(page, 'Nom de domaine'); await page.getByLabel('Votre domaine').waitFor(); await nothingSold(page, 'domaine');
+  await page.goto(`${BASE}/admin/aide/`); await page.waitForFunction(() => !!document.querySelector('h1')); await nothingSold(page, 'aide');
+  assert.equal(await page.getByText('Acheter un nom de domaine').count(), 0); assert.equal(await page.getByText('Changer de formule').count(), 0);
+  assert.equal(await page.getByText('Relier mon propre nom de domaine').count(), 1);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('in the app: a store taken offline says it without asking for a card; her account stays open', async () => {
+  const w = world({ app: true }); Object.assign(w.stores[0], { plan: 'gratuit', plan_until: null, plan_promo: 'essai-coupe', published: false });
+  const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/`); await h1(page, 'Ta boutique est hors ligne'); await nothingSold(page, 'offline');
+  assert.match(await page.getByRole('link', { name: 'Écrire à Jehre' }).getAttribute('href'), /^mailto:bonjour@jehre\.com/);
+  await page.screenshot({ path: `${SHOTS}app-hors-ligne.png` });
+  await page.getByRole('link', { name: 'Mon compte' }).first().click(); await h1(page, 'Mon compte');
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('in the app: a file made by the page goes to the phone, her link opens the phone’s share window; the editor opens', async () => {
+  const w = withModel(world({ app: true }), 'michou'); const { page, ctx, errors } = await open(browser, PHONE, w);
+  await page.goto(`${BASE}/admin/parametres/`); await h1(page, 'Paramètres');
+  assert.equal(await page.getByText('Jehre sur votre téléphone').count(), 0);
+  await page.getByRole('button', { name: /commandes/i }).first().click();
+  await page.waitForFunction(() => window.asked.length > 0);
+  const f = await page.evaluate(() => window.asked[0]);
+  assert.equal(f.plugin, 'JehreFiles'); assert.equal(f.method, 'save'); assert.match(f.name, /\.csv$/); assert.match(Buffer.from(f.data, 'base64').toString(), /Mariam K\./);
+  await page.evaluate(() => navigator.share({ title: 'Boutique Test', url: 'https://jehre.com/b/boutique-test/' }));
+  assert.deepEqual(await page.evaluate(() => window.asked[1]), { plugin: 'Share', method: 'share', title: 'Boutique Test', text: '', url: 'https://jehre.com/b/boutique-test/', dialogTitle: 'Boutique Test' });
+  await page.goto(`${BASE}/admin/editeur/`); await page.locator('iframe').first().waitFor(); await page.waitForTimeout(3000);
+  await page.screenshot({ path: `${SHOTS}app-editeur.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('on the website nothing changed: the page does not say it is the app', async () => {
+  const { page, ctx, errors } = await open(browser, PHONE, world());
+  await page.goto(`${BASE}/admin/modeles/`); await page.waitForFunction(() => !!document.querySelector('h1'));
+  assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-app') || !!window.asked), false);
+  assert.deepEqual(errors, []); await ctx.close();
 });
 
 await browser.close();

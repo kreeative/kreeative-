@@ -1,5 +1,6 @@
 'use client';
 
+import { isApp } from '@/lib/app';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Icon } from '@/components/ui/Icon';
@@ -162,7 +163,7 @@ export function PreviewBar({ open, src, start, siteId, version, onClose }: { ope
         </div>
         <div className={p.group}>
           <IconBtn icon="refresh" label="Actualiser" onClick={() => setN((x) => x + 1)} />
-          <button type="button" className={kit.btn} onClick={() => window.open(previewUrl(siteId, path), '_blank')}><Icon name="external" size={14} />Nouvel onglet</button>
+          {isApp() ? null : <button type="button" className={kit.btn} onClick={() => window.open(previewUrl(siteId, path), '_blank')}><Icon name="external" size={14} />Nouvel onglet</button>}
           <span className={p.qrWrap}>
             <button type="button" className={kit.btn} aria-expanded={qrOpen} onClick={() => setQrOpen((v) => !v)}><Icon name="phone" size={14} />Sur mon téléphone</button>
             {qrOpen ? (

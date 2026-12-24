@@ -5,6 +5,7 @@ import { TisheHome } from '@/components/tishe/TisheHome';
 import { TISHE } from '@/lib/tishe';
 import { ReferralBanner } from '@/components/admin/ReferralBanner';
 import { AppBanner } from "@/components/admin/AppSetup";
+import { isApp } from '@/lib/app';
 import { useEffect as useMonthEffect, useState as useMonthState } from 'react';
 import { CARD_LABEL, cardState, cardStatus, type CardState } from '@/lib/card';
 import { CloudLoader } from '@/components/ui/CloudLoader';
@@ -103,7 +104,7 @@ function AdminHome() {
         action={<ButtonLink href={storeUrl(store, model)} target="_blank" rel="noopener" variant="secondary" icon="eye">Voir la boutique</ButtonLink>} />
 
       <MonthBanner storeId={store.id} plan={store.plan} kept={keptOrders(store)} owner={store.role === 'owner'} />
-      {store.role === 'owner' && !hasPlan(store.plan) ? <p className={styles.banner}><Icon name="star" size={18} /><span>Votre boutique n’a pas encore de formule. <a href="/admin/abonnement/"><b>Choisir une formule</b></a></span></p> : null}
+      {store.role === 'owner' && !hasPlan(store.plan) && !isApp() ? <p className={styles.banner}><Icon name="star" size={18} /><span>Votre boutique n’a pas encore de formule. <a href="/admin/abonnement/"><b>Choisir une formule</b></a></span></p> : null}
       {!store.published ? <p className={styles.banner}><Icon name="info" size={18} />Votre boutique n’est pas encore en ligne : vos clientes ne la voient pas.</p> : null}
 
       <div className={home.layout}>
@@ -178,7 +179,7 @@ function MonthBanner({ storeId, plan, kept, owner }: { storeId: string; plan: st
     <p className={styles.banner} data-tone={u.level}>
       <Icon name="chart" size={18} />
       <span>{u.level === 'over' ? `${n} commandes ce mois-ci, pour ${u.limit} dans votre formule. Vos commandes continuent d’arriver.` : `${n} commandes sur ${u.limit} ce mois-ci.`}
-        {owner && u.next ? <> <a href="/admin/abonnement/"><b>Passer à {u.next.name}</b></a></> : null}</span>
+        {owner && u.next && !isApp() ? <> <a href="/admin/abonnement/"><b>Passer à {u.next.name}</b></a></> : null}</span>
     </p>
   );
 }

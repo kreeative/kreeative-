@@ -1,0 +1,18 @@
+{
+  "name": "jehre-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "description": "L'application Jehre (Android, puis iPhone) : le tableau de bord et l'éditeur, dans une vraie application.",
+  "scripts": {
+    "sync": "cap sync android",
+    "essai": "cap sync android && cd android && ./gradlew assembleEssai"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}

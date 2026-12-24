@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, ty
 import { TisheProducts } from '@/components/tishe/TisheProducts';
 import { useAdmin } from '@/components/admin/AdminContext';
 import { zprice, useZone } from '@/lib/zone';
+import { isApp } from '@/lib/app';
 import { SHOP_OPTION_LATER_CAD, SHOP_OPTION_LATER_PRICE, buyShopOption, modelBySlug, hasShopOption, isBooking } from '@/lib/models';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button } from '@/components/ui/Button';
@@ -116,6 +117,7 @@ function ProductsPage() {
 
   if (store && booking && optionOk === null && back === 'ok') return (<><PageHead title="Produits" /><Empty icon="tag" title="Paiement reçu">Votre option s’active. Un instant…</Empty></>);
   if (store && booking && optionOk === false && back === 'ok') return (<><PageHead title="Produits" /><Empty icon="tag" title="Paiement reçu">L’activation prend un peu plus de temps. Rechargez la page dans une minute.</Empty></>);
+  if (store && booking && optionOk === false && isApp()) return (<><PageHead title="Produits" /><Empty icon="tag" title="Vente de produits non activée">Cette boutique prend des rendez-vous. La vente de produits n’est pas activée.</Empty></>);
   if (store && booking && optionOk === false) return (<><PageHead title="Produits" />{back === 'annule' ? <Notice tone="info">Paiement annulé. Rien n’a été prélevé.</Notice> : null}<Empty icon="tag" title="Vendre aussi des produits" action={store.role === 'owner' ? <Button busy={optBusy} onClick={async () => { setOptBusy(true); setOptError(''); const r = await buyShopOption(store.id); if (!r.ok) { setOptBusy(false); setOptError(r.message); } }}>Activer pour {zprice(z, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_LATER_CAD)}</Button> : <p className={styles.muted}>Seule la propriétaire peut l’activer.</p>}>Votre site de réservation peut aussi vendre des produits, avec panier et paiement. C’est une option à {zprice(z, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_LATER_CAD)}, payée une seule fois.</Empty>{optError ? <Notice tone="error">{optError}</Notice> : null}</>);
   if (!store) return (<><PageHead title="Produits" /><Empty icon="tag" title="Pas encore de boutique">Créez votre boutique pour y ajouter vos produits.</Empty></>);
   const canEdit = store.role === 'owner' || store.role === 'agency' || store.role === 'editor';

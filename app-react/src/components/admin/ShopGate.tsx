@@ -7,6 +7,7 @@ import { Empty } from '@/components/admin/Empty';
 import { ButtonLink } from '@/components/ui/Button';
 import type { IconName } from '@/components/ui/Icon';
 import { hasShopOption, isBooking } from '@/lib/models';
+import { isApp } from '@/lib/app';
 
 /** Can her store sell products? Always for a shop; for a booking site (REGARD, VERNIE, MINUIT) only once the option
  *  « vente de produits » is bought for it. null while it is read. */
@@ -29,6 +30,7 @@ export function useShopOn(): boolean | null {
 export function ShopGate({ title, icon, children }: { title: string; icon: IconName; children: ReactNode }) {
   const ok = useShopOn();
   if (ok === null) return <PageHead title={title} />;
+  if (!ok && isApp()) return <><PageHead title={title} /><Empty icon={icon} title="Vente de produits non activée">Cette boutique prend des rendez-vous.</Empty></>;
   if (!ok) return (
     <>
       <PageHead title={title} />

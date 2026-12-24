@@ -4,6 +4,8 @@
    Chaque étape décrit ce que fait l'appli aujourd'hui : rien d'annoncé, rien de promis.
    La recherche est locale (sans IA) : accents, pluriels, petites fautes et synonymes ne gênent pas. */
 
+import { isApp } from './app';
+
 export type HelpTheme = 'boutique' | 'produits' | 'commandes' | 'rdv' | 'editeur' | 'marque' | 'domaine' | 'abonnement' | 'compte' | 'parrainage';
 
 export const HELP_THEMES: { id: HelpTheme; title: string }[] = [
@@ -29,6 +31,10 @@ export interface HelpItem {
   also?: string[];
   /** 2 à 4 étapes courtes */
   steps: string[];
+  /** rien ne s'achète dans l'application : cette réponse n'existe que sur le site */
+  web?: true;
+  /** …ou seulement ces étapes-là (leur rang, à partir de 0) */
+  webSteps?: number[];
   /** le bouton qui mène au bon écran */
   action: { label: string; href: string };
 }
@@ -46,15 +52,15 @@ export const HELP: HelpItem[] = [
   /* ------------------------------------------------------------ Ma boutique et mon site */
   { id: 'publier', theme: 'boutique', q: 'Comment mettre mon site en ligne ?', also: ['publier mon site', 'mes changements ne s’affichent pas', 'brouillon', 'enregistrer'],
     steps: ['Ouvrez l’éditeur.', 'Faites vos changements.', 'Touchez « Publier » en haut : votre site est en ligne.', '« Enregistrer » garde un brouillon, sans le mettre en ligne.'], action: { label: 'Ouvrir l’éditeur', href: '/admin/editeur/' } },
-  { id: 'pas-en-ligne', theme: 'boutique', q: 'Mes clientes ne voient pas ma boutique', also: ['pas en ligne', 'site invisible', 'boutique cachée', 'hors ligne'],
+  { id: 'pas-en-ligne', webSteps: [2], theme: 'boutique', q: 'Mes clientes ne voient pas ma boutique', also: ['pas en ligne', 'site invisible', 'boutique cachée', 'hors ligne'],
     steps: ['Tant qu’elle n’est pas publiée, elle reste cachée.', 'Ouvrez l’éditeur et touchez « Publier ».', 'Mois offert terminé ? Choisissez une formule dans Abonnement.'], action: { label: 'Ouvrir l’éditeur', href: '/admin/editeur/' } },
   { id: 'partager-lien', theme: 'boutique', q: 'Comment partager le lien de ma boutique ?', also: ['adresse de ma boutique', 'url', 'envoyer mon site', 'lien du site'],
     steps: ['Votre adresse gratuite est dans Nom de domaine, « Votre adresse ».', 'Sur ordinateur : Accueil, puis « Partager » copie le lien.', 'Collez-le sur WhatsApp, Instagram ou TikTok.'], action: { label: 'Ouvrir Nom de domaine', href: '/admin/domaine/' } },
-  { id: 'changer-modele', theme: 'boutique', q: 'Comment changer de modèle ?', also: ['changer de thème', 'autre design', 'autre site'],
+  { id: 'changer-modele', webSteps: [2], theme: 'boutique', q: 'Comment changer de modèle ?', also: ['changer de thème', 'autre design', 'autre site'],
     steps: ['Ouvrez Modèles.', 'Un modèle déjà acheté : « Utiliser ». Vos textes et photos sont gardés pour chacun.', 'Un autre : « Choisir », payé une seule fois.'], action: { label: 'Ouvrir Modèles', href: '/admin/modeles/' } },
   { id: 'whatsapp', theme: 'boutique', q: 'Changer le numéro WhatsApp de ma boutique', also: ['numéro de téléphone', 'contact', 'mes coordonnées', 'ville'],
     steps: ['Ouvrez Paramètres.', 'Changez « Numéro WhatsApp », avec l’indicatif (+225…).', 'Touchez « Enregistrer ».'], action: { label: 'Ouvrir Paramètres', href: '/admin/parametres/' } },
-  { id: 'installation', theme: 'boutique', q: 'L’équipe peut-elle installer ma boutique ?', also: ['installation', 'faire mon site', 'mettre mes produits pour moi'],
+  { id: 'installation', web: true, theme: 'boutique', q: 'L’équipe peut-elle installer ma boutique ?', also: ['installation', 'faire mon site', 'mettre mes produits pour moi'],
     steps: ['Ouvrez Modèles et choisissez un modèle.', 'Touchez « Remplir le formulaire » : 10 produits et 2 séries de corrections compris.', 'Lisez, signez, payez. Puis envoyez vos photos et vos textes.'], action: { label: 'Ouvrir Modèles', href: '/admin/modeles/' } },
 
   /* ------------------------------------------------------------ Produits */
@@ -74,7 +80,7 @@ export const HELP: HelpItem[] = [
     steps: ['La page d’un produit se remplit avec Produits : nom, prix, photos, description.', 'Changez-les dans Produits.', 'Couleurs, polices et boutons : Branding, pour tout le site.'], action: { label: 'Ouvrir Produits', href: '/admin/produits/' } },
   { id: 'case-produit', theme: 'produits', q: 'Choisir quel produit s’affiche sur mon site', also: ['case', 'produit du modèle', 'produit d’exemple', 'mettre mes produits sur l’accueil'],
     steps: ['Ouvrez l’éditeur et touchez une case de produit.', 'Touchez « Produit » et choisissez le vôtre.', '« Supprimer » cache la case.', 'Touchez « Publier ».'], action: { label: 'Ouvrir l’éditeur', href: '/admin/editeur/' } },
-  { id: 'option-produits', theme: 'produits', q: 'Vendre aussi des produits sur mon site de rendez-vous', also: ['option produits', '25 000', '35 000', 'boutique et rendez-vous'],
+  { id: 'option-produits', web: true, theme: 'produits', q: 'Vendre aussi des produits sur mon site de rendez-vous', also: ['option produits', '25 000', '35 000', 'boutique et rendez-vous'],
     steps: ['25 000 F avec le modèle, 35 000 F plus tard.', 'Plus tard : Produits › « Activer », par carte, une seule fois.', 'Ajoutez ensuite vos produits.'], action: { label: 'Ouvrir Produits', href: '/admin/produits/' } },
 
   /* ------------------------------------------------------------ Commandes et paiements */
@@ -128,15 +134,15 @@ export const HELP: HelpItem[] = [
   /* ------------------------------------------------------------ Domaine */
   { id: 'domaine-relier', theme: 'domaine', q: 'Relier mon propre nom de domaine', also: ['domaine', 'dns', 'mon adresse', '.com', 'godaddy'],
     steps: ['Nom de domaine : « J’ai déjà un nom de domaine », puis « Relier ».', 'Ajoutez les 2 lignes chez votre vendeur de domaine (DNS).', 'Touchez « Vérifier maintenant ». Cela peut prendre 24 h.'], action: { label: 'Ouvrir Nom de domaine', href: '/admin/domaine/' } },
-  { id: 'domaine-acheter', theme: 'domaine', q: 'Acheter un nom de domaine', also: ['domaine', 'adresse', 'lien', '.com', '.shop'],
+  { id: 'domaine-acheter', web: true, theme: 'domaine', q: 'Acheter un nom de domaine', also: ['domaine', 'adresse', 'lien', '.com', '.shop'],
     steps: ['Nom de domaine : écrivez le nom voulu, puis « Chercher ».', 'Touchez « Acheter » : paiement par carte.', 'Il est relié à votre boutique tout seul.'], action: { label: 'Ouvrir Nom de domaine', href: '/admin/domaine/' } },
 
   /* ------------------------------------------------------------ Abonnement et facturation */
-  { id: 'formule', theme: 'abonnement', q: 'Changer de formule', also: ['abonnement', 'forfait', 'plan', 'prix de l’abonnement'],
+  { id: 'formule', web: true, theme: 'abonnement', q: 'Changer de formule', also: ['abonnement', 'forfait', 'plan', 'prix de l’abonnement'],
     steps: ['Ouvrez Abonnement.', 'Touchez « Choisir » sous la formule voulue.', 'Payez par carte : la formule s’active.'], action: { label: 'Ouvrir Abonnement', href: '/admin/abonnement/' } },
-  { id: 'gerer-abonnement', theme: 'abonnement', q: 'Changer ma carte ou voir mes factures', also: ['facture', 'carte bancaire', 'arrêter l’abonnement', 'résilier'],
+  { id: 'gerer-abonnement', web: true, theme: 'abonnement', q: 'Changer ma carte ou voir mes factures', also: ['facture', 'carte bancaire', 'arrêter l’abonnement', 'résilier'],
     steps: ['Ouvrez Abonnement.', 'Touchez « Gérer mon abonnement ».', 'Votre espace de paiement Stripe s’ouvre.'], action: { label: 'Ouvrir Abonnement', href: '/admin/abonnement/' } },
-  { id: 'limite-commandes', theme: 'abonnement', q: 'J’ai atteint le nombre de commandes de ma formule', also: ['limite', 'trop de commandes', 'commandes du mois'],
+  { id: 'limite-commandes', webSteps: [2], theme: 'abonnement', q: 'J’ai atteint le nombre de commandes de ma formule', also: ['limite', 'trop de commandes', 'commandes du mois'],
     steps: ['Vos commandes continuent d’arriver.', 'Abonnement montre vos commandes du mois.', 'Pour plus de commandes, choisissez la formule au-dessus.'], action: { label: 'Ouvrir Abonnement', href: '/admin/abonnement/' } },
 
   /* ------------------------------------------------------------ Compte et sécurité */
@@ -234,6 +240,11 @@ function near(a: string, b: string): boolean {
   return d[a.length]![b.length]! <= max;
 }
 
+/** Les réponses d'ici : toutes sur le site, sans les achats dans l'application. */
+export const helpItems = (): HelpItem[] => (isApp()
+  ? HELP.filter((x) => !x.web).map((x) => (x.webSteps ? { ...x, steps: x.steps.filter((_, i) => !x.webSteps!.includes(i)) } : x))
+  : HELP);
+
 interface Indexed { item: HelpItem; fields: { words: string[]; weight: number }[] }
 const INDEX: Indexed[] = HELP.map((item) => ({
   item,
@@ -256,12 +267,12 @@ function match(w: string, alts: string[], target: string): number {
 
 /** The answers to her question, the best first. Every meaningful word is looked for (with its synonyms); an answer must
  *  match at least half of them. */
-export function searchHelp(query: string, list: HelpItem[] = HELP): HelpItem[] {
+export function searchHelp(query: string, list: HelpItem[] = helpItems()): HelpItem[] {
   const qs = [...new Set(words(query))];
   if (!qs.length) return [];
   const asked = qs.map((w) => ({ w: stem(w), alts: expand(w) }));
   const need = Math.max(1, Math.ceil(asked.length / 2));
-  const ids = new Set(list.map((x) => x.id));
+  const ids = new Map(list.map((x) => [x.id, x]));
   const scored: { item: HelpItem; hits: number; score: number }[] = [];
   for (const { item, fields } of INDEX) {
     if (!ids.has(item.id)) continue;
@@ -281,7 +292,7 @@ export function searchHelp(query: string, list: HelpItem[] = HELP): HelpItem[] {
   scored.sort((a, b) => b.hits - a.hits || b.score - a.score);
   // only what is close to the best: a word met once in a step of another answer does not make a list of twenty
   const top = scored[0];
-  return scored.filter((x) => x.hits === top!.hits && x.score >= top!.score * 0.3).map((x) => x.item);
+  return scored.filter((x) => x.hits === top!.hits && x.score >= top!.score * 0.3).map((x) => ids.get(x.item.id)!);
 }
 
 /* ------------------------------------------------------------------------------------- les questions de la page */
@@ -309,7 +320,8 @@ const HOME = ['publier', 'ajouter-produit', 'partager-lien', 'recevoir-commande'
 /** Les 3 ou 4 questions de la page où elle est (l'accueil, ou une page sans questions à elle : les plus courantes). */
 export function helpForPage(path: string): HelpItem[] {
   const ids = BY_PAGE.find(([re]) => re.test(path))?.[1] ?? HOME;
-  const out = ids.map((id) => HELP.find((x) => x.id === id)).filter((x): x is HelpItem => !!x);
-  for (const id of HOME) { if (out.length >= 3) break; const x = HELP.find((h) => h.id === id); if (x && !out.includes(x)) out.push(x); }
+  const all = helpItems();
+  const out = ids.map((id) => all.find((x) => x.id === id)).filter((x): x is HelpItem => !!x);
+  for (const id of HOME) { if (out.length >= 3) break; const x = all.find((h) => h.id === id); if (x && !out.includes(x)) out.push(x); }
   return out.slice(0, 4);
 }

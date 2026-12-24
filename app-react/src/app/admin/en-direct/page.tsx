@@ -1,5 +1,6 @@
 'use client';
 
+import { isApp } from '@/lib/app';
 import { CloudLoader } from '@/components/ui/CloudLoader';
 import { useEffect, useState } from 'react';
 import { useAdmin } from '@/components/admin/AdminContext';
@@ -56,7 +57,7 @@ export default function LivePage() {
       <PageHead title="En direct" sub={`Qui regarde votre boutique, et d’où.${live?.ok ? ` Mis à jour toutes les 30${NB}secondes.` : ''}`} />
       {live === undefined ? <CloudLoader /> : null}
       {live === null ? <Notice tone="error">Les visites n’ont pas pu être lues. Vérifiez votre connexion.</Notice> : null}
-      {noPlan ? <div className={styles.note}><Notice tone="info" title="À partir de la formule Pro" action={<ButtonLink variant="secondary" href="/admin/abonnement/">Voir les formules</ButtonLink>}>Voyez en direct qui est sur votre boutique, et d’où.</Notice></div> : null}
+      {noPlan ? <div className={styles.note}><Notice tone="info" title={isApp() ? 'Pas dans votre formule' : 'À partir de la formule Pro'} action={isApp() ? undefined : <ButtonLink variant="secondary" href="/admin/abonnement/">Voir les formules</ButtonLink>}>Voyez en direct qui est sur votre boutique, et d’où.</Notice></div> : null}
       {live && !live.ok && !noPlan ? <Notice tone="info">Les visites de cette boutique ne sont pas disponibles.</Notice> : null}
       {shown ? (
         <>

@@ -5,7 +5,7 @@ import { PageHead } from '@/components/admin/AdminShell';
 import { HelpList, HelpNone } from '@/components/help/HelpAnswers';
 import { ButtonLink } from '@/components/ui/Button';
 import { Field } from '@/components/ui/Field';
-import { HELP, HELP_THEMES, contactLink, searchHelp, type HelpItem } from '@/lib/help';
+import { HELP_THEMES, helpItems, contactLink, searchHelp, type HelpItem } from '@/lib/help';
 import admin from '../admin.module.css';
 import styles from './aide.module.css';
 
@@ -23,7 +23,7 @@ export default function HelpPage() {
   useEffect(() => {
     const show = () => {
       const id = decodeURIComponent(window.location.hash.slice(1));
-      if (!id || !HELP.some((x) => x.id === id)) return;
+      if (!id || !helpItems().some((x) => x.id === id)) return;
       setQuery('');
       setOpen((o) => (o.includes(id) ? o : [...o, id]));
       window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
@@ -52,7 +52,7 @@ export default function HelpPage() {
         ) : (
           <HelpNone query={query} />
         )) : HELP_THEMES.map((t) => {
-          const items = HELP.filter((x) => x.theme === t.id);
+          const items = helpItems().filter((x) => x.theme === t.id);
           return items.length ? (
             <section key={t.id} className={admin.card} aria-labelledby={`aide-${t.id}`}>
               <div className={admin.cardHead}><h2 id={`aide-${t.id}`}>{t.title}</h2></div>

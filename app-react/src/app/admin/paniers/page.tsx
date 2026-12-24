@@ -1,5 +1,6 @@
 'use client';
 
+import { isApp } from '@/lib/app';
 import { useCallback, useEffect, useState } from 'react';
 import { useAdmin } from '@/components/admin/AdminContext';
 import { ShopGate } from '@/components/admin/ShopGate';
@@ -53,7 +54,7 @@ function CartsPageBody() {
   if (!open) return (
     <>
       <PageHead title="Paniers abandonnés" sub="Les clientes qui ont donné leur numéro sans finir leur commande. Relancez-les en un geste." />
-      <div style={{ marginBottom: 'var(--sp-4)' }}><Notice tone="info" title="À partir de la formule Croissance" action={<ButtonLink variant="secondary" href="/admin/abonnement/">Voir les formules</ButtonLink>}>Retrouvez les clientes parties sans payer, et relancez-les.</Notice></div>
+      <div style={{ marginBottom: 'var(--sp-4)' }}><Notice tone="info" title={isApp() ? 'Pas dans votre formule' : 'À partir de la formule Croissance'} action={isApp() ? undefined : <ButtonLink variant="secondary" href="/admin/abonnement/">Voir les formules</ButtonLink>}>Retrouvez les clientes parties sans payer, et relancez-les.</Notice></div>
       <section className={styles.card} style={{ maxWidth: 1440 }} aria-label="Aperçu des paniers">
         <p className={styles.muted} style={{ margin: '0 0 12px', fontSize: 'var(--fs-xs)', letterSpacing: '.08em', textTransform: 'uppercase' }}>Aperçu · paniers d’exemple</p>
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8, opacity: 0.6 }} aria-hidden="true">

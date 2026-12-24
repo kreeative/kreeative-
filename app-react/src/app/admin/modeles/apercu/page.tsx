@@ -5,6 +5,7 @@ import { useAdmin } from '@/components/admin/AdminContext';
 import { Empty } from '@/components/admin/AdminShell';
 import { ModelViewer } from '@/components/models/ModelViewer';
 import { ButtonLink } from '@/components/ui/Button';
+import { isApp } from '@/lib/app';
 import { modelBySlug, storeOfModel, type Model } from '@/lib/models';
 import styles from '../../editeur/editeur.module.css';
 
@@ -20,6 +21,6 @@ export default function ModelPreviewPage() {
   const mine = models.includes(m.slug);
   const action = mine
     ? (() => { const at = current === m.slug && store ? store : storeOfModel(stores, models, m.slug); return <ButtonLink variant="secondary" className={styles.pvAction} href={at ? `/admin/editeur/?b=${at.id}` : '/admin/modeles/'}>{at ? 'Modifier mon site' : 'Utiliser ce modèle'}</ButtonLink>; })()
-    : <ButtonLink variant="secondary" className={styles.pvAction} href={`/admin/modeles/?choisir=${m.slug}`}>Choisir ce modèle</ButtonLink>;
+    : isApp() ? null : <ButtonLink variant="secondary" className={styles.pvAction} href={`/admin/modeles/?choisir=${m.slug}`}>Choisir ce modèle</ButtonLink>;
   return <ModelViewer model={m} back="/admin/modeles/" backLabel="Retour aux modèles" action={action} />;
 }

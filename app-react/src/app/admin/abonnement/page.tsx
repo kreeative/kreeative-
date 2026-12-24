@@ -11,6 +11,7 @@ import { Notice } from '@/components/ui/Notice';
 import { SadCloud } from '@/components/ui/SadCloud';
 import { Sheet } from '@/components/ui/Sheet';
 import { PLAN_FEATURES, cardNeed, hasPlan, keptOrders, monthOrders, openPortal, planOf, PLANS, subscribe, syncPlans, usage, type Plan } from '@/lib/billing';
+import { isApp } from '@/lib/app';
 import { money } from '@/lib/format';
 import { storeName } from '@/lib/stores';
 import styles from './abonnement.module.css';
@@ -47,6 +48,30 @@ export default function PlanPage() {
     setMessage({ tone: 'info', text: 'Paiement reçu. Nous activons votre formule…' });
     void syncPlans().then(async (r) => { await reload(); setMessage(r.ok ? { tone: 'ok', text: 'Votre formule est active.' } : { tone: 'info', text: 'Paiement reçu. Votre formule sera active dans un instant : rechargez la page.' }); });
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // in the app nothing is sold: her plan, what it includes and the orders of the month, without price or button
+  if (isApp() && (tishe.on || store)) {
+    const mine = planOf(tishe.on ? TISHE.plan : store!.plan), own = tishe.on ? { orders: TISHE.orders, until: null } : keptOrders(store);
+    const has = tishe.on || hasPlan(store!.plan), u = !tishe.on && has && count !== null ? usage(store!.plan, count, own) : null;
+    return (
+      <>
+        <PageHead title="Abonnement" sub={`${tishe.on ? TISHE.name : storeName(store!)} · ${has ? `formule ${mine.name}` : 'aucune formule'}`} />
+        {u ? (
+          <section className={styles.usage} aria-label="Commandes du mois" data-level={u.level}>
+            <div><b>{u.limit === null ? `${count} commandes ce mois-ci` : `${count} / ${u.limit} commandes ce mois-ci`}</b><span>Toutes les commandes reçues par la boutique comptent, quel que soit le paiement.</span></div>
+            {u.limit !== null ? <i aria-hidden="true"><s style={{ width: `${u.limit ? Math.min(100, Math.round((count! / u.limit) * 100)) : 0}%` }} /></i> : null}
+          </section>
+        ) : null}
+        <section className={styles.all}>
+          <h2>{has ? 'Dans votre formule' : 'Dans votre boutique'}</h2>
+          <ul>
+            {has ? <li><Icon name="check" size={16} />{own ? `Jusqu’à ${own.orders} commandes par mois` : mine.orders === null ? 'Commandes illimitées' : `Jusqu’à ${mine.orders} commandes par mois`}</li> : null}
+            {PLAN_FEATURES.filter((f) => !/prélevé/.test(f)).map((f) => <li key={f}><Icon name="check" size={16} />{f}</li>)}
+          </ul>
+        </section>
+      </>
+    );
+  }
 
   // The Ivory Sukundu (a store hosted outside Jehre): its plan, read only
   if (tishe.on) {

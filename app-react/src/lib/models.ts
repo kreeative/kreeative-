@@ -1,3 +1,4 @@
+import { isApp, NOT_IN_APP } from './app';
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from './supabase';
 import type { Fiche } from './stores';
 import { PRODUCT_PAGE } from './productPage';
@@ -124,6 +125,7 @@ export async function hasShopOption(storeId: string): Promise<boolean> {
 }
 /** Opens the card payment of the option for one store (the server checks the store and the price). */
 export async function buyShopOption(storeId: string): Promise<Outcome> {
+  if (isApp()) return { ok: false, message: NOT_IN_APP };
   try {
     const { data } = await supabase().auth.getSession();
     const token = data.session?.access_token;
@@ -166,6 +168,7 @@ export type Outcome = { ok: true } | { ok: false; message: string };
 
 /** The card payment of a model: Stripe opens in this tab and brings her back to the models page. */
 export async function buyModel(slug: string, o: { storeId?: string; shopName?: string; sells?: string; installRequestId?: string; shop?: boolean }): Promise<Outcome> {
+  if (isApp()) return { ok: false, message: NOT_IN_APP };
   try {
     const { data } = await supabase().auth.getSession();
     const token = data.session?.access_token;

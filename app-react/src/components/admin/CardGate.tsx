@@ -7,6 +7,8 @@ import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { planOf, subscribe } from '@/lib/billing';
 import { useZone, zprice } from '@/lib/zone';
+import { isApp } from '@/lib/app';
+import { contactLink } from '@/lib/help';
 import styles from './CardGate.module.css';
 
 const day = (v?: string | null) => { const d = v ? new Date(v) : null; return d && !Number.isNaN(+d) ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : ''; };
@@ -26,6 +28,16 @@ export function CardGate({ need }: { need: 'trial' | 'offline' }) {
     const r = await subscribe(store!.id, plan.id, 'mois', '/admin/abonnement/');
     if (!r.ok) { setBusy(false); setError(r.message); }
   }
+  // in the app nothing is paid: what happens to her store, and someone to write to
+  if (isApp()) return (
+    <section className={styles.gate} aria-labelledby="card-gate-title">
+      <span className={styles.icon} aria-hidden="true"><Icon name="store" size={26} /></span>
+      <h1 id="card-gate-title">Ta boutique est hors ligne</h1>
+      <p>Ton mois offert est terminé. Tes produits et tes commandes sont gardés.</p>
+      <ButtonLink block href={contactLink('ma boutique est hors ligne').href}>Écrire à Jehre</ButtonLink>
+      <ButtonLink block variant="quiet" href="/admin/mon-compte/">Mon compte</ButtonLink>
+    </section>
+  );
   return (
     <section className={styles.gate} aria-labelledby="card-gate-title">
       <span className={styles.icon} aria-hidden="true"><Icon name="wallet" size={26} /></span>

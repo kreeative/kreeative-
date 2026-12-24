@@ -1,0 +1,16 @@
+{
+  "appId": "com.jehre.app",
+  "appName": "Jehre",
+  "webDir": "www",
+  "appendUserAgent": "JehreApp/1",
+  "backgroundColor": "#FFFFFF",
+  "loggingBehavior": "debug",
+  "zoomEnabled": false,
+  "server": {
+    "url": "https://admin.jehre.com/admin/",
+    "errorPath": "index.html"
+  },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "disable", "style": "LIGHT" }
+  }
+}
