@@ -37,8 +37,9 @@ export function countryOfRow(row: StoreRow): { city: string; country: string } {
   return { city: String(st.city || '').trim().slice(0, 60), country: countryOf(st) };
 }
 export const MODEL_NAMES: Record<string, string> = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
-/** The sites made to measure for a client (on the Kreeative site too, under the store's own name). */
-export const CLIENT_SITES: Record<string, 1> = { 'sonia-luxury-hair': 1, lyzma: 1 };
+/** The sites made to measure for a client (on the Kreeative site too, under the store's own name: 1), or at the
+ *  address given (a site of kreeative.xyz/websites/). */
+export const CLIENT_SITES: Record<string, 1 | string> = { 'sonia-luxury-hair': 1, lyzma: 1, 'pink-frame-studio': 'https://kreeative.xyz/websites/pink-frame-studio/' };
 const ASSET = /\.(?:css|js|mjs|webp|avif|png|jpe?g|gif|svg|ico|woff2?|ttf|otf|mp4|webm|json)(?:[?#].*)?$/i;
 
 type Obj = Record<string, unknown>;
@@ -238,7 +239,8 @@ export async function modelPage({ model, hash }: Site, rest: string, row: StoreR
   // ?p= names (her cards add it), else the one the model's page of that address shows (told to the connector).
   const tpl = !client ? PRODUCT_PAGE[model] : undefined;
   // where the model is read: her frozen copy, or (the founder's model stores, a client's own site) the Kreeative site
-  const base = hash ? frozenBase(model, hash) : MODEL_ORIGIN + model + '/';
+  const own = CLIENT_SITES[model];
+  const base = hash ? frozenBase(model, hash) : typeof own === 'string' ? own : MODEL_ORIGIN + model + '/';
   const readPage = async (path: string): Promise<string | null> => {
     if (hash) return frozenFile(model, hash, path + 'index.html');
     try {
@@ -262,6 +264,8 @@ export async function modelPage({ model, hash }: Site, rest: string, row: StoreR
   // pictures, styles and scripts from where the model is read; page links stay relative (her address)
   html = html.replace(/\b(src|href|poster)=("|')([^"']+)\2/g, (all, a: string, q: string, v: string) => (/^(?:[a-z]+:|\/\/|#|data:)/i.test(v) || !ASSET.test(v) ? all : a + '=' + q + abs(v) + q));
   html = html.replace(/\bsrcset=("|')([^"']+)\1/g, (_all, q: string, v: string) => 'srcset=' + q + v.split(',').map((part) => { const t = part.trim().split(/\s+/), first = t[0] || ''; return /^(?:[a-z]+:|\/\/|data:)/i.test(first) ? part : [abs(first)].concat(t.slice(1)).join(' '); }).join(', ') + q);
+  // pictures named in the page's own styles (url(img/…) in a <style> or a style=""): from where the model is read too
+  html = html.replace(/url\((\s*)("|'|)([^"')]+)\2(\s*)\)/g, (all, s1: string, q: string, v: string, s2: string) => (/^(?:[a-z]+:|\/\/|#|data:)/i.test(v.trim()) || !ASSET.test(v.trim()) ? all : 'url(' + s1 + q + abs(v.trim()) + q + s2 + ')'));
   // every page of her site reads her store (the booking pages of a model do not carry the script)
   if (!client && !/jeere-connect\.js/.test(html)) html = html.replace('</head>', '<script src="https://jehre.com/connect/jeere-connect.js" data-store="' + row.slug + '" defer></script>\n</head>');
   // her store, not the model's; the connector from Jehre itself (an older address only redirects to it), told which
