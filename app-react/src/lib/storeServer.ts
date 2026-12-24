@@ -37,8 +37,9 @@ export function countryOfRow(row: StoreRow): { city: string; country: string } {
   return { city: String(st.city || '').trim().slice(0, 60), country: countryOf(st) };
 }
 export const MODEL_NAMES: Record<string, string> = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
-/** The sites made to measure for a client (on the Kreeative site too, under the store's own name). */
-export const CLIENT_SITES: Record<string, 1> = { 'sonia-luxury-hair': 1, lyzma: 1 };
+/** The sites made to measure for a client (on the Kreeative site too, under the store's own name: 1), or at the
+ *  address given (a site of kreeative.xyz/websites/). */
+export const CLIENT_SITES: Record<string, 1 | string> = { 'sonia-luxury-hair': 1, lyzma: 1, 'pink-frame-studio': 'https://kreeative.xyz/websites/pink-frame-studio/' };
 const ASSET = /\.(?:css|js|mjs|webp|avif|png|jpe?g|gif|svg|ico|woff2?|ttf|otf|mp4|webm|json)(?:[?#].*)?$/i;
 
 type Obj = Record<string, unknown>;
@@ -238,7 +239,8 @@ export async function modelPage({ model, hash }: Site, rest: string, row: StoreR
   // ?p= names (her cards add it), else the one the model's page of that address shows (told to the connector).
   const tpl = !client ? PRODUCT_PAGE[model] : undefined;
   // where the model is read: her frozen copy, or (the founder's model stores, a client's own site) the Kreeative site
-  const base = hash ? frozenBase(model, hash) : MODEL_ORIGIN + model + '/';
+  const own = CLIENT_SITES[model];
+  const base = hash ? frozenBase(model, hash) : typeof own === 'string' ? own : MODEL_ORIGIN + model + '/';
   const readPage = async (path: string): Promise<string | null> => {
     if (hash) return frozenFile(model, hash, path + 'index.html');
     try {

@@ -334,6 +334,8 @@ export function demoContacts(fiche: Fiche, map: SiteMap | null): { item: SiteIte
 export const CLIENT_SITES: Record<string, { name: string; url: string; rdv?: boolean; icon?: string }> = {
   'sonia-luxury-hair': { name: 'Sonia Luxury Hair', url: 'https://kreeative.xyz/concepts/sonia-luxury-hair/', icon: 'https://kreeative.xyz/concepts/sonia-luxury-hair/favicon.svg' },
   lyzma: { name: 'La dame aux perles', url: 'https://kreeative.xyz/concepts/lyzma/', rdv: true, icon: 'https://kreeative.xyz/concepts/lyzma/img/marque.webp' },
+  // a portfolio, not a shop: her videos and services change in the editor (lists data-jeere-list)
+  'pink-frame-studio': { name: 'Pink Frame Studio', url: 'https://pinkframestudio.kreeative.xyz/', icon: 'https://kreeative.xyz/websites/pink-frame-studio/img/logo-mark.webp' },
 };
 
 /** A booking business: its model takes appointments, or the site drawn for this store does. */
