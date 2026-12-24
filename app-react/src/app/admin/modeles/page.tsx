@@ -10,7 +10,7 @@ import { Notice } from '@/components/ui/Notice';
 import { Modal } from '@/components/ui/Modal';
 import { ChoiceCard } from '@/components/ui/ChoiceCard';
 import { money } from '@/lib/format';
-import { approxNote, useZone, zprice } from '@/lib/zone';
+import { converted, payNote, useZone, zprice } from '@/lib/zone';
 import { CUSTOM_FROM, CUSTOM_SITES, INSTALL_CAD, INSTALL_EXTRA, INSTALL_EXTRA_CAD, MODELS, SHOP_OPTION_CAD, SHOP_OPTION_LATER_CAD, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_PRICE, askTeam, buyModel, editorSite, installPrice, modelBySlug, modelPreview, modelThumb, withModel, type Model } from '@/lib/models';
 import { createStore, saveFiche, storeName, storeUrl } from '@/lib/stores';
 import { Icon } from '@/components/ui/Icon';
@@ -253,7 +253,7 @@ function Choose({ model: m0, onClose, onAsked, firstName, phone, email, storeId,
       </a>
       <h2 className={styles.question}>Comment voulez-vous l’installer ?</h2>
       {offer ? <p className={styles.offer}><Icon name="discount" size={18} /><span><b>−10 % offerts par {offer}</b> sur le modèle</span></p> : null}
-      {m.installIncluded ? <p className={styles.lead}><strong>{zprice(z, m.price, m.cad)}</strong>, payé une seule fois, installation par notre équipe incluse.</p> : (
+      {m.installIncluded ? <p className={styles.lead}><strong>{zprice(z, m.price, m.cad)}</strong>, payé une seule fois, installation par notre équipe incluse.{payNote(z) ? ` ${payNote(z, m.cad)}` : ''}</p> : (
         <>
           <div className={styles.opts} role="radiogroup" aria-label="Qui installe votre boutique">
             {options.map((o) => <ChoiceCard key={o.id} type="radio" name="model-way" value={o.id} checked={way === o.id} onChange={() => pick(o.id)} title={o.title} aside={o.price} text={o.text} />)}
@@ -265,7 +265,7 @@ function Choose({ model: m0, onClose, onAsked, firstName, phone, email, storeId,
             </div>
           ) : null}
           {m.rdv && way !== 'custom' ? <ChoiceCard type="checkbox" checked={shop} onChange={(e) => setShop(e.target.checked)} title="Vendre aussi des produits" text={`Panier et paiement sur votre site · +${zprice(z, SHOP_OPTION_PRICE, SHOP_OPTION_CAD)}`} hint={`${zprice(z, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_LATER_CAD)} plus tard.`} /> : null}
-          <p className={styles.small}>{NOTE[way]}{m.rdv && way === 'self' ? ` Total : ${zprice(z, m.price + (shop ? SHOP_OPTION_PRICE : 0), m.cad + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{m.rdv && way === 'install' ? ` Total : à partir de ${zprice(z, m.price + installPrice(m) + (shop ? SHOP_OPTION_PRICE : 0), m.cad + INSTALL_CAD + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{approxNote(z) ? ` ${approxNote(z)}` : ''}</p>
+          <p className={styles.small}>{NOTE[way]}{m.rdv && way === 'self' && !converted(z) ? ` Total : ${zprice(z, m.price + (shop ? SHOP_OPTION_PRICE : 0), m.cad + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{m.rdv && way === 'install' ? ` Total : à partir de ${zprice(z, m.price + installPrice(m) + (shop ? SHOP_OPTION_PRICE : 0), m.cad + INSTALL_CAD + (shop ? SHOP_OPTION_CAD : 0))}.` : ''}{way !== 'custom' && payNote(z) ? ` ${payNote(z, way === 'self' ? m.cad + (m.rdv && shop ? SHOP_OPTION_CAD : 0) : undefined)}` : ''}</p>
         </>
       )}
       {error ? <Notice tone="error">{error}</Notice> : null}

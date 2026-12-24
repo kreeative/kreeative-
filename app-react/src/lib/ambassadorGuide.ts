@@ -56,8 +56,8 @@ export function guideTexts(z: Zone) {
     { q: 'Pour l’installation, je dois me déplacer ?', a: 'Non. Tout se fait en ligne : il paie en ligne, et l’équipe Jehre installe sa boutique à distance.' },
     { q: 'Il y a un code promo ?', a: 'La seule réduction, c’est −10 % sur son modèle avec ton lien, pendant 30 jours après son inscription.' },
     cfa
-      ? { q: 'J’habite en Europe ou en Amérique.', a: `Ça marche aussi. Hors des pays du franc CFA, il paie par carte, et les prix s’affichent dans sa monnaie (par exemple ${money2(cheapest.cad)} pour un modèle à ${from}).` }
-      : { q: 'Les prix sont dans quelle monnaie ?', a: 'Dans la monnaie de son pays. Dans les pays du franc CFA, ils sont en FCFA et se paient aussi par mobile money. Ailleurs, il paie par carte.' },
+      ? { q: 'J’habite en Europe ou en Amérique.', a: `Ça marche aussi. Hors des pays du franc CFA, il paie par carte, en dollars canadiens (par exemple ${money2(cheapest.cad)} pour un modèle à ${from}).` }
+      : { q: 'Les prix sont dans quelle monnaie ?', a: 'Dans la monnaie de son pays. Dans les pays du franc CFA, ils sont en FCFA et se paient aussi par mobile money. Ailleurs, il paie par carte, en dollars canadiens.' },
     { q: 'Je peux changer les couleurs ?', a: 'Oui, les couleurs et les polices du modèle se changent. Pour un design unique, c’est le site sur mesure.' },
     { q: 'Je prends des rendez-vous, pas des commandes.', a: 'Il y a des modèles de réservation (cils, ongles, salons) : ses clients choisissent le jour et l’heure, et paient un acompte.' },
     { q: 'Je vends des bijoux (ou autre chose).', a: 'Les modèles SÈVE ou SOYEUSE vont très bien : les couleurs se changent. Pour quelque chose de très différent, le site sur mesure.' },

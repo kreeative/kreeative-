@@ -11,7 +11,7 @@ import { Notice } from '@/components/ui/Notice';
 import { SignaturePad } from '@/components/ui/SignaturePad';
 import { money } from '@/lib/format';
 import { INSTALL_EXTRA, INSTALL_EXTRA_CAD, INSTALL_PRODUCTS, INSTALL_TERMS_VERSION, SHOP_OPTION_CAD, SHOP_OPTION_LATER_CAD, SHOP_OPTION_LATER_PRICE, SHOP_OPTION_PRICE, buyModel, installCad, installFor, installTerms, modelBySlug, type Model } from '@/lib/models';
-import { approxNote, chargedPrice, useZone, zprice } from '@/lib/zone';
+import { payNote, chargedPrice, useZone, zprice } from '@/lib/zone';
 import { storeName } from '@/lib/stores';
 import { myReferralOffer } from '@/lib/referral';
 import { supabase } from '@/lib/supabase';
@@ -149,7 +149,7 @@ export default function InstallationPage() {
               {offer ? <div><span>−10 % offerts par {offer}</span><b>−{show(model.price - Math.round(model.price * 0.9), model.cad - Math.round(model.cad * 0.9))}</b></div> : null}
               <div><span>Installation · {n} produit{n > 1 ? 's' : ''}</span><b>{show(installFor(n), installCad(n))}</b></div>
               {opt ? <div><span>Option vente de produits</span><b>{show(SHOP_OPTION_PRICE, SHOP_OPTION_CAD)}</b></div> : null}
-              <div className={styles.sum}><span>Total, payé une seule fois</span><b>{show((offer ? Math.round(model.price * 0.9) : model.price) + installFor(n) + (opt ? SHOP_OPTION_PRICE : 0), (offer ? Math.round(model.cad * 0.9) : model.cad) + installCad(n) + (opt ? SHOP_OPTION_CAD : 0))}</b></div>{approxNote(z) ? <p className={styles.small}>{approxNote(z)}</p> : null}
+              <div className={styles.sum}><span>Total, payé une seule fois</span><b>{show((offer ? Math.round(model.price * 0.9) : model.price) + installFor(n) + (opt ? SHOP_OPTION_PRICE : 0), (offer ? Math.round(model.cad * 0.9) : model.cad) + installCad(n) + (opt ? SHOP_OPTION_CAD : 0))}</b></div>{payNote(z) ? <p className={styles.small}>{payNote(z, (offer ? Math.round(model.cad * 0.9) : model.cad) + installCad(n) + (opt ? SHOP_OPTION_CAD : 0))}</p> : null}
             </div>
             <Check checked={agree} disabled={!read} onChange={(e) => { setAgree(e.target.checked); ok('agree'); }} error={errors.agree}>J’ai lu ce formulaire. Il décrit exactement le travail commandé, et je l’accepte.</Check>
             <Field label="Votre nom légal" autoComplete="name" maxLength={120} placeholder="Prénom NOM" value={legal} onChange={(e) => { setLegal(e.target.value); ok('legal'); }} error={errors.legal} />

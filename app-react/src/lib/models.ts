@@ -2,7 +2,7 @@ import { isApp, NOT_IN_APP } from './app';
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from './supabase';
 import type { Fiche } from './stores';
 import { PRODUCT_PAGE } from './productPage';
-import { chargedPrice, payCurrency, type Zone, XOF_ZONE } from './zone';
+import { chargedPrice, payCurrency, seenMoney, type Zone, XOF_ZONE } from './zone';
 
 /* The designer models: a site drawn for one trade, paid once. Same list, same prices and same words as the
    current site (creer/models.js); the server checks every price again (the `billing` function). */
@@ -132,7 +132,7 @@ export async function buyShopOption(storeId: string): Promise<Outcome> {
     if (!token) return { ok: false, message: 'Connectez-vous à votre compte Jehre pour payer.' };
     const r = await fetch(`${SUPABASE_URL}/functions/v1/billing`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ action: 'shop_option', storeId, currency: payCurrency(), returnUrl: window.location.origin + window.location.pathname }),
+      body: JSON.stringify({ action: 'shop_option', storeId, currency: payCurrency(), seen: seenMoney(), returnUrl: window.location.origin + window.location.pathname }),
     });
     const j = (await r.json().catch(() => null)) as { ok?: boolean; url?: string; message?: string } | null;
     if (j?.ok && j.url) { window.location.assign(j.url); return { ok: true }; }
@@ -175,7 +175,7 @@ export async function buyModel(slug: string, o: { storeId?: string; shopName?: s
     if (!token) return { ok: false, message: 'Connectez-vous à votre compte Jehre pour payer.' };
     const r = await fetch(`${SUPABASE_URL}/functions/v1/billing`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ action: 'model', model: slug, currency: payCurrency(), shop: !!o.shop, install: !!o.installRequestId, installRequestId: o.installRequestId ?? '', storeId: o.storeId ?? '', shopName: o.shopName ?? '', sells: o.sells ?? '', returnUrl: window.location.origin + (o.installRequestId ? '/admin/modeles/' : window.location.pathname) }),
+      body: JSON.stringify({ action: 'model', model: slug, currency: payCurrency(), seen: seenMoney(), shop: !!o.shop, install: !!o.installRequestId, installRequestId: o.installRequestId ?? '', storeId: o.storeId ?? '', shopName: o.shopName ?? '', sells: o.sells ?? '', returnUrl: window.location.origin + (o.installRequestId ? '/admin/modeles/' : window.location.pathname) }),
     });
     const j = (await r.json().catch(() => null)) as { ok?: boolean; url?: string; message?: string } | null;
     if (j?.ok && j.url) { window.location.assign(j.url); return { ok: true }; }

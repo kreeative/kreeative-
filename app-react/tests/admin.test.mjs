@@ -4536,7 +4536,8 @@ await test('prices in her money: in Canada $ CA and charged in CAD; in the Unite
   const o2 = await open(browser, PHONE, w2);
   await o2.page.goto(`${BASE}/admin/abonnement/`);
   await o2.page.getByText('≈ 14 $ US').first().waitFor();
-  await o2.page.getByText(/Montants approximatifs/).waitFor();
+  await o2.page.getByText('/ mois · 19 $ CA').waitFor();
+  await o2.page.getByText(/Vous payez en dollars canadiens/).waitFor();
   await noOverflow(o2.page);
   await o2.page.screenshot({ path: `${SHOTS}192-zone-usd-abonnement.png` });
   assert.deepEqual(o2.errors, []); await o2.ctx.close();
@@ -4545,8 +4546,20 @@ await test('prices in her money: in Canada $ CA and charged in CAD; in the Unite
   const o3 = await open(browser, PHONE, w3);
   await o3.page.goto(`${BASE}/admin/abonnement/`);
   await o3.page.getByText('≈ 138 DH').first().waitFor();
-  await o3.page.getByText(/Montants approximatifs/).waitFor();
+  await o3.page.getByText('/ mois · 19 $ CA').waitFor();
+  await o3.page.getByText(/Votre banque peut ajouter des frais de conversion/).waitFor();
   await o3.page.screenshot({ path: `${SHOTS}192-zone-mad-abonnement.png` });
+  await o3.page.getByRole('button', { name: 'Choisir Croissance au mois' }).click();
+  await o3.page.waitForTimeout(400);
+  const paid = w3.calls.find((c) => c.path === '/functions/v1/billing' && c.body.action === 'subscribe');
+  assert.equal(paid.body.currency, 'cad'); assert.equal(paid.body.seen.show, 'MAD'); assert.equal(paid.body.seen.rate, 7.25);
+  // a model: the amount seen and the amount paid, side by side
+  await o3.page.goto(`${BASE}/admin/modeles/`);
+  await o3.page.getByRole('button', { name: 'Choisir le modèle VERNIE' }).click();
+  await o3.page.getByText('≈ 870 DH = 119,99 $ CA', { exact: false }).scrollIntoViewIfNeeded();
+  await noOverflow(o3.page);
+  await o3.page.waitForTimeout(500);
+  await o3.page.screenshot({ path: `${SHOTS}192-zone-mad-modele.png` });
   assert.deepEqual(o3.errors, []); await o3.ctx.close();
 });
 
@@ -5274,7 +5287,7 @@ await test('ambassadeur: « Guide » explains Jehre, the 3 options, what the mer
   assert.equal(await page.getByRole('list', { name: 'Les modèles conseillés' }).count(), 1, 'no card under the second answer');
   // the agent already sends him to the address: said once, not twice
   await box.fill('Et pour un restaurant ?'); await box.press('Enter');
-  await page.getByText('Tu peux lui dire « Je vérifie et je reviens vers vous ».', { exact: false }).waitFor();
+  await page.getByText('Tu peux lui dire « Je vérifie et je reviens vers vous ».', { exact: false }).last().waitFor();
   assert.equal(await page.getByText('Ça dépend de son projet. Le mieux : il écrit à', { exact: false }).count(), 1);
   await page.getByText('17 questions encore aujourd’hui').waitFor();
   assert.equal(w.asked.length, 3);

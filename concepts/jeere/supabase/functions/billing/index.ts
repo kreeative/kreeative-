@@ -75,8 +75,9 @@ const RDV = ['regard', 'vernie', 'minuit'];
 // 2026: taken with the model it stays 25 000 F / 59,99 $ CA, to make it worth deciding at the start)
 const SHOP_OPTION_LATER = 35000, CAD_SHOP_OPTION_LATER = 8399;
 // Outside the franc CFA zones, everything is charged in Canadian dollars (the currency of Jehre's Stripe account, so no
-// conversion on her side), with Stripe's Adaptive Pricing: the buyer sees and pays in her own money and pays the
-// conversion. Cents. Decided 25 Nov 2026: plans 9 / 19 / 39 / 75 / 149 $ CA; one-time prices in ,99.
+// conversion on her side), and only in them: Stripe's Adaptive Pricing is off since 24 Dec 2026 (it offered FCFA to a
+// buyer in Morocco), and Stripe's page says what it makes in the money she saw.
+// Cents. Decided 25 Nov 2026: plans 9 / 19 / 39 / 75 / 149 $ CA; one-time prices in ,99.
 const CAD_PLAN: Record<string, number> = { essentiel: 900, croissance: 1900, pro: 3900, business: 7500, entreprise: 14900 };
 const CAD_MODEL: Record<string, number> = { seve: 21999, soyeuse: 11999, michou: 23999, anse: 72999, regard: 11999, vernie: 11999, minuit: 11999, 'option-produits': 5999 };
 const CAD_INSTALL = 24999, CAD_INSTALL_EXTRA = 1199, USD_CAD = 1.40;
@@ -166,10 +167,23 @@ async function stripe(method: string, path: string, body?: Obj): Promise<{ ok: b
   try { data = await r.json(); } catch { /* empty */ }
   return { ok: r.ok, status: r.status, data };
 }
-async function checkout(body: Obj, cur: Cur) {
-  const r = await stripe('POST', 'checkout/sessions', { ...body, adaptive_pricing: { enabled: cur === 'cad' } });
-  if (r.ok || !/adaptive/i.test(stripeError(r.data))) return r;
-  return stripe('POST', 'checkout/sessions', body);
+// Stripe's page in the one money she is charged in. In $ CA outside Canada, a line by the button says what it makes in the
+// money she saw on Jehre (`seen`, from her page: only for this text) and that her bank may add its fees.
+const SEEN: Record<string, [string, number, number]> = { MAD: ['dirhams', 3, 15], EUR: ['euros', 0.3, 2], USD: ['dollars américains', 0.3, 2] };
+function conversionNote(cur: Cur, amount: number, seen: unknown, monthly = false): string {
+  if (cur !== 'cad' || !isObj(seen)) return '';
+  const u = SEEN[str(seen.show, 3)], rate = Number(seen.rate), country = str(seen.country, 2);
+  const known = u && rate >= u[1] && rate <= u[2];
+  if (!known && (!country || country === 'CA')) return '';
+  const cad = (amount / 100).toFixed(2).replace('.', ',').replace(',00', '') + ' $ CA' + (monthly ? ' par mois' : '');
+  return (known ? 'Environ ' + Math.round((amount / 100) * rate) + ' ' + u[0] + ' = ' + cad + '. ' : '') + 'Vous payez en dollars canadiens. Votre banque peut ajouter des frais de conversion : le montant prélevé peut être un peu plus élevé.';
+}
+async function checkout(body: Obj, cur: Cur, note = '') {
+  const one = { ...body, adaptive_pricing: { enabled: false } };
+  const r = await stripe('POST', 'checkout/sessions', note ? { ...one, custom_text: { submit: { message: note } } } : one);
+  // the line must never stop a payment
+  if (r.ok || !note || !/custom_text/i.test(JSON.stringify(r.data))) return r;
+  return stripe('POST', 'checkout/sessions', one);
 }
 const stripeError = (d: Obj) => (isObj(d.error) ? str(d.error.message, 300) : '') || 'Stripe a refusé la demande.';
 
@@ -667,7 +681,7 @@ Deno.serve(async (req: Request) => {
       ...(trialEnd ? { payment_method_collection: 'always' } : {}),
       metadata: meta, allow_promotion_codes: true,
       success_url: withParam(back, 'abonnement=ok'), cancel_url: withParam(back, 'abonnement=annule')
-    }, cur);
+    }, cur, conversionNote(cur, amount, b.seen, true));
     if (!session.ok) return fail(502, 'stripe', stripeError(session.data));
     return json({ ok: true, url: session.data.url, amount, currency: cur, label, trial: !!trialEnd });
   }
@@ -717,7 +731,7 @@ Deno.serve(async (req: Request) => {
       metadata: { kind: 'model', user_id: user.id, model: slug, store_id: storeId, shop_name: str(b.shopName, 60), sells: str(b.sells, 120), install: install ? '1' : '0', install_request: req ? String(req.id) : '', shop: shopOpt ? '1' : '0', shop_amount: shopOpt ? String(modelPrice(SHOP_OPTION, cur)) : '', currency: cur, referral },
       payment_intent_data: { description: 'Modèle ' + m.name, metadata: { kind: 'model', model: slug } },
       success_url: withParam(back, 'modele=ok&nom=' + slug), cancel_url: withParam(back, 'modele=annule')
-    }, cur);
+    }, cur, conversionNote(cur, modelAmount + installAmount + (shopOpt ? modelPrice(SHOP_OPTION, cur) : 0), b.seen));
     if (!session.ok) return fail(502, 'stripe', stripeError(session.data));
     return json({ ok: true, url: session.data.url, price: modelAmount + installAmount + (shopOpt ? modelPrice(SHOP_OPTION, cur) : 0), currency: cur, model: slug, install, referral: !!referral });
   }
@@ -742,7 +756,7 @@ Deno.serve(async (req: Request) => {
       metadata: { kind: 'model', user_id: user.id, model: SHOP_OPTION, store_id: storeId, shop_name: str(isObj(st.fiche) && isObj((st.fiche as Obj).store) ? ((st.fiche as Obj).store as Obj).name : '', 60), install: '0', currency: cur },
       payment_intent_data: { description: 'Option vente de produits', metadata: { kind: 'model', model: SHOP_OPTION } },
       success_url: withParam(back, 'option=ok'), cancel_url: withParam(back, 'option=annule')
-    }, cur);
+    }, cur, conversionNote(cur, shopOptionLater(cur), b.seen));
     if (!session.ok) return fail(502, 'stripe', stripeError(session.data));
     return json({ ok: true, url: session.data.url, price: shopOptionLater(cur), currency: cur });
   }
@@ -771,7 +785,7 @@ Deno.serve(async (req: Request) => {
       metadata: { kind: 'domain', user_id: user.id, domain, usd: String(q.usd), store_id: storeId, currency: cur },
       payment_intent_data: { description: 'Domaine ' + domain + ' · 1 an', metadata: { kind: 'domain', domain } },
       success_url: withParam(back, 'domaine=ok&nom=' + encodeURIComponent(domain)), cancel_url: withParam(back, 'domaine=annule')
-    }, cur);
+    }, cur, conversionNote(cur, price, b.seen));
     if (!session.ok) return fail(502, 'stripe', stripeError(session.data));
     return json({ ok: true, url: session.data.url, price, currency: cur, domain });
   }

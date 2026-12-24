@@ -6,7 +6,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { planOf, subscribe } from '@/lib/billing';
-import { useZone, zprice } from '@/lib/zone';
+import { payNote, useZone, zprice } from '@/lib/zone';
 import { isApp } from '@/lib/app';
 import { contactLink } from '@/lib/help';
 import styles from './CardGate.module.css';
@@ -50,7 +50,7 @@ export function CardGate({ need }: { need: 'trial' | 'offline' }) {
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Button block busy={busy} icon="wallet" onClick={() => void add()}>Ajouter ma carte</Button>
       <ButtonLink block variant="quiet" href="/admin/abonnement/">Choisir une autre formule</ButtonLink>
-      <small>Paiement sécurisé par Stripe. Tu peux arrêter à tout moment.</small>
+      <small>Paiement sécurisé par Stripe. Tu peux arrêter à tout moment.{payNote(z) ? ` ${payNote(z, plan.cad).replace('Vous payez', 'Tu paies').replace('Votre', 'Ta')}` : ''}</small>
     </section>
   );
 }

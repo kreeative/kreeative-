@@ -2,7 +2,7 @@
 
 import { isApp } from '@/lib/app';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useZone, zprice } from '@/lib/zone';
+import { payNote, useZone, zprice } from '@/lib/zone';
 import { useAdmin } from '@/components/admin/AdminContext';
 import { Empty, PageHead } from '@/components/admin/AdminShell';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -172,7 +172,7 @@ export default function DomainPage() {
                     ))}
                   </ul>
                 ) : null}
-                <p className={shared.muted}>Paiement par carte, sécurisé par Stripe. Le domaine est à vous, relié à votre boutique automatiquement.</p>
+                <p className={shared.muted}>Paiement par carte, sécurisé par Stripe. Le domaine est à vous, relié à votre boutique automatiquement.{payNote(z) ? ` ${payNote(z)}` : ''}</p>
               </div>
             </section>
             )}

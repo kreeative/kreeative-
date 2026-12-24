@@ -1,6 +1,6 @@
 import { isApp, NOT_IN_APP } from './app';
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from './supabase';
-import { payCurrency } from './zone';
+import { payCurrency, seenMoney } from './zone';
 
 /* Subscriptions and domain names. Every payment goes through Stripe, opened by the `billing` function (the only
    place that knows the prices and the Stripe key); a domain is connected by the `domains` function (the only place
@@ -79,7 +79,7 @@ const here = () => window.location.origin + window.location.pathname;
 /** Opens Stripe for a plan of ONE store (or her payment space, when that store already has a subscription). */
 export async function subscribe(storeId: string, plan: string, period: 'mois' | 'semaine', back?: string): Promise<Answer<{ url: string }>> {
   if (isApp()) return { ok: false, message: NOT_IN_APP };
-  const r = await call<{ url: string }>('billing', { action: 'subscribe', kind: 'boutique', plan, period, storeId, currency: payCurrency(), returnUrl: back ? window.location.origin + back : here() });
+  const r = await call<{ url: string }>('billing', { action: 'subscribe', kind: 'boutique', plan, period, storeId, currency: payCurrency(), seen: seenMoney(), returnUrl: back ? window.location.origin + back : here() });
   if (r.ok) window.location.assign(r.url);
   return r;
 }
@@ -95,7 +95,7 @@ export const syncPlans = () => call<{ applied: number }>('billing', { action: 's
 /** Opens Stripe to buy a domain name for one year; once paid, the server buys it and connects it to the store. */
 export async function buyDomain(domain: string, storeId: string): Promise<Answer<{ url: string }>> {
   if (isApp()) return { ok: false, message: NOT_IN_APP };
-  const r = await call<{ url: string }>('billing', { action: 'domain', domain, storeId, currency: payCurrency(), returnUrl: here() });
+  const r = await call<{ url: string }>('billing', { action: 'domain', domain, storeId, currency: payCurrency(), seen: seenMoney(), returnUrl: here() });
   if (r.ok) window.location.assign(r.url);
   return r;
 }
