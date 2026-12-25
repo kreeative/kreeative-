@@ -609,6 +609,12 @@
   var PLAIN_EDIT = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200" preserveAspectRatio="xMidYMid slice"><rect width="1200" height="1200" fill="#E4E4DF"/><g transform="translate(600 560)"><circle r="54" fill="#FFFFFF" stroke="#D6D6D0" stroke-width="3"/><path d="M0 -20v40M-20 0h40" stroke="#6F6F68" stroke-width="5" stroke-linecap="round"/></g><text x="600" y="660" text-anchor="middle" font-family="Poppins, Arial, sans-serif" font-size="30" font-weight="500" fill="#6F6F68">Ajoutez votre photo</text></svg>');
   function plainOn() { return !DEMO_STORES[preview ? (viewing || slug) : slug]; }
   function plainSrc() { return inEditor ? PLAIN_EDIT : PLAIN; }
+  /* A site made to measure for one client (its script names her own store, and it is none of the models): the photos of
+     the page are hers, they always stay. */
+  function ownSite(fiche) {
+    if (pageModel || (me && me.getAttribute('data-model')) || (viewing && viewing !== slug)) return false;
+    return !(isObj(fiche) && isObj(fiche.store) && fiche.store.model);
+  }
   // a photo of the page that is a decoration of the model (a logo, an icon, an avatar) keeps its picture
   function plainable(img) {
     if (img.closest && img.closest('header, footer, [class*="logo"], [class*="avatar"], [class*="icon"]')) return false;
@@ -2667,7 +2673,7 @@
         var v = typeof im[x.key] === 'string' ? im[x.key] : '';
         var inCard = x.el.hasAttribute('data-jeere-photo') && x.el.closest && x.el.closest('[data-jeere-product]');
         if (v) { x.el.removeAttribute('srcset'); x.el.src = v; x.el.removeAttribute('data-jeere-plain'); }
-        else if (!inCard && plainOn() && plainable(x.el)) setPlain(x.el);
+        else if (!inCard && plainOn() && !ownSite(fiche) && plainable(x.el)) setPlain(x.el);
         // a product's photo comes from her product (render): the model's own picture is not put back over it
         else if (preview && original[x.key].src && !(x.el.hasAttribute('data-jeere-photo') && x.el.closest && x.el.closest('[data-jeere-product]'))) { x.el.src = original[x.key].src; if (original[x.key].srcset) x.el.setAttribute('srcset', original[x.key].srcset); }
         try { frameImg(x.el, ff[x.key]); } catch (e) { /* the model's own framing stays */ }
