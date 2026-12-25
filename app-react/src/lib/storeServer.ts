@@ -39,7 +39,7 @@ export function countryOfRow(row: StoreRow): { city: string; country: string } {
 export const MODEL_NAMES: Record<string, string> = { seve: 'SÈVE', soyeuse: 'SOYEUSE', michou: 'MICHOU', anse: 'ANSE', regard: 'REGARD', vernie: 'VERNIE', minuit: 'MINUIT' };
 /** The sites made to measure for a client (on the Kreeative site too, under the store's own name: 1), or at the
  *  address given (a site of kreeative.xyz/websites/). */
-export const CLIENT_SITES: Record<string, 1 | string> = { 'sonia-luxury-hair': 1, lyzma: 1, 'pink-frame-studio': 'https://kreeative.xyz/websites/pink-frame-studio/' };
+export const CLIENT_SITES: Record<string, 1 | string> = { 'sonia-luxury-hair': 1, lyzma: 1, marrasse: 1, 'pink-frame-studio': 'https://kreeative.xyz/websites/pink-frame-studio/' };
 const ASSET = /\.(?:css|js|mjs|webp|avif|png|jpe?g|gif|svg|ico|woff2?|ttf|otf|mp4|webm|json)(?:[?#].*)?$/i;
 
 type Obj = Record<string, unknown>;

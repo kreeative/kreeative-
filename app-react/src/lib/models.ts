@@ -335,6 +335,7 @@ export const CLIENT_SITES: Record<string, { name: string; url: string; rdv?: boo
   'sonia-luxury-hair': { name: 'Sonia Luxury Hair', url: 'https://kreeative.xyz/concepts/sonia-luxury-hair/', icon: 'https://kreeative.xyz/concepts/sonia-luxury-hair/favicon.svg' },
   lyzma: { name: 'La dame aux perles', url: 'https://kreeative.xyz/concepts/lyzma/', rdv: true, icon: 'https://kreeative.xyz/concepts/lyzma/img/marque.webp' },
   // a portfolio, not a shop: her videos and services change in the editor (lists data-jeere-list)
+  marrasse: { name: 'Marrasse', url: 'https://kreeative.xyz/concepts/marrasse/', icon: 'https://kreeative.xyz/concepts/marrasse/img/favicon.png' },
   'pink-frame-studio': { name: 'Pink Frame Studio', url: 'https://pinkframestudio.kreeative.xyz/', icon: 'https://kreeative.xyz/websites/pink-frame-studio/img/logo-mark.webp' },
 };
 
