@@ -1083,7 +1083,7 @@
   // every product page of the model is one page for her changes (« /produits/ »): what she changes on « Page produit »
   // in the editor shows on the page of each of her products, whatever its address (/produits/<nom>/)
   function pagePath() {
-    var p = location.pathname.replace(/^\/concepts\/[a-z0-9-]+/, '').replace(/index\.html$/, '');
+    var p = location.pathname.replace(/^\/(?:concepts|websites)\/[a-z0-9-]+/, '').replace(/index\.html$/, '');
     p = p ? (p.charAt(p.length - 1) === '/' ? p : p + '/') : '/';
     return /^\/produits?\/[^/]+\/$/.test(p) ? '/produits/' : p;
   }
@@ -1952,7 +1952,7 @@
     var c = prodCat[id];
     return shopHref() + (c ? '#' + catSlug(c) : '');
   }
-  function siteBase() { var m = /^\/concepts\/[a-z0-9-]+\//.exec(location.pathname); return m ? m[0] : '/'; }
+  function siteBase() { var m = /^\/(?:concepts|websites)\/[a-z0-9-]+\//.exec(location.pathname); return m ? m[0] : '/'; }
   /* Where a link goes: « page:<path>[#part] » (a page of this site), « p:<id> » (one of her products), or an
    * https / mailto / tel address. Anything else gives '' (the model's own link stays). */
   function resolveLink(to) {
