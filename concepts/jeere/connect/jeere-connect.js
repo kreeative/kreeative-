@@ -2766,8 +2766,46 @@
 
   // her site waits, hidden, until her texts and photos are in it (never the model's for a moment); at most 1,5 s
   function reveal() { try { document.documentElement.classList.remove('jeere-wait'); } catch (e) { /* shown anyway */ } }
+  /* The e-mail is required to order (the confirmation goes there; `orders` refuses an order without it). The checkouts of
+   * the models say « facultatif », and each shop keeps the copy of the model she bought: it is asked from here, for all. */
+  var MAIL_ASK = 'Écrivez votre e-mail.';
+  function mailRequired() {
+    var form = document.querySelector('[data-checkout-form]'), f = form && form.elements ? form.elements.email : null;
+    if (!f || !f.addEventListener) return;
+    f.required = true;
+    var css = document.createElement('style');
+    css.textContent = '[data-checkout-form] label[for="' + (f.id || 'c-email') + '"] .opt{display:none!important}';
+    document.head.appendChild(css);
+    $$('.champ__aide', form).forEach(function (p) {
+      if (/^Avec un e-mail, vous recevez le récapitulatif/.test((p.textContent || '').trim())) p.textContent = 'La confirmation part à cet e-mail.';
+    });
+    var msg = form.querySelector('[data-err="email"]'), own = '';
+    var val = function (n) { var el = form.elements[n]; return el && typeof el.value === 'string' ? el.value.trim() : null; };
+    var bad = function () { return !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email') || ''); };
+    var mark = function () {
+      f.setAttribute('aria-invalid', 'true');
+      if (!msg) return;
+      if (msg.textContent !== MAIL_ASK) own = msg.textContent;
+      msg.textContent = val('email') ? own : MAIL_ASK;
+      msg.classList.add('is-on');
+    };
+    f.addEventListener('input', function () { if (msg && own) msg.textContent = own; });
+    // on the document, while the event goes down: always before the model's own check
+    document.addEventListener('submit', function (e) {
+      if (e.target !== form || !cartDetail().count || !bad()) return;
+      var zone = form.querySelector('[data-communes]');
+      var more = val('name') === '' || (val('phone') !== null && val('phone').replace(/\D/g, '').length < 8) || val('address') === '' || (zone && !zone.value);
+      if (more) { setTimeout(mark, 0); return; } // the model stops the order itself and shows the other fields
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      mark();
+      f.focus();
+    }, true);
+  }
+
   function init() {
     try { markProductPage(); } catch (e) { /* the page as the model wrote it */ }
+    try { mailRequired(); } catch (e) { /* the server asks for it anyway */ }
     // Shown inside Jehre (the model viewer, the editor): the demo band « Boutique de démonstration » is not shown.
     // The page keeps it for whoever reads its source and its legal page; a direct visit is sent to Jehre anyway.
     if (window.top !== window.self) {
