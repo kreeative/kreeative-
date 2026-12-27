@@ -529,7 +529,7 @@ for (const m of ['regard', 'vernie', 'minuit']) {
       await page.waitForURL(/\/paiement\/$/);
       await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
       await page.getByLabel('Nom', { exact: true }).fill('Awa');
-      await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+      await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11'); await page.getByLabel(/^E-mail/).fill('awa@example.com');
       await page.getByRole('radio', { name: /Paiement à la livraison/ }).click();
       await page.screenshot({ path: `${SHOTS}site-${m}-commande-${tag}.png`, fullPage: true });
       await page.locator('[data-jst-action="order"]').click();
@@ -552,7 +552,7 @@ await test('Sans l’option (aucune grille ajoutée) : rien de la boutique sur l
   await page.goto('https://jehre.com/b/nue-regard/paiement/?panier=p1:1');
   await page.locator('select[data-jst-field="commune"]').selectOption('Abobo');
   await page.getByLabel('Nom', { exact: true }).fill('Awa');
-  await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+  await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11'); await page.getByLabel(/^E-mail/).fill('awa@example.com');
   await page.getByRole('radio', { name: /Paiement à la livraison/ }).click();
   await page.locator('[data-jst-action="order"]').click();
   await page.getByText('Cette boutique ne vend pas encore de produits en ligne.', { exact: false }).first().waitFor();

@@ -153,6 +153,7 @@ export function CheckoutView({ slug, m, j, go, nav, form: f, setField, zoneErr, 
               <div className="jst-fields">
                 {field('first', 'Nom', <input className="jst-input" id={uid + 'first'} type="text" autoComplete="name" maxLength={40} data-jst-field="first" value={f.first} onChange={(e) => setField('first', e.target.value)} />)}
                 {field('phone', 'Téléphone WhatsApp', <input ref={phoneRef} className="jst-input" id={uid + 'phone'} type="tel" inputMode="tel" autoComplete="tel" maxLength={20} data-jst-field="phone" value={f.phone} onChange={(e) => setField('phone', e.target.value)} />)}
+                {field('email', 'E-mail (pour la confirmation)', <input className="jst-input" id={uid + 'email'} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" maxLength={120} required data-jst-field="email" value={f.email || ''} onChange={(e) => setField('email', e.target.value)} />)}
               </div>
             </section>
             <section className="jst-block"><h2 className="jst-h2">Livraison</h2>

@@ -356,6 +356,8 @@ Deno.serve(async (req: Request) => {
     const c = isObj(b.customer) ? b.customer : {};
     const customer = { name: str(c.name, 80), phone: str(c.phone, 30), email: str(c.email, 120).toLowerCase(), commune: str(c.commune, 60), address: str(c.address, 200) };
     if (!customer.name || customer.phone.replace(/\D/g, '').length < 8) return json({ ok: false, code: 'customer', message: 'Votre nom et un numéro de téléphone sont nécessaires.' }, 400);
+    // required: the confirmation of the order goes there (and the news of the delivery)
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(customer.email)) return json({ ok: false, code: 'email', message: customer.email ? 'Cette adresse e-mail n’est pas valide.' : 'Écrivez votre adresse e-mail : vous y recevez la confirmation de votre commande.' }, 400);
     const fiche = isObj(st.fiche) ? st.fiche : {};
     const o = compute(fiche, isObj(b.cart) ? b.cart : {}, customer.commune);
     if (!o.lines.length) return json({ ok: false, code: 'empty', message: 'Le panier est vide.' }, 400);

@@ -205,6 +205,19 @@ await test('the checkout: the cart follows, the commune is asked first, then the
   assert.equal(fnCalls(w, 'orders', 'place').length, 0, 'nothing is sent without a name and a phone');
   await page.getByRole('button', { name: 'Fermer' }).click();
   await page.locator('#jb-sheet').waitFor({ state: 'detached' });
+  // the e-mail is required too: the confirmation goes there
+  await page.getByLabel('Nom', { exact: true }).fill('Awa'); await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+  await pay.click();
+  await page.getByRole('heading', { name: 'Il manque votre e-mail' }).waitFor();
+  await page.screenshot({ path: `${SHOTS}302-paiement-email.png` });
+  await page.getByRole('button', { name: 'Fermer' }).click();
+  await page.locator('#jb-sheet').waitFor({ state: 'detached' });
+  await page.getByLabel(/^E-mail/).fill('awa@example');
+  await pay.click();
+  await page.getByRole('heading', { name: 'Vérifiez votre e-mail' }).waitFor();
+  assert.equal(fnCalls(w, 'orders', 'place').length, 0, 'nothing is sent without a valid e-mail');
+  await page.getByRole('button', { name: 'Fermer' }).click();
+  await page.locator('#jb-sheet').waitFor({ state: 'detached' });
   // cash on delivery: « Confirmer la commande »
   await page.getByRole('radio', { name: /Paiement à la livraison/ }).click();
   assert.match(await pay.textContent(), /Confirmer la commande/);
@@ -221,6 +234,7 @@ await test('the order stays on Jehre: recorded by `orders`, confirmed here; What
   await page.getByLabel('Nom', { exact: true }).fill('Awa');
   await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
   await page.getByLabel('Téléphone WhatsApp').blur();
+  await page.getByLabel(/^E-mail/).fill('awa@example.com');
   await page.getByRole('radio', { name: /Orange Money/ }).click();
   // « Une question ? »: a question only, never the order; the checkout stays
   await page.locator('[data-jst-action="wa"]').click();
@@ -237,7 +251,7 @@ await test('the order stays on Jehre: recorded by `orders`, confirmed here; What
   await page.getByRole('heading', { name: 'Commande n° 7 enregistrée !' }).waitFor();
   const place = fnCalls(w, 'orders', 'place')[0];
   assert.deepEqual(place.body, { action: 'place', slug: 'boutique-wa', cart: { p1: 1, p3: 2 }, payment: 'Orange Money', source: 'boutique', promo: '',
-    customer: { name: 'Awa', phone: '07 08 09 10 11', email: '', commune: 'Cocody', address: '' } });
+    customer: { name: 'Awa', phone: '07 08 09 10 11', email: 'awa@example.com', commune: 'Cocody', address: '' } });
   assert.equal(place.apikey, 'sb_publishable_w0gqMepSQZn-DWRboBOR1w_rh6-jg_w');
   assert.equal((await page.evaluate(() => window.__opened)).length, before, 'nothing opened by itself');
   const receipt = decodeURIComponent((await page.locator('[data-jb="wa-receipt"]').getAttribute('href')).split('?text=')[1]);
@@ -255,7 +269,7 @@ await test('the order fails: said here with « Réessayer », never sent to What
   await page.locator('.jst-co-summary .jst-mini').first().waitFor();
   await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
   await page.getByLabel('Nom', { exact: true }).fill('Awa');
-  await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+  await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11'); await page.getByLabel(/^E-mail/).fill('awa@example.com');
   await page.getByRole('radio', { name: /Paiement à la livraison/ }).click();
   await page.locator('[data-jst-action="order"]').click();
   await page.getByRole('heading', { name: 'La commande n’est pas partie' }).waitFor();
@@ -304,12 +318,12 @@ await test('the card: `payments` available, the order recorded, then the card fo
   assert.deepEqual(fnCalls(w, 'payments', 'available')[0].body, { action: 'available', slug: 'boutique-carte' });
   await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
   await page.getByLabel('Nom', { exact: true }).fill('Fatou');
-  await page.getByLabel('Téléphone WhatsApp').fill('0102030405');
+  await page.getByLabel('Téléphone WhatsApp').fill('0102030405'); await page.getByLabel(/^E-mail/).fill('awa@example.com');
   await page.getByRole('radio', { name: /Carte bancaire/ }).click();
   await page.locator('[data-jst-action="order"]').click();
   await page.getByRole('heading', { name: 'Le paiement par carte n’a pas pu s’ouvrir' }).waitFor();
   assert.deepEqual(fnCalls(w, 'orders', 'place')[0].body, { action: 'place', slug: 'boutique-carte', cart: { p1: 1 }, payment: 'Carte bancaire', source: 'boutique', promo: '',
-    customer: { name: 'Fatou', phone: '0102030405', email: '', commune: 'Cocody', address: '' } });
+    customer: { name: 'Fatou', phone: '0102030405', email: 'awa@example.com', commune: 'Cocody', address: '' } });
   assert.deepEqual(fnCalls(w, 'payments', 'intent')[0].body, { action: 'intent', orderId: 'o12' });
   assert.deepEqual(fnCalls(w, 'payments', 'checkout')[0].body, { action: 'checkout', orderId: 'o12', returnUrl: `${BASE}/b/boutique-carte/paiement/` });
   assert.match(await page.locator('#jb-sheet p').first().textContent(), /Le paiement par carte est en pause\. Réessayez, ou choisissez un autre moyen de paiement\./);
@@ -360,7 +374,7 @@ async function toCheckout(page, slug, pay) {
   await page.locator('.jst-co-summary .jst-mini').first().waitFor();
   await page.locator('select[data-jst-field="commune"]').selectOption('Cocody');
   await page.getByLabel('Nom', { exact: true }).fill('Awa');
-  await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+  await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11'); await page.getByLabel(/^E-mail/).fill('awa@example.com');
   await page.getByRole('radio', { name: new RegExp(pay) }).click();
 }
 
@@ -453,7 +467,7 @@ await test('the delivery address: proposed while she types (her city first), tou
   await page.getByLabel('Repère').fill('Portail bleu');
   await page.screenshot({ path: `${SHOTS}318-adresse-remplie.png` });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing overflows');
-  await page.getByLabel('Nom').fill('Awa'); await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+  await page.getByLabel('Nom').fill('Awa'); await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11'); await page.getByLabel(/^E-mail/).fill('awa@example.com');
   await page.locator('[data-jst-action="pay"][data-pay="cod"]').click();
   await page.getByRole('button', { name: 'Confirmer la commande' }).click();
   await page.locator('#jst-done').waitFor();
@@ -481,9 +495,9 @@ await test('Wave the only method, never tapped: it is ticked, so the order leave
   assert.equal(await page.getByRole('radio').count(), 1);
   assert.equal(await page.getByRole('radio', { name: /Wave/ }).getAttribute('aria-checked'), 'true');
   assert.match((await page.locator('.jst-co-summary .jst-rows').textContent()).replace(/\s/g, ' '), /Acompte à payer maintenant22 500 FCFA/);
-  await page.getByLabel('Nom', { exact: true }).fill('Awa'); await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11');
+  await page.getByLabel('Nom', { exact: true }).fill('Awa'); await page.getByLabel('Téléphone WhatsApp').fill('07 08 09 10 11'); await page.getByLabel(/^E-mail/).fill('awa@example.com');
   // an iPhone zooms the whole page on a field written under 16 px
-  for (const x of await page.locator('input[type=text], input[type=tel], textarea, select').all()) assert.ok(parseFloat(await x.evaluate((n) => getComputedStyle(n).fontSize)) >= 16);
+  for (const x of await page.locator('input[type=text], input[type=tel], input[type=email], textarea, select').all()) assert.ok(parseFloat(await x.evaluate((n) => getComputedStyle(n).fontSize)) >= 16);
   await page.screenshot({ path: `${SHOTS}315-wave-seul.png`, fullPage: true });
   await page.locator('[data-jst-action="order"]').click();
   await page.getByRole('heading', { name: 'Commande n° 1001 enregistrée !' }).waitFor();

@@ -26,7 +26,7 @@ interface Promo { code: string; discount: number }
 interface Memory { cart: Cart; form: Form; promo: Promo | null; card: boolean; ordered: boolean }
 // the tab's cart, kept while she goes from the cart to the checkout and back (a reload starts again, as before)
 const MEMORY: Record<string, Memory> = {};
-const freshForm = (): Form => ({ first: '', phone: '', commune: '', address: '', pay: '' });
+const freshForm = (): Form => ({ first: '', phone: '', email: '', commune: '', address: '', pay: '' });
 let visited = false;
 let trackers = false;
 
@@ -193,6 +193,15 @@ export function StoreFront({ row, page, fromSite }: Props) {
   /* ------------------------------------------------------------ the sheets */
 
   const msgSheet = (title: string, text: string, actions?: ReactNode) => setSheet({ kind: 'msg', title, text, actions });
+  /** the name, the phone and the e-mail are needed to order (the confirmation goes to the e-mail); says what is missing */
+  const missing = (f: Form): boolean => {
+    const mail = String(f.email || '').trim();
+    if (!String(f.first || '').trim() || String(f.phone || '').replace(/\D/g, '').length < 8) msgSheet('Il manque vos coordonnées', 'Écrivez votre nom et votre numéro de téléphone : la boutique vous appelle pour la livraison.');
+    else if (!mail) msgSheet('Il manque votre e-mail', 'Écrivez votre adresse e-mail : vous y recevez la confirmation de votre commande.');
+    else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) msgSheet('Vérifiez votre e-mail', 'Cette adresse n’est pas valide : vous y recevez la confirmation de votre commande.');
+    else return false;
+    return true;
+  };
   /** the order is recorded: the page becomes its confirmation */
   const donePage = (title: string, text: string, actions?: ReactNode) => { setSheet(null); setDone({ title, text, actions }); };
   useEffect(() => { if (!done) return; window.scrollTo(0, 0); document.getElementById('jst-done-t')?.focus({ preventScroll: true }); }, [done]);
@@ -228,10 +237,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
     const msg = orderMessage();
     if (preview || !slug) { msgSheet('Commande enregistrée' + SP + '!', 'Aperçu' + SP + ': dans votre boutique, la commande est enregistrée ici, puis elle apparaît dans votre tableau de bord.'); return; }
     if (!Object.keys(c).length) { msgSheet('Votre panier est vide', 'Ajoutez un produit avant de commander.'); return; }
-    if (!String(f.first || '').trim() || String(f.phone || '').replace(/\D/g, '').length < 8) {
-      msgSheet('Il manque vos coordonnées', 'Écrivez votre nom et votre numéro de téléphone : la boutique vous appelle pour la livraison.');
-      return;
-    }
+    if (missing(f)) return;
     setOrdering(true);
     fn('orders', { action: 'place', slug, cart: c, payment: PAYMENTS.find((x) => x.key === f.pay)?.label ?? '', source: siteBack() ? 'site' : 'boutique', promo: promo ? promo.code : '', ...(proof ? { proof } : {}),
       customer: { name: f.first, phone: f.phone, email: f.email || '', commune: f.commune || '', address: f.address || '' } })
@@ -283,10 +289,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
     const f = form;
     const c = j.cart;
     if (!Object.keys(c).length) { msgSheet('Votre panier est vide', 'Ajoutez un produit avant de payer.'); return; }
-    if (!String(f.first || '').trim() || String(f.phone || '').replace(/\D/g, '').length < 8) {
-      msgSheet('Il manque vos coordonnées', 'Écrivez votre nom et votre numéro de téléphone : la boutique en a besoin pour la livraison.');
-      return;
-    }
+    if (missing(f)) return;
     setOrdering(true);
     const done = () => setOrdering(false);
     fn('orders', { action: 'place', slug, cart: c, payment: 'Carte bancaire', source: 'boutique', promo: promo ? promo.code : '',
@@ -353,10 +356,7 @@ export function StoreFront({ row, page, fromSite }: Props) {
     if (!proofOn) return false;
     const f = form;
     if (!Object.keys(j.cart).length) { msgSheet('Votre panier est vide', 'Ajoutez un produit avant de commander.'); return true; }
-    if (!String(f.first || '').trim() || String(f.phone || '').replace(/\D/g, '').length < 8) {
-      msgSheet('Il manque vos coordonnées', 'Écrivez votre nom et votre numéro de téléphone : la boutique vous appelle pour la livraison.');
-      return true;
-    }
+    if (missing(f)) return true;
     if (!proof.file) { setProof((x) => ({ ...x, err: 'Ajoutez la capture de votre transfert.' })); document.getElementById('jb-proof')?.scrollIntoView({ block: 'center' }); return true; }
     setProof((x) => ({ ...x, err: '' }));
     placeOrder(proof.file);

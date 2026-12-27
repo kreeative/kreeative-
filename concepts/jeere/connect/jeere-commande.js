@@ -12,7 +12,7 @@
  *
  * Markup (any element, any classes):
  *   [data-checkout]                 the checkout (hidden once the order is placed)
- *     <form data-checkout-form>     fields by name: name, phone (required), email, address (required), note
+ *     <form data-checkout-form>     fields by name: name, phone, email, address (all required), note
  *       <select data-communes>      the delivery zones (filled from her store)
  *       [data-pay="wave|orange|mtn|moov|cod|card"] each holding <input type="radio" name="pay" value="…">
  *                                   (a method she does not take is hidden; the one chosen gets class « is-on »)
@@ -149,7 +149,7 @@
     ok = setErr('name', !val('name')) && ok;
     ok = setErr('phone', val('phone').replace(/\D/g, '').length < 8) && ok;
     var em = val('email');
-    ok = setErr('email', !!em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) && ok;
+    ok = setErr('email', !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) && ok;
     if (communes) ok = setErr('commune', !communes.value) && ok;
     ok = setErr('address', !val('address')) && ok;
     if (!ok) { var first = form.querySelector('[aria-invalid="true"]'); if (first) first.focus(); }
