@@ -27,11 +27,11 @@
 .week b { font-weight: 600; font-size: var(--fs); font-variant-numeric: tabular-nums; }
 .week i { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-pill); font-style: normal; font-size: 11px; font-weight: 500; }
 .week i[data-n] { background: var(--grey-2); }
-.week button[data-today] b { box-shadow: 0 2px 0 var(--ink); }
+/* today, when another day is open: a thin ring (no line under the number) */
+.week button[data-today]:not([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--line-2); }
 .week button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
 .week button[aria-pressed="true"] small { color: rgba(255, 255, 255, .7); }
 .week button[aria-pressed="true"] i[data-n] { background: rgba(255, 255, 255, .22); }
-.week button[aria-pressed="true"][data-today] b { box-shadow: 0 2px 0 var(--white); }
 .today { justify-self: start; margin-bottom: var(--sp-2); padding: 0; border: 0; background: none; font: 500 var(--fs-sm)/1.4 var(--font); color: var(--muted); cursor: pointer; }
 .today:hover { color: var(--ink); }
 
