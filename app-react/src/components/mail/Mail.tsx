@@ -8,7 +8,7 @@ import { Field, Select, TextArea } from '@/components/ui/Field';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Notice } from '@/components/ui/Notice';
 import { openMirror } from '@/lib/atlas';
-import { JEHRE_MAIL, POPPINS, type MailSpace } from './spaces';
+import { JEHRE_MAIL, mailCopy, POPPINS, type MailSpace } from './spaces';
 import styles from './mail.module.css';
 
 /* « Courriels », comme Gmail: the mail of one domain (a « space », ./spaces.ts: @jehre.com in Atlas, a store's own
@@ -223,15 +223,16 @@ function Thread({ row, onBack, onSeen, onReply, onMoved, onToast, onStore }: { r
   const { kept } = drafts(space);
   const alone = !['principale', 'promotions', 'envoyes'].includes(row.box) || !row.peer;
   const [lines, setLines] = useState<Line[] | null>(alone ? [row] : null);
-  const [mails, setMails] = useState<Record<string, Mail | 'busy' | string>>({});
+  const [mails, setMails] = useState<Record<string, Mail | 'busy' | 'gone' | string>>({});
   const [moving, setMoving] = useState(false);
   const seenRef = useRef(onSeen); seenRef.current = onSeen;
 
   const get = useCallback(async (l: Line) => {
     setMails((x) => (x[l.id] ? x : { ...x, [l.id]: 'busy' }));
     const r = await space.call<{ mail: Mail }>('mail_get', { id: l.id, dir: l.dir });
-    setMails((x) => ({ ...x, [l.id]: r.ok ? r.mail : r.message }));
-    if (r.ok && l.dir === 'in') seenRef.current(l.id);
+    const c = r.ok ? {} : await mailCopy<Mail>(space.door, l.id);
+    setMails((x) => ({ ...x, [l.id]: r.ok ? r.mail : c.mail ?? (c.expired ? 'gone' : r.message) }));
+    if ((r.ok || c.mail || c.expired) && l.dir === 'in') seenRef.current(l.id);
   }, [space]);
 
   useEffect(() => {
@@ -251,14 +252,16 @@ function Thread({ row, onBack, onSeen, onReply, onMoved, onToast, onStore }: { r
   const ready = Object.values(mails).filter((m): m is Mail => typeof m === 'object');
   // the reply goes to the last message she wrote (or, in « Envoyés », to the person written to)
   const target = [...ready].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).find((m) => m.dir === 'in') ?? ready.find((m) => m.id === row.id);
+  const re = (s: string) => (/^re\s*:/i.test(s) ? s : `Re: ${s}`);
   function reply() {
-    if (!target) return;
+    // its content is gone: she can still be written to, without the quoted message
+    if (!target) { onReply({ from: space.senders.find((s) => row.to.map(address).includes(`${s}@${space.domain}`)) ?? space.senders[0]!, to: row.peer, subject: re(row.subject), text: space.hello, inReplyTo: '' }); return; }
     const was = kept()[target.messageId || 're:' + row.peer];
     if (was) { onReply(was); return; }
     // from the address she wrote to (or, after a mail of ours, the one it left from)
     const mine = (list: string[]) => space.senders.find((s) => list.map(address).includes(`${s}@${space.domain}`)) ?? space.senders[0]!;
-    if (target.dir === 'out') { onReply({ from: mine([target.from]), to: row.peer, subject: /^re\s*:/i.test(target.subject) ? target.subject : `Re: ${target.subject}`, text: space.hello, inReplyTo: '' }); return; }
-    onReply({ from: mine([...target.to, ...target.cc]), to: address(target.replyTo[0] || target.from), subject: /^re\s*:/i.test(target.subject) ? target.subject : `Re: ${target.subject}`, text: `${space.hello}${quote(space, target)}`, inReplyTo: target.messageId });
+    if (target.dir === 'out') { onReply({ from: mine([target.from]), to: row.peer, subject: re(target.subject), text: space.hello, inReplyTo: '' }); return; }
+    onReply({ from: mine([...target.to, ...target.cc]), to: address(target.replyTo[0] || target.from), subject: re(target.subject), text: `${space.hello}${quote(space, target)}`, inReplyTo: target.messageId });
   }
   async function move(to: Box) {
     if (to === row.box) return;
@@ -268,7 +271,7 @@ function Thread({ row, onBack, onSeen, onReply, onMoved, onToast, onStore }: { r
     if (!r.ok) { onToast(r.message); return; }
     onMoved(to);
   }
-  const canReply = row.box !== 'automatiques' && row.box !== 'indesirables' && !!target;
+  const canReply = row.box !== 'automatiques' && row.box !== 'indesirables' && (!!target || (mails[row.id] === 'gone' && !!row.peer));
   const person = space.followed && !alone && /^[^@\s]+@[^@\s]+$/.test(row.peer) && !/@jehre\.com$/i.test(row.peer);
 
   return (
@@ -297,6 +300,12 @@ function Thread({ row, onBack, onSeen, onReply, onMoved, onToast, onStore }: { r
               </li>
             );
             if (m === 'busy') return <li key={l.id} className={styles.msgWait}><CloudLoader /></li>;
+            if (m === 'gone') return (
+              <li key={l.id} className={styles.gone}>
+                <span className={styles.av} data-out={l.dir === 'out' || undefined}>{(l.dir === 'out' ? space.name[0]! : (l.from || '?')[0]!).toUpperCase()}</span>
+                <p><b>{l.dir === 'out' ? space.name : l.from}</b><span>Contenu effacé : ce courriel a plus de 30 jours.</span></p><time>{when(l.at)}</time>
+              </li>
+            );
             if (typeof m === 'string') return <li key={l.id}><Notice tone="error">{m}</Notice></li>;
             return <li key={l.id}><Message m={m} /></li>;
           })}

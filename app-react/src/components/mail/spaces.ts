@@ -7,6 +7,8 @@ export interface MailSpace {
   /** who writes, on what was sent (« Jehre ») */
   name: string;
   domain: string;
+  /** the mailbox, for the copies kept past 30 days (function « mail-keep ») */
+  door: 'atlas' | 'tishe';
   /** the addresses one writes from (before the @), the usual one first */
   senders: string[];
   /** where the drafts are kept in this browser */
@@ -20,6 +22,18 @@ export interface MailSpace {
   /** status, teammate and notes beside a conversation (Atlas) */
   followed: boolean;
   call: <T = Record<string, unknown>>(action: string, body?: Record<string, unknown>) => Promise<AtlasAnswer<T>>;
+}
+
+/** The copy of a mail Resend has already erased (after about 30 days); « expired »: no copy was kept. */
+export async function mailCopy<T>(door: MailSpace['door'], id: string): Promise<{ mail?: T; expired?: boolean }> {
+  try {
+    const { data } = await supabase().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return {};
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/mail-keep`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` }, body: JSON.stringify({ action: 'get', door, id }) });
+    const j = (await r.json().catch(() => null)) as { ok?: boolean; mail?: T; code?: string } | null;
+    return j?.ok && j.mail ? { mail: j.mail } : { expired: j?.code === 'expired' };
+  } catch { return {}; }
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
@@ -40,7 +54,7 @@ function jehreHtml(text: string): string {
 
 /** The mail of @jehre.com (Atlas): the « atlas » function. */
 export const JEHRE_MAIL: MailSpace = {
-  name: 'Jehre', domain: 'jehre.com', senders: ['bonjour', 'contact'], draftsKey: 'jeere-atlas-brouillons', followed: true,
+  name: 'Jehre', domain: 'jehre.com', door: 'atlas', senders: ['bonjour', 'contact'], draftsKey: 'jeere-atlas-brouillons', followed: true,
   hello: 'Bonjour,\n\n', wrote: (v, n) => `Le ${at(v, 'fr-FR')}, ${n} a écrit :`,
   html: jehreHtml, call: atlas,
 };
@@ -54,7 +68,7 @@ function tisheHtml(text: string): string {
 
 /** The mail of @theivorysukundu.com only: the « boutique-mail » function, for the founder. */
 export const TISHE_MAIL: MailSpace = {
-  name: 'The Ivory Sukundu', domain: 'theivorysukundu.com', senders: ['hello', 'orders', 'management'], draftsKey: 'jeere-tishe-brouillons', followed: false,
+  name: 'The Ivory Sukundu', domain: 'theivorysukundu.com', door: 'tishe', senders: ['hello', 'orders', 'management'], draftsKey: 'jeere-tishe-brouillons', followed: false,
   // its customers read English, like its site
   hello: 'Hello,\n\n', wrote: (v, n) => `On ${at(v, 'en-CA')}, ${n} wrote:`,
   html: tisheHtml,

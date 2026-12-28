@@ -414,6 +414,10 @@ await test('a seller without a store sees how to create one, and no one else’s
   await page.goto(`${BASE}/admin/`); await h1(page, 'Bonjour Kady');
   await page.getByText('Pas encore de boutique').waitFor();
   assert.equal(await page.getByText('autre').count(), 0);
+  // « Installez Jehre » and the card under it never touch
+  await page.getByText('Installez Jehre').waitFor();
+  const [up, down] = await Promise.all([page.getByRole('status', { name: 'Jehre sur votre téléphone' }), page.getByText('Pas encore de boutique').locator('xpath=..')].map((l) => l.boundingBox()));
+  assert.ok(down.y - (up.y + up.height) >= 12, 'at least 12 px between the two cards');
   // a store is bought: only « Choisir un modèle », no editor from scratch
   await page.getByRole('link', { name: 'Choisir un modèle' }).waitFor();
   assert.equal(await page.getByRole('link', { name: /Ouvrir l’éditeur/ }).count(), 0, 'no editor from scratch');

@@ -57,11 +57,13 @@ function AdminHome() {
     return (
       <>
         <PageHead title={<Reveal text={hello} />} sub="Votre compte est prêt. Il vous reste à créer votre boutique." />
+        <div className={home.mainCol}>
         <AppBanner />
         <Empty icon="store" title="Pas encore de boutique"
           action={<div className={styles.actions}><ButtonLink href="/admin/#boutique" icon="template">Choisir un modèle</ButtonLink></div>}>
           Choisissez un modèle déjà dessiné pour créer votre boutique. Vos commandes et vos produits apparaîtront ici.
         </Empty>
+        </div>
       </>
     );
   }
