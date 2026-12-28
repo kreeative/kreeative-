@@ -601,7 +601,7 @@
    * line (« Gels douche », « 3 paquets · 18 pouces ») becomes her category, or goes; an old price or a « -19 % » goes.
    * Its photo: her product's; else the model's photo of that product when it has a card on the page; else a plain
    * light square (never the photo of another product). A card back on the model's product gets back all of it. */
-  var NO_PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800" viewBox="0 0 640 800"><rect width="640" height="800" fill="#F2F2EF"/><g fill="none" stroke="#C9C9C2" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><rect x="250" y="330" width="140" height="120" rx="22"/><circle cx="290" cy="372" r="12"/><path d="M262 440l42-42 30 30 18-18 36 36"/></g></svg>');
+  var NO_PHOTO = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800" viewBox="0 0 640 800"><rect width="640" height="800" fill="#F2F2EF"/><g fill="none" stroke="#C9C9C2" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><rect x="250" y="330" width="140" height="120" rx="22"/><circle cx="290" cy="372" r="12"/><path d="M272 430l32-32 24 24 14-14 26 26"/></g></svg>');
   /* « Plain »: on a seller's store, a photo of the model she has not replaced is a clean light frame of the same size
      (in the editor it says where to put her photo); a product card with no product of hers is hidden on her shop.
      The model's own demo (its gallery, the team's demo stores) keeps its photos. */
