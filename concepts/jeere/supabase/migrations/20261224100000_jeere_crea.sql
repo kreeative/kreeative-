@@ -228,3 +228,15 @@ begin
 end $$;
 revoke all on function public.crea_verify_payment(uuid, boolean) from public, anon;
 grant execute on function public.crea_verify_payment(uuid, boolean) to authenticated;
+
+-- ---------------------------------------------------------------- her pictures (logo, images of her quotes): public
+-- bucket crea-media, each creative writes only under her own folder (<her id>/…), 5 MB at most, images only
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('crea-media', 'crea-media', true, 5000000, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = true, file_size_limit = 5000000, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+drop policy if exists crea_media_insert on storage.objects;
+create policy crea_media_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'crea-media' and (storage.foldername(name))[1] = (select auth.uid())::text);
+drop policy if exists crea_media_delete on storage.objects;
+create policy crea_media_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'crea-media' and (storage.foldername(name))[1] = (select auth.uid())::text);

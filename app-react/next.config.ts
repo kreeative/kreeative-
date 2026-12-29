@@ -48,7 +48,7 @@ const config: NextConfig = {
     },
     // her dashboard, Atlas, her account, her referrals and the Studio are never shown inside another site (a hidden frame
     // that steals her clicks); Jehre's own pages may. Her store's pages stay free: the editor shows them in a frame.
-    ...['/admin/:path*', '/atlas/:path*', '/compte/:path*', '/parrain/:path*', '/studio/:path*'].map((source) => ({
+    ...['/admin/:path*', '/atlas/:path*', '/compte/:path*', '/parrain/:path*', '/studio/:path*', '/crea/:path*'].map((source) => ({
       source,
       headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'self' https://jehre.com https://www.jehre.com https://admin.jehre.com" }],
     }))];
