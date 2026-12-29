@@ -103,7 +103,7 @@ export function StoreSheet({ storeId, role, plan, onBack, onToast, onChanged }: 
       </div>
       <div className={styles.acts}>
         <ButtonLink variant="secondary" icon="globe" href={`https://${site}/`} target="_blank" rel="noopener noreferrer">Ouvrir son site</ButtonLink>
-        {o.id ? <Button variant="secondary" icon="eye" busy={busy === 'mirror'} onClick={() => void mirror()}>Voir son compte</Button> : null}
+        {admin && o.id ? <Button variant="secondary" icon="eye" busy={busy === 'mirror'} onClick={() => void mirror()}>Voir son compte</Button> : null}
         {o.phone || s.whatsapp ? <ButtonLink variant="secondary" icon="chat" href={`https://wa.me/${(s.whatsapp || o.phone).replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer">WhatsApp</ButtonLink> : null}
         {admin ? (s.published
           ? <Button variant="quiet" icon="lock" busy={busy === 'pub'} onClick={() => online(false)}>Mettre hors ligne</Button>

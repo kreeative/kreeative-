@@ -86,10 +86,7 @@ export function QuotePublic({ token }: { token: string }) {
         <div className={styles.bar}>
           <div className={styles.barIn}>
             <span className={styles.barSum}><small>{canSign ? 'Total' : payDeposit ? `Acompte ${q.deposit_percent} %` : 'Solde'}</small><b>{money(canSign ? q.total : payDeposit ? q.deposit : rest, q.currency)}</b></span>
-            {canSign ? <>
-              <Button variant="quiet" onClick={() => setOpen('refuse')}>Refuser</Button>
-              <Button icon="pen" onClick={() => setOpen('sign')}>Signer le devis</Button>
-            </> : <Button icon="wallet" onClick={() => setOpen('pay')}>{payDeposit ? 'Payer l’acompte' : 'Payer le solde'}</Button>}
+            {canSign ? <Button icon="pen" onClick={() => setOpen('sign')}>Signer le devis</Button> : <Button icon="wallet" onClick={() => setOpen('pay')}>{payDeposit ? 'Payer l’acompte' : 'Payer le solde'}</Button>}
           </div>
         </div>
       ) : null}
@@ -104,6 +101,7 @@ export function QuotePublic({ token }: { token: string }) {
           </div>
         </Modal>
       ) : null}
+      {canSign ? <p className={styles.refuse}><button type="button" onClick={() => setOpen('refuse')}>Refuser ce devis</button></p> : null}
       <footer className={styles.foot}>Devis envoyé avec <a href="https://jehre.com/" target="_blank" rel="noopener">Jehre Créa</a></footer>
     </div>
   );
@@ -121,7 +119,7 @@ function SignSheet({ token, quote, name, onClose, onDone }: { token: string; quo
     if (who.trim().length < 2) e.name = 'Écrivez votre nom.';
     if (!png) e.sig = 'Signez dans le cadre.';
     if (!agree) e.agree = 'Cochez pour accepter le devis.';
-    setErr(e); if (Object.keys(e).length) return;
+    setErr(e); if (Object.values(e).some(Boolean)) return;
     setBusy(true); setMsg('');
     const r = await call<{ quote: PubQuote; payments: PubPay[] }>({ action: 'sign', token, name: who.trim(), signature: png });
     setBusy(false);
@@ -130,9 +128,9 @@ function SignSheet({ token, quote, name, onClose, onDone }: { token: string; quo
   return (
     <Modal title="Signer le devis" sub={`Devis n° ${quote.number}${name ? ` de ${name}` : ''} · ${money(quote.total, quote.currency)}`} onClose={onClose}>
       <div className={styles.form}>
-        <Field label="Votre nom" value={who} onChange={(e) => setWho(e.target.value)} maxLength={80} error={err.name} autoComplete="name" />
-        <SignaturePad label="Votre signature" error={err.sig} onChange={setPng} />
-        <Check checked={agree} onChange={(e) => setAgree(e.target.checked)} error={err.agree}>J’accepte ce devis, ses prix et ses conditions.</Check>
+        <Field label="Votre nom" value={who} onChange={(e) => { setWho(e.target.value); setErr((x) => ({ ...x, name: '' })); }} maxLength={80} error={err.name || undefined} autoComplete="name" />
+        <SignaturePad label="Votre signature" error={err.sig || undefined} onChange={(v) => { setPng(v); if (v) setErr((x) => ({ ...x, sig: '' })); }} />
+        <Check checked={agree} onChange={(e) => { setAgree(e.target.checked); setErr((x) => ({ ...x, agree: '' })); }} error={err.agree || undefined}>J’accepte ce devis, ses prix et ses conditions.</Check>
         {msg ? <Notice tone="error">{msg}</Notice> : null}
         <Button block busy={busy} onClick={() => void sign()}>Signer</Button>
       </div>

@@ -97,7 +97,7 @@ export default function QuotePage() {
     ro.observe(el); return () => ro.disconnect();
   }, [loaded, view]);
 
-  const setLine = (i: number, k: keyof LineIn, v: string) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
+  const setLine = (i: number, k: keyof LineIn, v: string) => { setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l))); if (errors.lines || errors[`price${i}`]) setErrors((x) => ({ ...x, lines: '', [`price${i}`]: '' })); };
 
   function check(): boolean {
     const e: Record<string, string> = {};
@@ -105,7 +105,7 @@ export default function QuotePage() {
     if (!minorLines.some((l) => l.label.trim())) e.lines = 'Ajoutez au moins une prestation.';
     minorLines.forEach((l, i) => { if (l.label.trim() && !l.price) e[`price${i}`] = 'Le prix ?'; });
     setErrors(e);
-    return !Object.keys(e).length;
+    return !Object.values(e).some(Boolean);
   }
   async function save(): Promise<Quote | null> {
     if (!check() || !layout) { setMsg({ tone: 'error', text: 'Il manque quelque chose : regardez les champs en rouge.' }); return null; }
@@ -237,7 +237,7 @@ export default function QuotePage() {
                 <div className={styles.grid} style={{ marginTop: 12 }}>
                   <div className={styles.full}>
                     {clients.length ? (
-                      <Select label="Client" value={clientLabels[clients.findIndex((c) => c.id === clientId)] ?? ''} options={['Choisir un client', ...clientLabels]} onChange={(e) => { const i = clientLabels.indexOf(e.target.value); setClientId(i >= 0 ? clients[i]!.id : ''); }} />
+                      <Select label="Client" value={clientLabels[clients.findIndex((c) => c.id === clientId)] ?? ''} options={['Choisir un client', ...clientLabels]} onChange={(e) => { const i = clientLabels.indexOf(e.target.value); setClientId(i >= 0 ? clients[i]!.id : ''); setErrors((x) => ({ ...x, client: '' })); }} />
                     ) : <p className={styles.muted}>Pas encore de client enregistré.</p>}
                     {errors.client ? <p style={{ color: 'var(--err-ink)', fontSize: 13, marginTop: 6 }}>{errors.client}</p> : null}
                   </div>
@@ -255,7 +255,7 @@ export default function QuotePage() {
                     <div key={i} className={styles.lineItem}>
                       <Field label={`Prestation ${i + 1}`} value={l.label} onChange={(e) => setLine(i, 'label', e.target.value)} maxLength={200} placeholder="Création du logo" />
                       <Field label="Qté" inputMode="decimal" value={l.qty} onChange={(e) => setLine(i, 'qty', e.target.value.replace(/[^\d.,]/g, ''))} />
-                      <Field className={styles.price} label={`Prix (${CURRENCIES.find((c) => c.id === currency)?.short})`} inputMode="decimal" value={l.price} onChange={(e) => setLine(i, 'price', e.target.value.replace(/[^\d.,\s]/g, ''))} error={errors[`price${i}`]} />
+                      <Field className={styles.price} label={`Prix (${CURRENCIES.find((c) => c.id === currency)?.short})`} inputMode="decimal" value={l.price} onChange={(e) => setLine(i, 'price', e.target.value.replace(/[^\d.,\s]/g, ''))} error={errors[`price${i}`] || undefined} />
                       <button type="button" className={styles.iconBtn} aria-label={`Retirer la prestation ${i + 1}`} onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [emptyLine()]))}><Icon name="trash" size={16} /></button>
                       <div className={styles.detail}><Field label="Détail" optional value={l.detail} onChange={(e) => setLine(i, 'detail', e.target.value)} maxLength={500} placeholder="3 propositions, fichiers sources" /></div>
                     </div>
@@ -301,7 +301,7 @@ export default function QuotePage() {
         </div>
       </div>
 
-      {newClient ? <ClientForm start={{}} onClose={() => setNewClient(false)} onSaved={(c) => { setClients((l) => [c, ...l]); setClientId(c.id); setNewClient(false); }} /> : null}
+      {newClient ? <ClientForm start={{}} onClose={() => setNewClient(false)} onSaved={(c) => { setClients((l) => [c, ...l]); setClientId(c.id); setNewClient(false); setErrors((x) => ({ ...x, client: '' })); }} /> : null}
     </>
   );
 }

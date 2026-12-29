@@ -330,7 +330,7 @@ check('orders : un code promo à usage unique ne passe qu’une fois, même avec
   w.tables.stores = [shop()];
   w.tables.store_promos = [{ id: PROMO, store_id: STORE, code: 'UNEFOIS', kind: 'percent', value: 10, active: true, max_uses: 1, uses: 0 }];
   const h = await load('orders', {});
-  const one = () => post(h, { action: 'place', slug: 'awa-beaute', cart: { p1: 1 }, promo: 'UNEFOIS', customer: { name: 'Awa', phone: '+225 07 00 00 00 0' + Math.floor(Math.random() * 9) } }).then((r) => r.json());
+  const one = () => post(h, { action: 'place', slug: 'awa-beaute', cart: { p1: 1 }, promo: 'UNEFOIS', customer: { name: 'Awa', phone: '+225 07 00 00 00 0' + Math.floor(Math.random() * 9), email: 'awa@exemple.com' } }).then((r) => r.json());
   const [a, b] = await Promise.all([one(), one()]);
   assert.deepEqual([a.ok, b.ok].sort(), [false, true], JSON.stringify([a, b]));
   assert.equal([a, b].find((x) => !x.ok).code, 'promo');
@@ -347,7 +347,7 @@ check('orders : la commande non enregistrée rend l’utilisation du code', asyn
   const real = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => { const u = new URL(typeof input === 'string' ? input : input.url); if (u.pathname === '/rest/v1/orders' && String(init.method).toUpperCase() === 'POST') return new Response('{}', { status: 500 }); return real(input, init); };
   try {
-    const r = await (await post(h, { action: 'place', slug: 'awa-beaute', cart: { p1: 1 }, promo: 'NOEL', customer: { name: 'Awa', phone: '+225 07 00 00 00 01' } })).json();
+    const r = await (await post(h, { action: 'place', slug: 'awa-beaute', cart: { p1: 1 }, promo: 'NOEL', customer: { name: 'Awa', phone: '+225 07 00 00 00 01', email: 'awa@exemple.com' } })).json();
     assert.equal(r.ok, false);
     assert.deepEqual(calls, [1, -1], 'pris puis rendu');
   } finally { globalThis.fetch = real; }
@@ -358,7 +358,7 @@ check('orders : l’option produits se lit sur le modèle ACHETÉ, jamais sur la
   w.tables.stores = [shop({ store: { model: 'seve' } })];
   w.tables.model_purchases = [];
   const h = await load('orders', {});
-  const r = await (await post(h, { action: 'place', slug: 'awa-beaute', cart: { p1: 1 }, customer: { name: 'Awa', phone: '+225 07 00 00 00 02' } })).json();
+  const r = await (await post(h, { action: 'place', slug: 'awa-beaute', cart: { p1: 1 }, customer: { name: 'Awa', phone: '+225 07 00 00 00 02', email: 'awa@exemple.com' } })).json();
   assert.equal(r.ok, false); assert.equal(r.code, 'products_off');
   assert.equal(w.inserts.filter((x) => x.t === 'orders').length, 0);
 });
@@ -410,7 +410,55 @@ check('atlas : « Voir son compte » (miroir, une vraie session de la vendeuse) 
   assert.match(mirror, /if \(!need\('admin'\)\) return no\(\);/);
   const refs = src.slice(src.indexOf("if (action === 'referrals')"), src.indexOf("if (action === 'referrals')") + 120);
   assert.match(refs, /if \(!need\('support'\)\) return no\(\);/);
-  assert.match(readFileSync(new URL('../src/app/atlas/page.tsx', import.meta.url), 'utf8'), /can\(role, 'admin'\) && a\.email\.toLowerCase\(\) !== me && !a\.suspended \? <Button variant="secondary" icon="eye"[^>]*onClick=\{\(\) => void mirror\(a\)\}/);
+  // the button is drawn only for an admin (Atlas's page: `admin` = can(role, 'admin'))
+  const page = readFileSync(new URL('../src/app/atlas/page.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../src/app/atlas/Store.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../src/app/atlas/Referrals.tsx', import.meta.url), 'utf8');
+  assert.match(page, /const admin = can\(role, 'admin'\)/);
+  for (const m of page.matchAll(/void mirror\(/g)) assert.match(page.slice(Math.max(0, m.index - 260), m.index), /admin && /, 'chaque bouton « Voir son compte » est réservé aux admins');
+});
+
+
+check('crea-devis : le client ne voit, ne signe et ne paie que par un vrai lien ; les montants viennent du devis, jamais du navigateur', async () => {
+  const w = world();
+  const Q = 'cccccccc-2222-4333-8444-555555555555', TOKEN = 'a'.repeat(32), DRAFT = 'b'.repeat(32);
+  const quote = { id: Q, owner: OWNER, number: 3, token: TOKEN, status: 'envoye', currency: 'XOF', total: 180000, deposit: 90000, deposit_percent: 50, lines: [{ label: 'Logo', qty: 1, price: 180000 }], valid_until: '2999-01-01', signed_at: null, deposit_paid_at: null, balance_asked_at: null, balance_paid_at: null };
+  w.tables.crea_quotes = [quote, { ...quote, id: 'dddddddd-2222-4333-8444-555555555555', token: DRAFT, status: 'brouillon' }];
+  w.tables.crea_profiles = [{ user_id: OWNER, name: 'Studio Awa', pay: { orange: '+2250707123456' } }];
+  w.tables.crea_payments = [];
+  const f0 = globalThis.fetch;
+  globalThis.fetch = (i, init) => (String(typeof i === 'string' ? i : i.url).includes('/storage/v1/object/') ? Promise.resolve(j({ Key: 'ok' })) : f0(i, init));
+  const h = await load('crea-devis', {});
+  const sig = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(400, 1)]).toString('base64');
+  const jpg = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(2000, 2)]).toString('base64');
+  // a made-up token, a draft: nothing
+  assert.equal((await post(h, { action: 'view', token: 'x'.repeat(32) })).status, 404);
+  assert.equal((await post(h, { action: 'view', token: DRAFT })).status, 404);
+  assert.equal((await post(h, { action: 'view', token: "a' or 1=1" })).status, 404);
+  // seen: « vu », and her client never receives her account's id nor the token of the quote
+  const v = await (await post(h, { action: 'view', token: TOKEN })).json();
+  assert.equal(v.ok, true); assert.equal(v.quote.owner, undefined); assert.equal(v.quote.token, undefined);
+  assert.ok(w.patches.some((x) => x.t === 'crea_quotes' && x.d.status === 'vu'));
+  // paying before signing: refused
+  assert.equal((await post(h, { action: 'pay', token: TOKEN, kind: 'acompte', method: 'orange', proof: jpg })).status, 409);
+  // signing: a drawn signature is needed
+  assert.equal((await post(h, { action: 'sign', token: TOKEN, name: 'Awa', signature: 'data:image/png;base64,AAAA' })).status, 400);
+  assert.equal((await (await post(h, { action: 'sign', token: TOKEN, name: 'Awa Koné', signature: sig })).json()).ok, true);
+  const signed = w.patches.find((x) => x.t === 'crea_quotes' && x.d.status === 'signe');
+  assert.ok(signed && signed.d.signed_copy && signed.q.includes('status=in.(envoye,vu)'));
+  // the deposit: its amount is the quote's, whatever the browser says; a method she does not offer is refused
+  Object.assign(quote, { status: 'signe', signed_at: new Date().toISOString() });
+  assert.equal((await post(h, { action: 'pay', token: TOKEN, kind: 'acompte', method: 'wave', proof: jpg })).status, 400);
+  assert.equal((await post(h, { action: 'pay', token: TOKEN, kind: 'acompte', method: 'orange' })).status, 400);
+  const pay = await (await post(h, { action: 'pay', token: TOKEN, kind: 'acompte', method: 'orange', proof: jpg, amount: 1 })).json();
+  assert.equal(pay.ok, true);
+  const ins = w.inserts.find((x) => x.t === 'crea_payments');
+  assert.equal(ins.d.amount, 90000); assert.equal(ins.d.status, undefined, 'à vérifier par elle, jamais payé d’office'); assert.match(ins.d.proof, /^crea\/cccccccc-/);
+  // the balance is not asked yet: refused
+  assert.equal((await post(h, { action: 'pay', token: TOKEN, kind: 'solde', method: 'orange', proof: jpg })).status, 409);
+  // her actions need her session, and only on her own quotes
+  assert.equal((await post(h, { action: 'send', quoteId: Q })).status, 401);
+  w.user = { id: '77777777-2222-4333-8444-555555555555' };
+  assert.equal((await post(h, { action: 'ask_balance', quoteId: Q }, { Authorization: 'Bearer someone-else' })).status, 404);
+  globalThis.fetch = f0;
 });
 
 /* ------------------------------------------------------------------ run */

@@ -14,6 +14,9 @@
 .barSum { flex: 1; display: grid; min-width: 0; }
 .barSum small { color: var(--muted); font-size: 12px; }
 .barSum b { font: 600 18px/1.2 var(--font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.refuse { text-align: center; margin-top: 16px; }
+.refuse button { border: 0; background: none; font: 500 13px/1 var(--font); color: var(--muted); cursor: pointer; padding: 8px; }
+.refuse button:hover { color: var(--ink); }
 .foot { text-align: center; color: var(--faint); font-size: 12px; margin-top: 24px; }
 .foot a { color: var(--ink-2); font-weight: 500; }
 .lost { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; background: var(--grey-1); font-family: var(--font); }
