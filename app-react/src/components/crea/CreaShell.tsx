@@ -28,7 +28,7 @@ export function CreaShell({ children }: { children: ReactNode }) {
     document.addEventListener('mousedown', out); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', out); document.removeEventListener('keydown', esc); };
   }, [menu]);
-  const isOn = (href: string) => href === '/crea/' ? /^\/crea\/(devis\/)?$/.test(path) || path === '/crea' : path.startsWith(href.slice(0, -1));
+  const isOn = (href: string) => href === '/crea/' ? /^\/crea\/(devis\/)?$/.test(path) || path === '/crea' || path === '/' : path.startsWith(href.slice(0, -1));
   // the editor takes the whole screen on a computer: the menu stays, the page has no margins
   const full = /^\/crea\/mise-en-page\/?$/.test(path);
   const name = profile?.name || firstName || 'Mon compte';

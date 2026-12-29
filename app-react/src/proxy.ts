@@ -10,10 +10,14 @@ import { NextResponse, type NextRequest } from 'next/server';
    The hosts are a list (ATLAS_HOSTS, comma-separated), admin.jehre.com by default. */
 const HOSTS = (process.env.ATLAS_HOSTS ?? 'admin.jehre.com').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 const ORIGIN = (process.env.ATLAS_ORIGIN ?? '').replace(/\/+$/, '');
+/* Jehre Créa at its own address: on crea.jehre.com the root « / » IS the creatives' space (the page /crea/, the
+   address unchanged); its pages (/crea/…), her clients' quotes (/devis/<token>/) and the login page stay as they are. */
+const CREA_HOSTS = (process.env.CREA_HOSTS ?? 'crea.jehre.com').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
 
 export function proxy(request: NextRequest) {
   const host = (request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? '').split(',')[0]!.trim().toLowerCase().replace(/:\d+$/, '');
   const { pathname, search } = request.nextUrl;
+  if (CREA_HOSTS.includes(host)) return pathname === '/' ? NextResponse.rewrite(new URL(`/crea/${search}`, request.url)) : NextResponse.next();
   if (HOSTS.includes(host)) {
     if (pathname === '/') return NextResponse.rewrite(new URL(`/atlas/${search}`, request.url));
     // back to the root of the host she asked (behind Vercel, the server's own URL may differ)
