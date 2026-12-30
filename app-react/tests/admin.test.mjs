@@ -262,6 +262,15 @@ async function open(browser, viewport, world, { logged = true } = {}) {
       if (body.action === 'test') return json(route, 200, { ok: true, sent: 1, message: 'Notification de test envoyée.' });
       return json(route, 200, { ok: true });
     }
+    if (p === '/functions/v1/jeko') {
+      const J = world.jeko ?? { ok: true, configured: false, state: 'soon' };
+      if (!world.stores.some((x) => x.id === body.storeId)) return json(route, 403, { ok: false, code: 'forbidden' });
+      if (body.action === 'status') return json(route, 200, J);
+      if (body.action === 'link') { if (!/^(\+225)?\s*0[157]/.test(String(body.phone).replace(/\s/g, ''))) return json(route, 400, { ok: false, message: 'Écrivez le numéro de votre compte Jèko (Côte d’Ivoire, 10 chiffres).' }); Object.assign(J, { state: 'demande', phone: '+2250707123456' }); return json(route, 200, { ok: true, state: 'demande', redirectUrl: 'https://app.jeko.africa/invite/1' }); }
+      if (body.action === 'refresh') { if (world.jekoAccepted) Object.assign(J, { state: 'on', name: 'Awa Beauté SARL' }); return json(route, 200, { ok: true, state: J.state }); }
+      if (body.action === 'unlink') { Object.assign(J, { state: 'off', phone: '' }); return json(route, 200, { ok: true }); }
+      return json(route, 200, { ok: false });
+    }
     if (p === '/functions/v1/payments') {
       const C = world.card ?? (world.card = { ok: true, configured: true, connected: false, chargesEnabled: false, detailsSubmitted: false, country: '' });
       if (!world.stores.some((x) => x.id === body.storeId)) return json(route, 403, { ok: false, code: 'forbidden' });
@@ -3315,6 +3324,33 @@ await test('colours: the model’s own and the base colours, a « + » that open
   await page.waitForTimeout(300);
   assert.equal(await site.locator('.ruban').first().evaluate((b) => getComputedStyle(b).color), 'rgb(46, 125, 91)');
   await page.screenshot({ path: `${SHOTS}92-couleurs-recentes.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('payments, Jèko: hidden until Jehre has its keys; then her Jèko number, the request to accept in her Jèko app, « Relié » on its own', async () => {
+  const w = world(); w.payGuide = false;
+  const { page, ctx, errors } = await open(browser, DESK, w);
+  await page.goto(`${BASE}/admin/paiements/`); await h1(page, 'Paiements');
+  await page.getByRole('region', { name: 'Carte bancaire' }).waitFor();
+  assert.equal(await page.getByRole('region', { name: 'Jèko' }).count(), 0, 'nothing shown while Jehre has no Jèko keys');
+  w.jeko = { ok: true, configured: true, state: 'off' };
+  await page.reload(); await h1(page, 'Paiements');
+  const jk = page.getByRole('region', { name: 'Jèko' });
+  await jk.getByText('À relier').waitFor();
+  await jk.getByLabel('Numéro de votre compte Jèko').fill('+33 6 12');
+  await jk.getByRole('button', { name: 'Relier mon compte Jèko' }).click();
+  await jk.getByText('Écrivez le numéro de votre compte Jèko').waitFor();
+  await jk.getByLabel('Numéro de votre compte Jèko').fill('07 07 12 34 56');
+  await jk.getByRole('button', { name: 'Relier mon compte Jèko' }).click();
+  await jk.getByText('Acceptez la demande de Jehre dans votre app Jèko.').waitFor();
+  assert.ok((await page.evaluate(() => window.__opened ?? [])).length >= 0);
+  await page.screenshot({ path: `${SHOTS}96-jeko-attente.png` });
+  w.jekoAccepted = true;
+  await jk.getByText('Relié', { exact: true }).waitFor({ timeout: 15000 });
+  await jk.getByText('Awa Beauté SARL').waitFor();
+  await page.screenshot({ path: `${SHOTS}97-jeko-relie.png` });
+  const link = w.calls.find((c) => c.path === '/functions/v1/jeko' && c.body.action === 'link' && /07/.test(c.body.phone));
+  assert.equal(link.body.storeId, w.stores[0].id, 'tied to her store');
   assert.deepEqual(errors, []); await ctx.close();
 });
 

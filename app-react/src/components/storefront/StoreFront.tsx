@@ -107,6 +107,9 @@ export function StoreFront({ row, page, fromSite }: Props) {
   const [typed, setForm] = useState<Form>(mem?.form ?? freshForm());
   const [promo, setPromo] = useState<Promo | null>(mem?.promo ?? null);
   const [card, setCard] = useState<boolean>(mem?.card ?? false);
+  // Jèko (the store linked its own Jèko account): Wave, Orange Money, MTN, Moov paid on Jèko's page, paid on its own
+  const [jeko, setJeko] = useState<string[]>([]);
+  const jekoFor = (key: string) => jeko.includes(key);
   const [zoneErr, setZoneErr] = useState(false);
   const [ordering, setOrdering] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -119,7 +122,8 @@ export function StoreFront({ row, page, fromSite }: Props) {
   const communeRef = useRef<HTMLSelectElement>(null);
   const [focusZone, setFocusZone] = useState(0);
 
-  const m = useMemo(() => buildModel(cfg), [cfg]);
+  const m0 = useMemo(() => buildModel(cfg), [cfg]);
+  const m = useMemo(() => (jeko.length ? { ...m0, payments: m0.payments.map((p) => (jeko.includes(p.key) ? { ...p, hint: 'Vous payez sur la page sécurisée Jèko, en un geste.' } : p)) } : m0), [m0, jeko]);
   const j = useMemo(() => journey(m, cart, typed, page), [m, cart, typed, page]);
   // what the page shows as chosen IS chosen: the first payment method (or the only commune) is ticked without a tap,
   // and the order must leave with it (else no « Payer avec Wave », no capture asked, no card form)
@@ -272,9 +276,9 @@ export function StoreFront({ row, page, fromSite }: Props) {
 
   /* ------------------------------------------------------------ the card (Stripe) */
 
-  const confirmPaid = (number: string | number, every: number, tries: number, n: string) => {
+  const confirmPaid = (number: string | number, every: number, tries: number, n: string, via = 'payments') => {
     const ask = (left: number) => {
-      fn('payments', { action: 'confirm', slug, number }).then((r) => {
+      fn(via, { action: 'confirm', slug, number }).then((r) => {
         if (r && r.paid) donePage('Paiement reçu, merci' + SP + '!', 'Votre commande' + n + ' est payée. La boutique vous contacte pour la livraison.');
         else if (left > 0) window.setTimeout(() => ask(left - 1), every);
         else donePage('Paiement en cours de vérification', every === 2000
@@ -339,19 +343,57 @@ export function StoreFront({ row, page, fromSite }: Props) {
     });
   };
 
+  /* ------------------------------------------------------------ Jèko (mobile money paid on Jèko's page) */
+
+  /** the order is recorded by `orders`, then `jeko` opens Jèko's page for it (the amount is the order's); back here
+   *  with ?paiement=ok|annule&via=jeko&commande=<n>. A second try reuses the same order. */
+  const jekoPage = (orderId: string, method: string, done: () => void) => fn('jeko', { action: 'checkout', orderId, method, returnUrl: location.origin + location.pathname })
+    .then((p) => {
+      if (!p || !p.ok || !p.url) throw new Error((p && (p.message as string)) || 'Le paiement n’a pas pu s’ouvrir.');
+      window.location.href = p.url as string;
+    })
+    .catch((err: unknown) => {
+      done();
+      msgSheet('Le paiement n’a pas pu s’ouvrir', (err instanceof Error && err.message ? err.message + ' ' : '') + 'Votre commande est enregistrée : réessayez, ou écrivez à la boutique.',
+        <button className="jb-btn jb-btn--primary" type="button" onClick={() => { setSheet(null); setOrdering(true); void jekoPage(orderId, method, done); }}>Réessayer</button>);
+    });
+  const payByJeko = () => {
+    const f = form;
+    const c = j.cart;
+    if (!Object.keys(c).length) { msgSheet('Votre panier est vide', 'Ajoutez un produit avant de payer.'); return; }
+    if (missing(f)) return;
+    setOrdering(true);
+    const done = () => setOrdering(false);
+    fn('orders', { action: 'place', slug, cart: c, payment: PAYMENTS.find((x) => x.key === f.pay)?.label ?? '', source: siteBack() ? 'site' : 'boutique', promo: promo ? promo.code : '',
+      customer: { name: f.first, phone: f.phone, email: f.email || '', commune: f.commune || '', address: f.address || '' } })
+      .then((o) => {
+        if (!o || !o.ok) throw new Error((o && (o.message as string)) || 'La commande n’a pas pu être enregistrée.');
+        track('Purchase', { value: o.total as number, currency: (o.currency as string) || 'XOF' });
+        ordered.current = true;
+        MEMORY[slug] = { cart: {}, form, promo, card, ordered: true };
+        return jekoPage(String(o.orderId), f.pay, done);
+      })
+      .catch((err: unknown) => {
+        done();
+        msgSheet('La commande n’est pas partie', (err instanceof Error && err.message ? err.message + ' ' : '') + 'Vos informations sont gardées : réessayez dans un instant.',
+          <button className="jb-btn jb-btn--primary" type="button" onClick={() => { setSheet(null); payByJeko(); }}>Réessayer</button>);
+      });
+  };
+
   /* ------------------------------------------------------------ the buttons of the checkout */
 
   const onOrder = () => {
     // the commune first: its fee is part of what she pays
     if (communeRef.current && !communeRef.current.value) { setZoneErr(true); setFocusZone((n) => n + 1); return; }
     if (card && form.pay === 'card') { payByCard(); return; }
+    if (jekoFor(form.pay)) { payByJeko(); return; }
     if (startProof()) return;
     placeOrder();
   };
   /* Orange Money, MTN MoMo, Moov Money (or Wave without a link) to her number: the amount and her number, then the
      capture of the transfer, right under the payment methods; the order leaves only with it. False: not this kind. */
   const proofNum = proofNumber(cfg.store.pay, form.pay);
-  const proofOn = !!proofNum && !!MOMO_NAMES[form.pay];
+  const proofOn = !!proofNum && !!MOMO_NAMES[form.pay] && !jekoFor(form.pay);
   const startProof = (): boolean => {
     if (!proofOn) return false;
     const f = form;
@@ -424,16 +466,18 @@ export function StoreFront({ row, page, fromSite }: Props) {
     // ?panier=… already filled the cart (on the server): the parameter leaves the address
     if (/[?&]panier=/.test(clean)) clean = clean.replace(/([?&])panier=[^&#]*&?/, '$1').replace(/[?&]$/, '');
     // back from Stripe's page
-    const pm = /[?&]paiement=(ok|annule)(?:&commande=(\d+))?/.exec(clean);
-    if (pm) clean = clean.replace(/([?&])paiement=[^&#]*&?/, '$1').replace(/([?&])commande=[^&#]*&?/, '$1').replace(/[?&]$/, '');
+    const pm0 = /[?&]paiement=(ok|annule)/.exec(clean);
+    const pm = pm0 ? [pm0[0], pm0[1], (/[?&]commande=(\d+)/.exec(clean) ?? [])[1]] as const : null;
+    const via = /[?&]via=jeko(?:&|$)/.test(clean) ? 'jeko' : 'payments';
+    if (pm) clean = clean.replace(/([?&])paiement=[^&#]*&?/, '$1').replace(/([?&])via=[^&#]*&?/, '$1').replace(/([?&])commande=[^&#]*&?/, '$1').replace(/[?&]$/, '');
     if (clean !== search) { try { window.history.replaceState(window.history.state, '', location.pathname + clean + location.hash); } catch { /* keep it */ } }
     if (pm) {
       const n = pm[2] ? ' n°' + SP + pm[2] : '';
       if (pm[1] === 'ok') {
         MEMORY[slug] = { ...(MEMORY[slug] ?? { form: freshForm(), promo: null, card: false, ordered: false }), cart: {} } as Memory;
         // « payée » only once Stripe says so (the server reads the session): a link alone proves nothing
-        donePage('Vérification du paiement…', 'Un instant : nous confirmons votre paiement auprès de Stripe.');
-        if (pm[2]) confirmPaid(Number(pm[2]) || 0, 2500, 3, n); else donePage('Merci' + SP + '!', 'La boutique vous contacte pour la suite.');
+        donePage('Vérification du paiement…', 'Un instant : nous confirmons votre paiement auprès de ' + (via === 'jeko' ? 'Jèko' : 'Stripe') + '.');
+        if (pm[2]) confirmPaid(Number(pm[2]) || 0, 2500, 3, n, via); else donePage('Merci' + SP + '!', 'La boutique vous contacte pour la suite.');
       } else {
         donePage('Paiement annulé', 'Votre commande' + n + ' est enregistrée mais pas encore payée. Vous pouvez réessayer, ou écrire à la boutique.');
       }
@@ -471,6 +515,8 @@ export function StoreFront({ row, page, fromSite }: Props) {
     }
     // the card: only when the seller connected Stripe
     if (slug && !preview && cfg.payments.card === true) fn('payments', { action: 'available', slug }).then((r) => setCard(!!(r && r.card)), () => { /* WhatsApp stays */ });
+    // Jèko: only once the store linked its account (else nothing changes: her numbers, the capture)
+    if (slug && !preview) fn('jeko', { action: 'available', slug }).then((r) => setJeko(r && r.jeko && Array.isArray(r.methods) ? (r.methods as string[]) : []), () => { /* her numbers stay */ });
   }, []);
 
   // the checkout begins (her trackers): once per page

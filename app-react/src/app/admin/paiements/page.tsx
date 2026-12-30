@@ -13,6 +13,7 @@ import { PAYMENT_METHODS, type PayNumbers, type PaymentKey } from '@/lib/stores'
 import styles from '../admin.module.css';
 import pay from './paiements.module.css';
 import { GUIDE_KEY, PayGuide } from './PayGuide';
+import { JekoCard } from './JekoCard';
 
 const cleanPhone = (v: string) => v.replace(/[^\d+]/g, '');
 const validPhone = (v: string) => /^\+?\d{8,15}$/.test(cleanPhone(v));
@@ -132,6 +133,8 @@ export default function PaymentsPage() {
           </section>
           <SaveBar busy={busy} problem={problem} saved={saved} dirty={dirty} />
         </form>
+
+        <JekoCard storeId={store.id} owner={store.role === 'owner'} />
 
         <section className={`${styles.card} ${pay.stripe}`} aria-label="Carte bancaire">
           <div className={styles.cardHead}>

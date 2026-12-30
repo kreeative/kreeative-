@@ -414,6 +414,45 @@ await test('Orange Money to her number: her number and the amount, then the capt
   assert.deepEqual(errors, []); await ctx.close();
 });
 
+await test('Jèko (the store linked its own Jèko account): Orange Money paid on Jèko’s page, no capture; back here « payée » only once `jeko` confirms it', async () => {
+  const w = {
+    jeko: (b) => (b.action === 'available' ? { ok: true, jeko: true, methods: ['wave', 'orange', 'mtn', 'moov', 'djamo'] }
+      : b.action === 'checkout' ? { ok: true, url: `${BASE}/b/boutique-momo/paiement/?paiement=ok&via=jeko&commande=8` }
+      : b.action === 'confirm' ? { ok: true, paid: true } : { ok: false }),
+    orders: (b) => (b.action === 'place' ? { ok: true, number: 8, total: 59500, currency: 'XOF', orderId: 'o8' } : { ok: true }),
+  };
+  const { page, ctx, errors } = await open(w);
+  await toCheckout(page, 'boutique-momo', 'Orange Money');
+  assert.match(await page.getByRole('radio', { name: /Orange Money/ }).textContent(), /page sécurisée Jèko/);
+  assert.equal(await page.locator('#jb-proof').count(), 0, 'no capture asked');
+  await page.locator('[data-jst-action="order"]').click();
+  await page.getByRole('heading', { name: 'Paiement reçu, merci !' }).waitFor();
+  assert.equal(fnCalls(w, 'orders', 'place')[0].body.payment, 'Orange Money');
+  assert.deepEqual(fnCalls(w, 'jeko', 'checkout')[0].body, { action: 'checkout', orderId: 'o8', method: 'orange', returnUrl: `${BASE}/b/boutique-momo/paiement/` });
+  assert.deepEqual(fnCalls(w, 'jeko', 'confirm')[0].body, { action: 'confirm', slug: 'boutique-momo', number: 8 });
+  assert.equal(fnCalls(w, 'payments', 'confirm').length, 0);
+  assert.equal(new URL(page.url()).search, '');
+  await page.screenshot({ path: `${SHOTS}320-jeko-payee.png` });
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
+await test('Jèko refuses to open: said here, « Réessayer » reuses the same order (never a second one)', async () => {
+  let n = 0;
+  const w = {
+    jeko: (b) => (b.action === 'available' ? { ok: true, jeko: true, methods: ['orange'] } : b.action === 'checkout' ? (++n === 1 ? { ok: false, message: 'Jèko ne répond pas. Réessayez dans un instant.' } : { ok: true, url: `${BASE}/b/boutique-momo/paiement/?paiement=annule&via=jeko&commande=8` }) : { ok: false }),
+    orders: (b) => (b.action === 'place' ? { ok: true, number: 8, total: 59500, currency: 'XOF', orderId: 'o8' } : { ok: true }),
+  };
+  const { page, ctx, errors } = await open(w);
+  await toCheckout(page, 'boutique-momo', 'Orange Money');
+  await page.locator('[data-jst-action="order"]').click();
+  await page.getByRole('heading', { name: 'Le paiement n’a pas pu s’ouvrir' }).waitFor();
+  await page.locator('#jb-sheet').getByRole('button', { name: 'Réessayer' }).click();
+  await page.getByRole('heading', { name: 'Paiement annulé' }).waitFor();
+  assert.equal(fnCalls(w, 'orders', 'place').length, 1, 'one order only');
+  assert.equal(fnCalls(w, 'jeko', 'checkout').length, 2);
+  assert.deepEqual(errors, []); await ctx.close();
+});
+
 await test('a capture refused by the server: said in the sheet, never sent on WhatsApp instead', async () => {
   const w = { orders: (b) => (b.action === 'place' ? { ok: false, code: 'proof', message: 'Ajoutez la capture de votre transfert : sans elle, la commande ne part pas.' } : { ok: true }) };
   const { page, ctx, errors } = await open(w);
