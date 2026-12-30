@@ -1,6 +1,6 @@
 /* « Mise en page »: the page in the middle on a light grey, the settings on a white panel on the right (under the page
    on a phone). Blue only for the selection on the page; compact controls; no visible scrollbar. */
-.editor { display: grid; grid-template-rows: auto auto minmax(0, 1fr); height: calc(100dvh - 24px); border-radius: 18px; overflow: hidden; background: var(--white); box-shadow: 0 0 0 1px var(--line); }
+.editor { display: grid; grid-template-rows: auto auto minmax(0, 1fr); height: calc(100dvh - 100px); border-radius: 22px; overflow: hidden; background: var(--white); box-shadow: 0 0 0 1px var(--line); }
 .wait { color: var(--muted); padding: 40px; text-align: center; }
 .bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--white); }
 .barTitle { flex: 1; text-align: center; font: 600 14px/1.2 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -11,13 +11,35 @@
 .tool[aria-checked='true'] { background: var(--ink); color: var(--white); }
 .msg { padding: 10px 12px 0; }
 .body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; }
+.stageWrap { position: relative; min-height: 0; display: grid; }
 .stage { position: relative; overflow: auto; scrollbar-width: none; background: #F3F3F1; padding: 24px 16px 40px; display: flex; flex-direction: column; align-items: center; gap: 12px; touch-action: none; user-select: none; -webkit-user-select: none; }
 .stage::-webkit-scrollbar { display: none; }
 .stage [data-id] { cursor: move; }
+.sheet { position: relative; flex: none; }
+.guide { position: absolute; z-index: 6; pointer-events: none; background: #1E6FE0; }
+.guide[data-axis='x'] { top: 0; width: 1px; transform: translateX(-.5px); }
+.guide[data-axis='y'] { left: 0; height: 1px; transform: translateY(-.5px); }
+.size { position: absolute; left: 50%; bottom: -26px; transform-origin: 50% 0; background: #1E6FE0; color: #FFFFFF; font: 500 11px/1 Poppins, sans-serif; font-variant-numeric: tabular-nums; padding: 4px 6px; border-radius: 4px; white-space: nowrap; }
+.saved { display: inline-flex; align-items: center; gap: 4px; min-width: 104px; justify-content: flex-end; padding: 0 6px; color: var(--muted); font: 500 12px/1 var(--font); white-space: nowrap; }
+.saved[data-state='error'] button { border: 0; background: none; padding: 0; color: var(--err-ink, #B42318); font: inherit; cursor: pointer; }
+.zoom { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 14px; background: var(--glass-strong); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-hi), 0 0 0 1px var(--glass-line), 0 10px 28px -14px rgba(17, 17, 17, .35); }
+.zoom button { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: 500 12px/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; }
+.zoom button:hover { background: rgba(17, 17, 17, .06); }
+.zoomVal { min-width: 52px !important; }
 .sample { color: var(--muted); font-size: 12px; text-align: center; }
 .sel { position: absolute; inset: 0; border: 1.5px solid #1E6FE0; pointer-events: none; z-index: 5; }
 .tag { position: absolute; left: -1px; top: -22px; transform-origin: 0 100%; background: #1E6FE0; color: #FFFFFF; font: 500 11px/1 Poppins, sans-serif; padding: 4px 6px; border-radius: 4px; white-space: nowrap; }
-.handle { position: absolute; background: #FFFFFF; border: 1.5px solid #1E6FE0; border-radius: 3px; pointer-events: auto; cursor: nwse-resize; }
+.handle { position: absolute; background: #FFFFFF; border: 1.5px solid #1E6FE0; border-radius: 3px; pointer-events: auto; touch-action: none; box-sizing: border-box; }
+.handle[data-dir='nw'] { left: var(--o); top: var(--o); }
+.handle[data-dir='ne'] { right: var(--o); top: var(--o); }
+.handle[data-dir='se'] { right: var(--o); bottom: var(--o); }
+.handle[data-dir='sw'] { left: var(--o); bottom: var(--o); }
+.handle[data-dir='n'] { left: 50%; top: var(--o); transform: translateX(-50%); border-radius: 99px; }
+.handle[data-dir='s'] { left: 50%; bottom: var(--o); transform: translateX(-50%); border-radius: 99px; }
+.handle[data-dir='e'] { right: var(--o); top: 50%; transform: translateY(-50%); border-radius: 99px; }
+.handle[data-dir='w'] { left: var(--o); top: 50%; transform: translateY(-50%); border-radius: 99px; }
+/* a finger needs a bigger handle: only the corners are kept */
+@media (pointer: coarse) { .handle[data-dir='n'], .handle[data-dir='s'], .handle[data-dir='e'], .handle[data-dir='w'] { display: none; } .handle { scale: 1.6; } }
 .hover { position: absolute; inset: 0; border: 1px solid transparent; pointer-events: none; }
 [data-id]:hover > .hover { border-color: rgba(30, 111, 224, .45); }
 .panel { overflow-y: auto; scrollbar-width: none; border-left: 1px solid var(--line); background: var(--white); padding: 12px 14px 24px; display: grid; align-content: start; gap: 18px; }
@@ -33,11 +55,21 @@
 .add:hover { background: var(--grey-2); }
 
 @media (max-width: 960px) {
-  .editor { height: auto; min-height: calc(100dvh - 120px); border-radius: 0; box-shadow: none; }
+  .editor { height: auto; min-height: calc(100dvh - 76px); border-radius: 24px; box-shadow: none; }
   .body { grid-template-columns: minmax(0, 1fr); }
-  .stage { padding: 16px 8px 24px; overflow: visible; touch-action: pan-y; }
-  .stage [data-id] { touch-action: none; }
+  .stage { padding: 16px 8px 64px; overflow: visible; touch-action: pan-y; }
+  .zoom { position: sticky; bottom: 12px; justify-self: center; transform: none; left: auto; margin-top: -52px; }
+  .saved { min-width: 0; }
+  .stage [data-id]:has(> .sel) { touch-action: none; }
   .panel { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
   .barTitle { display: none; }
+  /* a block picked on a phone: its settings rise from the bottom, over the page (like Canva), the page stays above */
+  .editor[data-picked] .panel { position: fixed; z-index: 70; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: 46dvh; overflow-y: auto; border: 0; border-radius: 22px; padding-top: 6px; box-shadow: 0 0 0 1px var(--line), 0 -12px 40px -18px rgba(17, 17, 17, .35); animation: rise .28s var(--ease-out) both; }
+  .editor[data-picked] .panel > section + section { display: none; }
+  .editor[data-picked] .stage { padding-bottom: 50dvh; }
+  .editor[data-picked] .zoom { display: none; }
   .bar { flex-wrap: wrap; justify-content: space-between; }
 }
+
+@keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+.zoom button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }

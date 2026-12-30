@@ -5,7 +5,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Field, Select, TextArea } from '@/components/ui/Field';
 import { Notice } from '@/components/ui/Notice';
 import { Icon } from '@/components/ui/Icon';
-import { CreaHead, Pill } from '@/components/crea/CreaShell';
+import { CreaHead, Pill, useLeaveGuard } from '@/components/crea/CreaShell';
 import { useCrea } from '@/components/crea/CreaContext';
 import { ClientForm } from '@/components/crea/ClientForm';
 import { QuoteDoc, totalsOf, type DocQuote } from '@/components/crea/QuoteDoc';
@@ -21,6 +21,7 @@ import styles from '../crea-pages.module.css';
    shows where it is (seen, signed, deposit, balance), the transfers to check, and asks for the balance. */
 interface LineIn { label: string; detail: string; qty: string; price: string }
 const emptyLine = (): LineIn => ({ label: '', detail: '', qty: '1', price: '' });
+const sigOf = (f: Record<string, unknown>) => JSON.stringify(f, Object.keys(f).sort());
 
 export default function QuotePage() {
   const { profile } = useCrea();
@@ -48,7 +49,10 @@ export default function QuotePage() {
   const [view, setView] = useState<'form' | 'page'>('form');
   const [copied, setCopied] = useState(false);
 
+  // what was last written (or opened): leaving with something else asks first
+  const savedSig = useRef('');
   const fill = useCallback((q: Quote) => {
+    savedSig.current = sigOf({ clientId: q.client_id ?? '', title: q.title, currency: q.currency, lines: q.lines.length ? q.lines.map((l) => ({ label: l.label, detail: l.detail ?? '', qty: String(l.qty), price: fromMinor(l.price, q.currency) })) : [emptyLine()], discount: fromMinor(q.discount, q.currency), deposit: String(q.deposit_percent), delay: q.delay, revisions: q.revisions === null ? '' : String(q.revisions), validUntil: q.valid_until ?? '', terms: q.terms });
     setQuote(q); setId(q.id);
     setClientId(q.client_id ?? ''); setTitle(q.title); setCurrency(q.currency);
     setLines(q.lines.length ? q.lines.map((l) => ({ label: l.label, detail: l.detail ?? '', qty: String(l.qty), price: fromMinor(l.price, q.currency) })) : [emptyLine()]);
@@ -70,6 +74,8 @@ export default function QuotePage() {
         setLayout(await defaultTemplateLayout());
         if (copy) { const q = await getQuote(copy); if (q) { fill(q); setQuote(null); setId(null); setLayout(cleanLayout(q.layout)); setValidUntil(inDays(30)); } }
         const c = p.get('client'); if (c) setClientId(c);
+        // a new quote: only what she types makes it « changed »
+        if (!copy) savedSig.current = 'new';
       }
       setLoaded(true);
     })();
@@ -87,6 +93,19 @@ export default function QuotePage() {
     ...t, client: client ? { name: client.name, company: client.company, email: client.email, whatsapp: client.whatsapp } : {}, created_at: quote?.created_at,
   };
   const docProfile = { name: profile?.name ?? '', job: profile?.job ?? '', logo: profile?.logo ?? '', email: profile?.email ?? '', phone: profile?.phone ?? '', address: profile?.address ?? '', terms: profile?.terms ?? '' };
+
+  const sig = sigOf({ clientId, title, currency, lines, discount, deposit, delay, revisions, validUntil, terms });
+  const untouched = savedSig.current === 'new' && !clientId && !title && lines.every((l) => !l.label && !l.price && !l.detail);
+  const dirty = loaded && !locked && !untouched && sig !== savedSig.current;
+  const release = useLeaveGuard(dirty);
+  // a word that went well goes by itself; the page shows it where she is looking
+  const msgRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!msg) return;
+    msgRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (msg.tone === 'error') return;
+    const t = window.setTimeout(() => setMsg(null), 5000); return () => window.clearTimeout(t);
+  }, [msg]);
 
   // the page fits its column
   const box = useRef<HTMLDivElement>(null);
@@ -149,12 +168,20 @@ export default function QuotePage() {
     if (r.ok && r.quote) { fill(r.quote); setPays(await listPayments(quote.id)); setMsg({ tone: 'ok', text: 'Le paiement est enregistré.' }); }
     else setMsg({ tone: 'error', text: r.message ?? 'Le paiement n’a pas pu être enregistré.' });
   }
+  /** « Mise en page »: what she typed is kept first (a new quote becomes a draft), then the editor opens */
+  async function toLayout() {
+    if (quote && !dirty) { window.location.assign(`/crea/mise-en-page/?devis=${quote.id}`); return; }
+    setBusy('save'); setMsg(null);
+    const q = await save();
+    setBusy('');
+    if (q) { release(); window.location.assign(`/crea/mise-en-page/?devis=${q.id}`); }
+  }
   async function onDelete() {
     if (!quote || !window.confirm(`Supprimer le devis n° ${quote.number} ?`)) return;
     setBusy('delete');
     const ok = await deleteQuote(quote.id);
     setBusy('');
-    if (ok) window.location.assign('/crea/'); else setMsg({ tone: 'error', text: 'Un devis signé ou payé ne se supprime pas.' });
+    if (ok) { release(); window.location.assign('/crea/'); } else setMsg({ tone: 'error', text: 'Un devis signé ou payé ne se supprime pas.' });
   }
 
   if (!loaded) return <p className={styles.none}>Chargement…</p>;
@@ -172,11 +199,11 @@ export default function QuotePage() {
         title={quote ? `Devis n° ${quote.number}` : 'Nouveau devis'}
         sub={quote ? <><Pill tone={STATUS[quote.status].tone}>{STATUS[quote.status].label}</Pill>{' '}{quote.client?.name ? `· ${quote.client.name}` : ''}</> : 'Vos prestations, vos prix, vos conditions.'}
         action={<>
-          {quote && !locked ? <ButtonLink variant="secondary" icon="brush" href={`/crea/mise-en-page/?devis=${quote.id}`}>Mise en page</ButtonLink> : null}
+          {!locked ? <Button variant="secondary" icon="brush" onClick={() => void toLayout()}>Mise en page</Button> : null}
           {quote ? <ButtonLink variant="secondary" icon="copy" href={`/crea/devis/?copie=${quote.id}`}>Dupliquer</ButtonLink> : null}
         </>}
       />
-      {msg ? <div style={{ marginBottom: 16 }}><Notice tone={msg.tone}>{msg.text}</Notice></div> : null}
+      {msg ? <div ref={msgRef} style={{ marginBottom: 16, scrollMarginTop: 96 }}><Notice tone={msg.tone}>{msg.text}</Notice></div> : null}
 
       <div className={[styles.tabs, styles.switch].join(' ')} role="tablist" aria-label="Formulaire ou page du devis">
         <button type="button" role="tab" className={styles.tab} aria-selected={view === 'form'} onClick={() => setView('form')}>{locked ? 'Suivi' : 'Le devis'}</button>

@@ -2,7 +2,7 @@
 
 /** A picture she chose, made a JPEG (a PNG keeps its transparency) no wider than `max` px: light to send, opens
  *  everywhere. null when the browser cannot open it. */
-export async function toJpeg(file: File, max = 1600): Promise<{ blob: Blob; ext: string } | null> {
+export async function toJpeg(file: File, max = 1600): Promise<{ blob: Blob; ext: string; w: number; h: number } | null> {
   try {
     const bmp = await createImageBitmap(file);
     const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
@@ -12,7 +12,7 @@ export async function toJpeg(file: File, max = 1600): Promise<{ blob: Blob; ext:
     ctx.drawImage(bmp, 0, 0, w, h);
     const png = file.type === 'image/png';
     const blob = await new Promise<Blob | null>((res) => c.toBlob(res, png ? 'image/png' : 'image/jpeg', 0.88));
-    return blob ? { blob, ext: png ? 'png' : 'jpg' } : null;
+    return blob ? { blob, ext: png ? 'png' : 'jpg', w, h } : null;
   } catch { return null; }
 }
 

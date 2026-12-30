@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { ButtonLink } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { CreaEmpty, CreaHead, Pill } from '@/components/crea/CreaShell';
+import { CreaEmpty, CreaHead, Pill, useHello, When } from '@/components/crea/CreaShell';
 import { useCrea } from '@/components/crea/CreaContext';
 import { frDate, listPayments, listQuotes, money, STATUS, type Payment, type Quote, type Status } from '@/lib/crea';
 import styles from './crea-pages.module.css';
@@ -20,7 +20,7 @@ const FILTERS: { id: string; label: string; test: (s: Status) => boolean }[] = [
 ];
 
 export default function QuotesPage() {
-  const { profile } = useCrea();
+  const { profile, firstName } = useCrea();
   const [quotes, setQuotes] = useState<Quote[] | null>(null);
   const [pays, setPays] = useState<Payment[]>([]);
   const [filter, setFilter] = useState('all');
@@ -30,10 +30,11 @@ export default function QuotesPage() {
   const shown = (quotes ?? []).filter((q) => f.test(q.status));
   const signedSum = (quotes ?? []).filter((q) => ['signe', 'acompte', 'solde'].includes(q.status));
   const cur = profile?.currency ?? 'XOF';
+  const { hello, when } = useHello(firstName.split(' ')[0] ?? '');
 
   return (
     <>
-      <CreaHead title="Devis" sub="Créez un devis, envoyez-le, il est signé et payé en ligne." action={<ButtonLink href="/crea/devis/?nouveau=1" icon="plus">Nouveau devis</ButtonLink>} />
+      <CreaHead title={hello} sub={<>{when ? <><When>{when}</When> · </> : null}vos devis, signés et payés en ligne.</>} action={<ButtonLink href="/crea/devis/?nouveau=1" icon="plus">Nouveau devis</ButtonLink>} />
       {!profile ? (
         <div className={styles.start}>
           <span className={styles.startIcon}><Icon name="user" size={20} /></span>
