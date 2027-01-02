@@ -138,7 +138,9 @@ async function domainTakenBy(domain: string, exceptId = ''): Promise<string | nu
   const names = Array.from(new Set([domain, apex, 'www.' + apex]));
   const list = names.map((n) => '"' + n + '"').join(',');
   const r = await fetch(`${SUPABASE_URL}/rest/v1/stores?custom_domain=in.(${encodeURIComponent(list)})&select=id`, { headers: adminHeaders() });
-  const rows = r.ok ? await r.json().catch(() => []) : [];
+  // the list could not be read: stop here, never answer « free »
+  if (!r.ok) throw new Error('stores ' + r.status);
+  const rows = await r.json();
   const other = Array.isArray(rows) ? rows.find((x: any) => x && x.id !== exceptId) : null;
   return other ? other.id : null;
 }
@@ -146,6 +148,9 @@ async function domainTakenBy(domain: string, exceptId = ''): Promise<string | nu
 async function onProject(name: string): Promise<boolean> {
   if (!VERCEL_TOKEN) return false;
   const r = await vercel(`/v9/projects/${PROJECT_ID}/domains/${encodeURIComponent(name)}`);
+  // Vercel busy or down (too many calls, an error of its own): we do not know, so stop here. Answering « free » would let
+  // a store take the domain of another client's site, then remove it with « detach »
+  if (r.status === 429 || r.status >= 500) throw new Error('vercel ' + r.status);
   return r.ok;
 }
 async function patchStore(id: string, patch: Record<string, unknown>): Promise<boolean> {
